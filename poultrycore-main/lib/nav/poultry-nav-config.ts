@@ -18,13 +18,14 @@ import {
   Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Bell, Bird, BookOpen, Box, Boxes,
   Building2, CreditCard, DollarSign, Egg, Factory, FileText, HelpCircle, History, Hourglass,
   Coins, HandCoins, ListTodo, Package, PackageMinus, Pill, Receipt, Scale, Settings, ShoppingCart, Truck, User, UserCog, Users,
-  Users2, Wallet, Wheat, PiggyBank, TrendingUp, Sparkles, ClipboardCheck, CalendarCheck, Flag, Repeat, Skull, PlayCircle, Drumstick, ClipboardList, Compass,
+  Users2, Wallet, Wheat, PiggyBank, TrendingUp, Sparkles, ClipboardCheck, CalendarCheck, Flag, Repeat, Skull, PlayCircle, Drumstick, ClipboardList, Compass, LifeBuoy,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
 import type { MegaMenuGroup, NavGroup, NavItem } from "./nav-model"
 import { resolveQuickLinks } from "./quick-links"
 import { isSetupAdminRoute } from "@/lib/nav/setup-admin-routes"
+import { applyPageAccess, legacyGate } from "@/lib/iam/nav-access"
 
 export interface PoultryNavDeps {
   permissions: UserPermissions
@@ -82,7 +83,7 @@ export interface PoultryNavConfig {
   system: MegaMenuGroup[]
 }
 
-export function buildPoultryNavConfig(
+function buildPoultryNavConfigUnfiltered(
   { permissions, onOpenAlerts, alertCount, quickLinkHrefs, showEggFeatures = true, showBroilerFeatures = true }: PoultryNavDeps,
 ): PoultryNavConfig {
   const { featureAccess, isAdmin } = permissions
@@ -543,6 +544,7 @@ export function buildPoultryNavConfig(
           { id: "billing",     title: "Billing",             icon: CreditCard, href: "/business-office/billing", visible: money("/billing") },
           { id: "audit-logs",  title: "Activity Log",        icon: Activity,   href: "/audit-logs", visible: featureAccess.canViewActivityLog },
           { id: "resources",   title: "Resources",           icon: BookOpen,   href: "/resources" },
+          { id: "support",     title: "Support",             icon: LifeBuoy,   href: "/support" },
           { id: "setup-guide", title: "Setup Guide",         icon: Compass,    href: "/poultry-setup-guide" },
           { id: "help",        title: "Help Center",         icon: HelpCircle, href: "/help" },
           { id: "videos",      title: "Support Videos",      icon: PlayCircle, href: "/poultry-videos" },
@@ -585,4 +587,13 @@ export function buildPoultryNavConfig(
     ...config,
     quickLinks: { ...config.quickLinks, items: resolveQuickLinks(config, quickLinkHrefs) },
   }
+}
+
+/**
+ * Page access: the old flag rules stand aside (legacyGate) and every row is
+ * then kept only if the person may open it (applyPageAccess). No-ops until
+ * per-company page access is live. See lib/iam/nav-access.ts.
+ */
+export function buildPoultryNavConfig(deps: PoultryNavDeps): ReturnType<typeof buildPoultryNavConfigUnfiltered> {
+  return applyPageAccess(buildPoultryNavConfigUnfiltered({ ...deps, permissions: legacyGate(deps.permissions) }), deps.permissions)
 }

@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
+import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { FormSection, FormField } from "@/components/ui/form-section"
@@ -31,6 +32,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { useProjectListFilter } from "@/components/generic/projects/use-project-list-filter"
+import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import {
   listGenericPayrollRuns, createGenericPayrollRun, getGenericPayrollRun,
   listGenericPayrollDeductionsForRun, type GenericPayrollDeductionRunRow,
@@ -89,13 +91,16 @@ export default function GenericPayrollPage() {
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState("all")
   // 419. Payroll templates.
-  const { canEdit } = usePermissions()
+  const permissions = usePermissions()
+  const { canEdit } = permissions
+  const canCreate = permissions.can("generic.payroll.create" as any)
+  const canApprove = permissions.can("generic.payroll.approve" as any)
   const [tab, setTab] = useState<"runs" | "templates">("runs")
   const [templates, setTemplates] = useState<GenericPayrollTemplate[]>([])
   const [templatesRefresh, setTemplatesRefresh] = useState(0)
 
   // 493: Project / Contract filter -- payroll runs given to a project (Link older transactions).
-  const { extraFilter: projectFilter } = useProjectListFilter<GenericPayrollRun>("PayrollRun", (r) => r.genericPayrollRunId)
+  const { extraFilter: projectFilter, labels: projectLabels } = useProjectListFilter<GenericPayrollRun>("PayrollRun", (r) => r.genericPayrollRunId)
   const visible = useMemo(
     () => runs.filter(r => (statusFilter === "all" || r.status === statusFilter) && (!projectFilter || projectFilter.matches(r))),
     [runs, statusFilter, projectFilter],
@@ -103,7 +108,11 @@ export default function GenericPayrollPage() {
 
   // Client-side paging: the whole list is already in memory, so this is a
   // slice. Feed the SAME slice to the cards and the desktop table.
-  const pg = usePagination(visible)
+  const [sortKey, setSortKey] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<SortDirection>(null)
+  const handleSort = (key: string) => { const n = toggleSort(key, sortKey, sortDir); setSortKey(n.key); setSortDir(n.direction) }
+  const sorted = useMemo(() => sortData(visible as any[], sortKey, sortDir) as typeof visible, [visible, sortKey, sortDir])
+  const pg = usePagination(sorted)
 
   // create run
   const [open, setOpen] = useState(false)
@@ -515,7 +524,7 @@ export default function GenericPayrollPage() {
                   <PiggyBank className="h-4 w-4 mr-1" /> Employee Credit
                 </Link>
               </Button>
-              <Button onClick={() => { setForm(blankForm()); setOpen(true) }}><Plus className="h-4 w-4 mr-1" /> New payroll run</Button>
+              {canCreate && <Button onClick={() => { setForm(blankForm()); setOpen(true) }}><Plus className="h-4 w-4 mr-1" /> New payroll run</Button>}
             </div>
           </div>
 
@@ -573,9 +582,11 @@ export default function GenericPayrollPage() {
                   ]}
                   details={(r) => [
                     { label: "Period", value: `${fmtDateTime(r.periodStart, r)} → ${fmtDateTime(r.periodEnd, r)}` },
+                    { label: "Pay date", value: r.payDate ? fmtDateTime(r.payDate, r) : "—" },
                     { label: "Gross", value: gh(r.totalGrossPay) },
                     { label: "Cash account", value: r.cashAccountName ?? "—" },
                     { label: "Status", value: r.status },
+                    ...(projectLabels.enabled ? [{ label: PROJECT_COLUMN_TITLE, value: <ProjectLabels labels={projectLabels.labelsOf(r.genericPayrollRunId)} /> }] : []),
                   ]}
                   actions={(r) => renderActions(r, true)}
                   desktopTable={
@@ -583,12 +594,14 @@ export default function GenericPayrollPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Period</TableHead>
-                            <TableHead className="text-right">Gross</TableHead>
-                            <TableHead className="text-right">Deductions</TableHead>
-                            <TableHead className="text-right">Net</TableHead>
-                            <TableHead>Cash account</TableHead>
-                            <TableHead>Status</TableHead>
+                            <SortableHeader label="Period" sortKey="periodStart" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                            <SortableHeader label="Pay date" sortKey="payDate" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                            {projectLabels.enabled && <ProjectHead />}
+                            <SortableHeader label="Gross" sortKey="totalGrossPay" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                            <SortableHeader label="Deductions" sortKey="totalDeductions" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                            <SortableHeader label="Net" sortKey="totalNetPay" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                            <SortableHeader label="Cash account" sortKey="cashAccountName" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                            <SortableHeader label="Status" sortKey="status" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
                             <TableHead className="text-right">Actions</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -596,6 +609,8 @@ export default function GenericPayrollPage() {
                           {pg.pageItems.map((r) => (
                             <TableRow key={r.genericPayrollRunId}>
                               <TableCell className="whitespace-nowrap font-medium">{fmtDateTime(r.periodStart, r)} → {fmtDateTime(r.periodEnd, r)}</TableCell>
+                              <TableCell className="whitespace-nowrap">{r.payDate ? fmtDateTime(r.payDate, r) : "—"}</TableCell>
+                              {projectLabels.enabled && <ProjectCell labels={projectLabels.labelsOf(r.genericPayrollRunId)} />}
                               <TableCell className="text-right tabular-nums">{gh(r.totalGrossPay)}</TableCell>
                               <TableCell className="text-right tabular-nums">{gh(r.totalDeductions)}</TableCell>
                               <TableCell className="text-right tabular-nums font-semibold">{gh(r.totalNetPay)}</TableCell>
@@ -1040,8 +1055,8 @@ export default function GenericPayrollPage() {
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/generic-payroll/${r.genericPayrollRunId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
         {r.status === "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="Edit lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {r.status !== "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="View lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
-        {(r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => approve(r)} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
-        {r.status === "Approved" && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => { setPaidRun(r); setPayDate(today()) }} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
+        {canApprove && (r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => approve(r)} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
+        {canApprove && r.status === "Approved" && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => { setPaidRun(r); setPayDate(today()) }} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
         {(r.status === "Approved" || r.status === "Paid") && <Button size="sm" variant={v} className={`${cls} text-amber-700`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "unapprove" }); setReason("") }} title="Reopen"><RotateCcw className="h-4 w-4 mr-1" />{label("Reopen")}</Button>}
         {(r.status === "Draft" || r.status === "Approved") && <Button size="sm" variant={v} className={`${cls} text-rose-600`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "cancel" }); setReason("") }} title="Cancel"><XCircle className="h-4 w-4 mr-1" />{label("Cancel")}</Button>}
         {(r.status === "Draft" || r.status === "Reopened" || r.status === "Cancelled") && <Button size="sm" variant={v} className={`${cls} text-red-600`} onClick={() => setDeleteTarget(r)} title="Delete"><Trash2 className="h-4 w-4 mr-1" />{label("Delete")}</Button>}

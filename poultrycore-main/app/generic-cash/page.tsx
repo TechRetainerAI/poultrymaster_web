@@ -1,6 +1,6 @@
 "use client"
 
-// Generic Cash & Accounts — deep copy of poultry-cash-accounts page structure.
+// Generic Cash Accounts — deep copy of poultry-cash-accounts page structure.
 // Full CRUD for accounts, transfer dialog, transactions quick-view, recalculate,
 // delete confirmation, and the same stat cards / table / mobile layout as poultry.
 
@@ -22,6 +22,7 @@ import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { FormSection, FormField } from "@/components/ui/form-section"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { usePagination } from "@/hooks/use-pagination"
+import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
 import { Loader2, Wallet, ArrowLeftRight, Eye, Plus, Pencil, Trash2, RefreshCw, Scale, FileText } from "lucide-react"
 import { SetupTaskBar } from "@/components/setup/setup-embed"
 import { RecordCashAdjustmentDialog } from "@/components/cash/record-cash-adjustment-dialog"
@@ -30,6 +31,7 @@ import { adjustCashAccount, recalculateCashBalances } from "@/lib/api/generic"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
 import {
   getCashAccounts, getCashAccountDetails, getCashTransfers,
@@ -38,6 +40,8 @@ import {
   type GenericCashAccount, type GenericCashAccountDetails, type GenericCashTransfer, type GenericCashTransaction,
 } from "@/lib/api/generic"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ProjectCell, ProjectHead } from "@/components/generic/projects/project-column"
+import { useCashShares } from "@/components/generic/projects/use-cash-shares"
 
 const ACCOUNT_TYPES = ["CashBox", "Bank", "MobileMoney", "PettyCash", "Other"]
 
@@ -69,6 +73,11 @@ export default function GenericCashPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const { toast } = useToast()
+  const permissions = usePermissions()
+  const canCreate = permissions.can("generic.cash.create" as any)
+  const canEdit = permissions.can("generic.cash.edit" as any)
+  const canDelete = permissions.can("generic.cash.delete" as any)
+  const canExport = permissions.can("generic.cash.export" as any)
 
   const [accounts, setAccounts] = useState<GenericCashAccount[]>([])
   const [transfers, setTransfers] = useState<GenericCashTransfer[]>([])
@@ -76,11 +85,16 @@ export default function GenericCashPage() {
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
 
+  const [sortKey, setSortKey] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<SortDirection>(null)
+  const handleSort = (key: string) => { const n = toggleSort(key, sortKey, sortDir); setSortKey(n.key); setSortDir(n.direction) }
+
   const visibleAccounts = useMemo(
     () => filterByDateAndSearch(accounts, { search, searchKeys: ["accountName", "accountType"] }),
     [accounts, search],
   )
-  const pg = usePagination(visibleAccounts)
+  const sortedAccounts = useMemo(() => sortData(visibleAccounts as any[], sortKey, sortDir) as typeof visibleAccounts, [visibleAccounts, sortKey, sortDir])
+  const pg = usePagination(sortedAccounts)
 
   // Create/edit account dialog
   const [open, setOpen] = useState(false)
@@ -93,6 +107,8 @@ export default function GenericCashPage() {
 
   // Transactions quick-view dialog
   const [txDlg, setTxDlg] = useState<{ open: boolean; acc?: GenericCashAccount; rows: GenericCashTransaction[] }>({ open: false, rows: [] })
+  // 501: each entry's project, in the quick-view (read only when it is open).
+  const txShares = useCashShares(txDlg.acc?.genericCashAccountId, txDlg.rows, !txDlg.open)
 
   // Detail dialog
 
@@ -240,7 +256,7 @@ export default function GenericCashPage() {
             </h1>
             {/* Poultry's task bar (components/setup-views/poultry-cash-accounts.tsx). */}
             <SetupTaskBar tasks={[
-              { id: "new", label: "New account", icon: Plus, primary: true, onClick: openNew },
+              ...(canCreate ? [{ id: "new", label: "New account", icon: Plus, primary: true, onClick: openNew }] : []),
               { id: "transfer", label: "Transfer", icon: ArrowLeftRight, onClick: () => setXferDlg(true), group: "money" },
               { id: "adjust", label: "Record Cash Adjustment", icon: Scale, onClick: () => setAdjustDlg(true), group: "money" },
               { id: "reconcile", label: "Reconcile", icon: Scale, href: "/generic-cash-reconciliation", group: "check" },
@@ -306,8 +322,8 @@ export default function GenericCashPage() {
                       <Button size="sm" variant="outline" className="flex-1 h-10 bg-white" onClick={() => viewDetails(a)}>
                         <Eye className="h-4 w-4 mr-1" /> View details
                       </Button>
-                      <Button size="sm" variant="outline" className="flex-1 h-10 bg-white" onClick={() => openEdit(a)}>Edit</Button>
-                      <Button size="sm" variant="outline" className="flex-1 h-10 bg-white text-red-600 border-red-200" onClick={() => setDeleteTarget(a)}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>
+                      {canEdit && <Button size="sm" variant="outline" className="flex-1 h-10 bg-white" onClick={() => openEdit(a)}>Edit</Button>}
+                      {canDelete && <Button size="sm" variant="outline" className="flex-1 h-10 bg-white text-red-600 border-red-200" onClick={() => setDeleteTarget(a)}><Trash2 className="h-4 w-4 mr-1" /> Delete</Button>}
                     </>
                   )}
                   desktopTable={
@@ -315,13 +331,13 @@ export default function GenericCashPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Name</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead className="text-right">Opening</TableHead>
-                          <TableHead className="text-right">Current</TableHead>
+                          <SortableHeader label="Name" sortKey="accountName" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Type" sortKey="accountType" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Opening" sortKey="openingBalance" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                          <SortableHeader label="Current" sortKey="currentBalance" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
                           <TableHead className="text-right">Calculated</TableHead>
-                          <TableHead>Allows negative</TableHead>
-                          <TableHead>Status</TableHead>
+                          <SortableHeader label="Allows negative" sortKey="allowNegativeBalance" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Status" sortKey="isActive" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
                           <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -350,8 +366,8 @@ export default function GenericCashPage() {
                                 <Button size="sm" variant="ghost" onClick={() => viewDetails(a)} title="View details"><Eye className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => viewTransactions(a)} title="Quick transactions">Txns</Button>
                                 <Button size="sm" variant="ghost" onClick={() => router.push(`/generic-cash-reconciliation?accountId=${a.genericCashAccountId}`)} title="Reconcile this account">Reconcile</Button>
-                                <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>Edit</Button>
-                                <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(a)} title="Delete account"><Trash2 className="h-4 w-4 text-red-500" /></Button>
+                                {canEdit && <Button size="sm" variant="ghost" onClick={() => openEdit(a)}>Edit</Button>}
+                                {canDelete && <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(a)} title="Delete account"><Trash2 className="h-4 w-4 text-red-500" /></Button>}
                               </TableCell>
                             </TableRow>
                           )
@@ -487,14 +503,14 @@ export default function GenericCashPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Transactions quick-view — matching poultry */}
+      {/* Transactions quick-view — matching poultry. 501: plus each entry's project. */}
       <Dialog open={txDlg.open} onOpenChange={(v) => setTxDlg({ open: v, rows: [] })}>
         <DialogContent className="w-[95vw] max-w-[1600px] max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Transactions — {txDlg.acc?.accountName}</DialogTitle></DialogHeader>
           {txDlg.rows.length === 0 ? <div className="p-4 text-slate-500">No transactions yet.</div> : (
             <div className="max-h-96 overflow-auto overflow-x-auto">
               <Table>
-                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Source</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Description</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Source</TableHead><TableHead className="text-right">Amount</TableHead>{txShares.enabled && <ProjectHead />}<TableHead>Description</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {txDlg.rows.map((r) => (
                     <TableRow key={r.genericCashTransactionId}>
@@ -502,6 +518,7 @@ export default function GenericCashPage() {
                       <TableCell>{r.transactionType}</TableCell>
                       <TableCell>{r.sourceType ?? "—"}</TableCell>
                       <TableCell className={`text-right tabular-nums ${r.amount < 0 ? "text-rose-600" : "text-green-700"}`}>{fmt(r.amount)}</TableCell>
+                      {txShares.enabled && <ProjectCell labels={txShares.labelsOf(r.genericCashTransactionId)} />}
                       <TableCell className="max-w-sm whitespace-normal break-words align-top">{r.description ?? "—"}</TableCell>
                     </TableRow>
                   ))}

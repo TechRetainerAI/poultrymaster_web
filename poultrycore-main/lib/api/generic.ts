@@ -263,6 +263,13 @@ export interface GenericPurchase {
   status: "Draft" | "Approved" | "Cancelled" | string
   notes?: string | null
   createdAt: string
+  /** 500: set when the purchase was reversed (status is then Cancelled). */
+  purchaseReversalId?: number | null
+  reversalNumber?: string | null
+  /** 520: Edit & repost -- the reversed purchase this one replaces. */
+  correctsPurchaseId?: number | null
+  /** 520: on a reversed purchase, the live purchase that reposts it; null = it can still be reposted. */
+  correctedByPurchaseId?: number | null
 }
 
 export interface GenericExpense {
@@ -293,6 +300,13 @@ export interface GenericExpense {
   rejectionReason?: string | null
   approvedBy?: string | null
   approvedAt?: string | null
+  /** 504/505: set when an approved expense was reversed (status is then Cancelled). */
+  expenseReversalId?: number | null
+  reversalNumber?: string | null
+  /** 520: Edit & repost -- the reversed expense this one replaces. */
+  correctsExpenseId?: number | null
+  /** 520: on a reversed expense, the live expense that reposts it; null = it can still be reposted. */
+  correctedByExpenseId?: number | null
 }
 
 export interface GenericDailyClosing {
@@ -1126,6 +1140,8 @@ export interface GenericPurchaseCreateInput {
   invoiceNumber?: string | null
   notes?: string | null
   items: GenericPurchaseItem[]
+  /** 520: Edit & repost -- the reversed purchase this new one replaces. */
+  correctsPurchaseId?: number | null
 }
 
 export interface GenericExpenseCreateInput {
@@ -1147,6 +1163,8 @@ export interface GenericExpenseCreateInput {
   receiptUrl?: string | null
   /** 448: null = paid in full, 0 = not paid (owed to the supplier), between = partly paid. */
   amountPaid?: number | null
+  /** 520: Edit & repost -- the reversed expense this new one replaces (create only). */
+  correctsExpenseId?: number | null
   dueDate?: string | null
 }
 
@@ -1480,6 +1498,8 @@ export interface GenericCustomerCredit {
   customerName: string | null; creditType: string; amount: number
   remainingBalance: number; creditDate: string; notes: string | null
   status: string; createdAt: string
+  /** What made it: "CustomerPayment" + the payment id; null when added by hand. */
+  referenceType?: string | null; referenceId?: number | null
 }
 
 export async function getCustomerCredits(): Promise<GenericCustomerCredit[]> {
@@ -1489,6 +1509,8 @@ export async function getCustomerCredits(): Promise<GenericCustomerCredit[]> {
 export async function createCustomerCredit(input: {
   genericCustomerId: number; creditType: string; amount: number
   creditDate?: string; notes?: string
+  /** 501: Projects & Contracts -- { projectId } or { splits }. */
+  projects?: unknown
 }): Promise<number | null> {
   return postJson<number>(`${farmBase()}/customer-credits`, withFarmId(input))
 }
@@ -1536,7 +1558,8 @@ export async function getDeferredCosts(): Promise<GenericDeferredCost[]> {
 // Migration 455 brought these up to Poultry's loans: real lender type / account
 // number / interest type / term / frequency / next payment fields, loan and
 // payment numbers, edit, cancel and reversal, and every cash move posted to the
-// account ledger. Status reads 'Active' | 'PaidOff' | 'Cancelled'.
+// account ledger. 509 added Draft -> Approve -> (Reverse back to Draft).
+// Status reads 'Draft' | 'Active' | 'PaidOff' | 'Cancelled'.
 export interface GenericLoan {
   genericLoanId: number; farmId: string; loanNumber: string | null
   lenderName: string; lenderType: string | null; accountNumber: string | null
@@ -1548,6 +1571,8 @@ export interface GenericLoan {
   genericCashAccountId: number | null; accountName: string | null
   paymentCount: number; isOverdue: boolean; paidOffDate: string | null; cancelReason: string | null
   status: string; notes: string | null; createdAt: string
+  approvedBy?: string | null; approvedAt?: string | null
+  reversedAt?: string | null; reversalReason?: string | null
 }
 
 export interface GenericLoanPayment {
@@ -1571,6 +1596,8 @@ export async function createLoan(input: {
   genericCashAccountId?: number | null; notes?: string | null
   lenderType?: string | null; accountNumber?: string | null; interestType?: string | null
   termMonths?: number | null; paymentFrequency?: string | null; nextPaymentDate?: string | null
+  /** 509: false saves a Draft (nothing posts); true / left out approves on save. */
+  approve?: boolean
   /** Projects & Contracts: saved with the loan (singleAssignment). */
   projects?: unknown
 }): Promise<number | null> {
@@ -1578,12 +1605,18 @@ export async function createLoan(input: {
   return postJson<number>(`${farmBase()}/loans`, withFarmId({ ...input, createdBy: userId || null }))
 }
 
-/** Terms only. Blank fields keep their stored value; the money is never edited. */
+/**
+ * Blank fields keep their stored value. A Draft edits everything; an approved
+ * loan only lender, lender type, account number, due dates and notes (509).
+ */
 export async function updateLoan(loanId: number, input: {
   lenderName?: string | null; lenderType?: string | null; accountNumber?: string | null
   interestRate?: number | null; interestType?: string | null; termMonths?: number | null
   paymentFrequency?: string | null; dueDate?: string | null; nextPaymentDate?: string | null
   notes?: string | null
+  /** Draft only. */
+  originalPrincipal?: number | null; amountReceived?: number | null
+  genericCashAccountId?: number | null; loanDate?: string | null
   /** Projects & Contracts: only when the project was changed; leave out to keep it. */
   projects?: unknown
 }): Promise<void> {
@@ -1591,7 +1624,19 @@ export async function updateLoan(loanId: number, input: {
   await putJson(`${farmBase()}/loans/${loanId}`, withFarmId({ ...input, updatedBy: userId || null }))
 }
 
-/** Refused while the loan has posted repayments. Takes the received money back out. */
+/** 509: Draft -> Active. The money received posts to the account. */
+export async function approveLoan(loanId: number): Promise<void> {
+  const { userId } = getUserContext()
+  await postJson(`${farmBase()}/loans/${loanId}/approve`, { reason: "", by: userId || null })
+}
+
+/** 509: an approved loan goes back to Draft; the money received comes back out. Refused while repayments are posted. */
+export async function reverseLoan(loanId: number, reason: string): Promise<void> {
+  const { userId } = getUserContext()
+  await postJson(`${farmBase()}/loans/${loanId}/reverse`, { reason, by: userId || null })
+}
+
+/** 509: Draft only. Discards it (kept on the record as Cancelled). */
 export async function cancelLoan(loanId: number, reason: string): Promise<void> {
   const { userId } = getUserContext()
   await postJson(`${farmBase()}/loans/${loanId}/cancel`, { reason, by: userId || null })
@@ -1919,7 +1964,9 @@ export async function getSupplierLedger(supplierId: number): Promise<GenericSupp
 // =============================================================================
 
 export interface GenericProfitLossEntry {
-  section: "revenue" | "direct" | "operating" | "other" | "owner" | "borrowing" | "capital"
+  // "cogsmemo" is an informational, excluded-from-profit section: Cost of Goods
+  // Sold shown for reference (profit is cash-basis, driven by purchases).
+  section: "revenue" | "direct" | "operating" | "other" | "owner" | "borrowing" | "capital" | "cogsmemo"
   line: string
   date: string
   reference: string

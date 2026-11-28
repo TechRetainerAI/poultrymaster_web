@@ -14,6 +14,7 @@ import { Droplets, ShoppingBag, PackageMinus, PawPrint,
 import { navPathActive, type NavAccent, type NavGroup, type NavItem } from "@/lib/nav/nav-model"
 import { NAV_SURFACE } from "./nav/nav-surface"
 import { WATER_REPORT_NAV_GROUPS, POULTRY_REPORT_NAV_GROUPS, HOTEL_REPORT_NAV_GROUPS, RESTAURANT_REPORT_NAV_GROUPS } from "@/lib/nav/report-nav-adapters"
+import { applyPageAccess } from "@/lib/iam/nav-access"
 import { buildWaterNavConfig } from "@/lib/nav/water-nav-config"
 import { usePoultryBroilerFeatures, usePoultryEggFeatures } from "@/hooks/use-poultry-egg-features"
 import { useQuickLinkHrefs } from "@/lib/store/quick-links-store"
@@ -21,7 +22,7 @@ import { QuickLinksDialog } from "@/components/dashboard/quick-links-dialog"
 import { buildPoultryNavConfig } from "@/lib/nav/poultry-nav-config"
 import { buildHotelNavConfig } from "@/lib/nav/hotel-nav-config"
 import { buildRestaurantNavConfig } from "@/lib/nav/restaurant-nav-config"
-import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
+import { buildGenericNavConfig, genericQuickLinksNav } from "@/lib/nav/generic-nav-config"
 import { buildLivestockNavConfig, navSectionHasRows, type LivestockNavDeps } from "@/lib/nav/livestock-nav-config"
 import { useLivestockFeatures } from "@/hooks/use-livestock-species"
 import { useOnlineOrderCounts } from "@/lib/utils/online-order-alerts"
@@ -307,7 +308,7 @@ function WaterTopNav({ permissions }: { permissions: ReturnType<typeof usePermis
           blurb="Quickly access Business, Sales, Inventory, Production and Delivery reports."
           viewAll={{ href: "/water-reports", label: "View all reports →" }}
           triggerActiveHrefs={["/water-reports"]}
-          groups={WATER_REPORT_NAV_GROUPS}
+          groups={applyPageAccess(WATER_REPORT_NAV_GROUPS, permissions)}
           columns={4} widthRem={58}
         />
 
@@ -342,12 +343,31 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
   const modules = useGenericModules()
   const nav = useMemo(() => buildGenericNavConfig(modules, permissions), [modules, permissions])
   const isSub = modules.isSubscriptionBusiness
+  // The user's own Quick Links (318). null = never customised = the defaults.
+  const quickLinkHrefs = useQuickLinkHrefs()
+  const [customiseOpen, setCustomiseOpen] = useState(false)
+  const quickNav = useMemo(
+    () => genericQuickLinksNav(nav, quickLinkHrefs, modules.industry === "School"),
+    [nav, quickLinkHrefs, modules.industry],
+  )
 
   return (
+    <>
     <div className="hidden lg:block bg-emerald-600 border-b border-emerald-700">
       <div className="flex items-center gap-1 px-4 pt-1.5 pb-2.5 nav-rail-scroll">
         <NavLink item={{ href: "/generic-dashboard", label: "Dashboard", icon: Home }} accent="emerald" />
         <div className="h-5 w-px bg-white/30 mx-1" />
+
+        {/* Setup — first after Dashboard. Company, Finance, Delivery, People */}
+        {nav.setup.length > 0 && (
+          <NavMegaMenu
+            label="Setup" icon={Settings}
+            title="Setup"
+            blurb="Company profile, finance, delivery and your team."
+            groups={nav.setup}
+            columns={2} widthRem={30} layout="grid" accent="emerald"
+          />
+        )}
 
         {/* Operations — products, inventory, deliveries, stock (2 columns like poultry) */}
         {nav.catalog.length > 0 && (
@@ -419,16 +439,8 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
           />
         )}
 
-        {/* Setup — Company, Finance, Delivery, People */}
-        {nav.setup.length > 0 && (
-          <NavMegaMenu
-            label="Setup" icon={Settings}
-            title="Setup"
-            blurb="Company profile, finance, delivery and your team."
-            groups={nav.setup}
-            columns={2} widthRem={30} layout="grid" accent="emerald"
-          />
-        )}
+        <NavDropdown group={quickNav.quickLinks} accent="emerald"
+                     footer={<CustomiseQuickLinksButton onClick={() => setCustomiseOpen(true)} />} />
 
         {/* Admin — Account */}
         {nav.admin.length > 0 && (
@@ -446,6 +458,8 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
         </div>
       </div>
     </div>
+    <QuickLinksDialog open={customiseOpen} onOpenChange={setCustomiseOpen} nav={quickNav} />
+    </>
   )
 }
 
@@ -496,7 +510,7 @@ function HotelTopNav({ permissions }: { permissions: ReturnType<typeof usePermis
           blurb="Revenue, occupancy, operations and audit reports."
           viewAll={{ href: "/hotel-reports", label: "View all reports →" }}
           triggerActiveHrefs={["/hotel-reports"]}
-          groups={HOTEL_REPORT_NAV_GROUPS}
+          groups={applyPageAccess(HOTEL_REPORT_NAV_GROUPS, permissions)}
           layout="grid" columns={3} widthRem={46} accent="violet"
         />
 
@@ -574,7 +588,7 @@ function RestaurantTopNav({ permissions }: { permissions: ReturnType<typeof useP
           blurb="Money, sales, menu, operations, guests and channels."
           viewAll={{ href: "/restaurant-reports", label: "View all reports →" }}
           triggerActiveHrefs={["/restaurant-reports"]}
-          groups={RESTAURANT_REPORT_NAV_GROUPS}
+          groups={applyPageAccess(RESTAURANT_REPORT_NAV_GROUPS, permissions)}
           layout="grid" columns={3} widthRem={46} accent="rose"
         />
 
@@ -799,7 +813,7 @@ export function TopNavigation() {
               blurb="Money, production, feed, birds, health and dashboards."
               viewAll={{ href: "/poultry/reports", label: "View all reports →" }}
               triggerActiveHrefs={["/reports", "/poultry/reports"]}
-              groups={POULTRY_REPORT_NAV_GROUPS}
+              groups={applyPageAccess(POULTRY_REPORT_NAV_GROUPS, permissions)}
               /* Four groups of 8/6/9/6 over four columns — one group per
                  column, with Overview & Dashboards last. */
               columns={4} widthRem={58} accent="orange"

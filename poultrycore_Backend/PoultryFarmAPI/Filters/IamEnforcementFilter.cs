@@ -35,6 +35,7 @@ namespace PoultryFarmAPIWeb.Filters
         private readonly ILogger<IamEnforcementFilter> _logger;
         private readonly bool _enforced;
         private readonly bool _denyUnmapped;
+        private readonly bool _enforceWrites;
 
         public IamEnforcementFilter(IIamService iam, ILogger<IamEnforcementFilter> logger, IConfiguration config)
         {
@@ -45,6 +46,13 @@ namespace PoultryFarmAPIWeb.Filters
             // attack. Defaulting this to false means adding a controller cannot
             // accidentally take the API down; the log line is how it gets noticed.
             _denyUnmapped = config.GetValue("Iam:DenyUnmapped", false);
+            // Writes only: a staff member missing the create / edit / delete /
+            // approve / reverse key is refused, while reads stay in shadow. The
+            // shadow logs show reads still need map work (pages pull lookup lists
+            // they have no page key for); writes are what "view only" and "enter
+            // but not approve" are about, and they map cleanly. Enforced=true
+            // covers this too.
+            _enforceWrites = config.GetValue("Iam:EnforceWrites", false);
         }
 
         public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -70,9 +78,12 @@ namespace PoultryFarmAPIWeb.Filters
                 return;
             }
 
-            var farmId = context.HttpContext.Request.Query["farmId"].FirstOrDefault()
-                         ?? context.RouteData.Values["farmId"]?.ToString()
-                         ?? user!.FindFirst("FarmId")?.Value;
+            // The company the request names. The JWT's FarmId is only a fallback
+            // for permission lookups: it can lag behind a company switch, so the
+            // membership check below runs only on a farmId the request itself sent.
+            var requestFarmId = context.HttpContext.Request.Query["farmId"].FirstOrDefault()
+                                ?? context.RouteData.Values["farmId"]?.ToString();
+            var farmId = requestFarmId ?? user!.FindFirst("FarmId")?.Value;
 
             // Phase 4: "sign out everywhere" stamps a watermark, and any token
             // issued before it stops working — including tokens already in the
@@ -88,34 +99,105 @@ namespace PoultryFarmAPIWeb.Filters
 
             await RecordSession(context, userId, farmId);
 
-            // Only the shared controllers need the farm's type; skip the lookup
-            // for the ~80% of routes that name their module in the path.
-            string? module = null;
-            var resource = IamPermissionMap.ResolveResource(route);
-            if (resource is not null && resource.StartsWith("*.", StringComparison.Ordinal))
-                module = await _iam.GetModuleForFarmAsync(farmId);
-
-            var key = IamPermissionMap.BuildKey(route, method, module);
-
-            if (key is null)
+            // Page access upgrade: a company-scoped request first needs an active
+            // membership of THAT company. This is what stops a valid token from
+            // reading another organisation's data by passing its farmId, and what
+            // makes suspension/termination bite whatever is still ticked.
+            if (!string.IsNullOrWhiteSpace(requestFarmId))
             {
-                Report(context, route, method, userId,
-                    resource is null ? "route is not in IamPermissionMap" : "company type could not be resolved",
-                    deny: _enforced && _denyUnmapped,
-                    result: new ObjectResult(new { message = "This action has no permission mapping." }) { StatusCode = 403 });
+                var membership = await _iam.GetMembershipAsync(userId, requestFarmId);
+                if (membership is null or "suspended" or "terminated")
+                {
+                    Report(context, route, method, userId,
+                        membership is null ? $"not a member of company {farmId}" : $"membership is {membership}",
+                        deny: _enforced,
+                        result: Forbidden(membership is null
+                            ? "You do not have access to this company."
+                            : "Your access to this company has been suspended. Please contact your company administrator.", null));
+                    if (context.Result is not null) return;
+                }
+                // Owners are never restricted.
+                if (membership == "owner") return;
+            }
+            else if (!string.IsNullOrWhiteSpace(farmId)
+                     && await _iam.GetMembershipAsync(userId, farmId) == "owner")
+            {
+                // Most poultry routes carry the farm in the BODY, not the query or
+                // route, so the check above never ran for them and an owner fell
+                // through to the grant lookup -- which owners do not have rows in.
+                // The shadow logs had every poultry write by an owner as "would
+                // block". The token's farm is the owner's own company here; an
+                // owner of it is unrestricted in it.
                 return;
             }
 
-            if (await _iam.HasPermissionAsync(userId, farmId, key)) return;
+            // Only the shared controllers need the farm's type; skip the lookup
+            // for the ~80% of routes that name their module in the path.
+            string? module = null;
+            var resource = IamPermissionMap.ResourceOf(route);
+            if (resource is not null && resource.StartsWith("*.", StringComparison.Ordinal))
+                module = await _iam.GetModuleForFarmAsync(farmId);
 
-            Report(context, route, method, userId, $"missing {key}", deny: _enforced,
-                result: new ObjectResult(new
+            var requirement = IamPermissionMap.Resolve(route, method, module);
+            if (requirement is { MemberOnly: true }) return;
+
+            var key = requirement?.Key is null ? null : await ExistingKey(requirement.Key);
+            if (key is null)
+            {
+                Report(context, route, method, userId,
+                    requirement is null ? "route is not in IamPermissionMap"
+                    : requirement.Key is null ? "company type could not be resolved"
+                    : $"no catalog key for {requirement.Key}",
+                    deny: _enforced && _denyUnmapped,
+                    result: Forbidden("This action has no permission mapping.", null));
+                return;
+            }
+
+            if (!await _iam.HasPermissionAsync(userId, farmId, key))
+            {
+                Report(context, route, method, userId, $"missing {key}", deny: _enforced || (_enforceWrites && IsWrite(method)),
+                    result: Forbidden("You do not have permission to do this.", key));
+                return;
+            }
+
+            // An export is a copy of the page: it needs the page itself too.
+            if (key.EndsWith(".export", StringComparison.Ordinal))
+            {
+                var view = key[..^".export".Length] + ".view";
+                if (!await _iam.HasPermissionAsync(userId, farmId, view))
                 {
-                    message = "You do not have permission to do this.",
-                    requiredPermission = key,
-                })
-                { StatusCode = 403 });
+                    Report(context, route, method, userId, $"export without {view}", deny: _enforced,
+                        result: Forbidden("You do not have permission to do this.", view));
+                }
+            }
         }
+
+        /// <summary>
+        /// The key to check: the resolved one when the catalog has it, else the
+        /// next equal-or-stronger action on the same page (never a weaker one).
+        /// </summary>
+        private async Task<string?> ExistingKey(string key)
+        {
+            var catalog = await _iam.GetCatalogKeysAsync();
+            if (catalog.Count == 0 || catalog.Contains(key)) return key;
+
+            var dot = key.LastIndexOf('.');
+            var stem = key[..dot];
+            var action = key[(dot + 1)..];
+            if (IamPermissionMap.FallbackActions.TryGetValue(action, out var fallbacks))
+            {
+                foreach (var f in fallbacks)
+                    if (catalog.Contains($"{stem}.{f}")) return $"{stem}.{f}";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 403 for a signed-in person who may not do this. Never 401: an access
+        /// denial must not look like an expired session and log the person out.
+        /// </summary>
+        private static ObjectResult Forbidden(string message, string? requiredPermission) =>
+            new(new { code = "forbidden", message, requiredPermission }) { StatusCode = StatusCodes.Status403Forbidden };
 
         /// <summary>
         /// Was this token issued before the user was signed out everywhere?
@@ -232,6 +314,9 @@ namespace PoultryFarmAPIWeb.Filters
 
             return template;
         }
+
+        private static bool IsWrite(string method) =>
+            !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method));
 
         /// <summary>
         /// One place that decides whether a finding blocks the request or is only

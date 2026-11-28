@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Loader2, Package, Plus, Pencil, Trash2, ArrowLeft, ShoppingCart,
   Factory, Users, Eye, ChevronDown, ChevronUp, X, ImageIcon, Upload,
-  Wrench,
+  Wrench, Search,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -41,9 +41,16 @@ import {
   type GenericItemCostReconciliation,
 } from "@/lib/api/generic"
 import { getProductionRecords, type GenericProductionRecord } from "@/lib/api/generic-production"
+import { RAW_MATERIAL_UNITS, unitOptions } from "@/lib/units"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
-import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
+import { filterByDateAndSearch } from "@/components/ui/list-filters"
 import { GenericServicesTab } from "@/components/generic/services-tab"
+import { useGenericModules } from "@/hooks/use-generic-modules"
+import { addBatch, getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
+import {
+  EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
+  medicineFormFrom, medicineFormProblems, medicineInputFrom, type MedicineForm,
+} from "@/components/generic/pharmacy/product-fields"
 
 // =============================================================================
 // Helpers
@@ -94,7 +101,7 @@ type TabKey = "all" | "sellable" | "production" | "internal"
 const TABS: { key: TabKey; label: string; icon: React.ElementType; filter: (p: GenericProduct) => boolean }[] = [
   { key: "all", label: "All Items", icon: Package, filter: () => true },
   { key: "sellable", label: "Products for Sale", icon: ShoppingCart, filter: (p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem") },
-  { key: "production", label: "Raw Materials", icon: Factory, filter: (p) => p.canUseInProduction === true },
+  { key: "production", label: "Raw Materials (used in Production)", icon: Factory, filter: (p) => p.canUseInProduction === true },
   { key: "internal", label: "Internal Use", icon: Users, filter: (p) => p.canUseInternally === true || (p.canUseInternally == null && p.itemType === "SupplyItem") },
 ]
 
@@ -128,6 +135,18 @@ const EMPTY_FORM = {
   imageUrl: "" as string,
 }
 
+// General categories offered in the Category picker. One is saved to the
+// company's own list the first time it is picked; companies add their own too.
+const DEFAULT_PRODUCT_CATEGORIES = [
+  "Groceries", "Beverages", "Household Items", "Personal Care", "Cleaning Supplies",
+  "Health & Pharmacy", "Cosmetics & Beauty", "Baby Products", "Clothing & Apparel",
+  "Electronics", "Stationery & Office Supplies", "Hardware & Tools", "Building Materials",
+  "Kitchenware", "Furniture", "Auto Parts", "Agricultural Inputs", "Raw Materials",
+  "Packaging", "Spare Parts", "Other",
+]
+const DEFAULT_OPTION_PREFIX = "__default__:"
+
+
 // =============================================================================
 // Page component
 // =============================================================================
@@ -138,6 +157,8 @@ export default function GenericProductsPage() {
   const logout = useLogout()
   const { toast } = useToast()
   const [topTab, setTopTab] = useState<"physical" | "services">("physical")
+  /** Bumped by "New service": the Services tab opens its form (switching to it first if needed). */
+  const [serviceRequest, setServiceRequest] = useState(0)
   const [rows, setRows] = useState<GenericProduct[]>([])
   const [search, setSearch] = useState("")
   useGlobalSearchPrefill(setSearch)
@@ -171,6 +192,7 @@ export default function GenericProductsPage() {
   const [units, setUnits] = useState<GenericUnitOfMeasure[]>([])
   const [unitSearch, setUnitSearch] = useState("")
   const [unitDropdownOpen, setUnitDropdownOpen] = useState(false)
+  const [newSalesUnit, setNewSalesUnit] = useState("")
 
   // Dialog tab (two-tab form)
   const [formTab, setFormTab] = useState<"details" | "image">("details")
@@ -178,9 +200,30 @@ export default function GenericProductsPage() {
   // Category filter
   const [filterCategory, setFilterCategory] = useState<string>("")
 
+  // 515 Pharmacy: a pharmacy's form adds medicine details, packs and the opening batch.
+  const { industry } = useGenericModules()
+  const isPharmacy = industry === "Pharmacy"
+  const [medForm, setMedForm] = useState<MedicineForm>(EMPTY_MEDICINE_FORM)
+  const [shopType, setShopType] = useState<PharmacyShopType>("Pharmacy")
+  useEffect(() => {
+    if (isPharmacy) getPharmacySettings().then((s) => setShopType(s.shopType)).catch(() => {})
+  }, [isPharmacy])
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+
+  // Save a sales unit to the company's unit list (if not already there) so it is offered next time.
+  const addSalesUnitToList = async (name: string) => {
+    if (!name || units.some((u) => u.unitName.trim().toLowerCase() === name.toLowerCase())) return
+    try {
+      await upsertUnitOfMeasure({ unitName: name })
+      setUnits(await getUnitsOfMeasure())
+    } catch (e: any) { toast({ title: "Could not add unit", description: e?.message, variant: "destructive" }) }
+  }
+
   const openNew = () => {
     setEditingId(null)
-    setForm(EMPTY_FORM)
+    // A pharmacy sells by the tablet and every medicine tracks expiry.
+    setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true } : EMPTY_FORM)
+    setMedForm(EMPTY_MEDICINE_FORM)
     setConversions([])
     setShowAdvanced(false)
     setFormTab("details")
@@ -217,6 +260,12 @@ export default function GenericProductsPage() {
     setShowAdvanced(false)
     setFormTab("details")
     getUomConversions(p.genericProductId).then(setConversions).catch(() => setConversions([]))
+    setMedForm(EMPTY_MEDICINE_FORM)
+    if (isPharmacy) {
+      getMedicines()
+        .then((ms) => setMedForm(medicineFormFrom(ms.find((m) => m.genericProductId === p.genericProductId && m.isMedicine))))
+        .catch(() => {})
+    }
     setOpen(true)
   }
 
@@ -332,6 +381,16 @@ export default function GenericProductsPage() {
     const opt = (s: string) => s.trim() === "" ? null : Number(s)
     const optStr = (s: string) => s.trim() === "" ? null : s.trim()
 
+    // 515 Pharmacy: packs must make sense before anything is saved.
+    const isMedicine = isPharmacy && form.canSell
+    if (isMedicine) {
+      const problems = medicineFormProblems(medForm, form.unitOfMeasure)
+      if (problems.length) return toast({ title: "Check the packs", description: problems.join(" "), variant: "destructive" })
+      if (editingId == null && (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate) && !(Number(form.openingStock) > 0)) {
+        return toast({ title: "Enter the opening stock", description: "The batch no. and expiry date are for the opening stock.", variant: "destructive" })
+      }
+    }
+
     // Determine itemType from purposes for backward compatibility
     const itemType: "Product" | "SupplyItem" = form.canSell ? "Product" : "SupplyItem"
 
@@ -353,8 +412,10 @@ export default function GenericProductsPage() {
         openingStock: Number(form.openingStock) || 0,
         minimumStockAlert: Number(form.minimumStockAlert) || 0,
         trackInventory: form.trackInventory,
-        trackExpiry: form.trackExpiry,
-        expiryDate: form.expiryDate || null,
+        trackExpiry: isMedicine ? true : form.trackExpiry,
+        // A medicine's expiry lives on its batches; the product keeps the opening batch's date
+        // so the Inventory page's expiry badge still works.
+        expiryDate: (isMedicine && editingId == null ? medForm.openingExpiryDate : form.expiryDate) || null,
         isActive: form.isActive,
         notes: optStr(form.notes),
         genericProductCategoryId: form.categoryId ? Number(form.categoryId) : null,
@@ -363,12 +424,30 @@ export default function GenericProductsPage() {
         canUseInternally: form.canUseInternally,
         imageUrl: form.imageUrl || null,
       }
+      let productId: number | null = editingId
       if (editingId != null) {
         await updateGenericProduct(editingId, input)
         toast({ title: `Item updated.` })
       } else {
         const created = await createGenericProduct(input)
+        productId = created?.genericProductId ?? null
         if (created) toast({ title: `"${created.productName}" created.` })
+      }
+      // 515 Pharmacy: medicine details + packs, then the opening stock's batch.
+      if (isMedicine && productId != null) {
+        try {
+          await saveMedicine(productId, medicineInputFrom(medForm))
+          const qty = Number(form.openingStock) || 0
+          if (editingId == null && qty > 0 && (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate)) {
+            await addBatch({
+              genericProductId: productId, quantity: qty, unitCost: cost || null,
+              batchNumber: medForm.openingBatchNumber.trim() || null, expiryDate: medForm.openingExpiryDate || null,
+              notes: "Opening stock",
+            })
+          }
+        } catch (e: any) {
+          toast({ title: "Item saved, but its medicine details were not", description: `${e?.message ?? e}. Open it again, or use Pharmacy → Medicines.`, variant: "destructive" })
+        }
       }
       setOpen(false)
       setForm(EMPTY_FORM)
@@ -399,11 +478,17 @@ export default function GenericProductsPage() {
               </h1>
               <p className="text-sm text-slate-500">Manage the products, materials, supplies, and services your business sells or uses.</p>
             </div>
-            {topTab === "physical" && (
-              <Button onClick={openNew} className="w-full sm:w-auto h-11 sm:h-10">
-                <Plus className="h-4 w-4 mr-1" /> New item
+            {/* Both "new" buttons sit together and show on either tab: a service
+                can be added without switching to Services first. */}
+            <div className="flex w-full gap-2 sm:w-auto">
+              <Button onClick={() => { setTopTab("physical"); openNew() }} className="flex-1 sm:flex-none h-11 sm:h-10">
+                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}
               </Button>
-            )}
+              <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
+                className="flex-1 sm:flex-none h-11 sm:h-10">
+                <Wrench className="h-4 w-4 mr-1" /> New service
+              </Button>
+            </div>
           </div>
 
           {/* Top-level tabs: Physical Items | Services */}
@@ -431,11 +516,14 @@ export default function GenericProductsPage() {
           </div>
 
           {topTab === "services" ? (
-            <GenericServicesTab />
+            <GenericServicesTab hideNewButton newRequest={serviceRequest} onNewHandled={() => setServiceRequest(0)} />
           ) : (
           <>
-          {/* Physical Item sub-tabs */}
-          <div className="flex flex-wrap gap-1.5 mb-4">
+          {/* Physical Item sub-tabs, search and category: one strip, one background. */}
+          {/* Two parts on one line from lg up: the filter buttons (which wrap among
+              themselves if space runs out) and the search + category beside them. */}
+          <div className="mb-4 flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm lg:flex-row lg:items-center">
+            <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
             {TABS.map((tab) => {
               const Icon = tab.icon
               const isActive = activeTab === tab.key
@@ -459,21 +547,17 @@ export default function GenericProductsPage() {
                 </button>
               )
             })}
-          </div>
-
-          {/* Filters */}
+            </div>
           {!loading && rows.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-4">
-              <div className="flex-1 min-w-[200px] max-w-md">
-                <ListFilters
-                  search={search} setSearch={setSearch}
-                  searchOnly
-                  searchPlaceholder="Search by name, SKU, category or description"
-                />
+            <div className="flex w-full items-center gap-1.5 lg:min-w-0 lg:flex-1">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search items" title="Search by name, SKU, category or description" className="h-9 bg-white pl-8" />
               </div>
               {categories.length > 0 && (
                 <Select value={filterCategory || "__all__"} onValueChange={(v) => setFilterCategory(v === "__all__" ? "" : v)}>
-                  <SelectTrigger className="w-auto min-w-[160px] h-10">
+                  <SelectTrigger className="h-9 w-36 shrink-0 bg-white">
                     <SelectValue placeholder="All categories" />
                   </SelectTrigger>
                   <SelectContent>
@@ -488,6 +572,7 @@ export default function GenericProductsPage() {
               )}
             </div>
           )}
+          </div>
 
           {/* Content */}
           {loading ? (
@@ -497,7 +582,7 @@ export default function GenericProductsPage() {
               <Package className="h-12 w-12 mx-auto text-slate-300 mb-3" />
               <p className="font-medium text-slate-700">No items yet</p>
               <p className="text-sm mt-1">Create your first product, raw material, or supply item.</p>
-              <Button onClick={openNew} className="mt-4"><Plus className="h-4 w-4 mr-1" /> New item</Button>
+              <Button onClick={openNew} className="mt-4"><Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}</Button>
             </CardContent></Card>
           ) : visibleRows.length === 0 ? (
             <Card><CardContent className="py-8 text-center text-slate-500">
@@ -609,13 +694,15 @@ export default function GenericProductsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {editingId != null
-                ? <><Pencil className="w-5 h-5 text-blue-600" /> Edit item</>
-                : <><Package className="w-5 h-5 text-blue-600" /> New item</>}
+                ? <><Pencil className="w-5 h-5 text-blue-600" /> {isPharmacy ? "Edit medicine / product" : "Edit item"}</>
+                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : "New item"}</>}
             </DialogTitle>
             <DialogDescription>
-              {editingId != null
-                ? "Update item details and purposes."
-                : "Create a product, raw material, or supply item. Select what it will be used for."}
+              {isPharmacy
+                ? "Name it as it appears on the pack, set the price of one tablet (or bottle, tube…), its class and packs, and the batch and expiry of the stock you have."
+                : editingId != null
+                  ? "Update item details and purposes."
+                  : "Create a product, raw material, or supply item. Select what it will be used for."}
             </DialogDescription>
           </DialogHeader>
 
@@ -694,7 +781,7 @@ export default function GenericProductsPage() {
                 </label>
                 <label className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${form.canUseInProduction ? "border-amber-300 bg-amber-50 text-amber-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
                   <input type="checkbox" checked={form.canUseInProduction} onChange={(e) => setForm((f) => ({ ...f, canUseInProduction: e.target.checked }))} className="h-3 w-3 rounded border-slate-300 text-amber-600" />
-                  <Factory className="h-3 w-3" /> Use in Production
+                  <Factory className="h-3 w-3" /> Raw Materials (used in Production)
                 </label>
                 <label className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${form.canUseInternally ? "border-purple-300 bg-purple-50 text-purple-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
                   <input type="checkbox" checked={form.canUseInternally} onChange={(e) => setForm((f) => ({ ...f, canUseInternally: e.target.checked }))} className="h-3 w-3 rounded border-slate-300 text-purple-600" />
@@ -708,26 +795,51 @@ export default function GenericProductsPage() {
 
             {/* Basic Details */}
             <FormSection title="Basic Details" color="indigo">
-              <FormField label="Item name *" full>
-                <Input value={form.productName} onChange={(e) => setForm((f) => ({ ...f, productName: e.target.value }))} maxLength={200} placeholder="e.g. Maize, Packaging Bags, Rice" />
+              <FormField label={isPharmacy ? "Medicine / product name (as on the pack) *" : "Item name *"} full={true}
+                hint={isPharmacy ? "Brand name and strength, so staff pick the right one at the till" : undefined}>
+                <Input value={form.productName} onChange={(e) => setForm((f) => ({ ...f, productName: e.target.value }))} maxLength={200}
+                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : "e.g. Maize, Packaging Bags, Rice"} />
               </FormField>
-              <FormField label="SKU / Item code">
-                <Input value={form.sku} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} maxLength={60} />
+              <FormField label={isPharmacy ? "Item code (your own shelf code)" : "SKU / Item code"}
+                hint={isPharmacy ? "Optional short code you use in the shop, e.g. PAN-500" : "Your own code for this item (optional)"}>
+                <Input value={form.sku} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} maxLength={60}
+                  placeholder={isPharmacy ? "e.g. PAN-500" : undefined} />
               </FormField>
-              <FormField label="Barcode">
-                <Input value={form.barcode} onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))} maxLength={60} />
+              <FormField label="Barcode" hint={isPharmacy ? "Scan the barcode on the pack; the till finds the medicine by it" : undefined}>
+                <Input value={form.barcode} onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))} maxLength={60}
+                  placeholder={isPharmacy ? "Scan or type the pack barcode" : undefined} />
               </FormField>
-              <FormField label="Description" full>
-                <Textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Describe this item (optional)" />
+              <FormField label={isPharmacy ? "What it is for / notes for staff" : "Description"} full>
+                <Textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder={isPharmacy ? "e.g. For pain and fever. Adults: 2 tablets every 6 hours. Not for children under 12." : "Describe this item (optional)"} />
               </FormField>
               <FormField label="Category">
-                <Select value={form.categoryId || "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, categoryId: v === "__none__" ? "" : v }))}>
+                <Select value={form.categoryId || "__none__"} onValueChange={async (v) => {
+                  if (!v.startsWith(DEFAULT_OPTION_PREFIX)) {
+                    setForm((f) => ({ ...f, categoryId: v === "__none__" ? "" : v }))
+                    return
+                  }
+                  // A general category not yet in this company's list: save it, then select it.
+                  const name = v.slice(DEFAULT_OPTION_PREFIX.length)
+                  try {
+                    const created = await createProductCategory({ name })
+                    if (created) {
+                      setCategories((prev) => [...prev, created])
+                      setForm((f) => ({ ...f, categoryId: String(created.genericProductCategoryId) }))
+                    }
+                  } catch (e: any) { toast({ title: "Could not add category", description: e?.message, variant: "destructive" }) }
+                }}>
                   <SelectTrigger><SelectValue placeholder="-- none --" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">-- No category --</SelectItem>
                     {categories.filter((c) => c.isActive).map((c) => (
                       <SelectItem key={c.genericProductCategoryId} value={String(c.genericProductCategoryId)}>{c.name}</SelectItem>
                     ))}
+                    {categoryDefaults
+                      .filter((name) => !categories.some((c) => c.name.trim().toLowerCase() === name.toLowerCase()))
+                      .map((name) => (
+                        <SelectItem key={`default-${name}`} value={`${DEFAULT_OPTION_PREFIX}${name}`}>{name}</SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
                 <div className="flex gap-1.5 mt-1.5">
@@ -747,14 +859,17 @@ export default function GenericProductsPage() {
                   </Button>
                 </div>
               </FormField>
-              <FormField label="Base stock unit" hint="Pick from the list or type a custom unit below">
+              <FormField label={isPharmacy ? "Smallest unit you sell *" : "Base stock unit"}
+                hint={isPharmacy ? "Tablet, capsule, bottle, tube, sachet… Stock is counted in this unit" : "Pick from the list or type a custom unit below"}>
                 <Select value={form.unitOfMeasure || "__none__"} onValueChange={(v) => { setForm((f) => ({ ...f, unitOfMeasure: v === "__none__" ? "" : v })); setUnitSearch("") }}>
-                  <SelectTrigger><SelectValue placeholder="e.g. kg, piece, litre" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={isPharmacy ? "e.g. tablet" : "e.g. kg, piece, litre"} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">— None —</SelectItem>
-                    {units.map((u) => (
-                      <SelectItem key={u.genericUnitOfMeasureId} value={u.unitName}>{u.unitName}</SelectItem>
-                    ))}
+                    {/* The same unit list as the poultry side (lib/units.ts); a pharmacy's units first. */}
+                    {(isPharmacy
+                      ? [...PHARMACY_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !PHARMACY_UNITS.includes(u.toLowerCase()))]
+                      : unitOptions(form.unitOfMeasure)
+                    ).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <div className="flex gap-2 mt-1.5">
@@ -775,7 +890,7 @@ export default function GenericProductsPage() {
                     </Button>
                   )}
                 </div>
-                {form.unitOfMeasure && !units.some((u) => u.unitName.toLowerCase() === form.unitOfMeasure.toLowerCase()) && (
+                {form.unitOfMeasure && !RAW_MATERIAL_UNITS.some((u) => u.toLowerCase() === form.unitOfMeasure.toLowerCase()) && (
                   <p className="text-[11px] text-blue-600 mt-1">Custom unit &quot;{form.unitOfMeasure}&quot; will be added automatically when you save.</p>
                 )}
               </FormField>
@@ -784,11 +899,31 @@ export default function GenericProductsPage() {
             {/* Dynamic: Sale settings */}
             {form.canSell && (
               <FormSection title="Sale Settings" color="blue">
-                <FormField label="Selling price *">
+                <FormField label={isPharmacy ? `Price of one ${form.unitOfMeasure || "unit"} *` : "Selling price *"}>
                   <NumberInput step="0.01" min="0" value={form.sellingPrice} onChange={(e) => setForm((f) => ({ ...f, sellingPrice: e.target.value }))} />
                 </FormField>
                 <FormField label="Sales unit" hint="Unit used when selling (optional, defaults to base unit)">
-                  <Input value={form.salesUnit} onChange={(e) => setForm((f) => ({ ...f, salesUnit: e.target.value }))} maxLength={50} placeholder="e.g. piece" />
+                  <Select value={form.salesUnit || "__none__"} onValueChange={(v) => {
+                    setForm((f) => ({ ...f, salesUnit: v === "__none__" ? "" : v }))
+                  }}>
+                    <SelectTrigger><SelectValue placeholder="e.g. piece" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Same as base unit —</SelectItem>
+                      {/* The same unit list as the poultry side (lib/units.ts). */}
+                      {unitOptions(form.salesUnit).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <div className="flex gap-1.5 mt-1.5">
+                    <Input className="h-8 text-xs" placeholder="New sales unit" maxLength={50} value={newSalesUnit} onChange={(e) => setNewSalesUnit(e.target.value)} />
+                    <Button type="button" size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={!newSalesUnit.trim()} onClick={async () => {
+                      const name = newSalesUnit.trim()
+                      setForm((f) => ({ ...f, salesUnit: name }))
+                      setNewSalesUnit("")
+                      await addSalesUnitToList(name)
+                    }}>
+                      <Plus className="h-3 w-3 mr-1" /> Add
+                    </Button>
+                  </div>
                 </FormField>
                 <FormField label="Wholesale price (optional)">
                   <NumberInput step="0.01" min="0" value={form.wholesalePrice} onChange={(e) => setForm((f) => ({ ...f, wholesalePrice: e.target.value }))} />
@@ -840,6 +975,19 @@ export default function GenericProductsPage() {
                 <NumberInput step="0.01" min="0" value={form.minimumStockAlert} onChange={(e) => setForm((f) => ({ ...f, minimumStockAlert: e.target.value }))} />
               </FormField>
             </FormSection>
+
+            {/* 515 Pharmacy: medicine details, packs and the opening stock's batch + expiry */}
+            {isPharmacy && form.canSell && (
+              <PharmacyProductFields
+                value={medForm}
+                onChange={(patch) => setMedForm((m) => ({ ...m, ...patch }))}
+                baseUnit={form.unitOfMeasure}
+                isNew={editingId == null}
+                productId={editingId}
+                openingStock={Number(form.openingStock) || 0}
+                shopType={shopType}
+              />
+            )}
 
             {/* Advanced (collapsible) */}
             <div>

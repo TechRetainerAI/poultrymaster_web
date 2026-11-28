@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { usePermissions } from "@/hooks/use-permissions"
+import { applyPageAccess } from "@/lib/iam/nav-access"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
@@ -65,6 +66,7 @@ import {
   PlayCircle,
   PawPrint,
   Compass,
+  LifeBuoy,
 } from "lucide-react"
 import { InventoryLogo } from "@/components/auth/logo"
 import { useAlertsStore, type AlertItem } from "@/lib/store/alerts-store"
@@ -81,7 +83,7 @@ import { buildPoultryNavConfig } from "@/lib/nav/poultry-nav-config"
 import { buildWaterNavConfig } from "@/lib/nav/water-nav-config"
 import { buildHotelNavConfig } from "@/lib/nav/hotel-nav-config"
 import { buildRestaurantNavConfig } from "@/lib/nav/restaurant-nav-config"
-import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
+import { buildGenericNavConfig, genericQuickLinksNav } from "@/lib/nav/generic-nav-config"
 import { buildLivestockNavConfig, navSectionHasRows } from "@/lib/nav/livestock-nav-config"
 import { useLivestockFeatures } from "@/hooks/use-livestock-species"
 import { useQuickLinkHrefs } from "@/lib/store/quick-links-store"
@@ -317,6 +319,10 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
   // Generic sidebar: built from the shared nav config so the sidebar and
   // top-nav always agree on labels and visibility.
   const genericNav = useMemo(() => buildGenericNavConfig(genericModules, permissions), [genericModules, permissions])
+  const genericQuickNav = useMemo(
+    () => (isGeneric ? genericQuickLinksNav(genericNav, quickLinkHrefs, genericModules.industry === "School") : null),
+    [isGeneric, genericNav, quickLinkHrefs, genericModules.industry],
+  )
   const isSchool = genericModules.industry === "School"
   const isSub = genericModules.isSubscriptionBusiness
 
@@ -429,6 +435,9 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
     badge?: number,
     alertOnBadge = false
   ) => {
+    // Page access: the sidebar keeps its own copies of some rows, so every row
+    // is checked here with the same rule as the page guard.
+    if (!isButton && item.href && !permissions.canOpen(item.href)) return null
     const isActive =
       pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))
     const Icon = item.icon
@@ -508,7 +517,8 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
     )
   }
 
-  const renderGroup = (title: string, items: SidebarItem[], groupKey: string) => {
+  const renderGroup = (title: string, allItems: SidebarItem[], groupKey: string) => {
+    const items = allItems.filter((i) => !i.href || permissions.canOpen(i.href))
     // A group whose every item was filtered out by permissions renders nothing —
     // otherwise a staff member without, say, Deliveries sees a bare "DELIVERY"
     // heading with an empty body under it.
@@ -594,9 +604,10 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
   const sidebarAccent: NavAccent = isWater ? "sky" : isGeneric ? "emerald" : isHotel ? "violet" : isRestaurant ? "rose" : isLivestock ? "amber" : "orange"
 
   const renderMenu = (
-    label: string, Icon: any, groups: MegaMenuGroup[], menuKey: string,
+    label: string, Icon: any, allGroups: MegaMenuGroup[], menuKey: string,
     panel: MenuPanel, inlineLead: SidebarGroup[] = [],
   ) => {
+    const groups = applyPageAccess(allGroups, permissions)
     if (isDesktop) {
       return (
         <SidebarFlyoutMenu
@@ -900,6 +911,12 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
             {/* Generic Company — same flyout-menu pattern as Water/Hotel/Restaurant.
                 Groups come from buildGenericNavConfig, accent is emerald. */}
             <div className="space-y-1">
+              {/* Setup first, right after the Dashboard. */}
+              {genericNav.setup.length > 0 && renderMenu(
+                "Setup", Settings, genericNav.setup, "menu:genericSetup", {
+                  blurb: "Company profile, finance, delivery and your team.",
+                  columns: 2,
+                })}
               {genericNav.catalog.length > 0 && renderMenu(
                 "Operations", ShoppingBag, genericNav.catalog, "menu:genericCatalog", {
                   blurb: genericNav.catalog.length > 2
@@ -944,11 +961,16 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
                   blurb: "Profit & loss, cash flow, expense, sales, inventory and balance reports.",
                   columns: 2,
                 })}
-              {genericNav.setup.length > 0 && renderMenu(
-                "Setup", Settings, genericNav.setup, "menu:genericSetup", {
-                  blurb: "Company profile, finance, delivery and your team.",
-                  columns: 2,
-                })}
+              {renderMenu("Quick Links", Star, [{
+                key: "quick",
+                label: "Quick Links",
+                items: [
+                  ...genericQuickNav!.quickLinks.items.map((i) => ({ id: i.href, title: i.label, icon: i.icon, href: i.href })),
+                  { id: "customise", title: "Customise…", icon: Settings, onClick: () => setCustomiseOpen(true) },
+                ],
+              }], "menu:genericQuickLinks", {
+                blurb: "The pages you open most days.", columns: 1,
+              })}
               {genericNav.admin.length > 0 && renderMenu(
                 permissions.isStaff ? "Staff" : "Admin", Settings, genericNav.admin, "menu:genericAdmin", {
                   blurb: "Account settings.",
@@ -1073,6 +1095,7 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
             below System so help is one click away, in the SAME order as inside
             the System menu (lib/nav/poultry-nav-config.ts). Poultry only, since
             they teach the poultry screens. */}
+        {poultryNav && renderNavItem({ href: "/support", label: "Support", icon: LifeBuoy })}
         {poultryNav && renderNavItem({ href: "/poultry-setup-guide", label: "Setup Guide", icon: Compass })}
         {poultryNav && renderNavItem({ href: "/help", label: "Help Center", icon: HelpCircle })}
         {poultryNav && renderNavItem({ href: "/poultry-videos", label: "Support Videos", icon: PlayCircle })}
@@ -1160,11 +1183,11 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
       {/* ONE dialog for the rail. sidebarContent is rendered twice -- the
           mobile drawer and the desktop rail -- so a dialog inside it would be
           mounted twice over one piece of open state. */}
-      {(poultryNav || waterNav) && (
+      {(poultryNav || waterNav || genericQuickNav) && (
         <QuickLinksDialog
           open={customiseOpen}
           onOpenChange={setCustomiseOpen}
-          nav={(poultryNav ?? waterNav)!}
+          nav={(poultryNav ?? waterNav ?? genericQuickNav)!}
         />
       )}
     </>

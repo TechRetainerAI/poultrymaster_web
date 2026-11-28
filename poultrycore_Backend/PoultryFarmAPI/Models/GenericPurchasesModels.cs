@@ -296,6 +296,14 @@ namespace PoultryFarmAPIWeb.Models
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
 
+        /// <summary>500: set when the purchase was reversed (status is then Cancelled). List only.</summary>
+        public int? PurchaseReversalId { get; set; }
+        public string? ReversalNumber { get; set; }
+        /// <summary>520: Edit &amp; repost -- the reversed purchase this one replaces. List only.</summary>
+        public int? CorrectsPurchaseId { get; set; }
+        /// <summary>520: on a reversed purchase, the live purchase that reposts it (null = it can still be reposted). List only.</summary>
+        public int? CorrectedByPurchaseId { get; set; }
+
         public List<GenericPurchaseItemModel> Items { get; set; } = new();
     }
 
@@ -341,12 +349,31 @@ namespace PoultryFarmAPIWeb.Models
 
         [MinLength(1, ErrorMessage = "Purchase must have at least one item.")]
         public List<GenericPurchaseItemModel> Items { get; set; } = new();
+
+        /// <summary>520: Edit &amp; repost -- the reversed purchase this new one replaces (linked in the same transaction).</summary>
+        public int? CorrectsPurchaseId { get; set; }
     }
 
     public class GenericPurchaseCancelRequest
     {
         [StringLength(500)]
         public string? Reason { get; set; }
+    }
+
+    /// <summary>500: reverse an approved purchase (the shared Reverse Purchase dialog).</summary>
+    public class GenericPurchaseReverseRequest
+    {
+        public string? FarmId { get; set; }
+        public string? UserId { get; set; }
+        public string? ReasonCode { get; set; }
+        [StringLength(500)]
+        public string? Reason { get; set; }
+        /// <summary>Per money line ("entry" | "sp:{paymentId}"): KeepAsCredit | Refund.</summary>
+        public Dictionary<string, string>? PaymentHandling { get; set; }
+        /// <summary>The preview's fingerprint; refused (409, stale) if the purchase changed since.</summary>
+        public string? ExpectedFingerprint { get; set; }
+        /// <summary>A retried request returns the reversal it already made.</summary>
+        public string? IdempotencyKey { get; set; }
     }
 
     // =========================================================================
@@ -419,6 +446,13 @@ namespace PoultryFarmAPIWeb.Models
         public string? SourceType { get; set; }        // read only: set when another page made it
         public string? CashAccountName { get; set; }   // read only
         public decimal PaymentsApplied { get; set; }   // read only: applied by supplier payments
+        /// <summary>505: set when the expense was reversed (504; status is then Cancelled). List only.</summary>
+        public int? ExpenseReversalId { get; set; }
+        public string? ReversalNumber { get; set; }
+        /// <summary>520: Edit &amp; repost -- the reversed expense this one replaces. Write: linked in the same transaction.</summary>
+        public int? CorrectsExpenseId { get; set; }
+        /// <summary>520: on a reversed expense, the live expense that reposts it (null = it can still be reposted). Read only.</summary>
+        public int? CorrectedByExpenseId { get; set; }
     }
 
     public class GenericExpenseDeleteRequest

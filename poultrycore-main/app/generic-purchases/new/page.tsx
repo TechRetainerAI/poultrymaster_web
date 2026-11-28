@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowLeft, CheckCircle2, Loader2, Package, Plus, X } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Package, Plus, RotateCcw, X } from "lucide-react"
 import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
@@ -21,10 +21,13 @@ import type { ProjectSplit } from "@/lib/api/generic-projects"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
+import { useGenericModules } from "@/hooks/use-generic-modules"
 import {
-  approvePurchase, createPurchase, getCashAccounts, getProducts, getPurchase, getSuppliers, getUomConversions, updatePurchase,
+  approvePurchase, createPurchase, getCashAccounts, getProducts, getPurchase, getSuppliers, getUnitsOfMeasure, getUomConversions, updatePurchase,
   type GenericCashAccount, type GenericProduct, type GenericSupplier, type GenericUomConversion,
 } from "@/lib/api/generic"
+import { DEFAULT_UNITS } from "@/lib/generic/default-units"
+import { getPurchaseBatches, setPurchaseBatches } from "@/lib/api/generic-pharmacy"
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit", "Mixed"]
 
@@ -44,9 +47,12 @@ type Row = {
   unitFactor: number
   /** 483: this line's own project split; null = follows "Related project". */
   projects?: ProjectSplit[] | null
+  /** 515: batch number and expiry of what arrived on this line (products that track expiry). */
+  batchNumber: string
+  expiryDate: string
 }
 
-const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1 })
+const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "" })
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const fmtQty = (n: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(n)
@@ -61,8 +67,10 @@ function baseUnitOf(p?: GenericProduct | null) {
  * Units a product can be bought in, from its setup: the base unit, its purchase and
  * sales units, and every conversion to or from the base unit (product-specific first,
  * then farm-wide). factor = base units in one of that unit; null = not known yet.
+ * After those come every other unit (the company's saved units, then the general
+ * list) so the buyer can switch unit at the point of purchase.
  */
-function unitOptionsFor(p: GenericProduct | undefined, conversions: GenericUomConversion[]) {
+function unitOptionsFor(p: GenericProduct | undefined, conversions: GenericUomConversion[], allUnits: string[] = []) {
   const base = baseUnitOf(p)
   const out: { unit: string; factor: number | null }[] = [{ unit: base, factor: 1 }]
   const add = (unit: string | null | undefined, factor: number | null) => {
@@ -82,6 +90,8 @@ function unitOptionsFor(p: GenericProduct | undefined, conversions: GenericUomCo
   }
   add(p?.purchaseUnit, null)
   add(p?.salesUnit, null)
+  for (const u of allUnits) add(u, null)
+  for (const u of DEFAULT_UNITS) add(u, null)
   return out
 }
 
@@ -90,6 +100,7 @@ export default function NewGenericPurchasePage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const { toast } = useToast()
+  const isPharmacy = useGenericModules().industry === "Pharmacy"
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -97,8 +108,13 @@ export default function NewGenericPurchasePage() {
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
   const [conversions, setConversions] = useState<GenericUomConversion[]>([])
+  /** The company's saved units of measure (names). */
+  const [companyUnits, setCompanyUnits] = useState<string[]>([])
   /** Set when the page edits an existing Draft (?edit=<id>). */
   const [editId, setEditId] = useState<number | null>(null)
+  /** 520: Edit & repost (?corrects=<reversed purchase>) -- the new purchase is linked to it on save. */
+  const [correctsId, setCorrectsId] = useState<number | null>(null)
+  const [correctsNumber, setCorrectsNumber] = useState<string | null>(null)
   /** Once the user types their own "Amount paid now", it stops following the total. */
   const [paidTouched, setPaidTouched] = useState(false)
 
@@ -133,22 +149,34 @@ export default function NewGenericPurchasePage() {
     ;(async () => {
       try {
         const editParam = Number(new URLSearchParams(window.location.search).get("edit")) || null
+        const correctsParam = editParam ? null : (Number(new URLSearchParams(window.location.search).get("corrects")) || null)
+        const loadId = editParam ?? correctsParam
         setProjectId(projectIdFromQuery(window.location.search))
         const [ss, ps, as, cs, existing] = await Promise.all([
           getSuppliers(), getProducts(), getCashAccounts(),
           getUomConversions().catch(() => [] as GenericUomConversion[]),
-          editParam ? getPurchase(editParam) : Promise.resolve(null),
+          loadId ? getPurchase(loadId) : Promise.resolve(null),
         ])
         if (cancelled) return
+        getUnitsOfMeasure()
+          .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
+          .catch(() => {})
         setSuppliers(ss); setProducts(ps); setCashAccounts(as); setConversions(cs ?? [])
-        if (editParam) {
-          if (!existing) throw new Error(`Purchase #${editParam} was not found.`)
-          if (existing.status !== "Draft") {
+        if (loadId) {
+          if (!existing) throw new Error(`Purchase #${loadId} was not found.`)
+          if (editParam && existing.status !== "Draft") {
             toast({ title: `Purchase #${editParam} is ${existing.status}`, description: "Only a Draft purchase can be edited.", variant: "destructive" })
             router.replace("/generic-inventory?tab=purchases")
             return
           }
-          setEditId(editParam)
+          // 520: only a reversed purchase (status Cancelled once reversed) is reposted.
+          if (correctsParam && existing.status !== "Cancelled") {
+            toast({ title: `Purchase #${correctsParam} is ${existing.status}`, description: "Only a reversed purchase can be reposted. Reverse it first.", variant: "destructive" })
+            router.replace("/generic-inventory?tab=purchases")
+            return
+          }
+          if (editParam) setEditId(editParam)
+          if (correctsParam) { setCorrectsId(correctsParam); setCorrectsNumber((existing as any).reversalNumber ?? null) }
           setHeader({
             purchaseDate: String(existing.purchaseDate ?? "").slice(0, 10),
             genericSupplierId: existing.genericSupplierId ? String(existing.genericSupplierId) : "",
@@ -171,11 +199,17 @@ export default function NewGenericPurchasePage() {
             discountAmount: Number(i.discountAmount) || 0,
             purchaseUnit: i.purchaseUnit ?? "",
             unitFactor: Number(i.unitFactor) || 1,
+            batchNumber: "",
+            expiryDate: "",
           })))
+          // 515: batch details saved on the Draft's lines (same order).
+          getPurchaseBatches(loadId)
+            .then((bs) => { if (!cancelled) setRows((rs) => rs.map((r, k) => ({ ...r, batchNumber: bs[k]?.batchNumber ?? "", expiryDate: bs[k]?.expiryDate ? String(bs[k].expiryDate).slice(0, 10) : "" }))) })
+            .catch(() => {})
           // The saved project split, line by line.
           const lineIds = (existing.items ?? []).map((i) => i.genericPurchaseItemId).filter((x): x is number => !!x)
           if (lineIds.length === (existing.items ?? []).length) {
-            const pr = await loadDocumentProjects("Purchase", editParam, lineIds)
+            const pr = await loadDocumentProjects("Purchase", loadId, lineIds)
             if (!cancelled) {
               setProjectId(pr.projectId)
               setRows((rs) => rs.map((r, k) => ({ ...r, projects: pr.lines[k] ?? null })))
@@ -223,9 +257,10 @@ export default function NewGenericPurchasePage() {
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
     if (!p) { updateRow(idx, { genericProductId: undefined, description: "", purchaseUnit: "", unitFactor: 1 }); return }
-    // Start on the product's purchase unit when setup knows how many base units it holds.
-    const opts = unitOptionsFor(p, conversions)
-    const pick = opts.find((o) => p.purchaseUnit && same(o.unit, p.purchaseUnit) && o.factor != null) ?? opts[0]
+    // Start on the unit chosen in product setup: the purchase unit, else the base unit.
+    // The buyer can switch to any other unit on the line.
+    const opts = unitOptionsFor(p, conversions, companyUnits)
+    const pick = opts.find((o) => p.purchaseUnit && same(o.unit, p.purchaseUnit)) ?? opts[0]
     const factor = pick.factor ?? 1
     updateRow(idx, {
       genericProductId: p.genericProductId,
@@ -240,10 +275,10 @@ export default function NewGenericPurchasePage() {
   const onPickUnit = (idx: number, unit: string) => {
     const r = rows[idx]
     const p = productOf(r)
-    const opts = unitOptionsFor(p, conversions)
+    const opts = unitOptionsFor(p, conversions, companyUnits)
     const o = opts.find((x) => x.unit === unit) ?? opts[0]
     const isBase = o.unit === opts[0].unit
-    const factor = o.factor ?? (isBase ? 1 : r.unitFactor > 0 && r.unitFactor !== 1 ? r.unitFactor : 1)
+    const factor = o.factor ?? 1
     updateRow(idx, {
       purchaseUnit: isBase ? "" : o.unit,
       unitFactor: factor,
@@ -253,7 +288,7 @@ export default function NewGenericPurchasePage() {
 
   const unitCell = (r: Row, idx: number, h: string) => {
     const p = productOf(r)
-    const opts = unitOptionsFor(p, conversions)
+    const opts = unitOptionsFor(p, conversions, companyUnits)
     const base = opts[0].unit
     const current = r.purchaseUnit || base
     const isBase = !r.purchaseUnit || same(r.purchaseUnit, base)
@@ -272,7 +307,8 @@ export default function NewGenericPurchasePage() {
           </SelectContent>
         </Select>
         {p && !isBase && (
-          <div className="flex items-center gap-1 text-[11px] text-slate-500 whitespace-nowrap">
+          <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${opts.find((o) => o.unit === current)?.factor == null ? "text-amber-700" : "text-slate-500"}`}
+            title={opts.find((o) => o.unit === current)?.factor == null ? `Setup does not say how many ${base} are in one ${current}. Enter it so stock goes up by the right amount.` : undefined}>
             1 {current} =
             <NumberInput className="h-6 w-16 px-1 text-right text-[11px]" step="0.001" min="0" value={r.unitFactor}
               onChange={(e) => updateRow(idx, { unitFactor: Number(e.target.value) || 0 })} />
@@ -294,6 +330,20 @@ export default function NewGenericPurchasePage() {
       <div className="text-[11px] text-slate-500 mt-1">
         {fmtQty(r.quantity)} {unit} × {fmt(r.unitCost)} per {unit}
         {p.trackInventory !== false && <> → <strong className="text-slate-700">{fmtQty(stockQty)} {base}</strong> into stock</>}
+      </div>
+    )
+  }
+
+  /** 515: batch no. + expiry under a line, for products that track expiry (medicines). */
+  const batchCell = (r: Row, idx: number) => {
+    const p = productOf(r)
+    if (!p || !p.trackExpiry) return null
+    return (
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <Input className="h-8 text-xs" placeholder="Batch no." maxLength={80} value={r.batchNumber}
+          onChange={(e) => updateRow(idx, { batchNumber: e.target.value })} />
+        <Input className="h-8 text-xs" type="date" title="Expiry date" value={r.expiryDate}
+          onChange={(e) => updateRow(idx, { expiryDate: e.target.value })} />
       </div>
     )
   }
@@ -325,6 +375,12 @@ export default function NewGenericPurchasePage() {
       toast({ title: "Say how many base units one purchase unit holds", description: `${badUnit.description}: fill in "1 ${badUnit.purchaseUnit} = ..." under the unit.`, variant: "destructive" })
       return
     }
+    // 515: a medicine's stock is only safe to sell with its expiry known.
+    const noExpiry = isPharmacy ? keptRows.find((r) => productOf(r)?.trackExpiry && !r.expiryDate) : undefined
+    if (noExpiry) {
+      toast({ title: "Enter the expiry date", description: `${noExpiry.description || "A line"}: type the expiry date printed on the pack, under the item.`, variant: "destructive" })
+      return
+    }
     if (totals.balance > 0 && !header.genericSupplierId) {
       toast({ title: "Credit purchase requires a supplier", variant: "destructive" })
       return
@@ -351,8 +407,28 @@ export default function NewGenericPurchasePage() {
       if (editId) {
         await updatePurchase(editId, input)
       } else {
-        const created = await createPurchase(input)
+        const created = await createPurchase({ ...input, correctsPurchaseId: correctsId })
         savedId = created?.genericPurchaseId ?? null
+      }
+      // 515: batch no. / expiry per line, saved on the Draft before it is approved
+      // (approving turns them into batches). Lines go in the same order as `items`.
+      if (savedId && (editId || keptRows.some((r) => r.batchNumber.trim() || r.expiryDate))) {
+        try {
+          await setPurchaseBatches(savedId, keptRows.map((r) => ({
+            genericProductId: r.genericProductId!,
+            batchNumber: r.batchNumber.trim() || null,
+            expiryDate: r.expiryDate || null,
+          })))
+        } catch (e: any) {
+          // The purchase itself is saved; stop before approving so the batches are not lost.
+          toast({ title: `Purchase #${savedId} saved as Draft, but its batch details were not`, description: e?.message ?? String(e), variant: "destructive" })
+          setSaving(false)
+          if (!editId) {
+            setEditId(savedId)
+            window.history.replaceState(null, "", `/generic-purchases/new?edit=${savedId}`)
+          }
+          return
+        }
       }
     } catch (e: any) {
       toast({ title: editId ? "Could not save purchase" : "Could not create purchase", description: e?.message ?? String(e), variant: "destructive" })
@@ -389,9 +465,21 @@ export default function NewGenericPurchasePage() {
             <ArrowLeft className="h-3 w-3 mr-1" /> Back to purchases
           </Link>
           <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2 mb-4">
-            <Package className="h-6 w-6 text-orange-600" /> {editId ? `Edit purchase #${editId}` : "New purchase"}
+            {correctsId && !editId
+              ? <><RotateCcw className="h-6 w-6 text-blue-600" /> Edit &amp; repost purchase #{correctsId}</>
+              : <><Package className="h-6 w-6 text-orange-600" /> {editId ? `Edit purchase #${editId}` : "New purchase"}</>}
             {editId && <span className="text-xs font-medium rounded bg-slate-100 text-slate-600 px-2 py-0.5">Draft</span>}
           </h1>
+          {correctsId && !editId && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+              <span>
+                Purchase #{correctsId}{correctsNumber ? ` (${correctsNumber})` : ""} was reversed. It is filled in below: fix what was wrong and save.
+                The new purchase is a Draft linked to it. If the money paid was kept as supplier credit, set Amount paid now to 0
+                and apply the credit from Supplier Payments.
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setCorrectsId(null)}>Save as an unlinked purchase</Button>
+            </div>
+          )}
 
           {loading ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
@@ -481,7 +569,7 @@ export default function NewGenericPurchasePage() {
                           const line = r.quantity * r.unitCost - r.discountAmount
                           return (
                             <TableRow key={idx}>
-                              <TableCell>
+                              <TableCell className="align-top">
                                 <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
                                   <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
                                   <SelectContent>
@@ -493,6 +581,7 @@ export default function NewGenericPurchasePage() {
                                   </SelectContent>
                                 </Select>
                                 {lineHint(r)}
+                                {batchCell(r, idx)}
                                 <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                   headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}
                                   wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitCost - r.discountAmount}
@@ -500,10 +589,10 @@ export default function NewGenericPurchasePage() {
                               </TableCell>
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.001" min="0" value={r.quantity} onChange={(e) => updateRow(idx, { quantity: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top">{unitCell(r, idx, "h-8")}</TableCell>
-                              <TableCell><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.unitCost} onChange={(e) => updateRow(idx, { unitCost: Number(e.target.value) || 0 })} /></TableCell>
-                              <TableCell><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
-                              <TableCell className="text-right font-semibold">{fmt(line)}</TableCell>
-                              <TableCell><Button size="icon" variant="ghost" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}><X className="h-4 w-4 text-rose-600" /></Button></TableCell>
+                              <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.unitCost} onChange={(e) => updateRow(idx, { unitCost: Number(e.target.value) || 0 })} /></TableCell>
+                              <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
+                              <TableCell className="align-top text-right font-semibold leading-8">{fmt(line)}</TableCell>
+                              <TableCell className="align-top"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}><X className="h-4 w-4 text-rose-600" /></Button></TableCell>
                             </TableRow>
                           )
                         })}
@@ -529,6 +618,7 @@ export default function NewGenericPurchasePage() {
                                 </SelectContent>
                               </Select>
                               {lineHint(r)}
+                              {batchCell(r, idx)}
                               <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                 headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}
                                 wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitCost - r.discountAmount}

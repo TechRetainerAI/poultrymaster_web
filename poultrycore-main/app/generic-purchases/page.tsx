@@ -10,22 +10,32 @@ import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { Check, Loader2, Package, Pencil, Plus, ArrowLeft } from "lucide-react"
+import { Check, Loader2, Package, Pencil, Plus, ArrowLeft, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
 import { approvePurchase, getPurchases, type GenericPurchase } from "@/lib/api/generic"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
+import { usePagination } from "@/hooks/use-pagination"
+import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { useProjectLabels } from "@/hooks/use-project-labels"
+import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
 const STATUS_FILTERS = ["All", "Draft", "Approved", "Cancelled"] as const
+
+function StatusBadge({ p }: { p: GenericPurchase }) {
+  if (p.purchaseReversalId) return <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600">Reversed</Badge>
+  return <Badge className={badgeClass(p.status)}>{p.status}</Badge>
+}
 
 function badgeClass(s: string) {
   switch (s) {
@@ -35,6 +45,9 @@ function badgeClass(s: string) {
   }
 }
 
+// Same rule as the Purchases tab on Inventory: something still owed on a live purchase.
+const isUnpaid = (p: GenericPurchase) => p.status !== "Cancelled" && (p.balance ?? 0) > 0
+
 function GenericPurchasesPageInner() {
   const router = useRouter()
   const sp = useSearchParams()
@@ -43,10 +56,14 @@ function GenericPurchasesPageInner() {
   const logout = useLogout()
   const fmt = useFmt()
   const { toast } = useToast()
+  const permissions = usePermissions()
+  const canCreate = permissions.can("generic.purchases.create" as any)
+  const canApprove = permissions.can("generic.purchases.approve" as any)
   const [rows, setRows] = useState<GenericPurchase[]>([])
   const [search, setSearch] = useState("")
   const [dateFrom, setDateFrom] = useState("")
   const [dateTo, setDateTo] = useState("")
+  const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
@@ -73,9 +90,18 @@ function GenericPurchasesPageInner() {
       search, dateFrom, dateTo,
       searchKeys: ["supplierName", "status", "notes"],
       dateKey: "purchaseDate",
-    }).filter((p) => projectLabels.matches(p.genericPurchaseId, projectFilter)),
-    [rows, search, dateFrom, dateTo, projectLabels, projectFilter],
+    })
+      .filter((p) => projectLabels.matches(p.genericPurchaseId, projectFilter))
+      .filter((p) => payFilter === "all" || (payFilter === "unpaid" ? isUnpaid(p) : !isUnpaid(p))),
+    [rows, search, dateFrom, dateTo, projectLabels, projectFilter, payFilter],
   )
+  const [sortKey, setSortKey] = useState<string | null>(null)
+  const [sortDir, setSortDir] = useState<SortDirection>(null)
+  const handleSort = (key: string) => { const n = toggleSort(key, sortKey, sortDir); setSortKey(n.key); setSortDir(n.direction) }
+  const sortedRows = useMemo(() => sortData(visibleRows as any[], sortKey, sortDir) as typeof visibleRows, [visibleRows, sortKey, sortDir])
+  const pg = usePagination(sortedRows, 25)
+
+  const unpaidCount = useMemo(() => rows.filter(isUnpaid).length, [rows])
 
   const onApprove = async (id: number) => {
     try {
@@ -101,26 +127,33 @@ function GenericPurchasesPageInner() {
               </h1>
               <p className="text-sm text-slate-500">{rows.length} purchase(s)</p>
             </div>
-            <Button asChild className="w-full sm:w-auto h-11 sm:h-10"><Link href="/generic-purchases/new"><Plus className="h-4 w-4 mr-1" />New purchase</Link></Button>
+            {canCreate && <Button asChild className="w-full sm:w-auto h-11 sm:h-10"><Link href="/generic-purchases/new"><Plus className="h-4 w-4 mr-1" />New purchase</Link></Button>}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <div className="flex gap-1 flex-wrap">
-              {STATUS_FILTERS.map((s) => (
-                <Button key={s} size="sm" variant={s === status ? "default" : "outline"}
-                  onClick={() => router.replace(s === "All" ? "/generic-purchases" : `/generic-purchases?status=${s}`)}>{s}</Button>
-              ))}
-            </div>
-            <div className="flex-1 min-w-0">
-              <ListFilters
-                search={search} setSearch={setSearch}
-                dateFrom={dateFrom} setDateFrom={setDateFrom}
-                dateTo={dateTo} setDateTo={setDateTo}
-                searchPlaceholder="Search supplier, status or notes"
-                extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} />}
-              />
-            </div>
-          </div>
+          <ListFilters
+            search={search} setSearch={setSearch}
+            dateFrom={dateFrom} setDateFrom={setDateFrom}
+            dateTo={dateTo} setDateTo={setDateTo}
+            searchPlaceholder="Search supplier, status or notes" searchWidthClassName="sm:w-[220px]"
+            leading={<>
+              <Select value={payFilter} onValueChange={(v) => setPayFilter(v as typeof payFilter)}>
+                <SelectTrigger className="w-full sm:w-[150px]" aria-label="Payment state"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All ({rows.length})</SelectItem>
+                  <SelectItem value="unpaid">Unpaid ({unpaidCount})</SelectItem>
+                  <SelectItem value="paid">Paid ({rows.length - unpaidCount})</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={status}
+                onValueChange={(s) => router.replace(s === "All" ? "/generic-purchases" : `/generic-purchases?status=${s}`)}>
+                <SelectTrigger className="w-full sm:w-[150px]" aria-label="Record status"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {STATUS_FILTERS.map((s) => <SelectItem key={s} value={s}>{s === "All" ? "All status" : s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </>}
+            extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />}
+          />
 
           {loading ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
@@ -131,7 +164,8 @@ function GenericPurchasesPageInner() {
             <Card>
               <CardContent className="p-0">
                 <MobileCardList
-                  items={visibleRows}
+                  items={pg.pageItems}
+                  pagination={pg.paginationProps}
                   getKey={(p) => p.genericPurchaseId}
                   primary={(p) => `#${p.genericPurchaseId} · ${p.supplierName ?? "–"}`}
                   secondary={(p) => (
@@ -140,10 +174,11 @@ function GenericPurchasesPageInner() {
                       {p.invoiceNumber && <><span>·</span><span className="text-xs">Inv {p.invoiceNumber}</span></>}
                     </>
                   )}
-                  trailing={(p) => <Badge className={badgeClass(p.status)}>{p.status}</Badge>}
+                  trailing={(p) => <StatusBadge p={p} />}
                   details={(p) => [
                     { label: "Date", value: fmtDateTime(p.purchaseDate, p) },
                     { label: "Supplier", value: p.supplierName ?? "–" },
+                    ...(projectLabels.enabled ? [{ label: PROJECT_COLUMN_TITLE, value: <ProjectLabels labels={projectLabels.labelsOf(p.genericPurchaseId)} /> }] : []),
                     { label: "Invoice", value: p.invoiceNumber ?? "–" },
                     { label: "Total", value: fmt(p.totalAmount) },
                     { label: "Paid", value: fmt(p.amountPaid) },
@@ -151,12 +186,17 @@ function GenericPurchasesPageInner() {
                   ]}
                   actions={(p) => (
                     <>
+                      {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
+                        <Button asChild size="sm" variant="outline" className="flex-1 h-10">
+                          <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-4 w-4 mr-1" /> Edit &amp; repost</Link>
+                        </Button>
+                      )}
                       {p.status === "Draft" && (
                         <Button asChild size="sm" variant="outline" className="flex-1 h-10">
                           <Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="h-4 w-4 mr-1" /> Edit</Link>
                         </Button>
                       )}
-                      {p.status === "Draft" && (
+                      {canApprove && p.status === "Draft" && (
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button size="sm" variant="outline" className="flex-1 h-10 text-emerald-700 border-emerald-200">
@@ -182,38 +222,44 @@ function GenericPurchasesPageInner() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>#</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Supplier</TableHead>
-                          <TableHead>Invoice</TableHead>
-                          <TableHead className="text-right">Total</TableHead>
-                          <TableHead className="text-right">Paid</TableHead>
-                          <TableHead className="text-right">Balance</TableHead>
-                          <TableHead>Status</TableHead>
+                          <SortableHeader label="#" sortKey="genericPurchaseId" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Date" sortKey="purchaseDate" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Supplier" sortKey="supplierName" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          {projectLabels.enabled && <ProjectHead />}
+                          <SortableHeader label="Invoice" sortKey="invoiceNumber" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
+                          <SortableHeader label="Total" sortKey="totalAmount" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                          <SortableHeader label="Paid" sortKey="amountPaid" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                          <SortableHeader label="Balance" sortKey="balance" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} className="text-right" />
+                          <SortableHeader label="Status" sortKey="status" currentSort={sortKey} currentDirection={sortDir} onSort={handleSort} />
                           <TableHead></TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {visibleRows.map((p) => (
+                        {pg.pageItems.map((p) => (
                           <TableRow key={p.genericPurchaseId}>
                             <TableCell>
                               <Link href={`/generic-purchases/${p.genericPurchaseId}`} className="text-emerald-700 underline">#{p.genericPurchaseId}</Link>
-                              {projectLabels.labelOf(p.genericPurchaseId) && <div className="text-[11px] text-indigo-700">{projectLabels.labelOf(p.genericPurchaseId)}</div>}
                             </TableCell>
                             <TableCell>{fmtDateTime(p.purchaseDate, p)}</TableCell>
                             <TableCell>{p.supplierName ?? "–"}</TableCell>
+                            {projectLabels.enabled && <ProjectCell labels={projectLabels.labelsOf(p.genericPurchaseId)} />}
                             <TableCell>{p.invoiceNumber ?? "–"}</TableCell>
                             <TableCell className="text-right">{fmt(p.totalAmount)}</TableCell>
                             <TableCell className="text-right">{fmt(p.amountPaid)}</TableCell>
                             <TableCell className={`text-right ${p.balance > 0 ? "text-rose-700 font-semibold" : ""}`}>{fmt(p.balance)}</TableCell>
-                            <TableCell><Badge className={badgeClass(p.status)}>{p.status}</Badge></TableCell>
+                            <TableCell><StatusBadge p={p} /></TableCell>
                             <TableCell>
+                              {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
+                                <Button asChild size="sm" variant="outline" className="mr-1.5" title="Enter this purchase again, corrected">
+                                  <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-3 w-3 mr-1" />Edit &amp; repost</Link>
+                                </Button>
+                              )}
                               {p.status === "Draft" && (
                                 <Button asChild size="sm" variant="outline" className="mr-1.5">
                                   <Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="h-3 w-3 mr-1" />Edit</Link>
                                 </Button>
                               )}
-                              {p.status === "Draft" && (
+                              {canApprove && p.status === "Draft" && (
                                 <AlertDialog>
                                   <AlertDialogTrigger asChild>
                                     <Button size="sm" variant="default" className="bg-emerald-600 hover:bg-emerald-700"><Check className="h-3 w-3 mr-1" />Approve</Button>

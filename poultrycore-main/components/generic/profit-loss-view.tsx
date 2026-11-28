@@ -69,7 +69,7 @@ type Section = Entry["section"]
 /** One statement line: every entry of one section + line, summed. */
 type Line = { section: Section; lineKey: string; lineLabel: string; amount: number; entryCount: number; entries: Entry[] }
 
-type DrillKind = "revenue" | "inventory" | "depreciation" | "financing" | "capital" | "expenses"
+type DrillKind = "revenue" | "inventory" | "depreciation" | "financing" | "capital" | "expenses" | "cogs"
 type DrillRow = { left: string; mid?: string; right?: string; amount: number; note?: string }
 
 /** The same kinds and colours Poultry's drilldown uses. */
@@ -77,7 +77,7 @@ function drillKindFor(line: Line): DrillKind {
   if (line.section === "revenue") return "revenue"
   if (line.section === "capital") return "capital"
   if (line.section === "owner" || line.section === "borrowing") return "financing"
-  if (line.section === "direct") return "inventory"
+  if (line.section === "direct") return line.lineKey === "Cost of goods sold" ? "cogs" : "inventory"
   if (line.section === "other") return line.lineKey === "Depreciation" ? "depreciation" : "financing"
   return "expenses"
 }
@@ -85,11 +85,12 @@ function drillKindFor(line: Line): DrillKind {
 /** Generic's entries carry a description and a reference, so those are the two text columns. */
 const DRILL_COLUMNS: Record<DrillKind, { mid: string; right: string; blurb: string }> = {
   revenue: { mid: "Customer", right: "Reference", blurb: "Every sale behind this figure." },
-  inventory: { mid: "Detail", right: "Reference", blurb: "Every sale or stock write-off behind this figure, at its recorded cost." },
+  inventory: { mid: "Detail", right: "Reference", blurb: "Stock bought in this period. On cash-basis it is a direct cost the day it is purchased." },
   depreciation: { mid: "Description", right: "Reference", blurb: "Each depreciation charge for the period." },
   financing: { mid: "Detail", right: "Reference", blurb: "Every entry behind this figure. None of it is profit." },
   capital: { mid: "Asset", right: "Reference", blurb: "What was bought. It is an asset, not an expense." },
   expenses: { mid: "Description", right: "Reference", blurb: "Every expense behind this figure." },
+  cogs: { mid: "Customer", right: "Reference", blurb: "The recorded cost of the stock you SOLD this period. Shown for reference only — it is NOT deducted from profit, because your purchases already are (cash-basis)." },
 }
 
 const DRILL_TONES: Record<DrillKind, {
@@ -113,17 +114,21 @@ const DRILL_TONES: Record<DrillKind, {
   capital:      { band: "bg-sky-50 text-sky-900", border: "border-sky-200",
                   amount: "text-sky-700", rail: "border-l-sky-400",
                   divide: "divide-sky-200", row: "border-sky-200", label: "Not an expense" },
+  cogs:         { band: "bg-slate-50 text-slate-900", border: "border-slate-200",
+                  amount: "text-slate-700", rail: "border-l-slate-400",
+                  divide: "divide-slate-200", row: "border-slate-200", label: "Reference only" },
 }
 
 /** Interest and fees are a financing COST, so "other" holds them beside depreciation (as on Poultry). */
 const LINE_ORDER: Partial<Record<Section, string[]>> = {
   revenue: ["Sales", "Subscription income"],
-  direct: ["Cost of goods sold", "Stock losses"],
+  direct: ["Inventory purchases", "Cost of goods sold", "Stock losses"],
   operating: ["Payroll"],
   other: ["Depreciation", "Loan interest", "Loan fees"],
   owner: ["Owner contributions", "Owner draws"],
   borrowing: ["Loan proceeds", "Principal repaid"],
   capital: ["Asset purchases"],
+  cogsmemo: ["Cost of goods sold"],
 }
 
 function drillDate(v: string) {
@@ -762,7 +767,7 @@ const SECTION_TONES = {
   violet: { head: "bg-violet-50 text-violet-800", total: "bg-violet-50/60", border: "border-violet-200" },
 } as const
 
-function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negative, tone, className }: {
+function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negative, tone, className, refLine, refNote }: {
   title: string
   lines: Line[]
   totalLabel: string
@@ -772,6 +777,9 @@ function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negati
   negative?: boolean
   tone: keyof typeof SECTION_TONES
   className?: string
+  /** A line shown below the total for reference only — NOT added to the total. */
+  refLine?: Line
+  refNote?: string
 }) {
   const t = SECTION_TONES[tone]
   const money = (n: number) => (negative ? `(${gh(n)})` : gh(n))
@@ -807,6 +815,22 @@ function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negati
         <span className="text-sm font-semibold text-slate-900">{totalLabel}</span>
         <span className="ml-auto text-sm font-semibold tabular-nums text-slate-900">{money(totalAmount)}</span>
       </div>
+      {refLine && refLine.amount !== 0 && (
+        <div className="shrink-0 border-t-2 border-dashed border-slate-300 bg-slate-50 px-3 py-2">
+          <button type="button" onClick={() => onOpen(refLine)}
+                  className="flex w-full items-center gap-1.5 text-left transition-colors hover:bg-slate-100">
+            <span className="inline-flex min-w-0 items-center gap-1 text-sm text-slate-700">
+              <span>{refLine.lineLabel}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            </span>
+            <span className="shrink-0 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
+              Reference
+            </span>
+            <span className="ml-auto shrink-0 text-sm tabular-nums text-slate-700">{gh(refLine.amount)}</span>
+          </button>
+          {refNote && <p className="mt-1 text-[11px] leading-snug text-slate-500">{refNote}</p>}
+        </div>
+      )}
     </div>
   )
 }

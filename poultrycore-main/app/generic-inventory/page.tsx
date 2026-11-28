@@ -14,7 +14,7 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { FormSection, FormField } from "@/components/ui/form-section"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
@@ -31,8 +31,11 @@ import { ReasonSelect } from "@/components/ui/reason-select"
 import {
   Plus, Pencil, Loader2, Box, ShoppingCart, Trash2, Wallet, AlertTriangle,
   History, Check, Package, ArrowUpCircle, ArrowDownCircle,
-  Boxes, ExternalLink, ArrowLeft,
+  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw,
 } from "lucide-react"
+import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
+import { getUserContext } from "@/lib/api/config"
+import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -52,6 +55,8 @@ import {
 } from "@/lib/api/generic"
 import { ReservedStockNote, useReservedStock } from "@/components/generic/projects/reserved-stock-note"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
+import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
+import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
 // ---- Shared building blocks (mirrors poultry-supply-purchases) ----------------
@@ -83,25 +88,6 @@ function Kpi({ icon, label, value, sub, tone, onClick, title }: {
   return onClick
     ? <button type="button" title={title} onClick={onClick} className={cn(cls, "transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500")}>{body}</button>
     : <div title={title} className={cls}>{body}</div>
-}
-
-function Chip({ active, onClick, count, tone, children }: {
-  active: boolean; onClick: () => void; count?: number; tone?: "warn" | "bad"; children: React.ReactNode
-}) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={active}
-      className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-        active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>
-      {children}
-      {count != null && (
-        <span className={cn("rounded-full px-1.5 text-[10px] font-bold tabular-nums",
-          active ? "bg-white/20 text-white"
-            : tone === "warn" && count > 0 ? "bg-amber-100 text-amber-800"
-            : tone === "bad" && count > 0 ? "bg-red-100 text-red-700"
-            : "bg-slate-100 text-slate-600")}>{count.toLocaleString()}</span>
-      )}
-    </button>
-  )
 }
 
 function FieldCard({ title, badge, fields, actions }: { title: React.ReactNode; badge?: React.ReactNode; fields: [string, React.ReactNode][]; actions?: React.ReactNode }) {
@@ -174,7 +160,8 @@ function PaymentStatusBadge({ status }: { status: string }) {
   return <Badge className="bg-red-50 text-red-700 hover:bg-red-50">Unpaid</Badge>
 }
 
-function PurchaseStatusBadge({ status }: { status: string }) {
+function PurchaseStatusBadge({ status , reversed }: { status: string; reversed?: boolean }) {
+  if (reversed) return <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600">Reversed</Badge>
   if (status === "Approved") return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Approved</Badge>
   if (status === "Cancelled") return <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100">Cancelled</Badge>
   return <Badge className="bg-slate-100 text-slate-800 hover:bg-slate-100">Draft</Badge>
@@ -199,6 +186,16 @@ function ExpiryBadge({ product }: { product: GenericProduct }) {
   return null
 }
 
+// Item purpose, same rules as the Products page (old rows without the 441 flags
+// fall back to itemType).
+type ItemPurpose = "sell" | "production" | "internal"
+const PURPOSE_KEYS: ItemPurpose[] = ["sell", "production", "internal"]
+const PURPOSES: Record<ItemPurpose, { label: string; match: (p: GenericProduct) => boolean }> = {
+  sell: { label: "Sell to Customers", match: (p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem") },
+  production: { label: "Use in Production", match: (p) => p.canUseInProduction === true },
+  internal: { label: "Use Internally", match: (p) => p.canUseInternally === true || (p.canUseInternally == null && p.itemType === "SupplyItem") },
+}
+
 // URL-reflected tabs
 const TABS = ["items", "purchases", "adjustments"] as const
 type TabKey = (typeof TABS)[number]
@@ -218,6 +215,8 @@ function GenericInventoryPageInner() {
   // 485: stock reserved for projects (still on the shelf; shown, never subtracted).
   const reservedStock = useReservedStock()
   const [purchases, setPurchases] = useState<GenericPurchase[]>([])
+  // The Project / contract column on the Purchases tab (only while the module is on).
+  const purchaseProjects = useProjectLabels("Purchase", purchases)
   const [adjustments, setAdjustments] = useState<GenericStockAdjustment[]>([])
   const [adjustmentsLoaded, setAdjustmentsLoaded] = useState(false)
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
@@ -230,8 +229,8 @@ function GenericInventoryPageInner() {
   const [dateTo, setDateTo] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("all")
   const [unitFilter, setUnitFilter] = useState("all")
-  const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive">("all")
-  const [itemTypeFilter, setItemTypeFilter] = useState<"all" | "Product" | "SupplyItem">("all")
+  const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive" | "in">("all")
+  const [itemTypeFilter, setItemTypeFilter] = useState<"all" | ItemPurpose>("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
@@ -243,6 +242,8 @@ function GenericInventoryPageInner() {
 
   // ---- Dialogs ----
   const [deleteTarget, setDeleteTarget] = useState<GenericProduct | null>(null)
+  const [reverseTarget, setReverseTarget] = useState<GenericPurchase | null>(null)
+  const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
 
   // Adjustment dialog
   const [adjOpen, setAdjOpen] = useState(false)
@@ -346,18 +347,23 @@ function GenericInventoryPageInner() {
   // ---- Filtered items ----
   const filteredItems = useMemo(() => {
     let rows = filterByDateAndSearch(products, { search, searchKeys: ["productName", "sku", "barcode", "categoryName"] })
-    if (itemTypeFilter !== "all") rows = rows.filter((p) => (p.itemType ?? "Product") === itemTypeFilter)
+    if (itemTypeFilter !== "all") rows = rows.filter(PURPOSES[itemTypeFilter].match)
     if (categoryFilter !== "all") rows = rows.filter((p) => p.categoryName === categoryFilter)
     if (unitFilter !== "all") rows = rows.filter((p) => p.unitOfMeasure === unitFilter)
     if (stockFilter === "low") rows = rows.filter((p) => stockStatus(p) === "low")
     else if (stockFilter === "out") rows = rows.filter((p) => stockStatus(p) === "out")
     else if (stockFilter === "inactive") rows = rows.filter((p) => !p.isActive)
+    else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
     return rows
   }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter])
 
-  // Counts for item type chips
-  const productCount = useMemo(() => products.filter((p) => (p.itemType ?? "Product") === "Product").length, [products])
-  const supplyCount = useMemo(() => products.filter((p) => p.itemType === "SupplyItem").length, [products])
+  // Counts shown in the Item Purpose / Stock Status dropdowns
+  const purposeCounts = useMemo(() => {
+    const c = { sell: 0, production: 0, internal: 0 }
+    for (const p of products) for (const k of PURPOSE_KEYS) if (PURPOSES[k].match(p)) c[k]++
+    return c
+  }, [products])
+  const inStockCount = useMemo(() => products.filter((p) => p.isActive && stockStatus(p) === "ok").length, [products])
 
   // ---- Filtered purchases ----
   const filteredPurchases = useMemo(() => {
@@ -365,8 +371,9 @@ function GenericInventoryPageInner() {
     if (purchaseStatusFilter !== "all") rows = rows.filter((p) => p.status === purchaseStatusFilter)
     if (payFilter === "unpaid") rows = rows.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0)
     if (payFilter === "paid") rows = rows.filter((p) => (p.balance ?? 0) <= 0)
+    rows = rows.filter((p) => purchaseProjects.matches(p.genericPurchaseId, projectFilter))
     return rows
-  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter])
+  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter, purchaseProjects, projectFilter])
 
   const unpaidCount = useMemo(() => purchases.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0).length, [purchases])
 
@@ -566,17 +573,24 @@ function GenericInventoryPageInner() {
                 {/* ===== ITEMS TAB ===== */}
                 <TabsContent value="items">
                   <Card><CardContent className="space-y-3 p-3 sm:p-4">
-                    {/* All filters in one row */}
-                    <div className="flex flex-wrap gap-1.5">
-                      <Chip active={itemTypeFilter === "all" && stockFilter === "all"} onClick={() => { setItemTypeFilter("all"); setStockFilter("all") }} count={products.length}>All Items</Chip>
-                      <Chip active={itemTypeFilter === "Product"} onClick={() => { setItemTypeFilter("Product"); setStockFilter("all") }} count={productCount}>Products (for sale)</Chip>
-                      <Chip active={itemTypeFilter === "SupplyItem"} onClick={() => { setItemTypeFilter("SupplyItem"); setStockFilter("all") }} count={supplyCount}>Supply Items (internal use)</Chip>
-                      <span className="w-px bg-slate-200 mx-0.5 self-stretch" />
-                      <Chip active={stockFilter === "low"} onClick={() => { setStockFilter("low"); setItemTypeFilter("all") }} count={stats.low} tone="warn">Low stock</Chip>
-                      <Chip active={stockFilter === "out"} onClick={() => { setStockFilter("out"); setItemTypeFilter("all") }} count={stats.out} tone="bad">Out of stock</Chip>
-                      <Chip active={stockFilter === "inactive"} onClick={() => { setStockFilter("inactive"); setItemTypeFilter("all") }} count={stats.inactive}>Inactive</Chip>
-                    </div>
                     <ListFilters search={search} setSearch={setSearch} searchOnly searchPlaceholder="Search product, SKU, or category" extras={<>
+                      <Select value={itemTypeFilter} onValueChange={(v) => setItemTypeFilter(v as typeof itemTypeFilter)}>
+                        <SelectTrigger className="w-full sm:w-[200px]" aria-label="Item purpose"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Items ({products.length})</SelectItem>
+                          {PURPOSE_KEYS.map((k) => <SelectItem key={k} value={k}>{PURPOSES[k].label} ({purposeCounts[k]})</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Select value={stockFilter} onValueChange={(v) => setStockFilter(v as typeof stockFilter)}>
+                        <SelectTrigger className="w-full sm:w-[170px]" aria-label="Stock status"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Statuses</SelectItem>
+                          <SelectItem value="low">Low Stock ({stats.low})</SelectItem>
+                          <SelectItem value="out">Out of Stock ({stats.out})</SelectItem>
+                          <SelectItem value="inactive">Inactive ({stats.inactive})</SelectItem>
+                          <SelectItem value="in">In Stock ({inStockCount})</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <Select value={categoryFilter} onValueChange={setCategoryFilter}>
                         <SelectTrigger className="w-full sm:w-[160px]"><SelectValue placeholder="All categories" /></SelectTrigger>
                         <SelectContent>
@@ -661,18 +675,29 @@ function GenericInventoryPageInner() {
                 {/* ===== PURCHASES TAB ===== */}
                 <TabsContent value="purchases">
                   <Card><CardContent className="space-y-3 p-3 sm:p-4">
-                    <div className="flex flex-wrap gap-1.5">
-                      <Chip active={payFilter === "all"} onClick={() => setPayFilter("all")} count={purchases.length}>All</Chip>
-                      <Chip active={payFilter === "unpaid"} onClick={() => setPayFilter("unpaid")} count={unpaidCount} tone="bad">Unpaid</Chip>
-                      <Chip active={payFilter === "paid"} onClick={() => setPayFilter("paid")} count={purchases.length - unpaidCount}>Paid</Chip>
-                    </div>
-                    <div className="flex flex-wrap gap-1 mb-1">
-                      {(["all", "Draft", "Approved", "Cancelled"] as const).map((s) => (
-                        <Button key={s} size="sm" variant={s === purchaseStatusFilter ? "default" : "outline"}
-                          onClick={() => setPurchaseStatusFilter(s)}>{s === "all" ? "All status" : s}</Button>
-                      ))}
-                    </div>
-                    <ListFilters search={search} setSearch={setSearch} dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo} searchPlaceholder="Search supplier, invoice or notes" />
+                    <ListFilters search={search} setSearch={setSearch} dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo}
+                      searchPlaceholder="Search supplier, invoice or notes" searchWidthClassName="sm:w-[220px]"
+                      leading={<>
+                        <Select value={payFilter} onValueChange={(v) => setPayFilter(v as typeof payFilter)}>
+                          <SelectTrigger className="w-full sm:w-[150px]" aria-label="Payment state"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All ({purchases.length})</SelectItem>
+                            <SelectItem value="unpaid">Unpaid ({unpaidCount})</SelectItem>
+                            <SelectItem value="paid">Paid ({purchases.length - unpaidCount})</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select value={purchaseStatusFilter} onValueChange={(v) => setPurchaseStatusFilter(v as typeof purchaseStatusFilter)}>
+                          <SelectTrigger className="w-full sm:w-[150px]" aria-label="Record status"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All status</SelectItem>
+                            <SelectItem value="Draft">Draft</SelectItem>
+                            <SelectItem value="Approved">Approved</SelectItem>
+                            <SelectItem value="Cancelled">Cancelled</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </>}
+                      extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />}
+                    />
 
                     {/* Desktop table */}
                     <div className="hidden md:block overflow-x-auto"><Table>
@@ -680,6 +705,7 @@ function GenericInventoryPageInner() {
                         {(() => { const onSort = (k: string) => setPurchasesSort((s) => toggleSort(k, s.key, s.direction)); const cs = purchasesSort.key, cd = purchasesSort.direction; return (<>
                         <SortableHeader label="Date" sortKey="purchaseDate" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         <SortableHeader label="Supplier" sortKey="supplierName" currentSort={cs} currentDirection={cd} onSort={onSort} />
+                        {purchaseProjects.enabled && <ProjectHead />}
                         <TableHead>Invoice</TableHead>
                         <SortableHeader label="Total" sortKey="totalAmount" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
                         <SortableHeader label="Paid" sortKey="amountPaid" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
@@ -691,7 +717,7 @@ function GenericInventoryPageInner() {
                       </TableRow></TableHeader>
                       <TableBody>
                         {filteredPurchases.length === 0 ? (
-                          <TableRow><TableCell colSpan={9} className="text-center text-slate-500 py-8">
+                          <TableRow><TableCell colSpan={purchaseProjects.enabled ? 10 : 9} className="text-center text-slate-500 py-8">
                             {purchases.length === 0 ? "No purchases yet — record one with Record Purchase." : "No purchases match these filters."}
                           </TableCell></TableRow>
                         ) : pgPurchases.pageItems.map((p) => (
@@ -700,13 +726,17 @@ function GenericInventoryPageInner() {
                             <TableCell>
                               <div className="font-medium text-slate-900">{displaySupplier(p)}</div>
                             </TableCell>
+                            {purchaseProjects.enabled && <ProjectCell labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />}
                             <TableCell className="text-sm text-slate-600">{p.invoiceNumber ?? "—"}</TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap">{gh(p.totalAmount)}</TableCell>
                             <TableCell className="text-right whitespace-nowrap">{gh(p.amountPaid)}</TableCell>
                             <TableCell className={cn("text-right whitespace-nowrap", p.balance > 0 && "text-red-600 font-semibold")}>{gh(p.balance)}</TableCell>
                             <TableCell><PaymentStatusBadge status={p.paymentStatus} /></TableCell>
-                            <TableCell><PurchaseStatusBadge status={p.status} /></TableCell>
+                            <TableCell><PurchaseStatusBadge status={p.status} reversed={!!p.purchaseReversalId} /></TableCell>
                             <TableCell className="whitespace-nowrap text-right">
+                              <IconAction label="View purchase details" onClick={() => setViewPurchase(p)}>
+                                <Eye className="h-4 w-4" />
+                              </IconAction>
                               {p.status === "Draft" && (
                                 <>
                                   <IconAction label="Edit draft purchase" href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}>
@@ -734,6 +764,17 @@ function GenericInventoryPageInner() {
                                   </IconAction>
                                 </>
                               )}
+                              {p.status === "Approved" && (
+                                <IconAction label="Reverse purchase" onClick={() => setReverseTarget(p)}>
+                                  <Undo2 className="w-4 h-4 text-red-500" />
+                                </IconAction>
+                              )}
+                              {/* 520: Edit & repost a reversed purchase, until a live repost exists */}
+                              {!!p.purchaseReversalId && !p.correctedByPurchaseId && (
+                                <Button asChild size="sm" variant="outline" className="h-8 ml-1" title="Enter this purchase again, corrected">
+                                  <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-4 w-4 mr-1" />Edit &amp; repost</Link>
+                                </Button>
+                              )}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -747,28 +788,44 @@ function GenericInventoryPageInner() {
                         : pgPurchases.pageItems.map((p) => (
                           <FieldCard key={p.genericPurchaseId}
                             title={`#${p.genericPurchaseId} · ${displaySupplier(p)}`}
-                            badge={<PurchaseStatusBadge status={p.status} />}
+                            badge={<PurchaseStatusBadge status={p.status} reversed={!!p.purchaseReversalId} />}
                             fields={[
                               ["Date", fmtDateTime(p.purchaseDate, p)],
                               ["Invoice", p.invoiceNumber ?? "—"],
+                              ...(purchaseProjects.enabled ? [[PROJECT_COLUMN_TITLE, <ProjectLabels key="project" labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />] as [string, React.ReactNode]] : []),
                               ["Total", gh(p.totalAmount)],
                               ["Paid", gh(p.amountPaid)],
                               ["Balance", p.balance > 0 ? gh(p.balance) : "—"],
                               ["Payment", p.paymentStatus],
                             ]}
-                            actions={p.status === "Draft" ? (
-                              <>
+                            actions={<>
+                              <Button size="sm" variant="outline" onClick={() => setViewPurchase(p)}>
+                                <Eye className="h-4 w-4 mr-1" /> View
+                              </Button>
+                              {p.status === "Draft" && (
+                                <>
+                                  <Button asChild size="sm" variant="outline">
+                                    <Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="h-4 w-4 mr-1" /> Edit</Link>
+                                  </Button>
+                                  <Button size="sm" variant="outline" className="text-emerald-700" onClick={() => onApprove(p.genericPurchaseId)}>
+                                    <Check className="h-4 w-4 mr-1" /> Approve
+                                  </Button>
+                                  <Button size="sm" variant="outline" className="text-red-600" onClick={() => onCancel(p.genericPurchaseId)}>
+                                    Cancel
+                                  </Button>
+                                </>
+                              )}
+                              {p.status === "Approved" && (
+                                <Button size="sm" variant="outline" className="text-red-600" onClick={() => setReverseTarget(p)}>
+                                  <Undo2 className="h-4 w-4 mr-1" /> Reverse
+                                </Button>
+                              )}
+                              {!!p.purchaseReversalId && !p.correctedByPurchaseId && (
                                 <Button asChild size="sm" variant="outline">
-                                  <Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="h-4 w-4 mr-1" /> Edit</Link>
+                                  <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-4 w-4 mr-1" /> Edit &amp; repost</Link>
                                 </Button>
-                                <Button size="sm" variant="outline" className="text-emerald-700" onClick={() => onApprove(p.genericPurchaseId)}>
-                                  <Check className="h-4 w-4 mr-1" /> Approve
-                                </Button>
-                                <Button size="sm" variant="outline" className="text-red-600" onClick={() => onCancel(p.genericPurchaseId)}>
-                                  Cancel
-                                </Button>
-                              </>
-                            ) : undefined}
+                              )}
+                            </>}
                           />
                         ))}
                     </div>
@@ -925,6 +982,30 @@ function GenericInventoryPageInner() {
         </DialogContent>
       </Dialog>
 
+      {/* Reverse an approved purchase (500) */}
+      <ReversePurchaseDialog
+        open={!!reverseTarget}
+        module="generic"
+        purchaseId={reverseTarget?.genericPurchaseId ?? null}
+        purchaseLabel={reverseTarget ? `#${reverseTarget.genericPurchaseId}` : ""}
+        farmId={getUserContext().farmId ?? ""}
+        userId={getUserContext().userId ?? undefined}
+        currencyCode={getSelectedCurrency()}
+        onOpenChange={(o) => { if (!o) setReverseTarget(null) }}
+        onReversed={async ({ reversal }) => {
+          setReverseTarget(null)
+          toast({
+            title: `Purchase reversed${reversal?.reversalNumber ? ` (${reversal.reversalNumber})` : ""}`,
+            description: reversal
+              ? [reversal.refunded > 0 ? `${gh(reversal.refunded)} refunded` : "",
+                 reversal.creditCreated > 0 ? `${gh(reversal.creditCreated)} kept as supplier credit` : ""]
+                  .filter(Boolean).join(" · ") || "Stock taken back out; nothing was paid."
+              : undefined,
+          })
+          await load()
+        }}
+      />
+
       {/* Delete confirmation */}
       <ConfirmDeleteDialog
         open={!!deleteTarget}
@@ -945,6 +1026,42 @@ function GenericInventoryPageInner() {
         confirmLabel="Reject"
         onSubmit={(reason) => rejectTarget !== null && onRejectAdj(rejectTarget, reason)}
       />
+
+      {/* View purchase details popup */}
+      <Dialog open={!!viewPurchase} onOpenChange={(o) => { if (!o) setViewPurchase(null) }}>
+        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+          {viewPurchase && (<>
+            <DialogHeader>
+              <DialogTitle>Purchase #{viewPurchase.genericPurchaseId}</DialogTitle>
+              <DialogDescription>{viewPurchase.invoiceNumber ?? "No invoice number"}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-slate-500 text-xs">Date</span><p className="font-medium">{fmtDateTime(viewPurchase.purchaseDate, viewPurchase)}</p></div>
+                <div><span className="text-slate-500 text-xs">Status</span><p><PurchaseStatusBadge status={viewPurchase.status} reversed={!!viewPurchase.purchaseReversalId} /></p></div>
+                <div><span className="text-slate-500 text-xs">Supplier</span><p className="font-medium">{displaySupplier(viewPurchase)}</p></div>
+                <div><span className="text-slate-500 text-xs">Invoice</span><p className="font-medium">{viewPurchase.invoiceNumber ?? "—"}</p></div>
+                <div><span className="text-slate-500 text-xs">Total</span><p className="font-semibold text-base">{gh(viewPurchase.totalAmount)}</p></div>
+                <div><span className="text-slate-500 text-xs">Paid</span><p className="font-medium">{gh(viewPurchase.amountPaid)}</p></div>
+                <div><span className="text-slate-500 text-xs">Balance</span><p className={cn("font-medium", viewPurchase.balance > 0 ? "text-red-600" : "text-slate-500")}>{gh(viewPurchase.balance)}</p></div>
+                <div><span className="text-slate-500 text-xs">Payment</span><p className="font-medium"><PaymentStatusBadge status={viewPurchase.paymentStatus} /></p></div>
+                <div><span className="text-slate-500 text-xs">Payment Method</span><p className="font-medium">{viewPurchase.paymentMethod ?? "—"}</p></div>
+              </div>
+              {viewPurchase.notes && (<>
+                <hr />
+                <div className="text-sm"><span className="text-slate-500 text-xs">Notes</span><p className="text-slate-700 whitespace-pre-wrap">{viewPurchase.notes}</p></div>
+              </>)}
+              <hr />
+              <div className="space-y-1 text-xs text-slate-400">
+                <div>Created: {fmtDateTime(viewPurchase.createdAt, viewPurchase)}</div>
+                {viewPurchase.reversalNumber && <div>Reversed ({viewPurchase.reversalNumber})</div>}
+                {viewPurchase.correctedByPurchaseId && <div>Reposted as purchase #{viewPurchase.correctedByPurchaseId}</div>}
+                {viewPurchase.correctsPurchaseId && <div>Reposts reversed purchase #{viewPurchase.correctsPurchaseId}</div>}
+              </div>
+            </div>
+          </>)}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

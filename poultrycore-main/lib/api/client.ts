@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios'
+import { announceRefusal } from "@/lib/iam/announce-refusal"
 import { DEFAULT_FARM_API_ORIGIN } from '@/lib/api/default-api-hosts'
 
 export class ApiError extends Error {
@@ -77,6 +78,15 @@ class ApiClient {
       (response) => response,
       async (error: AxiosError) => {
         const originalRequest = error.config as any
+
+        // 403 = signed in but not allowed (page access). Never a logout; just
+        // ask every usePermissions to re-read, so a page the owner unticked
+        // disappears from the menus straight away.
+        if (error.response?.status === 403 && typeof window !== "undefined") {
+          window.dispatchEvent(new Event("iam:permissions-stale"))
+          const m = (originalRequest?.method ?? "get").toLowerCase()
+          if (m !== "get" && m !== "head") announceRefusal(error.response.data)
+        }
 
         // If 401 and not already retrying
         if (error.response?.status === 401 && !originalRequest._retry) {

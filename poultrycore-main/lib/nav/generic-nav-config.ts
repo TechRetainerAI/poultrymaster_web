@@ -14,12 +14,14 @@ import {
   CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
-  Briefcase, Columns3, Link2, FolderPlus, Tag,
+  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList,
 } from "lucide-react"
-import type { MegaMenuGroup, MegaMenuItem } from "./nav-model"
+import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
+import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
 import type { GenericModulesResult } from "@/hooks/use-generic-modules"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
+import { applyPageAccess, legacyGate } from "@/lib/iam/nav-access"
 
 export interface GenericNavConfig {
   billing: MegaMenuGroup[]
@@ -44,7 +46,7 @@ function gated(items: MegaMenuItem[]): MegaMenuItem[] {
   return items.filter((i) => i.visible !== false)
 }
 
-export function buildGenericNavConfig(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
+function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
   const { showNew, showExisting, labels, isSubscriptionBusiness: isSub, industry } = modules
   const isSchool = industry === "School"
   const { featureAccess, isAdmin } = permissions ?? { featureAccess: {} as any, isAdmin: true }
@@ -77,7 +79,7 @@ export function buildGenericNavConfig(modules: GenericModulesResult, permissions
       ...(showNew("enableInvoices") && !isSub
         ? [item("/generic-invoices", labels.invoicePlural, FileText, canSee("/generic-invoices"))]
         : []),
-      item("/generic-customers",         labels.customerPlural, Users, canSee("/generic-customers")),
+      // Customers live under Setup > Finance only.
       item("/generic-customer-payments", labels.paymentPlural,  CreditCard, canSee("/generic-customer-payments")),
       ...(showNew("enableCustomerBalances")
         ? [item("/generic-customer-balances", labels.customerBalance, Scale, canSee("/generic-customer-balances"))]
@@ -90,6 +92,21 @@ export function buildGenericNavConfig(modules: GenericModulesResult, permissions
   // Split into two groups so the mega-menu renders as two columns with headers,
   // matching the poultry Operations panel pattern.
   const catalog: MegaMenuGroup[] = []
+  // ---- Pharmacy (515) ----
+  // Only for a business whose industry template is Pharmacy, first in Operations.
+  if (industry === "Pharmacy") {
+    catalog.push({
+      key: "catalog-pharmacy",
+      label: "Pharmacy",
+      items: [
+        item("/generic-pharmacy-pos",     "Pharmacy till",    ShoppingCart),
+        item("/generic-medicines",        "Medicines",        Pill),
+        item("/generic-batches",          "Batches & expiry", Boxes),
+        item("/generic-prescriptions",    "Prescriptions",    ClipboardList),
+        item("/generic-pharmacy-reports", "Pharmacy reports", BarChart3),
+      ],
+    })
+  }
   const catalogStockItems: MegaMenuItem[] = [
     ...(showExisting("enableProducts")
       ? [item("/generic-products", "Products & Services", ShoppingBag)] : []),
@@ -170,7 +187,7 @@ export function buildGenericNavConfig(modules: GenericModulesResult, permissions
       item("/generic-financial-activity",    "Financial Activity",     Activity, canSee("/generic-financial-activity")),
       item("/generic-profit-loss",           "Profit & Loss",          TrendingUp, canSee("/generic-profit-loss")),
       ...(showExisting("enableCashAccounts") ? [
-        item("/generic-cash",                "Cash & Accounts",    Wallet, canSee("/generic-cash")),
+        item("/generic-cash",                "Cash Accounts",    Wallet, canSee("/generic-cash")),
         item("/generic-cash-transfers",      "Cash transfers",     Activity, canSee("/generic-cash-transfers")),
         item("/generic-cash-reconciliation", "Reconciliation",     Scale, canSee("/generic-cash-reconciliation")),
       ] : []),
@@ -337,6 +354,42 @@ export function buildGenericNavConfig(modules: GenericModulesResult, permissions
   return { billing, salesOrStudents, catalog, expenses, money, people, school, reports, setup, admin }
 }
 
+/**
+ * Generic's Quick Links (migration 318), built from an ALREADY GATED config so a
+ * pinned page the user may not open is dropped, never shown (lib/nav/quick-links.ts).
+ *
+ * Kept apart from GenericNavConfig so that config stays "menu name -> groups".
+ */
+const GENERIC_DEFAULT_QUICK_LINKS = [
+  "/generic-sales", "/generic-purchases/new", "/generic-expenses",
+  "/generic-customer-payments", "/generic-cash", "/generic-daily-closings",
+]
+
+export function genericQuickLinksNav(
+  config: GenericNavConfig,
+  quickLinkHrefs?: string[] | null,
+  isSchool = false,
+): CustomisableNav {
+  const menus: [string, MegaMenuGroup[]][] = [
+    ["Setup", config.setup],
+    ["Operations", config.catalog],
+    ["Sales, Expenses & Money", [...config.salesOrStudents, ...config.expenses, ...config.money]],
+    ...(config.billing.length ? [[config.billing[0]?.label ?? "Billing", config.billing] as [string, MegaMenuGroup[]]] : []),
+    ...(config.school.length ? [["School", config.school] as [string, MegaMenuGroup[]]] : []),
+    ...(config.people.length ? [[isSchool ? "Staff & Teachers" : "Employees", config.people] as [string, MegaMenuGroup[]]] : []),
+    ["Reports", config.reports],
+  ]
+  // Defaults are looked up in the gated menus, so a default the user may not
+  // see (or a module the company turned off) simply is not there.
+  const all = quickLinkCatalogue({ quickLinks: { label: "Quick Links", items: [] }, menus })
+  const defaults: RailItem[] = GENERIC_DEFAULT_QUICK_LINKS
+    .map((h) => all.find((c) => c.href === h))
+    .filter((c): c is NonNullable<typeof c> => !!c)
+    .map(({ group, ...i }) => i)
+  const nav: CustomisableNav = { quickLinks: { label: "Quick Links", items: defaults }, menus }
+  return { ...nav, quickLinks: { ...nav.quickLinks, items: resolveQuickLinks(nav, quickLinkHrefs) } }
+}
+
 // Compatibility export for use-global-search.ts which expects flat NavItem arrays.
 type NavItem = { href: string; label: string; icon: any }
 export interface GenericNavGroups {
@@ -350,8 +403,9 @@ function flattenGroup(groups: MegaMenuGroup[]): NavItem[] {
 export function buildGenericNavGroups(
   modules: Pick<GenericModulesResult, "showNew" | "showExisting" | "labels">,
   isAdmin: boolean,
+  permissions?: UserPermissions,
 ): GenericNavGroups {
-  const full = buildGenericNavConfig(modules as GenericModulesResult)
+  const full = buildGenericNavConfig(modules as GenericModulesResult, permissions)
   return {
     catalog: flattenGroup(full.catalog),
     subscriptions: flattenGroup(full.billing),
@@ -363,4 +417,13 @@ export function buildGenericNavGroups(
     setup: flattenGroup(full.setup),
     admin: flattenGroup(full.admin),
   }
+}
+
+/**
+ * Page access: the old flag rules stand aside (legacyGate) and every row is
+ * then kept only if the person may open it (applyPageAccess). No-ops until
+ * per-company page access is live. See lib/iam/nav-access.ts.
+ */
+export function buildGenericNavConfig(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
+  return applyPageAccess(buildGenericNavConfigUnfiltered(modules, legacyGate(permissions)), permissions)
 }
