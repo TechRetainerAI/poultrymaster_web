@@ -400,13 +400,16 @@ export default function GenericLoansPage() {
     setSaving(true)
     try {
       if (editing && lightEdit) {
-        // Approved: the light fields only.
+        // Approved: the light fields only -- plus the project / contract split,
+        // which is not a financial change (it only re-attributes the loan on the
+        // project P&L / cash flow), so it stays editable after approval.
         await updateLoan(editing.genericLoanId, {
           lenderName: form.lenderName.trim(),
           lenderType: form.lenderType,
           accountNumber: form.accountNumber.trim() || null,
           nextPaymentDate: form.nextPaymentDate || null,
           notes: form.notes.trim() || null,
+          projects: projectsEnabled && projectChanged ? singleAssignment({ ...project, costClass: "Financing" }) : undefined,
         })
         toast({ title: "Loan updated" })
       } else if (editing) {
@@ -890,12 +893,15 @@ export default function GenericLoansPage() {
               </FormField>
             </FormSection>
 
-            {projectsEnabled && !lightEdit && (
+            {projectsEnabled && (
               <FormSection title="Project / contract" color="slate" columns={1}>
                 <FormField label="Project / contract">
-                  <SingleProjectField value={project} onChange={changeProject} amount={Number(form.amountReceived) || 0}
+                  <SingleProjectField value={project} onChange={changeProject}
+                    amount={Number(lightEdit ? form.originalPrincipal : form.amountReceived) || 0}
                     showCostClass={false} label=""
-                    hint="Borrowed for this project. Its repayments, interest and fees follow it on the project's P&L, cash flow and Financial Activity. A loan is financing, never revenue or profit." />
+                    hint={lightEdit
+                      ? "Change or split which project / contract this loan belongs to. Its repayments, interest and fees follow it on the project's P&L, cash flow and Financial Activity."
+                      : "Borrowed for this project. Its repayments, interest and fees follow it on the project's P&L, cash flow and Financial Activity. A loan is financing, never revenue or profit."} />
                 </FormField>
               </FormSection>
             )}
