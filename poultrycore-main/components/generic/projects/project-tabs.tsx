@@ -30,6 +30,8 @@ import {
 import { getInvoiceDocuments, type InvoiceDocumentRow } from "@/lib/api/generic-invoice-documents"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { ProjectPicker } from "./project-picker"
+import { usePagination } from "@/hooks/use-pagination"
+import { DataPagination } from "@/components/ui/data-pagination"
 
 const SECTION_LABEL: Record<string, string> = {
   revenue: "Revenue", direct: "Cost of goods sold / direct costs", operating: "Operating expenses",
@@ -63,8 +65,36 @@ function Share({ share }: { share: number }) {
 
 export function TransactionsTab({ tx }: { tx: ProjectTransactions }) {
   const fmt = useFmt()
-  const rows = tx.pnl
-  if (rows.length === 0 && tx.purchases.length === 0 && tx.cash.rows.length === 0) {
+  const ALL = "__all"
+  const PURCHASE_LINE = "Purchase (stock bought, not yet a cost)"
+  // One list: the project's P&L rows, then stock it bought (not yet a cost), newest first.
+  const all = useMemo(() => {
+    type Row = { key: string; date: string; ref: string; href: string | null; share: number; what: string
+                 section: string; line: string; amount: number; muted: boolean }
+    const out: Row[] = tx.pnl.map((r, i) => ({
+      key: `p${i}`, date: r.date, ref: r.ref, href: sourceHref(r.sourceType, r.sourceId), share: r.share,
+      what: r.description || "", section: SECTION_LABEL[r.section] ?? r.section, line: r.line, amount: r.amount, muted: false,
+    }))
+    tx.purchases.forEach((p, i) => out.push({
+      key: `b${i}`, date: p.date, ref: p.ref, href: `/generic-purchases/${p.purchaseId}`, share: 1,
+      what: `${p.productName ?? "Purchase"} × ${p.quantity}`, section: PURCHASE_LINE, line: "", amount: p.amount, muted: true,
+    }))
+    return out.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+  }, [tx])
+
+  // What / Line filters (the line is "section — line", e.g. "Revenue — Sales").
+  const lineOf = (r: { section: string; line: string }) => (r.line ? `${r.section} — ${r.line}` : r.section)
+  const [what, setWhat] = useState(ALL)
+  const [line, setLine] = useState(ALL)
+  const whatOptions = useMemo(() => [...new Set(all.map((r) => r.what).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [all])
+  const lineOptions = useMemo(() => [...new Set(all.map(lineOf))].sort((a, b) => a.localeCompare(b)), [all])
+  const rows = useMemo(
+    () => all.filter((r) => (what === ALL || r.what === what) && (line === ALL || lineOf(r) === line)),
+    [all, what, line],
+  )
+  const pg = usePagination(rows, 25)
+
+  if (tx.pnl.length === 0 && tx.purchases.length === 0 && tx.cash.rows.length === 0) {
     return <Card><CardContent><Empty>Nothing is assigned to this project yet. Record a purchase, expense or sale and pick this project on it, or link older transactions.</Empty></CardContent></Card>
   }
   return (
@@ -72,32 +102,50 @@ export function TransactionsTab({ tx }: { tx: ProjectTransactions }) {
       <CardHeader><CardTitle className="text-base">Everything behind this project&apos;s numbers</CardTitle>
         <CardDescription>Each row is a real transaction (or the project&apos;s share of one). Click a reference to open it.</CardDescription></CardHeader>
       <CardContent className="p-0">
+        <div className="flex flex-wrap items-end gap-3 border-b px-4 pb-3">
+          <div className="space-y-1">
+            <Label className="text-xs">What</Label>
+            <Select value={what} onValueChange={setWhat}>
+              <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All</SelectItem>
+                {whatOptions.map((w) => <SelectItem key={w} value={w}>{w}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Line</Label>
+            <Select value={line} onValueChange={setLine}>
+              <SelectTrigger className="h-9 w-72"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All</SelectItem>
+                {lineOptions.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          {(what !== ALL || line !== ALL) && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setWhat(ALL); setLine(ALL) }}>Clear</Button>
+          )}
+          <span className="ml-auto pb-2 text-xs text-slate-500">{rows.length} of {all.length} rows</span>
+        </div>
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Reference</TableHead><TableHead>What</TableHead><TableHead>Line</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
           <TableBody>
-            {rows.map((r, i) => {
-              const href = sourceHref(r.sourceType, r.sourceId)
-              return (
-                <TableRow key={`p${i}`}>
-                  <TableCell>{r.date}</TableCell>
-                  <TableCell>{href ? <Link className="text-indigo-700 hover:underline" href={href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
-                  <TableCell className="max-w-xs truncate">{r.description}</TableCell>
-                  <TableCell><span className="text-xs text-slate-500">{SECTION_LABEL[r.section] ?? r.section}</span><div>{r.line}</div></TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt(r.amount)}</TableCell>
-                </TableRow>
-              )
-            })}
-            {tx.purchases.map((p, i) => (
-              <TableRow key={`b${i}`}>
-                <TableCell>{p.date}</TableCell>
-                <TableCell><Link className="text-indigo-700 hover:underline" href={`/generic-purchases/${p.purchaseId}`}>{p.ref}</Link></TableCell>
-                <TableCell>{p.productName ?? "Purchase"} × {p.quantity}</TableCell>
-                <TableCell><span className="text-xs text-slate-500">Purchase (stock bought, not yet a cost)</span></TableCell>
-                <TableCell className="text-right tabular-nums text-slate-500">{fmt(p.amount)}</TableCell>
+            {pg.pageItems.length === 0 && (
+              <TableRow><TableCell colSpan={5}><Empty>No rows match these filters.</Empty></TableCell></TableRow>
+            )}
+            {pg.pageItems.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell>{r.date}</TableCell>
+                <TableCell>{r.href ? <Link className="text-indigo-700 hover:underline" href={r.href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
+                <TableCell className="max-w-xs truncate">{r.what}</TableCell>
+                <TableCell><span className="text-xs text-slate-500">{r.section}</span>{r.line && <div>{r.line}</div>}</TableCell>
+                <TableCell className={`text-right tabular-nums ${r.muted ? "text-slate-500" : ""}`}>{fmt(r.amount)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        <DataPagination {...pg.paginationProps} className="border-t px-4 py-3" />
       </CardContent>
     </Card>
   )
