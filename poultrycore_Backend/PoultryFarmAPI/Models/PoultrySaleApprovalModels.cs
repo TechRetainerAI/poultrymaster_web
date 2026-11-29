@@ -50,6 +50,8 @@ namespace PoultryFarmAPIWeb.Models
         public int PendingSaleId { get; set; }
         public int SaleId { get; set; }
         public string SaleLabel { get; set; } = string.Empty;
+        /// <summary>528: posted, but something after it (a water "Paid now" payment) was not.</summary>
+        public string? Warning { get; set; }
     }
 
     public class PoultryPendingSaleDecision

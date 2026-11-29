@@ -1052,9 +1052,14 @@ export interface SaleApprovalInfo {
 
 export type PendingSaleStatus = "Waiting" | "Approving" | "Approved" | "Rejected" | "Withdrawn"
 
+/** 528: the same approval step serves Poultry (api/Sale) and Water (api/Water/sales). */
+export type SalesModule = "poultry" | "water"
+const approvalBase = (m: SalesModule) => (m === "water" ? "Water/sales" : "Sale")
+
 export interface PendingSale {
   pendingSaleId: number
-  kind: "single" | "group"
+  /** single / group = a poultry request; water = a water request. */
+  kind: "single" | "group" | "water"
   /** The request exactly as it will be posted (SaleInput or SaleGroupInput). */
   payload: any
   saleDate: string | null
@@ -1089,21 +1094,21 @@ async function approvalCall<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
-export const getSaleApproval = (farmId: string) =>
-  approvalCall<SaleApprovalInfo>(`Sale/approval?farmId=${encodeURIComponent(farmId)}`)
+export const getSaleApproval = (farmId: string, m: SalesModule = "poultry") =>
+  approvalCall<SaleApprovalInfo>(`${approvalBase(m)}/approval?farmId=${encodeURIComponent(farmId)}`)
 
-export const setSaleApproval = (farmId: string, needApproval: boolean) =>
-  approvalCall<SaleApprovalInfo>("Sale/approval", { method: "PUT", body: JSON.stringify({ farmId, needApproval }) })
+export const setSaleApproval = (farmId: string, needApproval: boolean, m: SalesModule = "poultry") =>
+  approvalCall<SaleApprovalInfo>(`${approvalBase(m)}/approval`, { method: "PUT", body: JSON.stringify({ farmId, needApproval }) })
 
-export const listPendingSales = (farmId: string, status?: PendingSaleStatus | null) =>
-  approvalCall<PendingSale[]>(`Sale/pending?farmId=${encodeURIComponent(farmId)}${status ? `&status=${status}` : ""}`)
+export const listPendingSales = (farmId: string, status?: PendingSaleStatus | null, m: SalesModule = "poultry") =>
+  approvalCall<PendingSale[]>(`${approvalBase(m)}/pending?farmId=${encodeURIComponent(farmId)}${status ? `&status=${status}` : ""}`)
 
-export const approvePendingSale = (farmId: string, pendingSaleId: number) =>
-  approvalCall<{ pendingSaleId: number; saleId: number; saleLabel: string }>(
-    `Sale/pending/${pendingSaleId}/approve`, { method: "POST", body: JSON.stringify({ farmId }) })
+export const approvePendingSale = (farmId: string, pendingSaleId: number, m: SalesModule = "poultry") =>
+  approvalCall<{ pendingSaleId: number; saleId: number; saleLabel: string; warning?: string | null }>(
+    `${approvalBase(m)}/pending/${pendingSaleId}/approve`, { method: "POST", body: JSON.stringify({ farmId }) })
 
-export const rejectPendingSale = (farmId: string, pendingSaleId: number, reason: string) =>
-  approvalCall<void>(`Sale/pending/${pendingSaleId}/reject`, { method: "POST", body: JSON.stringify({ farmId, reason }) })
+export const rejectPendingSale = (farmId: string, pendingSaleId: number, reason: string, m: SalesModule = "poultry") =>
+  approvalCall<void>(`${approvalBase(m)}/pending/${pendingSaleId}/reject`, { method: "POST", body: JSON.stringify({ farmId, reason }) })
 
-export const withdrawPendingSale = (farmId: string, pendingSaleId: number) =>
-  approvalCall<void>(`Sale/pending/${pendingSaleId}/withdraw`, { method: "POST", body: JSON.stringify({ farmId }) })
+export const withdrawPendingSale = (farmId: string, pendingSaleId: number, m: SalesModule = "poultry") =>
+  approvalCall<void>(`${approvalBase(m)}/pending/${pendingSaleId}/withdraw`, { method: "POST", body: JSON.stringify({ farmId }) })

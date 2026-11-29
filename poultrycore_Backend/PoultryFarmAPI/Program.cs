@@ -73,7 +73,8 @@ builder.Services.AddScoped<IExpenseService>(sp => new ExpenseService(connectionS
 builder.Services.AddScoped<ISaleService>(sp => new SaleService(connectionString));
 // 522: poultry sales waiting for approval.
 builder.Services.AddScoped<IPoultrySaleApprovalService>(sp => new PoultrySaleApprovalService(
-    connectionString, sp.GetRequiredService<IIamService>(), sp.GetRequiredService<ISaleService>()));
+    connectionString, sp.GetRequiredService<IIamService>(), sp.GetRequiredService<ISaleService>(),
+    sp.GetRequiredService<IWaterSaleService>(), sp.GetRequiredService<IWaterPaymentService>()));
 
 // Register CashAdjustmentService
 builder.Services.AddScoped<ICashAdjustmentService>(sp => new CashAdjustmentService(connectionString));
@@ -327,9 +328,15 @@ builder.Services.AddScoped<IUserQuickLinkService>(sp => new UserQuickLinkService
 // (PAYSTACK_SECRET_KEY) and when absent every checkout answers "not
 // configured" instead of failing. The worker is the single billing scheduler.
 builder.Services.AddHttpClient();
-builder.Services.AddSingleton<IPlatformPaymentProvider>(sp => new PaystackPlatformProvider(
-    builder.Configuration["PAYSTACK_SECRET_KEY"] ?? builder.Configuration["PaystackSettings:SecretKey"] ?? "",
-    sp.GetRequiredService<IHttpClientFactory>()));
+// Consolidated billing now settles through Stripe (the GH market's provider is
+// 'stripe'). The invoice stays in its own currency (GHS); StripePlatformProvider
+// converts the total to USD for the card charge at PLATFORM_GHS_PER_USD and
+// reports the original GHS amount back to settlement, so the invoice is credited
+// in full. The Paystack provider class is kept for when a Paystack market reopens.
+builder.Services.AddSingleton<IPlatformPaymentProvider>(sp => new StripePlatformProvider(
+    builder.Configuration["STRIPE_SECRET_KEY"] ?? builder.Configuration["StripeSettings:PrivateKey"] ?? "",
+    builder.Configuration["STRIPE_PLATFORM_WEBHOOK_SECRET"] ?? builder.Configuration["StripeSettings:PlatformWHSecret"] ?? "",
+    decimal.TryParse(builder.Configuration["PLATFORM_GHS_PER_USD"], out var platformGhsPerUsd) ? platformGhsPerUsd : 12m));
 builder.Services.AddScoped<PlatformBillingService>(sp => new PlatformBillingService(
     connectionString,
     sp.GetRequiredService<IPlatformPaymentProvider>(),

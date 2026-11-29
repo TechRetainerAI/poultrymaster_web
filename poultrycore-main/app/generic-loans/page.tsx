@@ -803,7 +803,7 @@ export default function GenericLoansPage() {
             </DialogTitle>
             <DialogDescription>
               {lightEdit
-                ? "This loan is approved, so only a light edit is allowed: lender, account number, next payment date and notes. To change the amounts or terms, reverse it back to Draft."
+                ? "This loan is approved, so only a light edit is allowed: lender, account number, next payment date, notes and the project / contract. To change the amounts or terms, reverse it back to Draft."
                 : editing
                   ? "A Draft has posted nothing — everything can change. Approve it when the details are right; the money posts then."
                   : "Save it as a Draft to check it first, or approve it now. The money arriving is cash in, but it is not revenue — the business borrowed it and still owes it."}

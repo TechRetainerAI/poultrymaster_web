@@ -31,8 +31,9 @@ import { ReasonSelect } from "@/components/ui/reason-select"
 import {
   Plus, Pencil, Loader2, Box, ShoppingCart, Trash2, Wallet, AlertTriangle,
   History, Check, Package, ArrowUpCircle, ArrowDownCircle,
-  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw,
+  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase,
 } from "lucide-react"
+import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getUserContext } from "@/lib/api/config"
 import { getSelectedCurrency } from "@/lib/utils/currency"
@@ -244,6 +245,8 @@ function GenericInventoryPageInner() {
   const [deleteTarget, setDeleteTarget] = useState<GenericProduct | null>(null)
   const [reverseTarget, setReverseTarget] = useState<GenericPurchase | null>(null)
   const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
+  // Change the project of an approved purchase without reversing it.
+  const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
   // Adjustment dialog
   const [adjOpen, setAdjOpen] = useState(false)
@@ -764,6 +767,12 @@ function GenericInventoryPageInner() {
                                   </IconAction>
                                 </>
                               )}
+                              {purchaseProjects.enabled && p.status === "Approved" && !p.purchaseReversalId && (
+                                <IconAction label="Change project / contract (no reversal needed)"
+                                  onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
+                                  <Briefcase className="w-4 h-4 text-indigo-700" />
+                                </IconAction>
+                              )}
                               {p.status === "Approved" && (
                                 <IconAction label="Reverse purchase" onClick={() => setReverseTarget(p)}>
                                   <Undo2 className="w-4 h-4 text-red-500" />
@@ -814,6 +823,12 @@ function GenericInventoryPageInner() {
                                     Cancel
                                   </Button>
                                 </>
+                              )}
+                              {purchaseProjects.enabled && p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="sm" variant="outline" className="text-indigo-700"
+                                  onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
+                                  <Briefcase className="h-4 w-4 mr-1" /> Project
+                                </Button>
                               )}
                               {p.status === "Approved" && (
                                 <Button size="sm" variant="outline" className="text-red-600" onClick={() => setReverseTarget(p)}>
@@ -981,6 +996,10 @@ function GenericInventoryPageInner() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <ChangeProjectDialog target={projectFor}
+        productName={(id) => products.find((x) => x.genericProductId === id)?.productName}
+        onOpenChange={(o) => { if (!o) { setProjectFor(null); void purchaseProjects.reload() } }} />
 
       {/* Reverse an approved purchase (500) */}
       <ReversePurchaseDialog
