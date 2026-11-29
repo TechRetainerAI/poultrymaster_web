@@ -207,5 +207,19 @@ namespace PoultryFarmAPIWeb.Controllers
             // 400 only for bad signatures, which are not the provider.
             return ok ? Ok(new { message }) : BadRequest(new { message });
         }
+
+        // Stripe posts here. The settlement path is provider-agnostic (it goes
+        // through IPlatformPaymentProvider, now Stripe); only the signature header
+        // differs. Same 200/400 contract so Stripe stops retrying verified events.
+        [HttpPost("stripe")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Stripe()
+        {
+            using var reader = new StreamReader(Request.Body);
+            var payload = await reader.ReadToEndAsync();
+            var signature = Request.Headers["Stripe-Signature"].ToString();
+            var (ok, message) = await _svc.ProcessPaystackWebhookAsync(payload, signature);
+            return ok ? Ok(new { message }) : BadRequest(new { message });
+        }
     }
 }

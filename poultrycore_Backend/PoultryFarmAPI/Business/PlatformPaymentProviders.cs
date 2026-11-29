@@ -3,9 +3,12 @@
 // second provider is a new class and a billingmarkets.provider value, not a
 // rewrite. Paystack is the first implementation, not the definition.
 
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Stripe;
+using Stripe.Checkout;
 
 namespace PoultryFarmAPIWeb.Business
 {
@@ -146,6 +149,165 @@ namespace PoultryFarmAPIWeb.Business
             catch { /* unparseable body: reported to the caller as-is, never a 500 at the provider */ }
 
             return new ProviderWebhookEvent(valid, eventType, reference, extId, amountMinor, currency, paidAt, channel, failure);
+        }
+    }
+
+    /// <summary>
+    /// Stripe behind the same seam. The consolidated invoice is priced in the
+    /// account's own currency (e.g. GHS); Stripe cannot charge GHS, so this
+    /// provider converts the invoice total to its charge currency (USD) at a
+    /// configurable rate for the card charge ONLY, and reports the ORIGINAL
+    /// invoice amount/currency back to settlement (carried in the session
+    /// metadata) so the invoice is credited in full, in its own currency, by the
+    /// unchanged settlement logic. GhsPerUsd = how many GHS make one USD.
+    /// </summary>
+    public sealed class StripePlatformProvider : IPlatformPaymentProvider
+    {
+        private readonly string _secret;
+        private readonly string _webhookSecret;
+        private readonly decimal _ghsPerUsd;
+        private readonly string _chargeCurrency;   // lower-case, e.g. "usd"
+
+        public StripePlatformProvider(string secretKey, string webhookSecret, decimal ghsPerUsd, string? chargeCurrency = "usd")
+        {
+            _secret = secretKey ?? "";
+            _webhookSecret = webhookSecret ?? "";
+            _ghsPerUsd = ghsPerUsd > 0 ? ghsPerUsd : 12m;
+            _chargeCurrency = string.IsNullOrWhiteSpace(chargeCurrency) ? "usd" : chargeCurrency.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(_secret)) StripeConfiguration.ApiKey = _secret;
+        }
+
+        public string Name => "stripe";
+        public bool IsConfigured => !string.IsNullOrWhiteSpace(_secret);
+
+        /// <summary>Invoice minor units (e.g. GHS pesewas) -> charge-currency minor units (USD cents).</summary>
+        private long ToChargeMinor(long invoiceMinor, string invoiceCurrency)
+        {
+            if (string.Equals(invoiceCurrency, _chargeCurrency, StringComparison.OrdinalIgnoreCase))
+                return invoiceMinor;                       // already the charge currency
+            // GHS and USD are both 2-decimal: USD cents = GHS pesewas / (GHS per USD).
+            return (long)Math.Round(invoiceMinor / _ghsPerUsd, MidpointRounding.AwayFromZero);
+        }
+
+        public async Task<ProviderCheckout> CreateCheckoutAsync(
+            string email, long amountMinor, string currency, string reference,
+            string successUrl, string cancelUrl, string invoiceNumber, long accountId)
+        {
+            try
+            {
+                var chargeMinor = ToChargeMinor(amountMinor, currency);
+                if (chargeMinor <= 0) return new ProviderCheckout(false, null, "Converted charge amount is zero.");
+
+                var meta = new Dictionary<string, string>
+                {
+                    ["reference"] = reference,
+                    ["invoiceNumber"] = invoiceNumber,
+                    ["accountId"] = accountId.ToString(),
+                    ["origAmountMinor"] = amountMinor.ToString(),      // settle in the invoice's own currency
+                    ["origCurrency"] = currency.ToUpperInvariant(),
+                };
+                var options = new SessionCreateOptions
+                {
+                    Mode = "payment",
+                    ClientReferenceId = reference,
+                    CustomerEmail = string.IsNullOrWhiteSpace(email) ? null : email,
+                    SuccessUrl = successUrl,
+                    CancelUrl = cancelUrl,
+                    Metadata = meta,
+                    LineItems = new List<SessionLineItemOptions>
+                    {
+                        new()
+                        {
+                            Quantity = 1,
+                            PriceData = new SessionLineItemPriceDataOptions
+                            {
+                                Currency = _chargeCurrency,
+                                UnitAmount = chargeMinor,
+                                ProductData = new SessionLineItemPriceDataProductDataOptions
+                                {
+                                    Name = $"VisibilityCore subscription — invoice {invoiceNumber}",
+                                    Description = $"Billed {currency.ToUpperInvariant()} {(amountMinor / 100m):N2}, charged in {_chargeCurrency.ToUpperInvariant()}.",
+                                },
+                            },
+                        },
+                    },
+                    PaymentIntentData = new SessionPaymentIntentDataOptions { Metadata = meta },
+                };
+                var session = await new SessionService().CreateAsync(options);
+                return string.IsNullOrWhiteSpace(session.Url)
+                    ? new ProviderCheckout(false, null, "Stripe did not return a checkout URL.")
+                    : new ProviderCheckout(true, session.Url, null);
+            }
+            catch (StripeException ex)
+            {
+                return new ProviderCheckout(false, null, $"Stripe checkout failed: {ex.StripeError?.Message ?? ex.Message}");
+            }
+        }
+
+        public async Task<ProviderCharge> VerifyAsync(string reference)
+        {
+            try
+            {
+                // Stripe's list cannot filter by client_reference_id, so scan the
+                // recent page and match. Platform billing is low volume.
+                var list = await new SessionService().ListAsync(new SessionListOptions { Limit = 100 });
+                var session = list.Data.FirstOrDefault(s => s.ClientReferenceId == reference);
+                if (session is null)
+                    return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                        "No Stripe checkout session for this reference yet.");
+                if (!string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
+                    return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                        $"Payment is not completed yet (status: {session.PaymentStatus}).");
+
+                var (minor, curr) = OrigFromMetadata(session.Metadata);
+                return new ProviderCharge(true, session.PaymentIntentId, reference, minor, curr,
+                    DateTime.UtcNow, "card", null);
+            }
+            catch (StripeException ex)
+            {
+                return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                    $"Stripe verify failed: {ex.StripeError?.Message ?? ex.Message}");
+            }
+        }
+
+        public ProviderWebhookEvent ParseWebhook(string payload, string signatureHeader)
+        {
+            try
+            {
+                var ev = EventUtility.ConstructEvent(payload, signatureHeader, _webhookSecret);
+                // Our settlement trigger: a completed, paid checkout. Translate
+                // Stripe's event type to the neutral "charge.success" the billing
+                // settlement already handles, carrying the ORIGINAL invoice amount.
+                if (ev.Type is "checkout.session.completed" or "checkout.session.async_payment_succeeded")
+                {
+                    if (ev.Data.Object is Session session
+                        && string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var reference = session.ClientReferenceId
+                            ?? (session.Metadata != null && session.Metadata.TryGetValue("reference", out var rf) ? rf : null);
+                        var (minor, curr) = OrigFromMetadata(session.Metadata);
+                        return new ProviderWebhookEvent(true, "charge.success", reference, session.PaymentIntentId,
+                            minor, curr, DateTime.UtcNow, "card", null);
+                    }
+                }
+                // Signature valid, but not a settlement event: acknowledged, no-op.
+                return new ProviderWebhookEvent(true, ev.Type, null, null, 0, "", DateTime.UtcNow, null, null);
+            }
+            catch (StripeException ex)
+            {
+                return new ProviderWebhookEvent(false, "invalid", null, null, 0, "", DateTime.UtcNow, null, ex.Message);
+            }
+        }
+
+        private static (long Minor, string Currency) OrigFromMetadata(IDictionary<string, string>? md)
+        {
+            long minor = 0; string curr = "";
+            if (md != null)
+            {
+                if (md.TryGetValue("origAmountMinor", out var am)) long.TryParse(am, out minor);
+                if (md.TryGetValue("origCurrency", out var cu)) curr = cu ?? "";
+            }
+            return (minor, curr);
         }
     }
 }
