@@ -73,6 +73,8 @@ import {
 import { DateTimeCell } from "@/components/ui/date-time-cell"
 import { fmtDateTime, businessSortValue } from "@/lib/utils/company-datetime"
 import { useProjectListFilter } from "@/components/generic/projects/use-project-list-filter"
+import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, loadSingleProject, type SingleProjectValue } from "@/components/generic/projects/form-project-field"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 
 const STATUSES = ["Draft", "Active", "FullyDepreciated", "Disposed", "Reversed"] as const
@@ -854,8 +856,15 @@ function AssetFormDialog({ open, onOpenChange, categories, cashAccounts, supplie
   const { toast } = useToast()
   const gh = useFmt()
   const [f, setF] = useState<any>({ acquisitionDate: today(), residualValue: 0, paymentMethod: "Cash" })
+  // Projects & Contracts: the investment's project (or a split); costs and depreciation follow it.
+  const { enabled: projectsEnabled } = useProjectsEnabled()
+  const CAPITAL_PROJECT: SingleProjectValue = { ...EMPTY_SINGLE_PROJECT, costClass: "Capital" }
+  const [project, setProject] = useState<SingleProjectValue>(CAPITAL_PROJECT)
 
-  useEffect(() => { if (open) setF({ acquisitionDate: today(), residualValue: 0, paymentMethod: "Cash" }) }, [open])
+  useEffect(() => {
+    if (open) { setF({ acquisitionDate: today(), residualValue: 0, paymentMethod: "Cash" }); setProject(CAPITAL_PROJECT) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const cat = categories.find((c) => String(c.genericAssetCategoryId) === String(f.assetCategoryId))
   const amount = Number(f.amount) || 0
@@ -892,6 +901,8 @@ function AssetFormDialog({ open, onOpenChange, categories, cashAccounts, supplie
         dueDate: f.dueDate || null,
         cashAccountId: f.cashAccountId ? Number(f.cashAccountId) : null,
         location: f.location || null, serialNumber: f.serialNumber || null, notes: f.notes || null,
+        projects: projectsEnabled && (project.projectId != null || project.splits?.length)
+          ? singleAssignment({ ...project, costClass: "Capital" }) : undefined,
       })
       toast({ title: "Investment recorded", description: "It is in the register and excluded from this period's operating expenses." })
       onOpenChange(false)
@@ -984,6 +995,15 @@ function AssetFormDialog({ open, onOpenChange, categories, cashAccounts, supplie
           <FormField label="Method"><Input value="Straight line" disabled /></FormField>
         </FormSection>
 
+        {projectsEnabled && (
+          <FormSection title="Project / contract">
+            <FormField label="Project / contract" full>
+              <SingleProjectField value={project} onChange={setProject} amount={amount} showCostClass={false} label=""
+                hint="Bought for this project, or shared between several. Its cost and depreciation follow it on the project's numbers. You can change it later without reversing." />
+            </FormField>
+          </FormSection>
+        )}
+
         {/* What will actually happen, before it happens. */}
         {amount > 0 && (
           <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 space-y-1">
@@ -1023,6 +1043,16 @@ function EditDialog({ asset, onClose, categories, onSaved, onCorrectOriginalCost
   const gh = useFmt()
   const [f, setF] = useState<any>({})
   const [saving, setSaving] = useState(false)
+  // The project can change on an investment in service: nothing is re-posted.
+  const { enabled: projectsEnabled } = useProjectsEnabled()
+  const [project, setProject] = useState<SingleProjectValue>({ ...EMPTY_SINGLE_PROJECT, costClass: "Capital" })
+  const [projectChanged, setProjectChanged] = useState(false)
+  useEffect(() => {
+    setProject({ ...EMPTY_SINGLE_PROJECT, costClass: "Capital" }); setProjectChanged(false)
+    if (asset && projectsEnabled) {
+      void loadSingleProject("CapitalAsset", asset.genericCapitalAssetId).then((v) => setProject({ ...v, costClass: "Capital" }))
+    }
+  }, [asset, projectsEnabled])
   useEffect(() => {
     if (asset) setF({
       assetName: asset.assetName, assetCategoryId: asset.genericAssetCategoryId ?? "",
@@ -1049,6 +1079,7 @@ function EditDialog({ asset, onClose, categories, onSaved, onCorrectOriginalCost
         usefulLifeMonths: setFinancials ? (Number(f.usefulLifeMonths) || null) : null,
         residualValue: setFinancials ? (Number(f.residualValue) || 0) : null,
         setFinancials,
+        projects: projectsEnabled && projectChanged ? singleAssignment({ ...project, costClass: "Capital" }) : undefined,
       })
       toast({ title: "Investment updated" })
       onClose(); await onSaved()
@@ -1103,6 +1134,16 @@ function EditDialog({ asset, onClose, categories, onSaved, onCorrectOriginalCost
           </FormField>
           <FormField label="Method"><Input value="Straight line" disabled /></FormField>
         </FormSection>
+
+        {projectsEnabled && (
+          <FormSection title="Project / contract">
+            <FormField label="Project / contract" full>
+              <SingleProjectField value={project} onChange={(v) => { setProject(v); setProjectChanged(true) }}
+                amount={asset?.totalCapitalizedCost ?? 0} showCostClass={false} label=""
+                hint="Change or split which project this investment belongs to. Nothing is reversed or re-posted: only where its cost and depreciation are reported moves." />
+            </FormField>
+          </FormSection>
+        )}
 
         {/* §11. What used to stand here was ONE read-only box labelled "Original
             cost" showing the TOTAL, with a hint telling you to change it with

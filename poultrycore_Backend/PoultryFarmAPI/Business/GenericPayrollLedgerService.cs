@@ -65,7 +65,12 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> CreateRunAsync(GenericPayRunCreateRequest req, string? createdBy)
         {
             using var c = new NpgsqlConnection(_cs);
-            using var cmd = new NpgsqlCommand("SELECT * FROM spgenericpayrollrun_insert(p_farmid => @FarmId::text, p_periodstart => @PeriodStart::date, p_periodend => @PeriodEnd::date, p_paydate => @PayDate::date, p_genericcashaccountid => @GenericCashAccountId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text)", c);
+            const string call = "spgenericpayrollrun_insert(p_farmid => @FarmId::text, p_periodstart => @PeriodStart::date, p_periodend => @PeriodEnd::date, p_paydate => @PayDate::date, p_genericcashaccountid => @GenericCashAccountId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text)";
+            // Projects & Contracts: the run and its project split in one statement.
+            using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(req.Projects)
+                ? GenericProjectAttach.WrapInsert(call, "PayrollRun")
+                : "SELECT * FROM " + call, c);
+            if (GenericProjectAttach.Has(req.Projects)) GenericProjectAttach.AddParams(cmd, req.FarmId, req.Projects, createdBy);
             cmd.Parameters.AddWithValue("@FarmId", req.FarmId);
             cmd.Parameters.AddWithValue("@PeriodStart", req.PeriodStart.Date);
             cmd.Parameters.AddWithValue("@PeriodEnd",   req.PeriodEnd.Date);
@@ -424,7 +429,12 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> CreateRunAsync(int id, GenericPayrollTemplateCreateRunRequest req)
         {
             using var c = new NpgsqlConnection(_cs);
-            using var cmd = new NpgsqlCommand("SELECT spgenericpayrolltemplate_createrun(p_farmid => @FarmId::text, p_templateid => @Id::int, p_periodstart => @Start::date, p_periodend => @End::date, p_paydate => @Pay::date, p_genericcashaccountid => @Acct::int, p_notes => @Notes::text, p_by => @By::text)", c);
+            const string call = "spgenericpayrolltemplate_createrun(p_farmid => @FarmId::text, p_templateid => @Id::int, p_periodstart => @Start::date, p_periodend => @End::date, p_paydate => @Pay::date, p_genericcashaccountid => @Acct::int, p_notes => @Notes::text, p_by => @By::text)";
+            // Projects & Contracts: the run and its project split in one statement.
+            using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(req.Projects)
+                ? GenericProjectAttach.WrapInsert(call, "PayrollRun")
+                : "SELECT " + call, c);
+            if (GenericProjectAttach.Has(req.Projects)) GenericProjectAttach.AddParams(cmd, req.FarmId, req.Projects, req.CreatedBy);
             cmd.Parameters.AddWithValue("@FarmId", req.FarmId);
             cmd.Parameters.AddWithValue("@Id", id);
             cmd.Parameters.AddWithValue("@Start", req.PeriodStart.Date);

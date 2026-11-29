@@ -13,6 +13,7 @@ import { ProjectAssignmentCard } from "./project-assignment-card"
 
 export type ChangeProjectTarget =
   | { kind: "Expense"; id: number; amount: number; label: string }
+  | { kind: "PayrollRun"; id: number; amount: number; label: string }
   | { kind: "Purchase"; id: number; label: string }
 
 export function ChangeProjectDialog({
@@ -45,6 +46,10 @@ export function ChangeProjectDialog({
         </DialogHeader>
         {target?.kind === "Expense" && (
           <ProjectAssignmentCard documentType="Expense" documentId={target.id} amount={target.amount} />
+        )}
+        {target?.kind === "PayrollRun" && (
+          <ProjectAssignmentCard documentType="PayrollRun" documentId={target.id} amount={target.amount}
+            note="The run's wages and the cash paid follow this split on each project's P&L and cash flow." />
         )}
         {target?.kind === "Purchase" && (
           error ? <p className="text-sm text-rose-600">{error}</p>

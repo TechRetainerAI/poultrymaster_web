@@ -9,7 +9,8 @@ import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 import {
-  Archive, Briefcase, Flag, HandCoins, Loader2, Package, Pencil, Receipt, RotateCcw, ShoppingCart, TrendingUp,
+  Archive, Briefcase, Flag, HandCoins, LayoutDashboard, ListChecks, Loader2, Package, Pencil, PiggyBank, Receipt,
+  RotateCcw, ShoppingCart, TrendingUp, Users, Wallet,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -34,10 +35,20 @@ import {
   PROJECT_STATUSES, type GenericProject, type ProjectSummary, type ProjectTransactions,
 } from "@/lib/api/generic-projects"
 
+/** Colours of the "Record" buttons in the work bar. */
+const ACTION_TONES: Record<string, { btn: string; icon: string }> = {
+  orange:  { btn: "border-orange-200 bg-orange-50 text-orange-900 hover:bg-orange-100",    icon: "bg-orange-500" },
+  rose:    { btn: "border-rose-200 bg-rose-50 text-rose-900 hover:bg-rose-100",            icon: "bg-rose-500" },
+  emerald: { btn: "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100", icon: "bg-emerald-600" },
+  violet:  { btn: "border-violet-200 bg-violet-50 text-violet-900 hover:bg-violet-100",    icon: "bg-violet-600" },
+}
+
 const TABS = [
-  ["overview", "Overview"], ["transactions", "Transactions"], ["inventory", "Purchases & Inventory"],
-  ["sales", "Sales & Receivables"], ["costs", "Expenses & Costs"], ["cash", "Cash Flow & Funding"],
-  ["pnl", "Profit & Loss"], ["budget", "Budget"], ["milestones", "Milestones"], ["team", "Team"],
+  ["overview", "Overview", LayoutDashboard], ["transactions", "Transactions", ListChecks],
+  ["inventory", "Purchases & Inventory", Package], ["sales", "Sales & Receivables", ShoppingCart],
+  ["costs", "Expenses & Costs", Receipt], ["cash", "Cash Flow & Funding", Wallet],
+  ["pnl", "Profit & Loss", TrendingUp], ["budget", "Budget", PiggyBank],
+  ["milestones", "Milestones", Flag], ["team", "Team", Users],
 ] as const
 
 function Workspace() {
@@ -75,10 +86,10 @@ function Workspace() {
   const canWork = enabled && !archived
   const q = `projectId=${projectId}`
   const actions = useMemo(() => canWork ? [
-    { label: "Record purchase", href: `/generic-purchases/new?${q}`, icon: Package, show: can("generic.purchases.create") },
-    { label: "Add expense", href: `/generic-expenses/new?${q}`, icon: Receipt, show: can("generic.expenses.create") },
-    { label: "Record sale", href: `/generic-sales/new?${q}`, icon: ShoppingCart, show: can("generic.sales.create") },
-    { label: "Owner contribution", href: `/generic-owner-money?${q}&new=Contribution`, icon: HandCoins, show: can("generic.owner-entries.create") },
+    { label: "Record purchase", href: `/generic-purchases/new?${q}`, icon: Package, tone: "orange", show: can("generic.purchases.create") },
+    { label: "Add expense", href: `/generic-expenses/new?${q}`, icon: Receipt, tone: "rose", show: can("generic.expenses.create") },
+    { label: "Record sale", href: `/generic-sales/new?${q}`, icon: ShoppingCart, tone: "emerald", show: can("generic.sales.create") },
+    { label: "Owner contribution", href: `/generic-owner-money?${q}&new=Contribution`, icon: HandCoins, tone: "violet", show: can("generic.owner-entries.create") },
   ] : [], [canWork, q, can])
 
   const changeStatus = async () => {
@@ -125,26 +136,53 @@ function Workspace() {
       </>}>
 
       {actions.some((a) => a.show) && (
-        <Card>
-          <CardContent className="flex flex-wrap items-center gap-2 p-3">
-            <span className="mr-1 text-sm text-slate-500">Work inside this project:</span>
-            {actions.filter((a) => a.show).map((a) => (
-              <Button key={a.label} size="sm" variant="secondary" asChild>
-                <Link href={a.href}><a.icon className="mr-1 h-4 w-4" />{a.label}</Link>
-              </Button>
-            ))}
-            <Button size="sm" variant="secondary" onClick={() => go("inventory")}><Package className="mr-1 h-4 w-4" />View inventory</Button>
-            <Button size="sm" variant="secondary" onClick={() => go("pnl")}><TrendingUp className="mr-1 h-4 w-4" />View P&amp;L</Button>
-            <Button size="sm" variant="secondary" onClick={() => go("cash")}>View cash flow</Button>
-            <Button size="sm" variant="secondary" onClick={() => { go("milestones"); setNewMilestone(true) }}><Flag className="mr-1 h-4 w-4" />Add milestone</Button>
+        <Card className="gap-0 overflow-x-auto rounded-xl border-slate-200 py-0 shadow-sm">
+          {/* Title and every action on one line; scrolls sideways on narrow screens. */}
+          <CardContent className="px-3 py-2">
+            <div className="flex w-max min-w-full items-center gap-2">
+              <span className="mr-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-indigo-900">
+                <Briefcase className="h-4 w-4 text-indigo-600" /> Work inside this project
+              </span>
+              <span className="mx-1 h-6 w-px shrink-0 bg-slate-200" aria-hidden />
+              {actions.filter((a) => a.show).map((a) => {
+                const t = ACTION_TONES[a.tone]
+                return (
+                  <Link key={a.label} href={a.href}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-sm font-medium shadow-sm transition-colors ${t.btn}`}>
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-md text-white ${t.icon}`}><a.icon className="h-3 w-3" /></span>
+                    {a.label}
+                  </Link>
+                )
+              })}
+              {actions.some((a) => a.show) && <span className="mx-1 h-6 w-px shrink-0 bg-slate-200" aria-hidden />}
+              {([
+                ["View inventory", Package, () => go("inventory")],
+                ["View P&L", TrendingUp, () => go("pnl")],
+                ["View cash flow", Wallet, () => go("cash")],
+                ["Add milestone", Flag, () => { go("milestones"); setNewMilestone(true) }],
+              ] as const).map(([label, Icon, onClick]) => (
+                <button key={label} type="button" onClick={onClick}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800">
+                  <Icon className="h-4 w-4 text-indigo-500" />{label}
+                </button>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
 
       <Tabs value={tab} onValueChange={go}>
-        <TabsList className="h-auto flex-wrap justify-start">
-          {TABS.map(([v, l]) => <TabsTrigger key={v} value={v}>{l}</TabsTrigger>)}
-        </TabsList>
+        {/* One row of pill tabs; scrolls sideways on narrow screens instead of wrapping. */}
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+          <TabsList className="flex h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
+            {TABS.map(([v, l, Icon]) => (
+              <TabsTrigger key={v} value={v}
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[state=active]:bg-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm data-[state=active]:hover:bg-indigo-600">
+                <Icon className="h-4 w-4" />{l}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
         <TabsContent value="overview" className="space-y-4">
           <ProjectKpis s={summary} />
           {project.description && <Card><CardHeader className="pb-1"><CardTitle className="text-sm">About</CardTitle></CardHeader><CardContent className="text-sm text-slate-700">{project.description}</CardContent></Card>}
