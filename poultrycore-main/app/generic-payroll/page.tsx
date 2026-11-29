@@ -22,7 +22,9 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PayrollTemplatesPanel } from "@/components/generic/payroll-templates"
 import { usePermissions } from "@/hooks/use-permissions"
-import { Plus, Loader2, Banknote, Eye, Users, Trash2, CheckCircle2, RotateCcw, XCircle, HandCoins, Pencil, PiggyBank } from "lucide-react"
+import { Plus, Loader2, Banknote, Eye, Users, Trash2, CheckCircle2, RotateCcw, XCircle, HandCoins, Pencil, PiggyBank, Briefcase } from "lucide-react"
+import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, type SingleProjectValue } from "@/components/generic/projects/form-project-field"
+import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import Link from "next/link"
 import {
   PayrollDeductionsDialog, type PayrollDeductionTarget,
@@ -119,6 +121,11 @@ export default function GenericPayrollPage() {
   const blankForm = () => ({ templateId: 0, periodStart: today(), periodEnd: today(), payDate: "", genericCashAccountId: 0, notes: "" })
   const [form, setForm] = useState(blankForm())
   const [saving, setSaving] = useState(false)
+  // Projects & Contracts: the new run's project (or split). Approved runs change it with "Project".
+  const [project, setProject] = useState<SingleProjectValue>(EMPTY_SINGLE_PROJECT)
+  const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
+  const runProjects = () => projectLabels.enabled && (project.projectId != null || project.splits?.length)
+    ? singleAssignment(project) : undefined
 
   // items dialog
   const [itemsRun, setItemsRun] = useState<GenericPayrollRun | null>(null)
@@ -209,7 +216,7 @@ export default function GenericPayrollPage() {
       payDate: p.periodEnd, genericCashAccountId: tpl.genericCashAccountId ?? 0 }))
   }
   function startFromTemplate(t: GenericPayrollTemplate) {
-    setForm(blankForm()); pickTemplate(t.genericPayrollTemplateId, t); setTab("runs"); setOpen(true)
+    setForm(blankForm()); setProject(EMPTY_SINGLE_PROJECT); pickTemplate(t.genericPayrollTemplateId, t); setTab("runs"); setOpen(true)
   }
 
   async function createRun() {
@@ -221,6 +228,7 @@ export default function GenericPayrollPage() {
         payDate: form.payDate || null,
         genericCashAccountId: form.genericCashAccountId || null,
         notes: form.notes || null,
+        projects: runProjects(),
       })
       toast({ title: "Payroll run created" })
       setOpen(false); setForm(blankForm())
@@ -242,6 +250,7 @@ export default function GenericPayrollPage() {
         payDate: form.payDate || null,
         genericCashAccountId: form.genericCashAccountId || null,
         notes: form.notes || null,
+        projects: runProjects(),
       })
       const created = await getGenericPayrollRun(genericPayrollRunId)
       const added: string[] = []
@@ -524,7 +533,7 @@ export default function GenericPayrollPage() {
                   <PiggyBank className="h-4 w-4 mr-1" /> Employee Credit
                 </Link>
               </Button>
-              {canCreate && <Button onClick={() => { setForm(blankForm()); setOpen(true) }}><Plus className="h-4 w-4 mr-1" /> New payroll run</Button>}
+              {canCreate && <Button onClick={() => { setForm(blankForm()); setProject(EMPTY_SINGLE_PROJECT); setOpen(true) }}><Plus className="h-4 w-4 mr-1" /> New payroll run</Button>}
             </div>
           </div>
 
@@ -632,6 +641,9 @@ export default function GenericPayrollPage() {
         </main>
       </div>
 
+      <ChangeProjectDialog target={projectFor}
+        onOpenChange={(o) => { if (!o) { setProjectFor(null); void projectLabels.reload() } }} />
+
       {/* Create run */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
@@ -674,6 +686,14 @@ export default function GenericPayrollPage() {
                 </Select>
               </FormField>
             </FormSection>
+            {projectLabels.enabled && (
+              <FormSection title="Project / contract" color="slate" columns={1}>
+                <FormField label="Project / contract">
+                  <SingleProjectField value={project} onChange={setProject} amount={0} label=""
+                    hint="Whose work this pay is for. Share it to split one run between projects. The wages and the cash paid follow it; you can change it later without reversing." />
+                </FormField>
+              </FormSection>
+            )}
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
             </FormSection>
@@ -1058,6 +1078,7 @@ export default function GenericPayrollPage() {
         {canApprove && (r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => approve(r)} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
         {canApprove && r.status === "Approved" && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => { setPaidRun(r); setPayDate(today()) }} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
         {(r.status === "Approved" || r.status === "Paid") && <Button size="sm" variant={v} className={`${cls} text-amber-700`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "unapprove" }); setReason("") }} title="Reopen"><RotateCcw className="h-4 w-4 mr-1" />{label("Reopen")}</Button>}
+        {projectLabels.enabled && r.status !== "Cancelled" && <Button size="sm" variant={v} className={`${cls} text-indigo-700`} onClick={() => setProjectFor({ kind: "PayrollRun", id: r.genericPayrollRunId, amount: Number(r.totalGrossPay) || 0, label: `Payroll ${fmtDateTime(r.periodStart, r)} → ${fmtDateTime(r.periodEnd, r)}` })} title="Project / contract (change or split, no reversal needed)"><Briefcase className="h-4 w-4 mr-1" />{label("Project")}</Button>}
         {(r.status === "Draft" || r.status === "Approved") && <Button size="sm" variant={v} className={`${cls} text-rose-600`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "cancel" }); setReason("") }} title="Cancel"><XCircle className="h-4 w-4 mr-1" />{label("Cancel")}</Button>}
         {(r.status === "Draft" || r.status === "Reopened" || r.status === "Cancelled") && <Button size="sm" variant={v} className={`${cls} text-red-600`} onClick={() => setDeleteTarget(r)} title="Delete"><Trash2 className="h-4 w-4 mr-1" />{label("Delete")}</Button>}
       </>
