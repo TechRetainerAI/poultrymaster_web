@@ -26,7 +26,7 @@ import {
   approvePurchase, createPurchase, getCashAccounts, getProducts, getPurchase, getSuppliers, getUnitsOfMeasure, getUomConversions, updatePurchase,
   type GenericCashAccount, type GenericProduct, type GenericSupplier, type GenericUomConversion,
 } from "@/lib/api/generic"
-import { DEFAULT_UNITS } from "@/lib/generic/default-units"
+import { baseUnitOf, sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 import { getPurchaseBatches, setPurchaseBatches } from "@/lib/api/generic-pharmacy"
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit", "Mixed"]
@@ -56,44 +56,7 @@ const blankRow = (): Row => ({ genericProductId: undefined, description: "", qua
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const fmtQty = (n: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(n)
-const same = (a?: string | null, b?: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase()
-
-/** The product's base stock unit, or "unit" when setup left it blank. */
-function baseUnitOf(p?: GenericProduct | null) {
-  return (p?.unitOfMeasure ?? "").trim() || "unit"
-}
-
-/**
- * Units a product can be bought in, from its setup: the base unit, its purchase and
- * sales units, and every conversion to or from the base unit (product-specific first,
- * then farm-wide). factor = base units in one of that unit; null = not known yet.
- * After those come every other unit (the company's saved units, then the general
- * list) so the buyer can switch unit at the point of purchase.
- */
-function unitOptionsFor(p: GenericProduct | undefined, conversions: GenericUomConversion[], allUnits: string[] = []) {
-  const base = baseUnitOf(p)
-  const out: { unit: string; factor: number | null }[] = [{ unit: base, factor: 1 }]
-  const add = (unit: string | null | undefined, factor: number | null) => {
-    const u = (unit ?? "").trim()
-    if (!u) return
-    const hit = out.find((o) => same(o.unit, u))
-    if (!hit) out.push({ unit: u, factor })
-    else if (hit.factor == null && factor != null) hit.factor = factor
-  }
-  const convs = [
-    ...conversions.filter((c) => c.isActive !== false && p && c.genericProductId === p.genericProductId),
-    ...conversions.filter((c) => c.isActive !== false && c.genericProductId == null),
-  ]
-  for (const c of convs) {
-    if (same(c.toUnit, base) && c.conversionFactor > 0) add(c.fromUnit, Number(c.conversionFactor))
-    else if (same(c.fromUnit, base) && c.conversionFactor > 0) add(c.toUnit, 1 / Number(c.conversionFactor))
-  }
-  add(p?.purchaseUnit, null)
-  add(p?.salesUnit, null)
-  for (const u of allUnits) add(u, null)
-  for (const u of DEFAULT_UNITS) add(u, null)
-  return out
-}
+const same = sameUnit
 
 export default function NewGenericPurchasePage() {
   const router = useRouter()

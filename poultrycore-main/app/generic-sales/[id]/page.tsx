@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink } from "lucide-react"
+import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
-import { approveSale, cancelSale, getSale, type GenericSale } from "@/lib/api/generic"
+import { approveSale, cancelSale, getSale, reopenSale, type GenericSale } from "@/lib/api/generic"
 // 483: a sale is reversed (Poultry / Water model), no longer refunded in one click.
 import { ReverseSaleDialog } from "@/components/sales/reverse-sale-dialog"
 import { getGenericSaleReversal } from "@/lib/api/generic-sale-reversal"
@@ -179,6 +179,24 @@ export default function GenericSaleDetailPage() {
     } finally { setGenerating(false) }
   }
 
+  // 530: a cancelled (never approved) sale goes back to Draft, then opens for editing.
+  const onReopen = async () => {
+    setActing(true)
+    try {
+      const r = await reopenSale(id)
+      toast({
+        title: `Sale #${id} reopened as a Draft`,
+        description: r?.unlinkedFrom
+          ? `It no longer corrects reversed sale #${r.unlinkedFrom}, which sale #${r.correctedBy} already corrects.`
+          : "Edit it, then approve it when it is right.",
+      })
+      router.push(`/generic-sales/new?edit=${id}`)
+    } catch (e: any) {
+      toast({ title: "Could not reopen the sale", description: e?.message ?? String(e), variant: "destructive" })
+      setActing(false)
+    }
+  }
+
   const onCancel = async () => {
     setActing(true)
     try {
@@ -229,6 +247,9 @@ export default function GenericSaleDetailPage() {
                 <div className="flex gap-2">
                   {sale.status === "Draft" && (
                     <>
+                      <Button variant="outline" disabled={acting} onClick={() => router.push(`/generic-sales/new?edit=${sale.genericSaleId}`)}>
+                        <Pencil className="h-4 w-4 mr-1" /> Edit
+                      </Button>
                       <Button onClick={onApprove} disabled={acting} className="bg-emerald-600 hover:bg-emerald-700">
                         {acting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Check className="h-4 w-4 mr-1" />}
                         Approve
@@ -240,7 +261,7 @@ export default function GenericSaleDetailPage() {
                         <AlertDialogContent>
                           <AlertDialogHeader>
                             <AlertDialogTitle>Cancel this draft sale?</AlertDialogTitle>
-                            <AlertDialogDescription>This marks the sale as Cancelled. It has no inventory or cash impact (the sale was never approved).</AlertDialogDescription>
+                            <AlertDialogDescription>This marks the sale as Cancelled. It has no inventory or cash impact (the sale was never approved). You can reopen it later.</AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel>Keep it</AlertDialogCancel>
@@ -249,6 +270,12 @@ export default function GenericSaleDetailPage() {
                         </AlertDialogContent>
                       </AlertDialog>
                     </>
+                  )}
+                  {sale.status === "Cancelled" && !reversal && (
+                    <Button variant="outline" disabled={acting} onClick={onReopen} title="Back to Draft, then edit it">
+                      {acting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <FolderOpen className="h-4 w-4 mr-1" />}
+                      Reopen &amp; edit
+                    </Button>
                   )}
                   {sale.status === "Approved" && (
                     <>

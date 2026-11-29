@@ -54,8 +54,9 @@ import { PaymentHistoryDialog } from "@/components/balances/payment-history-dial
 import type { OpenDocumentRow } from "@/lib/api/balances"
 import {
   Banknote, Calendar, Check, ChevronDown, ChevronUp, DollarSign, Download, Eye, FileText as FileTextIcon, Filter,
-  History, Loader2, Pencil, Plus, RotateCcw, Search, Trash2, Truck, Undo2, X,
+  Briefcase, History, Loader2, Pencil, Plus, RotateCcw, Search, Trash2, Truck, Undo2, X,
 } from "lucide-react"
+import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -244,6 +245,8 @@ function GenericExpensesPageInner() {
   const [payFor, setPayFor] = useState<Row | null>(null)
   const [historyFor, setHistoryFor] = useState<Row | null>(null)
   const [viewFor, setViewFor] = useState<Row | null>(null)
+  // Change the project of an approved expense without reversing it.
+  const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
   const loadExpenses = async () => {
     setLoading(true)
@@ -634,6 +637,13 @@ function GenericExpensesPageInner() {
           <Button variant={mobile ? "outline" : "ghost"} size="sm" className={btn}
             title="Open this supplier's balance" onClick={() => router.push("/generic-supplier-balances")}>
             <Truck className="w-4 h-4" />{mobile && <span className="ml-2">Supplier</span>}
+          </Button>
+        )}
+        {projectsEnabled && canEdit && own && e.status === "Approved" && !e.expenseReversalId && (
+          <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-indigo-700 hover:bg-indigo-50")}
+            title="Change the project / contract (no reversal needed)"
+            onClick={() => setProjectFor({ kind: "Expense", id: e.genericExpenseId, amount: Number(e.amount) || 0, label: `Expense #${e.genericExpenseId}` })}>
+            <Briefcase className="w-4 h-4" />{mobile && <span className="ml-2">Project</span>}
           </Button>
         )}
         {canReverse && own && e.status === "Approved" && (
@@ -1316,6 +1326,9 @@ function GenericExpensesPageInner() {
       )}
 
       {/* 504: reverse an approved expense (the shared reverse dialog) */}
+      <ChangeProjectDialog target={projectFor}
+        onOpenChange={(o) => { if (!o) { setProjectFor(null); void projectLabels.reload() } }} />
+
       <ReversePurchaseDialog
         open={!!reverseFor}
         module="generic-expense"

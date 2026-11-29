@@ -46,6 +46,12 @@ namespace PoultryFarmAPIWeb.Business
             {
                 while (await reader.ReadAsync()) sale.Items.Add(ReadSaleItem(reader));
             }
+            await reader.CloseAsync();
+            // 530: the credit applied on the sale (not in getbyid_rs1), so editing a Draft keeps it.
+            using var credit = new NpgsqlCommand("SELECT COALESCE(applycreditamount, 0) FROM genericsales WHERE genericsaleid = @Id AND farmid = @FarmId", conn);
+            credit.Parameters.AddWithValue("@Id", id);
+            credit.Parameters.AddWithValue("@FarmId", farmId);
+            sale.ApplyCreditAmount = Convert.ToDecimal(await credit.ExecuteScalarAsync() ?? 0m);
             return sale;
         }
 
@@ -109,6 +115,52 @@ namespace PoultryFarmAPIWeb.Business
             }
             await tx.CommitAsync();
             return newId;
+        }
+
+        // 530: edit a Draft sale. Always wrapped with spgenericproject_attach --
+        // even with no project sent -- so the project on the replaced lines is
+        // carried over to the new ones instead of being dropped.
+        public async Task UpdateAsync(int id, string farmId, GenericSaleCreateRequest req, string? updatedBy)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            var call = "spgenericsale_update(p_genericsaleid => @Id::int, p_farmid => @FarmId::text, p_saledate => @SaleDate::timestamp, p_genericcustomerid => @GenericCustomerId::int, p_branchid => @BranchId::int, p_salestype => @SalesType::text, p_saleschannel => @SalesChannel::text, p_salespersonstaffid => @SalespersonStaffId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receiptnumber => @ReceiptNumber::text, p_notes => @Notes::text, p_updatedby => @UpdatedBy::text, p_items => @Items::jsonb, p_applycreditamount => @ApplyCreditAmount::numeric)";
+            using var cmd = new NpgsqlCommand(GenericProjectAttach.WrapUpdate(call, "Sale"), conn);
+            GenericProjectAttach.AddParams(cmd, farmId, req.Projects, updatedBy, id);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@SaleDate", (object?)req.SaleDate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GenericCustomerId", (object?)req.GenericCustomerId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@BranchId", (object?)req.BranchId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SalesType", req.SalesType);
+            cmd.Parameters.AddWithValue("@SalesChannel", (object?)req.SalesChannel ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SalespersonStaffId", (object?)req.SalespersonStaffId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@HeaderDiscountAmount", req.HeaderDiscountAmount);
+            cmd.Parameters.AddWithValue("@TaxAmount", req.TaxAmount);
+            cmd.Parameters.AddWithValue("@AmountPaid", req.AmountPaid);
+            cmd.Parameters.AddWithValue("@PaymentMethod", (object?)req.PaymentMethod ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GenericCashAccountId", (object?)req.GenericCashAccountId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ReceiptNumber", (object?)req.ReceiptNumber ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Notes", (object?)req.Notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@UpdatedBy", (object?)updatedBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ApplyCreditAmount", req.ApplyCreditAmount);
+            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = BuildItemsJson(req.Items) });
+
+            await conn.OpenAsync();
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        // 530: Cancelled draft -> Draft. Returns {saleId, unlinkedFrom, correctedBy}.
+        public async Task<string> ReopenAsync(int id, string farmId, string? by)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            using var cmd = new NpgsqlCommand("SELECT spgenericsale_reopen(p_farmid => @FarmId::text, p_saleid => @Id::int, p_by => @By::text)::text", conn);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            await conn.OpenAsync();
+            try { return (string)(await cmd.ExecuteScalarAsync())!; }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
         }
 
         // Keys must match the jsonb_to_recordset column list in spgenericsale_insert.

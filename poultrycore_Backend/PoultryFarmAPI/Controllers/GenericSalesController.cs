@@ -251,6 +251,45 @@ namespace PoultryFarmAPIWeb.Controllers
             return CreatedAtAction(nameof(GetById), new { farmId, id = newId }, created);
         }
 
+        // 530: edit a Draft sale (PUT = generic.sales.edit).
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult<GenericSaleModel>> Update(
+            string farmId, int id, [FromBody] GenericSaleCreateRequest req, [FromQuery] string? updatedBy)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            if (req.Items is null || req.Items.Count == 0)
+                return BadRequest(new { message = "Sale must have at least one item." });
+
+            var productIds = req.Items
+                .Where(i => string.Equals(i.ItemType, "Product", StringComparison.OrdinalIgnoreCase) && i.GenericProductId.HasValue)
+                .Select(i => i.GenericProductId!.Value).Distinct().ToList();
+            if (productIds.Count > 0)
+            {
+                var sellableIds = new HashSet<int>((await _products.GetSellableAsync(farmId)).Select(p => p.GenericProductId));
+                var blocked = productIds.Where(pid => !sellableIds.Contains(pid)).ToList();
+                if (blocked.Count > 0)
+                    return BadRequest(new { message = $"The following item(s) are not marked as sellable: {string.Join(", ", blocked)}. Enable 'Sell to Customers' on each item first." });
+            }
+
+            var by = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? updatedBy;
+            try { await _sales.UpdateAsync(id, farmId, req, by); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+            return Ok(await _sales.GetByIdAsync(id, farmId));
+        }
+
+        // 530: reopen a cancelled draft back to Draft (PUT = generic.sales.edit).
+        [HttpPut("{id:int}/reopen")]
+        public async Task<IActionResult> Reopen(string farmId, int id, [FromQuery] string? by)
+        {
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            var who = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? by;
+            try { return Content(await _sales.ReopenAsync(id, farmId, who), "application/json"); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
         [HttpPost("{id:int}/approve")]
         public async Task<IActionResult> Approve(string farmId, int id, [FromQuery] string? approvedBy)
         {

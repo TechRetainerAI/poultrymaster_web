@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { RelatedProjectField, LineProjectButton } from "@/components/generic/projects/form-project-field"
+import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
@@ -25,12 +25,16 @@ import { useToast } from "@/hooks/use-toast"
 import {
   createCustomer,
   createSale,
+  updateSale,
   createService,
   getCashAccounts,
   getCustomers,
   getProducts,
   getServices,
   getSale,
+  getUnitsOfMeasure,
+  getUomConversions,
+  type GenericUomConversion,
   type GenericCashAccount,
   type GenericCustomer,
   type GenericProduct,
@@ -42,6 +46,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
+import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
 /** Find or create a walk-in customer record so walk-in sales are tracked. */
 async function resolveWalkInCustomer(
@@ -145,6 +150,10 @@ export default function NewGenericSalePage() {
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
 
   const [walkInName, setWalkInName] = useState("")
+  // The same unit list as Record Purchase: setup units + conversions, then the
+  // company's saved units and the general list.
+  const [conversions, setConversions] = useState<GenericUomConversion[]>([])
+  const [companyUnits, setCompanyUnits] = useState<string[]>([])
   const [rows, setRows] = useState<Row[]>([blankRow()])
   // 483: Projects & Contracts. "Record sale" inside a project preselects it.
   const { enabled: projectsEnabled } = useProjectsEnabled()
@@ -153,6 +162,8 @@ export default function NewGenericSalePage() {
   // 485: Correct sale / Edit & repost -- /generic-sales/new?corrects=<reversed sale>
   // opens this form filled in from that sale; saving links the two.
   const [corrects, setCorrects] = useState<GenericSale | null>(null)
+  // 530: /generic-sales/new?edit=<draft sale> edits that Draft in place.
+  const [editing, setEditing] = useState<GenericSale | null>(null)
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -160,6 +171,10 @@ export default function NewGenericSalePage() {
     ;(async () => {
       try {
         const [cs, ps, ss, as_] = await Promise.all([getCustomers(), getProducts(), getServices().catch(() => [] as GenericService[]), getCashAccounts()])
+        getUomConversions().then((c) => { if (!cancelled) setConversions(c ?? []) }).catch(() => {})
+        getUnitsOfMeasure()
+          .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
+          .catch(() => {})
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter((p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
@@ -170,12 +185,20 @@ export default function NewGenericSalePage() {
         const firstCash = defaultAccount ?? as_.find((a) => a.isActive)
         if (firstCash) setHeader((h) => ({ ...h, genericCashAccountId: String(firstCash.genericCashAccountId) }))
 
-        const correctsId = Number(new URLSearchParams(window.location.search).get("corrects"))
+        const qp = new URLSearchParams(window.location.search)
+        const editId = Number(qp.get("edit"))
+        const isEdit = Number.isFinite(editId) && editId > 0
+        const correctsId = isEdit ? editId : Number(qp.get("corrects"))
         if (Number.isFinite(correctsId) && correctsId > 0) {
           const old = await getSale(correctsId)
           if (cancelled) return
+          if (old && isEdit && old.status !== "Draft") {
+            toast({ title: `Sale #${editId} is ${old.status}`, description: "Only a Draft sale can be edited.", variant: "destructive" })
+            router.replace(`/generic-sales/${editId}`)
+            return
+          }
           if (old) {
-            setCorrects(old)
+            if (isEdit) setEditing(old); else setCorrects(old)
             const lineDiscounts = (old.items ?? []).reduce((n, i) => n + (Number(i.discountAmount) || 0), 0)
             setHeader((h) => ({
               ...h,
@@ -186,9 +209,15 @@ export default function NewGenericSalePage() {
               taxAmount: String(Number(old.taxAmount) || 0),
               paymentMethod: old.paymentMethod || h.paymentMethod,
               notes: old.notes ?? "",
-              // Nothing is taken as paid: money from the reversed sale was paid
-              // back or kept as the customer's credit, which is applied below.
-              amountPaid: "0",
+              // Repost: nothing is taken as paid -- money from the reversed sale was
+              // paid back or kept as the customer's credit, which is applied below.
+              // Edit: the Draft's own payment, credit, account and receipt number.
+              amountPaid: isEdit ? String(Number(old.amountPaid) || 0) : "0",
+              ...(isEdit ? {
+                applyCreditAmount: String(Number(old.applyCreditAmount) || 0),
+                genericCashAccountId: old.genericCashAccountId ? String(old.genericCashAccountId) : h.genericCashAccountId,
+                receiptNumber: old.receiptNumber || h.receiptNumber,
+              } : {}),
             }))
             setAmountPaidTouched(true)
             if (old.items?.length) {
@@ -203,6 +232,17 @@ export default function NewGenericSalePage() {
                 saleUnit: i.saleUnit ?? "",
                 unitFactor: Number(i.unitFactor) || 1,
               })))
+              // The sale's project / contract, line by line (a reversed sale keeps
+              // its tags), so neither a repost nor an edit is left General.
+              const lineIds = old.items.map((i) => i.genericSaleItemId).filter((x): x is number => !!x)
+              if (lineIds.length === old.items.length) {
+                const pr = await loadDocumentProjects("Sale", correctsId, lineIds)
+                if (cancelled) return
+                if (pr.projectId != null || pr.lines.some((l) => l)) {
+                  setProjectId(pr.projectId)
+                  setRows((rs) => rs.map((r, k) => ({ ...r, projects: pr.lines[k] ?? null })))
+                }
+              }
             }
           } else {
             toast({ title: `Sale #${correctsId} was not found`, description: "Enter the sale from scratch.", variant: "destructive" })
@@ -260,7 +300,7 @@ export default function NewGenericSalePage() {
       description: p.productName,
       unitPrice: p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice,
       saleUnit: p.salesUnit || p.unitOfMeasure || "",
-      unitFactor: 1,
+      unitFactor: unitOptionsFor(p, conversions, companyUnits).find((o) => sameUnit(o.unit, p.salesUnit || p.unitOfMeasure))?.factor ?? 1,
     })
   }
 
@@ -321,24 +361,24 @@ export default function NewGenericSalePage() {
     } finally { setInlineServiceSaving(false) }
   }
 
-  // Build unit options for a product: base unit + salesUnit if different
+  // Unit options for a product: the same list as Record Purchase. factor = base
+  // units in one of that unit; unknown factors start at 1 and are flagged.
   const getUnitOptions = useCallback((row: Row) => {
     if (row.itemType !== "Product" || !row.genericProductId) return []
     const p = products.find((x) => x.genericProductId === row.genericProductId)
     if (!p) return []
-    const opts: { label: string; unit: string; factor: number; price: number }[] = []
-    const baseUnit = p.unitOfMeasure || "unit"
-    opts.push({ label: baseUnit, unit: baseUnit, factor: 1, price: p.sellingPrice })
-    if (p.salesUnit && p.salesUnit !== baseUnit) {
-      // salesUnit is typically the customer-facing unit
-      opts.push({ label: p.salesUnit, unit: p.salesUnit, factor: 1, price: p.sellingPrice })
-    }
-    if (p.purchaseUnit && p.purchaseUnit !== baseUnit && p.purchaseUnit !== p.salesUnit) {
-      // purchaseUnit is a bulk unit — no default factor available, user must set
-      opts.push({ label: p.purchaseUnit, unit: p.purchaseUnit, factor: 1, price: p.sellingPrice })
-    }
+    const opts = unitOptionsFor(p, conversions, companyUnits)
+      .map((o) => ({ label: o.unit, unit: o.unit, factor: o.factor ?? 1, known: o.factor != null, price: p.sellingPrice }))
+    // A saved line's unit that is not in the list any more stays selectable.
+    if (row.saleUnit && !opts.some((o) => sameUnit(o.unit, row.saleUnit)))
+      opts.push({ label: row.saleUnit, unit: row.saleUnit, factor: row.unitFactor || 1, known: true, price: row.unitPrice })
     return opts
-  }, [products])
+  }, [products, conversions, companyUnits])
+  /** The chosen unit has no conversion in setup: the factor must be checked by hand. */
+  const unknownFactor = (row: Row, opts: ReturnType<typeof getUnitOptions>) => {
+    const o = opts.find((x) => sameUnit(x.unit, row.saleUnit || opts[0]?.unit))
+    return !!o && !o.known
+  }
 
   const onSave = async () => {
     // Overpayment requires a named customer
@@ -404,7 +444,7 @@ export default function NewGenericSalePage() {
         }
       }
 
-      const created = await createSale({
+      const input = {
         saleDate: header.saleDate,
         genericCustomerId: resolvedCustomerId,
         salesType: header.salesType,
@@ -421,7 +461,14 @@ export default function NewGenericSalePage() {
         // 483: revenue and cost of goods follow each line's project; payments follow the sale.
         projects: projectsEnabled ? buildAssignment(projectId, keptRows.map((r) => r.projects)) : undefined,
         correctsSaleId: corrects?.genericSaleId ?? null,
-      })
+      }
+      if (editing) {
+        await updateSale(editing.genericSaleId, { ...input, correctsSaleId: null })
+        toast({ title: `Draft sale #${editing.genericSaleId} saved`, description: "Review and approve to commit it." })
+        router.push(`/generic-sales/${editing.genericSaleId}`)
+        return
+      }
+      const created = await createSale(input)
       if (created) {
         toast({
           title: `Sale #${created.genericSaleId} created as Draft`,
@@ -432,7 +479,7 @@ export default function NewGenericSalePage() {
         router.push(`/generic-sales/${created.genericSaleId}`)
       }
     } catch (e: any) {
-      toast({ title: "Could not create sale", description: e?.message ?? String(e), variant: "destructive" })
+      toast({ title: editing ? "Could not save the sale" : "Could not create sale", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -448,7 +495,9 @@ export default function NewGenericSalePage() {
             <ArrowLeft className="h-3 w-3 mr-1" /> Back to sales
           </Link>
           <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2 mb-4">
-            {corrects
+            {editing
+              ? <><ShoppingCart className="h-6 w-6 text-emerald-600" /> Edit draft sale #{editing.genericSaleId}</>
+              : corrects
               ? <><RotateCcw className="h-6 w-6 text-blue-600" /> Correct sale #{corrects.genericSaleId}</>
               : <><ShoppingCart className="h-6 w-6 text-emerald-600" /> New sale</>}
           </h1>
@@ -602,7 +651,9 @@ export default function NewGenericSalePage() {
                               </TableCell>
                               <TableCell>
                                 {r.itemType === "Product" ? (
-                                  <NumberInput className="h-8 text-right" step="0.01" min="0.0001" value={r.unitFactor} onChange={(e) => updateRow(idx, { unitFactor: Number(e.target.value) || 1 })} />
+                                  <NumberInput className={`h-8 text-right ${unknownFactor(r, unitOpts) ? "border-amber-400 bg-amber-50" : ""}`} step="0.01" min="0.0001" value={r.unitFactor}
+                                    title={unknownFactor(r, unitOpts) ? "Setup has no conversion for this unit: enter how many base units are in one, so stock goes down by the right amount." : undefined}
+                                    onChange={(e) => updateRow(idx, { unitFactor: Number(e.target.value) || 1 })} />
                                 ) : <span className="text-xs text-slate-400">—</span>}
                               </TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.001" min="0" value={r.quantity} onChange={(e) => updateRow(idx, { quantity: Number(e.target.value) || 0 })} /></TableCell>
@@ -685,7 +736,7 @@ export default function NewGenericSalePage() {
                               </div>
                               <div>
                                 <label className="text-xs text-slate-500">Factor (units per sale unit)</label>
-                                <NumberInput className="h-9 text-right tabular-nums" step="0.01" min="0.0001" value={r.unitFactor} onChange={(e) => updateRow(idx, { unitFactor: Number(e.target.value) || 1 })} />
+                                <NumberInput className={`h-9 text-right tabular-nums ${unknownFactor(r, unitOpts) ? "border-amber-400 bg-amber-50" : ""}`} step="0.01" min="0.0001" value={r.unitFactor} onChange={(e) => updateRow(idx, { unitFactor: Number(e.target.value) || 1 })} />
                               </div>
                             </div>
                           )}
@@ -828,10 +879,10 @@ export default function NewGenericSalePage() {
                     )}
 
                     <div className="flex justify-end gap-2 mt-4">
-                      <Button variant="outline" onClick={() => router.push("/generic-sales")}>Cancel</Button>
+                      <Button variant="outline" onClick={() => router.push(editing ? `/generic-sales/${editing.genericSaleId}` : "/generic-sales")}>Cancel</Button>
                       <Button onClick={onSave} disabled={saving}>
                         {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                        Create as Draft
+                        {editing ? "Save Draft" : "Create as Draft"}
                       </Button>
                     </div>
                   </CardContent>

@@ -553,6 +553,8 @@ namespace PoultryFarmAPIWeb.Models
 
         [StringLength(60)]
         public string? ReceiptNumber { get; set; }
+        /// <summary>530: customer credit applied on the (Draft) sale, so an edit keeps it.</summary>
+        public decimal ApplyCreditAmount { get; set; }
 
         [StringLength(20)]
         public string Status { get; set; } = GenericSaleStatus.Draft;

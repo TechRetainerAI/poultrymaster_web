@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
-import { Loader2, Plus, ShoppingCart, AlertCircle, ArrowLeft, Eye, Undo2, RotateCcw, FileText } from "lucide-react"
+import { Loader2, Plus, ShoppingCart, AlertCircle, ArrowLeft, Eye, Undo2, RotateCcw, FileText, Pencil, FolderOpen } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 // 483: a sale is reversed from the list too, with the same dialog as Poultry / Water.
@@ -22,7 +22,7 @@ import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
-import { getSales, type GenericSale } from "@/lib/api/generic"
+import { getSales, reopenSale, type GenericSale } from "@/lib/api/generic"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { usePagination } from "@/hooks/use-pagination"
 import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
@@ -94,6 +94,22 @@ function GenericSalesPageInner() {
   const repost = (saleId: number) => router.push(`/generic-sales/new?corrects=${saleId}`)
   /** A reversed sale nothing has replaced yet (a cancelled correcting draft does not count). */
   const canRepost = (s: GenericSale) => !!s.saleReversalId && !s.correctedBySaleId
+  // 530: Draft -> Edit; a cancelled draft (not a reversal) -> Reopen & edit.
+  const canEditSale = permissions.can("generic.sales.edit" as any) || canCreate
+  const editDraft = (saleId: number) => router.push(`/generic-sales/new?edit=${saleId}`)
+  const isCancelledDraft = (s: GenericSale) => s.status === "Cancelled" && !s.saleReversalId
+  const reopen = async (s: GenericSale) => {
+    try {
+      const r = await reopenSale(s.genericSaleId)
+      toast({
+        title: `Sale #${s.genericSaleId} reopened as a Draft`,
+        description: r?.unlinkedFrom ? `It no longer corrects reversed sale #${r.unlinkedFrom}, which sale #${r.correctedBy} already corrects.` : undefined,
+      })
+      editDraft(s.genericSaleId)
+    } catch (e: any) {
+      toast({ title: "Could not reopen the sale", description: e?.message ?? String(e), variant: "destructive" })
+    }
+  }
   // Bumped after a reversal so the list reloads with the sale's new status.
   const [reloadKey, setReloadKey] = useState(0)
   const { showNew } = useGenericModules()
@@ -242,6 +258,16 @@ function GenericSalesPageInner() {
                           </Button>
                         </>
                       )}
+                      {canEditSale && s.status === "Draft" && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => editDraft(s.genericSaleId)}>
+                          <Pencil className="h-4 w-4 mr-1" />Edit
+                        </Button>
+                      )}
+                      {canEditSale && isCancelledDraft(s) && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => reopen(s)}>
+                          <FolderOpen className="h-4 w-4 mr-1" />Reopen
+                        </Button>
+                      )}
                       {canRepost(s) && (
                         <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => repost(s.genericSaleId)}>
                           <RotateCcw className="h-4 w-4 mr-1" />Edit &amp; repost
@@ -305,6 +331,26 @@ function GenericSalesPageInner() {
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent side="top">Generate or view invoice</TooltipContent>
+                                </Tooltip>
+                              )}
+                              {canEditSale && s.status === "Draft" && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="sm" onClick={() => editDraft(s.genericSaleId)} aria-label="Edit draft sale">
+                                      <Pencil className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">Edit draft sale</TooltipContent>
+                                </Tooltip>
+                              )}
+                              {canEditSale && isCancelledDraft(s) && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="sm" className="text-emerald-700 hover:bg-emerald-50" onClick={() => reopen(s)} aria-label="Reopen sale">
+                                      <FolderOpen className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">Reopen as Draft and edit</TooltipContent>
                                 </Tooltip>
                               )}
                               {s.status === "Approved" && (
