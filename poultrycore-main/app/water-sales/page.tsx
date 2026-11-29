@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -31,8 +31,12 @@ import { useToast } from "@/hooks/use-toast"
 import {
   listWaterSales, getWaterSale, createWaterSale, isReversedWaterSale,
   listWaterProducts, listWaterCustomers, recordWaterPayment,
+  updatePendingWaterSale, isWaterSaleSubmitted,
   type WaterSale, type WaterSaleItem, type WaterProduct, type WaterCustomer,
 } from "@/lib/api/water"
+// 528: water sales by staff who cannot approve them wait for approval.
+import { getSaleApproval, listPendingSales, type PendingSale, type SaleApprovalInfo } from "@/lib/api/sale"
+import { PendingSaleActions, PendingStatusBadge, SaleApprovalSwitch, pendingField } from "@/components/sales/pending-sales-panel"
 
 // Migration 084: per-line selling unit so the operator can sell the same
 // product by bag OR by sachet. Stock is deducted in BaseQuantity (sachets) on
@@ -81,6 +85,28 @@ function WaterSalesPageInner() {
   // from the URL on every render so clearing it needs no navigation.
   const [focusSaleId, setFocusSaleId] = useState<number | null>(null)
 
+  // 528: sales sent for approval. Tabs above the filters; "All" is the sales
+  // list as always with waiting / rejected ones on top.
+  const [approvalInfo, setApprovalInfo] = useState<SaleApprovalInfo | null>(null)
+  const [pendingRows, setPendingRows] = useState<PendingSale[]>([])
+  const [approvalTab, setApprovalTab] = useState<"All" | "Waiting" | "Rejected" | "Approved" | "Withdrawn">("All")
+  const [editingPending, setEditingPending] = useState<PendingSale | null>(null)
+  const loadApproval = useCallback(async () => {
+    const farmId = getUserContext().farmId
+    if (!farmId) return
+    try { setApprovalInfo(await getSaleApproval(farmId, "water")) } catch { setApprovalInfo(null) }
+    try { setPendingRows(await listPendingSales(farmId, null, "water")) } catch { setPendingRows([]) }
+  }, [])
+  useEffect(() => { void loadApproval() }, [loadApproval])
+  const approvedSaleIds = useMemo(
+    () => new Set(pendingRows.filter((r) => r.status === "Approved" && r.postedSaleId).map((r) => r.postedSaleId as number)),
+    [pendingRows])
+  const approvalCounts = useMemo(() => ({
+    Waiting: pendingRows.filter((r) => r.status === "Waiting" || r.status === "Approving").length,
+    Rejected: pendingRows.filter((r) => r.status === "Rejected").length,
+  }), [pendingRows])
+  const showApprovalTabs = !!(approvalInfo?.active || approvalInfo?.isOwner || pendingRows.length > 0)
+
   useEffect(() => {
     const sid = Number(searchParams.get("saleId"))
     setFocusSaleId(Number.isFinite(sid) && sid > 0 ? sid : null)
@@ -96,8 +122,11 @@ function WaterSalesPageInner() {
       // Narrowing to the one sale is the point of the link, so it wins over the
       // other filters. The banner above the table offers the way back out.
       if (focusSaleId !== null) return sales.filter((s) => s.waterSaleId === focusSaleId)
+      // 528: Waiting / Rejected / Withdrawn are not sales; Approved = those that came through approval.
+      if (approvalTab === "Waiting" || approvalTab === "Rejected" || approvalTab === "Withdrawn") return []
       const byStatus = sales.filter((s) =>
-        statusFilter === "All" ? true
+        approvalTab === "Approved" && !approvedSaleIds.has(s.waterSaleId) ? false
+        : statusFilter === "All" ? true
         : statusFilter === "Reversed" ? isReversedWaterSale(s)
         : s.status !== "Cancelled")
       return filterByDateAndSearch(byStatus, {
@@ -106,8 +135,27 @@ function WaterSalesPageInner() {
         dateKey: "saleDate",
       })
     },
-    [sales, search, dateFrom, dateTo, focusSaleId, statusFilter],
+    [sales, search, dateFrom, dateTo, focusSaleId, statusFilter, approvalTab, approvedSaleIds],
   )
+
+  // 528: the waiting rows shown, filtered like the sales.
+  const visiblePending = useMemo(() => {
+    if (focusSaleId !== null || approvalTab === "Approved") return []
+    if (approvalTab === "All" && statusFilter === "Reversed") return []
+    const q = search.trim().toLowerCase()
+    return pendingRows.filter((r) => {
+      const waiting = r.status === "Waiting" || r.status === "Approving"
+      if (approvalTab === "All" && !(waiting || r.status === "Rejected")) return false
+      if (approvalTab === "Waiting" && !waiting) return false
+      if (approvalTab === "Rejected" && r.status !== "Rejected") return false
+      if (approvalTab === "Withdrawn" && r.status !== "Withdrawn") return false
+      if (q && !(r.customerName ?? "").toLowerCase().includes(q) && !(r.summary ?? "").toLowerCase().includes(q)) return false
+      const d = (r.saleDate ?? r.submittedAt ?? "").slice(0, 10)
+      if (d && dateFrom && d < dateFrom) return false
+      if (d && dateTo && d > dateTo) return false
+      return true
+    })
+  }, [pendingRows, focusSaleId, approvalTab, statusFilter, search, dateFrom, dateTo])
 
   // Client-side paging: the whole list is already in memory, so this is a
   // slice. Feed the SAME slice to the cards and the desktop table.
@@ -206,10 +254,13 @@ function WaterSalesPageInner() {
     if (draftItems.some((i) => !i.quantity || i.quantity < 1)) return toast({ title: "Quantity must be ≥ 1", variant: "destructive" })
     setSaving(true)
     try {
-      const created = await createWaterSale({
+      const input = {
         waterCustomerId: draftCustomerId ?? null,
         notes: draftNotes || null,
         correctsSaleId: draftCorrects?.waterSaleId ?? null,
+        // 528: kept with a sale that waits for approval; recorded when approved.
+        paidNow: draftPaidNow,
+        paidMethod: draftPaidNow ? draftPaidMethod || "Cash" : null,
         items: draftItems.map((i) => ({
           waterProductId: i.waterProductId,
           quantity: i.quantity,
@@ -218,7 +269,22 @@ function WaterSalesPageInner() {
           // in the correct base quantity (sachets for sachet products).
           sellingUnit: i.sellingUnit ?? null,
         })),
-      })
+      } as Parameters<typeof createWaterSale>[0]
+      const result = editingPending
+        ? await updatePendingWaterSale(editingPending.pendingSaleId, input)
+        : await createWaterSale(input)
+      if (isWaterSaleSubmitted(result)) {
+        // Not posted: it waits for approval. No sale, so no payment to record now.
+        toast({
+          title: editingPending ? "Waiting sale updated" : "Sent for approval",
+          description: result.message || "It will be posted once someone who can approve sales approves it.",
+        })
+        setNewOpen(false); setDraftItems([]); setDraftCustomerId(null); setDraftNotes("")
+        setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null); setEditingPending(null)
+        await loadApproval()
+        return
+      }
+      const created = result as WaterSale
       // Issue 6 (test-report): "Pay now" toggle in the modal records the full
       // payment immediately so walk-in cash sales never enter the Pending
       // state. The backend total is derived from items; we re-compute here.
@@ -315,8 +381,38 @@ function WaterSalesPageInner() {
   // undone there — never deleted from the Sales page.
   const isFromDelivery = (s: WaterSale) => (s.sourceType ?? "") === "DeliveryRun"
 
-  // 458: who may reverse (POST .../reverse resolves to water.sales.approve).
-  const canReverse = can("water.sales.approve")
+  // Who may reverse: POST .../reverse needs water.sales.reverse (the page-access
+  // upgrade gave reverse its own key; the API falls back to approve only when
+  // a page has no reverse key, and water sales has one).
+  const canReverse = can("water.sales.reverse")
+  const canCreate = can("water.sales.create")
+
+  /** 528: open the New sale form on a sale waiting for approval. */
+  function openPendingForm(p: PendingSale) {
+    const items = (pendingField(p, "items") ?? []) as any[]
+    const f = (o: any, k: string) => o?.[k] ?? o?.[k.charAt(0).toUpperCase() + k.slice(1)]
+    setDraftCorrects(null)
+    setDraftCustomerId(pendingField(p, "waterCustomerId") ?? null)
+    setDraftNotes(pendingField(p, "notes") ?? "")
+    setDraftItems(items.map((i) => {
+      const id = Number(f(i, "waterProductId"))
+      return {
+        waterProductId: id,
+        quantity: Number(f(i, "quantity")) || 1,
+        unitPrice: Number(f(i, "unitPrice")) || 0,
+        productName: products.find((x) => x.waterProductId === id)?.name,
+        sellingUnit: f(i, "sellingUnit") ?? undefined,
+      }
+    }))
+    setDraftPaidNow(!!pendingField(p, "paidNow"))
+    setDraftPaidMethod(pendingField(p, "paidMethod") || "Cash")
+    setEditingPending(p)
+    setNewOpen(true)
+  }
+  const onPendingChanged = (posted: boolean) => {
+    void loadApproval()
+    if (posted) void loadAll()
+  }
   /** A direct, still-active sale: the only kind the Sales page reverses. */
   const reversible = (s: WaterSale) => !isFromDelivery(s) && s.status !== "Cancelled"
 
@@ -368,9 +464,11 @@ function WaterSalesPageInner() {
             <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
               <ShoppingCart className="h-6 w-6 text-sky-600" /> Water sales
             </h1>
-            <Button onClick={() => { setDraftItems([]); setDraftCustomerId(null); setDraftNotes(""); setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null); setNewOpen(true) }} className="w-full sm:w-auto h-11 sm:h-10">
-              <Plus className="h-4 w-4 mr-1" /> New sale
-            </Button>
+            {canCreate && (
+              <Button onClick={() => { setDraftItems([]); setDraftCustomerId(null); setDraftNotes(""); setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null); setEditingPending(null); setNewOpen(true) }} className="w-full sm:w-auto h-11 sm:h-10">
+                <Plus className="h-4 w-4 mr-1" /> New sale
+              </Button>
+            )}
           </div>
 
           {/* Arrived here from Customer Balances -> Open sale. Say so, and give
@@ -379,6 +477,27 @@ function WaterSalesPageInner() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
               <span>Showing sale <strong>W{focusSaleId}</strong> only.</span>
               <Button variant="ghost" size="sm" onClick={clearSaleFocus}>Show all sales</Button>
+            </div>
+          )}
+
+          {/* 528: approval tabs, right above the filters. */}
+          {showApprovalTabs && (
+            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 w-full sm:w-fit">
+                {([
+                  ["All", "All"],
+                  ["Waiting", `Waiting${approvalCounts.Waiting ? ` (${approvalCounts.Waiting})` : ""}`],
+                  ["Rejected", `Rejected${approvalCounts.Rejected ? ` (${approvalCounts.Rejected})` : ""}`],
+                  ["Approved", "Approved"],
+                  ["Withdrawn", "Withdrawn"],
+                ] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setApprovalTab(k)}
+                    className={`flex-1 sm:flex-none rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${approvalTab === k ? "bg-white text-slate-900 shadow-sm" : k === "Waiting" && approvalCounts.Waiting > 0 ? "text-amber-700 hover:text-amber-800" : "text-slate-600 hover:text-slate-900"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <SaleApprovalSwitch info={approvalInfo} onInfoChanged={setApprovalInfo} module="water" />
             </div>
           )}
 
@@ -404,9 +523,42 @@ function WaterSalesPageInner() {
             <CardContent className="p-0">
               {loading ? (
                 <div className="p-6 text-slate-500 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-              ) : sales.length === 0 ? (
+              ) : sales.length === 0 && visiblePending.length === 0 ? (
                 <div className="p-8 text-center text-slate-500">No sales yet.</div>
+              ) : visibleSales.length === 0 && visiblePending.length === 0 ? (
+                <div className="p-8 text-center text-slate-500">
+                  {approvalTab === "Waiting" ? "No sales are waiting for approval."
+                    : approvalTab === "Rejected" ? "No rejected sales."
+                    : approvalTab === "Withdrawn" ? "No withdrawn sales."
+                    : approvalTab === "Approved" ? "No sales have been approved yet."
+                    : "No sales match the current filters."}
+                </div>
               ) : (
+                <>
+                {/* 528: waiting sales above the sales. Not sales yet, so never in
+                    the totals, payments or reversal. */}
+                {visiblePending.length > 0 && (
+                  // Cards on phones; on wider screens they are rows in the table,
+                  // except when there are no sales to draw the table with.
+                  <div className={`space-y-3 p-3 ${visibleSales.length > 0 ? "lg:hidden" : ""}`}>
+                    {visiblePending.map((p) => (
+                      <div key={`p-${p.pendingSaleId}`} className={`rounded-xl border p-4 shadow-sm ${p.status === "Rejected" ? "border-red-200 bg-red-50/40" : p.status === "Withdrawn" ? "border-slate-200 bg-slate-50" : "border-amber-300 bg-amber-50/60"}`}>
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="tabular-nums text-slate-500">P{p.pendingSaleId}</span>
+                          <span className="font-semibold text-slate-900 truncate">{p.customerName || "Walk-in"}</span>
+                        </div>
+                        <div className="mt-1 flex items-baseline gap-3">
+                          <span className="text-lg font-bold text-slate-700 tabular-nums">{p.totalAmount.toFixed(2)}</span>
+                          <span className="text-xs text-slate-500 truncate">{p.summary}</span>
+                        </div>
+                        <div className="mt-2"><PendingStatusBadge row={p} /></div>
+                        <div className="mt-3">
+                          <PendingSaleActions row={p} info={approvalInfo} onEdit={openPendingForm} onChanged={onPendingChanged} labelled module="water" prefix="P" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <MobileCardList
                   striped
                   defaultOpen
@@ -482,6 +634,26 @@ function WaterSalesPageInner() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
+                        {pg.page === 1 && visiblePending.map((p) => (
+                          <TableRow key={`p-${p.pendingSaleId}`} className={p.status === "Rejected" ? "bg-red-50/40" : p.status === "Withdrawn" ? "bg-slate-50 text-slate-500" : "bg-amber-50/60"}>
+                            <TableCell className="tabular-nums">P{p.pendingSaleId}</TableCell>
+                            <TableCell>{new Date(p.saleDate ?? p.submittedAt).toLocaleString()}</TableCell>
+                            <TableCell>
+                              {p.customerName ?? <span className="text-slate-400">Walk-in</span>}
+                              <span className="block max-w-[260px] truncate text-xs text-slate-500">{p.summary}</span>
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{p.totalAmount.toFixed(2)}</TableCell>
+                            <TableCell className="text-right text-slate-400">—</TableCell>
+                            <TableCell className="text-right text-slate-400">—</TableCell>
+                            <TableCell>{pendingField(p, "paidNow") ? <MethodBadge method={pendingField(p, "paidMethod") || "Cash"} /> : <span className="text-slate-400">Pay later</span>}</TableCell>
+                            <TableCell><PendingStatusBadge row={p} /></TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex justify-end">
+                                <PendingSaleActions row={p} info={approvalInfo} onEdit={openPendingForm} onChanged={onPendingChanged} module="water" prefix="P" />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
                         {pg.pageItems.map((s) => (
                           <TableRow key={s.waterSaleId} className={isReversedWaterSale(s) ? "bg-slate-50/70 text-slate-500" : undefined}>
                             <TableCell>#{s.waterSaleId}</TableCell>
@@ -562,6 +734,7 @@ function WaterSalesPageInner() {
                     </div>
                   }
                 />
+                </>
               )}
             </CardContent>
           </Card>
@@ -569,10 +742,19 @@ function WaterSalesPageInner() {
       </div>
 
       {/* New sale dialog */}
-      <Dialog open={newOpen} onOpenChange={setNewOpen}>
+      <Dialog open={newOpen} onOpenChange={(o) => { setNewOpen(o); if (!o) setEditingPending(null) }}>
         <DialogContent className="w-[95vw] max-w-[1600px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{draftCorrects ? `Correct sale #${draftCorrects.waterSaleId}` : "New water sale"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editingPending ? `Waiting sale P${editingPending.pendingSaleId}` : draftCorrects ? `Correct sale #${draftCorrects.waterSaleId}` : "New water sale"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
+            {editingPending ? (
+              <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+                Not posted yet. Change what is wrong and save: it stays waiting for approval until someone approves it.
+              </p>
+            ) : approvalInfo?.mySalesWait ? (
+              <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+                Your sales need approval. This sale will wait until someone who can approve sales approves it; nothing is posted until then.
+              </p>
+            ) : null}
             {draftCorrects && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
                 <span>
@@ -745,7 +927,9 @@ function WaterSalesPageInner() {
 
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setNewOpen(false)}>Cancel</Button>
-              <Button onClick={saveSale} disabled={saving || draftItems.length === 0}>{saving ? "Saving…" : "Record sale"}</Button>
+              <Button onClick={saveSale} disabled={saving || draftItems.length === 0}>
+                {saving ? "Saving…" : editingPending ? "Save changes" : approvalInfo?.mySalesWait ? "Send for approval" : "Record sale"}
+              </Button>
             </div>
           </div>
         </DialogContent>

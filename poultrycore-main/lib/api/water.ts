@@ -174,7 +174,21 @@ export interface CreateWaterSaleInput {
   notes?: string | null
   /** 458: Edit & repost -- the reversed sale this one replaces. */
   correctsSaleId?: number | null
+  /**
+   * 528: "Paid now" on the form. A posted sale ignores these (the page records
+   * the payment after saving); a sale that waits for approval keeps them and
+   * the payment is recorded when it is approved.
+   */
+  paidNow?: boolean | null
+  paidMethod?: string | null
   items: WaterSaleItem[]
+}
+
+/** 528: returned instead of a sale when it waits for approval. */
+export interface WaterSaleSubmitted {
+  pending: true
+  pendingSaleId: number
+  message?: string
 }
 
 export interface WaterPayment {
@@ -318,11 +332,22 @@ export const getWaterSale = (id: number) =>
   jget<WaterSale>(`/Water/sales/${id}?farmId=${encodeURIComponent(activeFarmId())}`)
 
 export const createWaterSale = (input: CreateWaterSaleInput) =>
-  jsend<WaterSale>(`/Water/sales`, "POST", {
+  jsend<WaterSale | WaterSaleSubmitted>(`/Water/sales`, "POST", {
     ...input,
     farmId: activeFarmId(),
     createdBy: currentUserId() || null,
   })
+
+/** 528: save changes to a sale that waits for approval (same body as a new sale). */
+export const updatePendingWaterSale = (pendingSaleId: number, input: CreateWaterSaleInput) =>
+  jsend<WaterSaleSubmitted>(`/Water/sales/pending/${pendingSaleId}`, "PUT", {
+    ...input,
+    farmId: activeFarmId(),
+    createdBy: currentUserId() || null,
+  })
+
+export const isWaterSaleSubmitted = (r: unknown): r is WaterSaleSubmitted =>
+  !!r && typeof r === "object" && (r as { pending?: unknown }).pending === true
 
 // 458: Cancel and Delete are gone -- a saved sale is reversed
 // (lib/api/water-sale-reversal.ts); the API refuses both with the reason.
