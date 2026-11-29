@@ -125,6 +125,7 @@ export function singleAssignment(v: SingleProjectValue) {
 /** Every one-amount record a project field can sit on (501 added the last four). */
 export type SingleProjectDocument =
   | "Expense" | "OwnerEntry" | "Loan" | "InternalUsage" | "EmployeeLoan" | "CustomerCredit" | "RecurringTemplate" | "SupplierPayment"
+  | "CapitalAsset"
 
 export async function loadSingleProject(documentType: SingleProjectDocument, id: number): Promise<SingleProjectValue> {
   try {

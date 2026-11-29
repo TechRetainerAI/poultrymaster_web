@@ -288,8 +288,8 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> CreateAsync(GenericCapitalAssetCreateRequest q)
         {
             using var conn = new NpgsqlConnection(_cs);
-            using var cmd = new NpgsqlCommand(
-                "SELECT * FROM spgenericcapitalasset_create(p_farmid => @FarmId::text, " +
+            const string createCall =
+                "spgenericcapitalasset_create(p_farmid => @FarmId::text, " +
                 "p_assetname => @Name::text, p_assetcategoryid => @CategoryId::int, " +
                 "p_description => @Description::text, p_acquisitiondate => @AcqDate::date, " +
                 "p_inservicedate => @InService::date, p_amount => @Amount::numeric, " +
@@ -298,7 +298,12 @@ namespace PoultryFarmAPIWeb.Business
                 "p_paymentmethod => @PaymentMethod::text, p_amountpaid => @AmountPaid::numeric, " +
                 "p_duedate => @DueDate::date, p_cashaccountid => @CashAccountId::int, " +
                 "p_expensecategory => @ExpenseCategory::text, p_location => @Location::text, " +
-                "p_serialnumber => @Serial::text, p_notes => @Notes::text, p_createdby => @By::text)", conn);
+                "p_serialnumber => @Serial::text, p_notes => @Notes::text, p_createdby => @By::text)";
+            // Projects & Contracts: the asset and its project split in one statement.
+            using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(q.Projects)
+                ? GenericProjectAttach.WrapInsert(createCall, "CapitalAsset")
+                : "SELECT * FROM " + createCall, conn);
+            if (GenericProjectAttach.Has(q.Projects)) GenericProjectAttach.AddParams(cmd, q.FarmId ?? string.Empty, q.Projects, q.CreatedBy);
             cmd.Parameters.AddWithValue("@FarmId", q.FarmId ?? string.Empty);
             cmd.Parameters.AddWithValue("@Name", q.AssetName);
             cmd.Parameters.AddWithValue("@CategoryId", N(q.AssetCategoryId));
@@ -325,14 +330,20 @@ namespace PoultryFarmAPIWeb.Business
         public async Task UpdateAsync(int id, GenericCapitalAssetUpdateRequest q)
         {
             using var conn = new NpgsqlConnection(_cs);
-            using var cmd = new NpgsqlCommand(
-                "SELECT * FROM spgenericcapitalasset_update(p_farmid => @FarmId::text, p_assetid => @Id::int, " +
+            const string updateCall =
+                "spgenericcapitalasset_update(p_farmid => @FarmId::text, p_assetid => @Id::int, " +
                 "p_assetname => @Name::text, p_assetcategoryid => @CategoryId::int, " +
                 "p_description => @Description::text, p_location => @Location::text, " +
                 "p_serialnumber => @Serial::text, p_notes => @Notes::text, " +
                 "p_inservicedate => @InService::date, p_usefullifemonths => @Life::int, " +
                 "p_residualvalue => @Residual::numeric, p_setfinancials => @SetFinancials::boolean, " +
-                "p_updatedby => @By::text)", conn);
+                "p_updatedby => @By::text)";
+            // A changed project is saved with the edit in one statement; it moves
+            // only where the asset is reported, so an asset in service can change it.
+            using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(q.Projects)
+                ? GenericProjectAttach.WrapUpdate(updateCall, "CapitalAsset")
+                : "SELECT * FROM " + updateCall, conn);
+            if (GenericProjectAttach.Has(q.Projects)) GenericProjectAttach.AddParams(cmd, q.FarmId ?? string.Empty, q.Projects, q.UpdatedBy, id);
             cmd.Parameters.AddWithValue("@FarmId", q.FarmId ?? string.Empty);
             cmd.Parameters.AddWithValue("@Id", id);
             cmd.Parameters.AddWithValue("@Name", N(q.AssetName));

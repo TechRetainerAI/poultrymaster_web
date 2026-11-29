@@ -20,6 +20,8 @@ export function useCashRowProjects(reloadKey?: unknown) {
   const owner = useProjectLabels("OwnerEntry", reloadKey)
   const payroll = useProjectLabels("PayrollRun", reloadKey)
   const loan = useProjectLabels("Loan", reloadKey)
+  // 534: employee advances on Cash Flow follow the employee loan.
+  const employeeLoan = useProjectLabels("EmployeeLoan", reloadKey)
   const enabled = sale.enabled
 
   // A loan repayment row carries the payment id; its project is the loan's.
@@ -44,13 +46,16 @@ export function useCashRowProjects(reloadKey?: unknown) {
       case "PurchasePayment": return purchase.labelsOf(r.id)
       case "PurchaseRefund": return purchase.labelsOf(r.sourceId)
       case "SupplierPayment": return supplierPay.labelsOf(r.id)
+      // 534: money back from a reversed supplier payment: sourceId is the payment.
+      case "SupplierPaymentRefund": return supplierPay.labelsOf(r.sourceId)
+      case "EmployeeLoan": case "EmployeeLoanRepayment": return employeeLoan.labelsOf(r.sourceId)
       case "OwnerContribution": case "OwnerDraw": return owner.labelsOf(r.id)
       case "Payroll": return payroll.labelsOf(r.sourceId)
       case "LoanReceived": return loan.labelsOf(r.id)
       case "LoanRepayment": return loan.labelsOf(loanOfPayment.get(r.id))
       default: return []
     }
-  }, [sale, receipt, expense, purchase, supplierPay, owner, payroll, loan, loanOfPayment])
+  }, [sale, receipt, expense, purchase, supplierPay, owner, payroll, loan, employeeLoan, loanOfPayment])
 
   return { enabled, labelsOf }
 }

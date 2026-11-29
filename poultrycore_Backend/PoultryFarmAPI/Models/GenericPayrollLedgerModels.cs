@@ -74,6 +74,8 @@ namespace PoultryFarmAPIWeb.Models
         public DateTime? PayDate { get; set; }
         public int? GenericCashAccountId { get; set; }
         [StringLength(1000)] public string? Notes { get; set; }
+        /// <summary>Projects & Contracts: optional project / split for the run ({"projectId": n} or {"splits": [...]}), saved with it.</summary>
+        public System.Text.Json.JsonElement? Projects { get; set; }
     }
 
     public class GenericPayItemUpsertRequest
@@ -286,5 +288,7 @@ namespace PoultryFarmAPIWeb.Models
         public int? GenericCashAccountId { get; set; }
         public string? Notes { get; set; }
         public string? CreatedBy { get; set; }
+        /// <summary>Projects & Contracts: optional project / split for the run, saved with it.</summary>
+        public System.Text.Json.JsonElement? Projects { get; set; }
     }
 }

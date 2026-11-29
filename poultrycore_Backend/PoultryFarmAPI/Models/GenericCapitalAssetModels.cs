@@ -266,6 +266,8 @@ namespace PoultryFarmAPIWeb.Models
         public decimal? AmountPaid { get; set; }
         public DateTime? DueDate { get; set; }
         public int? CashAccountId { get; set; }
+        /// <summary>Projects & Contracts: optional project / split, saved with the asset ({"projectId": n, "costClass": "Capital"} or {"splits": [...]}).</summary>
+        public System.Text.Json.JsonElement? Projects { get; set; }
         /// <summary>The generic expense category the acquisition is filed under.</summary>
         [StringLength(80)] public string? ExpenseCategory { get; set; }
         [StringLength(150)] public string? Location { get; set; }
@@ -293,6 +295,8 @@ namespace PoultryFarmAPIWeb.Models
         /// </summary>
         public bool SetFinancials { get; set; }
         public string? UpdatedBy { get; set; }
+        /// <summary>Sent only when the project changed; it can change on an asset in service -- nothing is re-posted.</summary>
+        public System.Text.Json.JsonElement? Projects { get; set; }
     }
 
     public class GenericCapitalAssetCostRequest

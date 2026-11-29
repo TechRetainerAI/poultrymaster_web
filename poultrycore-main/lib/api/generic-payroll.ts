@@ -158,6 +158,8 @@ export const getGenericPayrollRunDetails = (id: number) =>
 export const createGenericPayrollRun = (input: {
   periodStart: string; periodEnd: string; payDate?: string | null
   genericCashAccountId?: number | null; notes?: string | null
+  /** Projects & Contracts: optional project / split, saved with the run. */
+  projects?: unknown
 }) =>
   jsend<{ genericPayrollRunId: number }>(
     `/Generic/payroll-runs?createdBy=${encodeURIComponent(currentUserId() || "")}`,
@@ -265,6 +267,8 @@ export const setGenericPayrollTemplateActive = (id: number, isActive: boolean) =
 export const createGenericPayrollRunFromTemplate = (id: number, input: {
   periodStart: string; periodEnd: string; payDate?: string | null
   genericCashAccountId?: number | null; notes?: string | null
+  /** Projects & Contracts: optional project / split, saved with the run. */
+  projects?: unknown
 }) =>
   jsend<{ genericPayrollRunId: number }>(`/Generic/payroll-templates/${id}/create-run`, "POST",
     { ...input, farmId: activeFarmId(), createdBy: currentUserId() || null })

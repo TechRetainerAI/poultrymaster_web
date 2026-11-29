@@ -215,6 +215,8 @@ export interface GenericDepreciationRunResult {
 }
 
 export interface GenericCapitalAssetInput {
+  /** Projects & Contracts: optional project / split, saved with the asset. */
+  projects?: unknown
   assetName: string
   assetCategoryId?: number | null
   description?: string | null
@@ -244,6 +246,8 @@ export interface GenericCapitalAssetInput {
 }
 
 export interface GenericCapitalAssetUpdateInput {
+  /** Send only when the project changed; it can change on an asset in service. */
+  projects?: unknown
   assetName?: string | null
   assetCategoryId?: number | null
   description?: string | null

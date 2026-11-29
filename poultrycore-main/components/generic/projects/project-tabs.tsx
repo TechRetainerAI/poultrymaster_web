@@ -16,7 +16,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { SortableHeader, toggleSort, sortData, type SortDirection } from "@/components/ui/sortable-header"
+import { PERIOD_GROUPS, periodToRange, rangeToPeriod } from "@/lib/date-ranges"
 import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
@@ -30,6 +32,8 @@ import {
 import { getInvoiceDocuments, type InvoiceDocumentRow } from "@/lib/api/generic-invoice-documents"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { ProjectPicker } from "./project-picker"
+import { usePagination } from "@/hooks/use-pagination"
+import { DataPagination } from "@/components/ui/data-pagination"
 
 const SECTION_LABEL: Record<string, string> = {
   revenue: "Revenue", direct: "Cost of goods sold / direct costs", operating: "Operating expenses",
@@ -63,8 +67,36 @@ function Share({ share }: { share: number }) {
 
 export function TransactionsTab({ tx }: { tx: ProjectTransactions }) {
   const fmt = useFmt()
-  const rows = tx.pnl
-  if (rows.length === 0 && tx.purchases.length === 0 && tx.cash.rows.length === 0) {
+  const ALL = "__all"
+  const PURCHASE_LINE = "Purchase (stock bought, not yet a cost)"
+  // One list: the project's P&L rows, then stock it bought (not yet a cost), newest first.
+  const all = useMemo(() => {
+    type Row = { key: string; date: string; ref: string; href: string | null; share: number; what: string
+                 section: string; line: string; amount: number; muted: boolean }
+    const out: Row[] = tx.pnl.map((r, i) => ({
+      key: `p${i}`, date: r.date, ref: r.ref, href: sourceHref(r.sourceType, r.sourceId), share: r.share,
+      what: r.description || "", section: SECTION_LABEL[r.section] ?? r.section, line: r.line, amount: r.amount, muted: false,
+    }))
+    tx.purchases.forEach((p, i) => out.push({
+      key: `b${i}`, date: p.date, ref: p.ref, href: `/generic-purchases/${p.purchaseId}`, share: 1,
+      what: `${p.productName ?? "Purchase"} × ${p.quantity}`, section: PURCHASE_LINE, line: "", amount: p.amount, muted: true,
+    }))
+    return out.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
+  }, [tx])
+
+  // What / Line filters (the line is "section — line", e.g. "Revenue — Sales").
+  const lineOf = (r: { section: string; line: string }) => (r.line ? `${r.section} — ${r.line}` : r.section)
+  const [what, setWhat] = useState(ALL)
+  const [line, setLine] = useState(ALL)
+  const whatOptions = useMemo(() => [...new Set(all.map((r) => r.what).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [all])
+  const lineOptions = useMemo(() => [...new Set(all.map(lineOf))].sort((a, b) => a.localeCompare(b)), [all])
+  const rows = useMemo(
+    () => all.filter((r) => (what === ALL || r.what === what) && (line === ALL || lineOf(r) === line)),
+    [all, what, line],
+  )
+  const pg = usePagination(rows, 25)
+
+  if (tx.pnl.length === 0 && tx.purchases.length === 0 && tx.cash.rows.length === 0) {
     return <Card><CardContent><Empty>Nothing is assigned to this project yet. Record a purchase, expense or sale and pick this project on it, or link older transactions.</Empty></CardContent></Card>
   }
   return (
@@ -72,32 +104,50 @@ export function TransactionsTab({ tx }: { tx: ProjectTransactions }) {
       <CardHeader><CardTitle className="text-base">Everything behind this project&apos;s numbers</CardTitle>
         <CardDescription>Each row is a real transaction (or the project&apos;s share of one). Click a reference to open it.</CardDescription></CardHeader>
       <CardContent className="p-0">
+        <div className="flex flex-wrap items-end gap-3 border-b px-4 pb-3">
+          <div className="space-y-1">
+            <Label className="text-xs">What</Label>
+            <Select value={what} onValueChange={setWhat}>
+              <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All</SelectItem>
+                {whatOptions.map((w) => <SelectItem key={w} value={w}>{w}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Line</Label>
+            <Select value={line} onValueChange={setLine}>
+              <SelectTrigger className="h-9 w-72"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All</SelectItem>
+                {lineOptions.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          {(what !== ALL || line !== ALL) && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setWhat(ALL); setLine(ALL) }}>Clear</Button>
+          )}
+          <span className="ml-auto pb-2 text-xs text-slate-500">{rows.length} of {all.length} rows</span>
+        </div>
         <Table>
           <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Reference</TableHead><TableHead>What</TableHead><TableHead>Line</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
           <TableBody>
-            {rows.map((r, i) => {
-              const href = sourceHref(r.sourceType, r.sourceId)
-              return (
-                <TableRow key={`p${i}`}>
-                  <TableCell>{r.date}</TableCell>
-                  <TableCell>{href ? <Link className="text-indigo-700 hover:underline" href={href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
-                  <TableCell className="max-w-xs truncate">{r.description}</TableCell>
-                  <TableCell><span className="text-xs text-slate-500">{SECTION_LABEL[r.section] ?? r.section}</span><div>{r.line}</div></TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt(r.amount)}</TableCell>
-                </TableRow>
-              )
-            })}
-            {tx.purchases.map((p, i) => (
-              <TableRow key={`b${i}`}>
-                <TableCell>{p.date}</TableCell>
-                <TableCell><Link className="text-indigo-700 hover:underline" href={`/generic-purchases/${p.purchaseId}`}>{p.ref}</Link></TableCell>
-                <TableCell>{p.productName ?? "Purchase"} × {p.quantity}</TableCell>
-                <TableCell><span className="text-xs text-slate-500">Purchase (stock bought, not yet a cost)</span></TableCell>
-                <TableCell className="text-right tabular-nums text-slate-500">{fmt(p.amount)}</TableCell>
+            {pg.pageItems.length === 0 && (
+              <TableRow><TableCell colSpan={5}><Empty>No rows match these filters.</Empty></TableCell></TableRow>
+            )}
+            {pg.pageItems.map((r) => (
+              <TableRow key={r.key}>
+                <TableCell>{r.date}</TableCell>
+                <TableCell>{r.href ? <Link className="text-indigo-700 hover:underline" href={r.href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
+                <TableCell className="max-w-xs truncate">{r.what}</TableCell>
+                <TableCell><span className="text-xs text-slate-500">{r.section}</span>{r.line && <div>{r.line}</div>}</TableCell>
+                <TableCell className={`text-right tabular-nums ${r.muted ? "text-slate-500" : ""}`}>{fmt(r.amount)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        <DataPagination {...pg.paginationProps} className="border-t px-4 py-3" />
       </CardContent>
     </Card>
   )
@@ -259,26 +309,119 @@ function BalanceTable({ title, rows, empty }: { title: string; rows: ProjectTran
 
 export function ExpensesTab({ tx }: { tx: ProjectTransactions }) {
   const fmt = useFmt()
-  const costs = tx.pnl.filter((r) => r.section === "direct" || r.section === "operating" || r.section === "other")
+  const ALL = "__all"
+  const costs = useMemo(
+    () => tx.pnl.filter((r) => r.section === "direct" || r.section === "operating" || r.section === "other"),
+    [tx])
+
+  // Filters: period / from / to, line, kind.
+  const [from, setFrom] = useState("")
+  const [to, setTo] = useState("")
+  const [line, setLine] = useState(ALL)
+  const [kind, setKind] = useState(ALL)
+  const lineOptions = useMemo(() => [...new Set(costs.map((r) => r.line).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [costs])
+  const kindOptions = useMemo(() => [...new Set(costs.map((r) => r.costClass).filter(Boolean) as string[])].sort(), [costs])
+  const period = !from && !to ? "allTime" : from && to ? rangeToPeriod(from, to) : "custom"
+  const onPeriod = (v: string) => {
+    if (v === "allTime") { setFrom(""); setTo(""); return }
+    const r = periodToRange(v as never)
+    if (r) { setFrom(r.from); setTo(r.to) }
+  }
+  const filtered = useMemo(() => costs.filter((r) => {
+    const d = (r.date ?? "").slice(0, 10)
+    if (from && d < from) return false
+    if (to && d > to) return false
+    if (line !== ALL && r.line !== line) return false
+    if (kind !== ALL && (r.costClass ?? "") !== kind) return false
+    return true
+  }), [costs, from, to, line, kind])
+  const filteredTotal = useMemo(() => filtered.reduce((a, r) => a + r.amount, 0), [filtered])
+
+  // Sortable columns; newest first until a header is clicked.
+  const [sortKey, setSortKey] = useState<string | null>("date")
+  const [sortDir, setSortDir] = useState<SortDirection>("desc")
+  const sorted = useMemo(() => sortData(filtered, sortKey, sortDir, (r, k) =>
+    k === "ref" ? (r.ref ?? "").toLowerCase() : k === "line" ? (r.line ?? "").toLowerCase()
+      : k === "kind" ? (r.costClass ?? "") : k === "amount" ? r.amount : (r.date ?? "")), [filtered, sortKey, sortDir])
+  const onSort = (k: string) => { const n = toggleSort(k, sortKey, sortDir); setSortKey(n.key); setSortDir(n.direction) }
+  const head = (label: string, k: string, right = false) => (
+    <SortableHeader label={label} sortKey={k} currentSort={sortKey} currentDirection={sortDir} onSort={onSort} className={right ? "text-right" : undefined} />
+  )
+  const pg = usePagination(sorted, 25)
+  const filtering = !!from || !!to || line !== ALL || kind !== ALL
+
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader><CardTitle className="text-base">Costs recognised in the project P&amp;L</CardTitle>
           <CardDescription>Cost of goods appears when goods are sold, not when they are bought. Shared expenses show only this project&apos;s part.</CardDescription></CardHeader>
         <CardContent className="p-0">
-          {costs.length === 0 ? <Empty>No costs yet.</Empty> : (
-            <Table><TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Reference</TableHead><TableHead>Line</TableHead><TableHead>Kind</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
-              <TableBody>{costs.map((r, i) => {
-                const href = sourceHref(r.sourceType, r.sourceId)
-                return (
-                  <TableRow key={i}><TableCell>{r.date}</TableCell>
-                    <TableCell>{href ? <Link className="text-indigo-700 hover:underline" href={href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
-                    <TableCell>{r.line}<div className="max-w-xs truncate text-xs text-slate-500">{r.description}</div></TableCell>
-                    <TableCell>{r.costClass ? <Badge variant="secondary">{r.costClass}</Badge> : null}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(r.amount)}</TableCell></TableRow>
-                )
-              })}</TableBody></Table>
-          )}
+          {costs.length === 0 ? <Empty>No costs yet.</Empty> : (<>
+            <div className="flex flex-wrap items-end gap-3 border-b px-4 pb-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Period</Label>
+                <Select value={period} onValueChange={onPeriod}>
+                  <SelectTrigger className="h-9 w-40"><SelectValue placeholder="Period" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="allTime">All time</SelectItem>
+                    {PERIOD_GROUPS.map((g) => (
+                      <SelectGroup key={g.label}>
+                        <SelectSeparator />
+                        {g.options.filter((o) => o.value !== "allTime").map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                      </SelectGroup>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" className="h-9 w-40" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs">To</Label><Input type="date" className="h-9 w-40" value={to} onChange={(e) => setTo(e.target.value)} /></div>
+              <div className="space-y-1">
+                <Label className="text-xs">Line</Label>
+                <Select value={line} onValueChange={setLine}>
+                  <SelectTrigger className="h-9 w-52"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>All lines</SelectItem>
+                    {lineOptions.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Kind</Label>
+                <Select value={kind} onValueChange={setKind}>
+                  <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>All kinds</SelectItem>
+                    {kindOptions.map((k) => <SelectItem key={k} value={k}>{k}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              {filtering && (
+                <Button variant="ghost" size="sm" className="h-9" onClick={() => { setFrom(""); setTo(""); setLine(ALL); setKind(ALL) }}>Clear</Button>
+              )}
+              <div className="ml-auto pb-2 text-right text-xs text-slate-500">
+                {filtered.length} of {costs.length} rows · <span className="font-semibold text-slate-800">{fmt(filteredTotal)}</span>
+              </div>
+            </div>
+            <Table>
+              <TableHeader><TableRow>{head("Date", "date")}{head("Reference", "ref")}{head("Line", "line")}{head("Kind", "kind")}{head("Amount", "amount", true)}</TableRow></TableHeader>
+              <TableBody>
+                {pg.pageItems.length === 0 && (
+                  <TableRow><TableCell colSpan={5}><Empty>No costs match these filters.</Empty></TableCell></TableRow>
+                )}
+                {pg.pageItems.map((r, i) => {
+                  const href = sourceHref(r.sourceType, r.sourceId)
+                  return (
+                    <TableRow key={`${r.sourceType}-${r.sourceId}-${r.line}-${i}`}><TableCell>{r.date}</TableCell>
+                      <TableCell>{href ? <Link className="text-indigo-700 hover:underline" href={href}>{r.ref}</Link> : r.ref}<Share share={r.share} /></TableCell>
+                      <TableCell>{r.line}<div className="max-w-xs truncate text-xs text-slate-500">{r.description}</div></TableCell>
+                      <TableCell>{r.costClass ? <Badge variant="secondary">{r.costClass}</Badge> : null}</TableCell>
+                      <TableCell className="text-right tabular-nums">{fmt(r.amount)}</TableCell></TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+            {filtered.length > 0 && <DataPagination {...pg.paginationProps} variant="records" />}
+          </>)}
         </CardContent>
       </Card>
       <BalanceTable title="Owed to suppliers" rows={tx.balances.filter((b) => b.kind === "Payable")} empty="Nothing owed." />
@@ -293,6 +436,7 @@ export function ExpensesTab({ tx }: { tx: ProjectTransactions }) {
 
 export function CashTab({ cash }: { cash: ProjectCashFlow }) {
   const fmt = useFmt()
+  const pg = usePagination(cash.rows, 25)
   const act = (k: string) => cash.byActivity?.[k] ?? 0
   return (
     <div className="space-y-4">
@@ -323,12 +467,13 @@ export function CashTab({ cash }: { cash: ProjectCashFlow }) {
         <CardContent className="p-0">
           {cash.rows.length === 0 ? <Empty>No money has moved for this project yet.</Empty> : (
             <Table><TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Kind</TableHead><TableHead>Description</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
-              <TableBody>{cash.rows.map((r) => (
+              <TableBody>{pg.pageItems.map((r) => (
                 <TableRow key={`${r.cashTransactionId}`}><TableCell>{r.date}</TableCell><TableCell>{r.category}</TableCell>
                   <TableCell className="max-w-sm truncate">{r.description}<Share share={r.share} /></TableCell>
                   <TableCell className={`text-right tabular-nums ${r.amount < 0 ? "text-rose-700" : "text-emerald-700"}`}>{fmt(r.amount)}</TableCell></TableRow>
               ))}</TableBody></Table>
           )}
+          {cash.rows.length > 0 && <DataPagination {...pg.paginationProps} className="border-t px-4 py-3" />}
         </CardContent>
       </Card>
     </div>
