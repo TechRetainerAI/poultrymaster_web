@@ -190,10 +190,20 @@ namespace PoultryFarmAPIWeb.Controllers
     [ApiController]
     [Route("api/Water/sales")]
     [RequireCompanyType("Water")]
+    // 528: a signed-in user is required. These routes post revenue and stock;
+    // poultry's SaleController has required it since 351.
+    [Microsoft.AspNetCore.Authorization.Authorize]
     public class WaterSaleController : ControllerBase
     {
         private readonly IWaterSaleService _svc;
-        public WaterSaleController(IWaterSaleService svc) => _svc = svc;
+        private readonly IPoultrySaleApprovalService _approval;
+        public WaterSaleController(IWaterSaleService svc, IPoultrySaleApprovalService approval)
+        {
+            _svc = svc;
+            _approval = approval;
+        }
+
+        private string? CallerId => User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
         [HttpGet]
         public async Task<ActionResult<IEnumerable<WaterSaleModel>>> GetAll([FromQuery] string farmId)
@@ -217,11 +227,109 @@ namespace PoultryFarmAPIWeb.Controllers
             if (string.IsNullOrWhiteSpace(req.FarmId)) return BadRequest("Company ID is required.");
             if (req.Items is null || req.Items.Count == 0) return BadRequest("At least one item is required.");
 
+            // 528: a sale by someone who may not approve water sales waits.
+            var caller = CallerId ?? req.CreatedBy;
+            if (!string.IsNullOrWhiteSpace(caller) && await _approval.MustWaitAsync(caller, req.FarmId))
+            {
+                req.CreatedBy = caller;
+                var pendingId = await _approval.SubmitWaterAsync(req, caller);
+                return Accepted(new PoultrySaleSubmitted { PendingSaleId = pendingId });
+            }
+
             int newId;
             try { newId = await _svc.Create(req); }
             catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
             var sale = await _svc.GetById(newId, req.FarmId);
             return CreatedAtAction(nameof(GetById), new { id = newId, farmId = req.FarmId }, sale);
+        }
+
+        // ================================================================ 528
+        // Water sales waiting for approval -- the same step as poultry (527),
+        // on the same tables. Every decision is checked here as well as by
+        // IamEnforcementFilter.
+
+        [HttpGet("approval")]
+        public async Task<IActionResult> GetApproval([FromQuery] string farmId)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "Company ID is required." });
+            if (CallerId is not string me) return Unauthorized();
+            return Ok(await _approval.GetInfoAsync(me, farmId));
+        }
+
+        [HttpPut("approval")]
+        public async Task<IActionResult> SetApproval([FromBody] PoultrySaleApprovalSetting body)
+        {
+            if (body is null || string.IsNullOrWhiteSpace(body.FarmId)) return BadRequest(new { message = "Company ID is required." });
+            if (CallerId is not string me) return Unauthorized();
+            if (!await _approval.IsOwnerAsync(me, body.FarmId))
+                return StatusCode(403, new { message = "Only the company owner can change whether sales need approval." });
+            await _approval.SetNeedApprovalAsync(body.FarmId, body.NeedApproval, me);
+            return Ok(await _approval.GetInfoAsync(me, body.FarmId));
+        }
+
+        [HttpGet("pending")]
+        public async Task<IActionResult> ListPending([FromQuery] string farmId, [FromQuery] string? status)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "Company ID is required." });
+            return Ok(await _approval.ListAsync(farmId, status));
+        }
+
+        private async Task<IActionResult?> MayChange(int id, string farmId, string me)
+        {
+            var row = await _approval.GetAsync(id, farmId);
+            if (row is null) return NotFound(new { message = "This waiting sale was not found." });
+            if (row.SubmittedBy != me && !await _approval.IsApproverAsync(me, farmId))
+                return StatusCode(403, new { message = "Only the person who entered this sale, or someone who can approve sales, can change it." });
+            return null;
+        }
+
+        // PUT api/Water/sales/pending/5  -- body as POST api/Water/sales
+        [HttpPut("pending/{id:int}")]
+        public async Task<IActionResult> UpdatePending(int id, [FromBody] CreateWaterSaleRequest req)
+        {
+            if (req is null || string.IsNullOrWhiteSpace(req.FarmId)) return BadRequest(new { message = "Company ID is required." });
+            if (req.Items is null || req.Items.Count == 0) return BadRequest(new { message = "At least one item is required." });
+            if (CallerId is not string me) return Unauthorized();
+            if (await MayChange(id, req.FarmId, me) is IActionResult refused) return refused;
+            var row = await _approval.GetAsync(id, req.FarmId);
+            req.CreatedBy = row!.SubmittedBy;
+            try { await _approval.UpdateWaterAsync(id, req, me); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+            return Ok(new PoultrySaleSubmitted { PendingSaleId = id, Message = "Changes saved. The sale is waiting for approval." });
+        }
+
+        [HttpPost("pending/{id:int}/approve")]
+        public async Task<IActionResult> ApprovePending(int id, [FromBody] PoultryPendingSaleDecision body)
+        {
+            if (body is null || string.IsNullOrWhiteSpace(body.FarmId)) return BadRequest(new { message = "Company ID is required." });
+            if (CallerId is not string me) return Unauthorized();
+            if (!await _approval.IsApproverAsync(me, body.FarmId))
+                return StatusCode(403, new { code = "forbidden", message = "You do not have permission to approve sales.", requiredPermission = "water.sales.approve" });
+            try { return Ok(await _approval.ApproveAsync(id, body.FarmId, me)); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        [HttpPost("pending/{id:int}/reject")]
+        public async Task<IActionResult> RejectPending(int id, [FromBody] PoultryPendingSaleDecision body)
+        {
+            if (body is null || string.IsNullOrWhiteSpace(body.FarmId)) return BadRequest(new { message = "Company ID is required." });
+            if (CallerId is not string me) return Unauthorized();
+            if (!await _approval.IsApproverAsync(me, body.FarmId))
+                return StatusCode(403, new { code = "forbidden", message = "You do not have permission to approve sales.", requiredPermission = "water.sales.approve" });
+            try { await _approval.RejectAsync(id, body.FarmId, body.Reason ?? "", me); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+            return NoContent();
+        }
+
+        [HttpPost("pending/{id:int}/withdraw")]
+        public async Task<IActionResult> WithdrawPending(int id, [FromBody] PoultryPendingSaleDecision body)
+        {
+            if (body is null || string.IsNullOrWhiteSpace(body.FarmId)) return BadRequest(new { message = "Company ID is required." });
+            if (CallerId is not string me) return Unauthorized();
+            if (await MayChange(id, body.FarmId, me) is IActionResult refused) return refused;
+            try { await _approval.WithdrawAsync(id, body.FarmId, me); }
+            catch (SaleRuleException ex) { return BadRequest(new { message = ex.Message }); }
+            return NoContent();
         }
 
         // 458: Cancel and Delete are refused by the database -- a saved sale is

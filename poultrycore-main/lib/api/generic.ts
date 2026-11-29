@@ -214,6 +214,8 @@ export interface GenericSale {
   paymentMethod?: string | null
   genericCashAccountId?: number | null
   receiptNumber?: string | null
+  /** 530: customer credit applied on the sale (detail only). */
+  applyCreditAmount?: number
   status: "Draft" | "Approved" | "Cancelled" | "Refunded" | string
   notes?: string | null
   createdAt: string
@@ -992,6 +994,16 @@ export async function getSale(id: number): Promise<GenericSale | null> {
 
 export async function createSale(input: GenericSaleCreateInput): Promise<GenericSale | null> {
   return postJson<GenericSale>(`${farmBase()}/sales`, withFarmId(input))
+}
+
+/** 530: edit a Draft sale. Its lines are replaced; the project carries over unless a new one is sent. */
+export async function updateSale(id: number, input: GenericSaleCreateInput): Promise<GenericSale | null> {
+  return putJson<GenericSale>(`${farmBase()}/sales/${id}`, withFarmId(input))
+}
+
+/** 530: a cancelled (never approved) sale back to Draft. unlinkedFrom = a reversed sale it no longer corrects. */
+export async function reopenSale(id: number): Promise<{ saleId: number; unlinkedFrom: number | null; correctedBy: number | null } | null> {
+  return putJson(`${farmBase()}/sales/${id}/reopen`, {})
 }
 
 export async function approveSale(id: number): Promise<void> {

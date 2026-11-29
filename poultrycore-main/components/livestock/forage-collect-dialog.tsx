@@ -16,8 +16,43 @@ import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
-import { collectForage, listCashAccounts, type CashAccount, type LivestockItem } from "@/lib/api/livestock"
+import { collectForage, listCashAccounts, listStaff, type CashAccount, type LivestockItem, type Staff } from "@/lib/api/livestock"
+import { RAW_MATERIAL_UNITS } from "@/lib/units"
 import { AMBER_BUTTON, fmtMoney, fmtNum, todayIso } from "./livestock-page"
+
+const OTHER_PERSON = "__other"
+
+const OTHER_UNIT = "Other"
+
+/** One of each unit in kg, or in litres. Keys are lower-case names and short forms. */
+const WEIGHT_KG: Record<string, number> = { kg: 1, kilogram: 1, g: 0.001, gram: 0.001, tonne: 1000 }
+const VOLUME_L: Record<string, number> = { litre: 1, l: 1, millilitre: 0.001, ml: 0.001 }
+const key = (u: string) => u.trim().toLowerCase()
+
+/**
+ * How many of the item's own unit one `unit` is, or null when it can't be
+ * worked out (a bag of grass has no fixed weight), in which case the person
+ * types it. Stock is always kept in the item's own unit.
+ */
+function perItemUnit(unit: string, item: LivestockItem): number | null {
+  const u = key(unit), own = key(item.unit)
+  if (!u) return null
+  if (u === own) return 1
+  const wu = WEIGHT_KG[u], wo = WEIGHT_KG[own]
+  if (wu && wo) return wu / wo
+  if (wu && item.kgPerUnit && item.kgPerUnit > 0) return wu / item.kgPerUnit
+  const vu = VOLUME_L[u], vo = VOLUME_L[own]
+  if (vu && vo) return vu / vo
+  return null
+}
+
+/** The poultry unit list, with the item's own unit first. */
+function unitChoices(item: LivestockItem | undefined): string[] {
+  if (!item) return []
+  const own = item.unit.trim()
+  const rest = RAW_MATERIAL_UNITS.filter((u) => perItemUnit(u, item) !== 1)
+  return [own, ...rest]
+}
 
 export function ForageCollectDialog({ open, onOpenChange, items, presetItemId, onSaved }: {
   open: boolean
@@ -34,6 +69,11 @@ export function ForageCollectDialog({ open, onOpenChange, items, presetItemId, o
   const [quantity, setQuantity] = useState("")
   const [place, setPlace] = useState("")
   const [collectedBy, setCollectedBy] = useState("")
+  const [personPick, setPersonPick] = useState("")
+  const [staff, setStaff] = useState<Staff[]>([])
+  const [unit, setUnit] = useState("")
+  const [otherUnit, setOtherUnit] = useState("")
+  const [factor, setFactor] = useState("")
   const [hasCost, setHasCost] = useState(false)
   const [cost, setCost] = useState("")
   const [accountId, setAccountId] = useState<number | null>(null)
@@ -43,16 +83,29 @@ export function ForageCollectDialog({ open, onOpenChange, items, presetItemId, o
   useEffect(() => {
     if (!open) return
     setItemId(presetItemId ?? (items.length === 1 ? items[0].itemId : null))
-    setDate(todayIso()); setQuantity(""); setPlace(""); setCollectedBy("")
+    setDate(todayIso()); setQuantity(""); setPlace(""); setCollectedBy(""); setPersonPick("")
     setHasCost(false); setCost(""); setNotes("")
     listCashAccounts().then((a) => {
       setAccounts(a)
       setAccountId(a.find((x) => x.isDefault)?.accountId ?? a[0]?.accountId ?? null)
     }).catch(() => setAccounts([]))
+    listStaff().then(setStaff).catch(() => setStaff([]))
   }, [open, presetItemId, items])
 
+  // Each feed starts in its own unit.
+  useEffect(() => {
+    const it = items.find((i) => i.itemId === itemId)
+    setUnit(it ? it.unit.trim() : ""); setOtherUnit(""); setFactor("")
+  }, [itemId, items])
+
   const item = items.find((i) => i.itemId === itemId)
-  const qty = Number(quantity) || 0
+  const units = unitChoices(item)
+  const unitName = unit === OTHER_UNIT ? otherUnit.trim() : unit
+  const known = item ? perItemUnit(unitName, item) : 1
+  const per = known ?? (Number(factor) || 0)
+  const entered = Number(quantity) || 0
+  // What goes into stock, in the item's own unit.
+  const qty = entered * per
   const amount = hasCost ? Number(cost) || 0 : 0
   const account = accounts.find((a) => a.accountId === accountId)
   const short = amount > 0 && !!account && !account.allowNegative && amount > account.balance
@@ -107,9 +160,30 @@ export function ForageCollectDialog({ open, onOpenChange, items, presetItemId, o
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <Label htmlFor="fc-qty">How much was brought back{item ? ` (${item.unit})` : ""}</Label>
-                <Input id="fc-qty" type="number" min={0} step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-                {item?.kgPerUnit && item.unit !== "kg" && qty > 0 && (
+                <Label htmlFor="fc-qty">How much was brought back</Label>
+                <div className="flex gap-2">
+                  <Input id="fc-qty" type="number" min={0} step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                  <Select value={unit} onValueChange={(v) => { setUnit(v); setFactor("") }} disabled={!item}>
+                    <SelectTrigger className="w-32 shrink-0" aria-label="Unit"><SelectValue placeholder="Unit" /></SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {item && unit === OTHER_UNIT && (
+                  <Input className="mt-2" value={otherUnit} placeholder="Unit name, e.g. Head-load" onChange={(e) => { setOtherUnit(e.target.value); setFactor("") }} />
+                )}
+                {item && known === null && unitName && (
+                  <div className="mt-2 flex items-center gap-2 text-sm">
+                    <span className="shrink-0">1 {unitName} =</span>
+                    <Input type="number" min={0} step="any" value={factor} className="h-8" aria-label={`${item.unit} in one ${unitName}`} onChange={(e) => setFactor(e.target.value)} />
+                    <span className="shrink-0">{item.unit}</span>
+                  </div>
+                )}
+                {item && per !== 1 && qty > 0 && (
+                  <p className="text-xs text-stone-500 mt-1">= {fmtNum(qty)} {item.unit} in stock</p>
+                )}
+                {item && per === 1 && item.kgPerUnit && item.unit !== "kg" && entered > 0 && (
                   <p className="text-xs text-stone-500 mt-1">About {fmtNum(qty * item.kgPerUnit)} kg</p>
                 )}
               </div>
@@ -119,7 +193,21 @@ export function ForageCollectDialog({ open, onOpenChange, items, presetItemId, o
               </div>
               <div>
                 <Label htmlFor="fc-by">Collected by</Label>
-                <Input id="fc-by" value={collectedBy} placeholder="Who went" onChange={(e) => setCollectedBy(e.target.value)} />
+                <Select
+                  value={personPick}
+                  onValueChange={(v) => { setPersonPick(v); setCollectedBy(v === OTHER_PERSON ? "" : v) }}
+                >
+                  <SelectTrigger id="fc-by"><SelectValue placeholder={staff.length ? "Choose an employee" : "No employees yet"} /></SelectTrigger>
+                  <SelectContent>
+                    {staff.map((s) => (
+                      <SelectItem key={s.staffId} value={s.name}>{s.name}{s.role ? ` · ${s.role}` : ""}</SelectItem>
+                    ))}
+                    <SelectItem value={OTHER_PERSON}>Someone else…</SelectItem>
+                  </SelectContent>
+                </Select>
+                {personPick === OTHER_PERSON && (
+                  <Input className="mt-2" value={collectedBy} placeholder="Name" onChange={(e) => setCollectedBy(e.target.value)} />
+                )}
               </div>
             </div>
 

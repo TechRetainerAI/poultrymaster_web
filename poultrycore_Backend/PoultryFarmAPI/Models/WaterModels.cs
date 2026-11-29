@@ -239,6 +239,15 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>458: Edit &amp; repost -- the reversed sale this new sale replaces.</summary>
         public int? CorrectsSaleId { get; set; }
 
+        /// <summary>
+        /// 528: "Paid now" on the form. An ordinary sale ignores these (the
+        /// browser records the payment after saving); a sale that waits for
+        /// approval keeps them, and approving it records the payment.
+        /// </summary>
+        public bool? PaidNow { get; set; }
+        [StringLength(40)]
+        public string? PaidMethod { get; set; }
+
         [Required]
         [MinLength(1)]
         public List<WaterSaleItemModel> Items { get; set; } = new();

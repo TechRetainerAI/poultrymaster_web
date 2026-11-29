@@ -5,7 +5,7 @@ using PoultryFarmAPIWeb.Models;
 namespace PoultryFarmAPIWeb.Business
 {
     /// <summary>
-    /// Poultry sale approval (migration 527).
+    /// Sale approval for Poultry (migration 527) and Water (528) companies.
     ///
     /// <para>
     /// A sale entered by someone who is neither the owner nor holds
@@ -29,6 +29,8 @@ namespace PoultryFarmAPIWeb.Business
         Task<int> SubmitGroupAsync(SaleGroupRequest request, string by);
         Task UpdateSingleAsync(int pendingSaleId, SaleModel model, string by);
         Task UpdateGroupAsync(int pendingSaleId, SaleGroupRequest request, string by);
+        Task<int> SubmitWaterAsync(CreateWaterSaleRequest request, string by);
+        Task UpdateWaterAsync(int pendingSaleId, CreateWaterSaleRequest request, string by);
 
         Task<List<PoultryPendingSaleRow>> ListAsync(string farmId, string? status);
         Task<PoultryPendingSaleRow?> GetAsync(int pendingSaleId, string farmId);
@@ -40,18 +42,30 @@ namespace PoultryFarmAPIWeb.Business
     public class PoultrySaleApprovalService : IPoultrySaleApprovalService
     {
         public const string ApproveKey = "poultry.sales.approve";
+        /// <summary>The company types that have this step, and the key that approves their sales.</summary>
+        private static string? ApproveKeyFor(string? module) => module?.ToLowerInvariant() switch
+        {
+            "poultry" => "poultry.sales.approve",
+            "water" => "water.sales.approve",
+            _ => null,
+        };
 
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
         private readonly string _connectionString;
         private readonly IIamService _iam;
         private readonly ISaleService _sales;
+        private readonly IWaterSaleService _waterSales;
+        private readonly IWaterPaymentService _waterPayments;
 
-        public PoultrySaleApprovalService(string connectionString, IIamService iam, ISaleService sales)
+        public PoultrySaleApprovalService(string connectionString, IIamService iam, ISaleService sales,
+                                          IWaterSaleService waterSales, IWaterPaymentService waterPayments)
         {
             _connectionString = connectionString;
             _iam = iam;
             _sales = sales;
+            _waterSales = waterSales;
+            _waterPayments = waterPayments;
         }
 
         // ------------------------------------------------------------ who ----
@@ -59,14 +73,19 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<bool> IsOwnerAsync(string userId, string farmId) =>
             await _iam.GetMembershipAsync(userId, farmId) == "owner";
 
-        public async Task<bool> IsApproverAsync(string userId, string farmId) =>
-            await IsOwnerAsync(userId, farmId) || await _iam.HasPermissionAsync(userId, farmId, ApproveKey);
+        public async Task<bool> IsApproverAsync(string userId, string farmId)
+        {
+            if (await IsOwnerAsync(userId, farmId)) return true;
+            var key = ApproveKeyFor(await _iam.GetModuleForFarmAsync(farmId));
+            return key is not null && await _iam.HasPermissionAsync(userId, farmId, key);
+        }
 
         public async Task<bool> MustWaitAsync(string userId, string farmId)
         {
             if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(farmId)) return false;
-            // Poultry only: the Sale controller is shared, but only poultry has this step.
-            if (!string.Equals(await _iam.GetModuleForFarmAsync(farmId), "poultry", StringComparison.OrdinalIgnoreCase)) return false;
+            // Poultry and Water only. The Sale controller is shared with other
+            // types, which have no such step.
+            if (ApproveKeyFor(await _iam.GetModuleForFarmAsync(farmId)) is null) return false;
             // Before per-company page access (506/507) nobody can be given the
             // approve right, so nobody would be able to approve: post as before.
             if (!await _iam.HasPageAccessModelAsync()) return false;
@@ -78,7 +97,7 @@ namespace PoultryFarmAPIWeb.Business
         {
             var need = await NeedApprovalAsync(farmId);
             var owner = await IsOwnerAsync(userId, farmId);
-            var approver = owner || await _iam.HasPermissionAsync(userId, farmId, ApproveKey);
+            var approver = owner || await IsApproverAsync(userId, farmId);
             var live = await _iam.HasPageAccessModelAsync();
             await using var conn = new NpgsqlConnection(_connectionString);
             await conn.OpenAsync();
@@ -150,6 +169,42 @@ namespace PoultryFarmAPIWeb.Business
             if (string.IsNullOrWhiteSpace(request.RequestKey)) request.RequestKey = Guid.NewGuid().ToString();
             return SubmitAsync(request.FarmId, "group", JsonSerializer.Serialize(request, Json), Describe(request), by);
         }
+
+        // ------------------------------------------------------------ water ----
+
+        private async Task<(DateTime date, string? customer, string summary, decimal total, int lines)> DescribeAsync(CreateWaterSaleRequest r)
+        {
+            string? customer = null;
+            var names = new Dictionary<int, string>();
+            await using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            if (r.WaterCustomerId is int cid)
+            {
+                await using var c = new NpgsqlCommand("SELECT name FROM watercustomers WHERE watercustomerid = @Id AND farmid = @F", conn);
+                c.Parameters.AddWithValue("@Id", cid);
+                c.Parameters.AddWithValue("@F", r.FarmId);
+                customer = (await c.ExecuteScalarAsync()) as string;
+            }
+            var ids = r.Items.Select(i => i.WaterProductId).Distinct().ToArray();
+            if (ids.Length > 0)
+            {
+                await using var pcmd = new NpgsqlCommand("SELECT waterproductid, name FROM waterproducts WHERE farmid = @F AND waterproductid = ANY(@Ids)", conn);
+                pcmd.Parameters.AddWithValue("@F", r.FarmId);
+                pcmd.Parameters.AddWithValue("@Ids", ids);
+                await using var rd = await pcmd.ExecuteReaderAsync();
+                while (await rd.ReadAsync()) names[rd.GetInt32(0)] = rd.IsDBNull(1) ? "" : rd.GetString(1);
+            }
+            var summary = string.Join(", ", r.Items.Select(i =>
+                $"{(names.TryGetValue(i.WaterProductId, out var n) && n.Length > 0 ? n : i.ProductName ?? $"Product {i.WaterProductId}")} × {i.Quantity}"
+                + (string.IsNullOrWhiteSpace(i.SellingUnit) ? "" : $" {i.SellingUnit}")));
+            return (r.SaleDate ?? DateTime.UtcNow, customer, summary, r.Items.Sum(i => i.Quantity * i.UnitPrice), Math.Max(1, r.Items.Count));
+        }
+
+        public async Task<int> SubmitWaterAsync(CreateWaterSaleRequest request, string by) =>
+            await SubmitAsync(request.FarmId, "water", JsonSerializer.Serialize(request, Json), await DescribeAsync(request), by);
+
+        public async Task UpdateWaterAsync(int pendingSaleId, CreateWaterSaleRequest request, string by) =>
+            await UpdateAsync(pendingSaleId, request.FarmId, "water", JsonSerializer.Serialize(request, Json), await DescribeAsync(request), by);
 
         private async Task<int> SubmitAsync(string farmId, string kind, string payload,
             (DateTime date, string? customer, string summary, decimal total, int lines) d, string by)
@@ -274,7 +329,39 @@ namespace PoultryFarmAPIWeb.Business
             try
             {
                 int saleId; string label;
-                if (kind == "group")
+                string? warning = null;
+                if (kind == "water")
+                {
+                    var req = JsonSerializer.Deserialize<CreateWaterSaleRequest>(payload, Json)
+                              ?? throw new SaleRuleException("The waiting sale could not be read.");
+                    req.CreatedBy = submittedBy;
+                    req.FarmId = farmId;
+                    try { saleId = await _waterSales.Create(req); }
+                    catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+                    label = $"#{saleId}";
+                    // "Paid now" on the form: the payment the browser records
+                    // after an ordinary sale, recorded here for a waiting one.
+                    var total = req.Items.Sum(i => i.Quantity * i.UnitPrice);
+                    if (req.PaidNow == true && total > 0)
+                    {
+                        try
+                        {
+                            await _waterPayments.Record(new WaterPaymentModel
+                            {
+                                FarmId = farmId, WaterSaleId = saleId, Amount = total,
+                                PaymentMethod = string.IsNullOrWhiteSpace(req.PaidMethod) ? "Cash" : req.PaidMethod,
+                                PaymentDate = req.SaleDate ?? DateTime.UtcNow,
+                                Note = "Paid at point of sale", CreatedBy = submittedBy,
+                            });
+                        }
+                        catch (Exception)
+                        {
+                            // The sale is posted; only the payment is missing.
+                            warning = "The sale was posted but its payment was not recorded. Record it with Mark as Paid.";
+                        }
+                    }
+                }
+                else if (kind == "group")
                 {
                     var req = JsonSerializer.Deserialize<SaleGroupRequest>(payload, Json)
                               ?? throw new SaleRuleException("The waiting sale could not be read.");
@@ -307,7 +394,7 @@ namespace PoultryFarmAPIWeb.Business
                 mark.Parameters.AddWithValue("@L", label);
                 mark.Parameters.AddWithValue("@B", approverId);
                 await mark.ExecuteNonQueryAsync();
-                return new PoultryPendingSaleApproved { PendingSaleId = pendingSaleId, SaleId = saleId, SaleLabel = label };
+                return new PoultryPendingSaleApproved { PendingSaleId = pendingSaleId, SaleId = saleId, SaleLabel = label, Warning = warning };
             }
             catch (Exception ex)
             {

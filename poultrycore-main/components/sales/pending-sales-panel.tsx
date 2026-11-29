@@ -28,7 +28,7 @@ import { getUserContext } from "@/lib/utils/user-context"
 import { cn } from "@/lib/utils"
 import {
   approvePendingSale, rejectPendingSale, withdrawPendingSale, setSaleApproval,
-  type PendingSale, type SaleApprovalInfo,
+  type PendingSale, type SaleApprovalInfo, type SalesModule,
 } from "@/lib/api/sale"
 
 /** Read a field of the stored request whichever case the server wrote it in. */
@@ -63,8 +63,12 @@ export function PendingStatusBadge({ row }: { row: PendingSale }) {
 }
 
 /** Approve / Reject / Edit / Withdraw for one waiting sale. */
-export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = false }: {
+export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = false, module = "poultry", prefix = "W" }: {
   row: PendingSale
+  /** Which company type's API decides it (528). */
+  module?: SalesModule
+  /** How a waiting sale is numbered on this page ("W12"; water uses "P12", its sales are W-numbered). */
+  prefix?: string
   info: SaleApprovalInfo | null
   onEdit: (row: PendingSale) => void
   /** Something changed; `posted` = a sale was approved, so the sales list changed too. */
@@ -88,8 +92,10 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
 
   const approve = () => run(async () => {
     try {
-      const res = await approvePendingSale(getUserContext().farmId, row.pendingSaleId)
-      toast({ title: `Sale ${res.saleLabel} posted`, description: "Approved. Stock, cash and the customer's balance are updated." })
+      const res = await approvePendingSale(getUserContext().farmId, row.pendingSaleId, module)
+      toast(res.warning
+        ? { title: `Sale ${res.saleLabel} posted`, description: res.warning, variant: "destructive" }
+        : { title: `Sale ${res.saleLabel} posted`, description: "Approved. Stock, cash and the customer's balance are updated." })
       onChanged(true)
     } catch (e: any) {
       toast({ title: "Not approved", description: e?.message ?? "The sale could not be posted.", variant: "destructive" })
@@ -99,7 +105,7 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
 
   const reject = () => run(async () => {
     try {
-      await rejectPendingSale(getUserContext().farmId, row.pendingSaleId, reason.trim())
+      await rejectPendingSale(getUserContext().farmId, row.pendingSaleId, reason.trim(), module)
       toast({ title: "Sale rejected", description: "The person who entered it can see why, change it and send it again." })
       setRejecting(false)
       setReason("")
@@ -110,10 +116,10 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
   })
 
   const withdraw = () => {
-    if (!window.confirm(`Withdraw waiting sale W${row.pendingSaleId}? It will not be posted.`)) return
+    if (!window.confirm(`Withdraw waiting sale ${prefix}${row.pendingSaleId}? It will not be posted.`)) return
     void run(async () => {
       try {
-        await withdrawPendingSale(getUserContext().farmId, row.pendingSaleId)
+        await withdrawPendingSale(getUserContext().farmId, row.pendingSaleId, module)
         toast({ title: "Sale withdrawn" })
         onChanged(false)
       } catch (e: any) {
@@ -152,7 +158,7 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
       <Dialog open={rejecting} onOpenChange={(o) => { if (!o) setRejecting(false) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Reject waiting sale W{row.pendingSaleId}</DialogTitle>
+            <DialogTitle>Reject waiting sale {prefix}{row.pendingSaleId}</DialogTitle>
             <DialogDescription>
               It will not be posted. {row.submittedByName ?? "The person who entered it"} sees your reason and can change it and send it again.
             </DialogDescription>
@@ -175,8 +181,9 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
 }
 
 /** The owner's switch: "Sales by staff need approval". */
-export function SaleApprovalSwitch({ info, onInfoChanged }: {
+export function SaleApprovalSwitch({ info, onInfoChanged, module = "poultry" }: {
   info: SaleApprovalInfo | null
+  module?: SalesModule
   onInfoChanged: (info: SaleApprovalInfo) => void
 }) {
   const { toast } = useToast()
@@ -186,11 +193,11 @@ export function SaleApprovalSwitch({ info, onInfoChanged }: {
   const toggle = async (on: boolean) => {
     setSaving(true)
     try {
-      onInfoChanged(await setSaleApproval(getUserContext().farmId, on))
+      onInfoChanged(await setSaleApproval(getUserContext().farmId, on, module))
       toast({
         title: on ? "Sales by staff now need approval" : "Sales post straight away",
         description: on
-          ? "Staff who cannot approve sales send them for approval first. They show at the top of Recent Sales."
+          ? "Staff who cannot approve sales send them for approval first. They show at the top of the sales list."
           : "Sales already waiting stay until they are approved, rejected or withdrawn.",
       })
     } catch (e: any) {

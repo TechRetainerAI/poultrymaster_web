@@ -8,6 +8,10 @@ namespace PoultryFarmAPIWeb.Business
         Task<GenericSaleModel?> GetByIdAsync(int id, string farmId);
         Task<int> InsertAsync(string farmId, GenericSaleCreateRequest req, string? createdBy);
 
+        // 530: edit a Draft (lines replaced, project kept) and reopen a cancelled draft.
+        Task UpdateAsync(int id, string farmId, GenericSaleCreateRequest req, string? updatedBy);
+        Task<string> ReopenAsync(int id, string farmId, string? by);
+
         Task ApproveAsync(int id, string farmId, string? approvedBy);
         Task CancelAsync(int id, string farmId, string? cancelledBy, string? reason);
         Task RefundAsync(int id, string farmId, string? refundedBy, string? reason);
