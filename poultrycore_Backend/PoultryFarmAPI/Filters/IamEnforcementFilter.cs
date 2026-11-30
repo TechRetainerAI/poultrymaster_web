@@ -153,7 +153,7 @@ namespace PoultryFarmAPIWeb.Filters
                 return;
             }
 
-            if (!await _iam.HasPermissionAsync(userId, farmId, key))
+            if (!await _iam.HasPermissionAsync(userId, farmId, key) && !await HoldsAlternative(userId, farmId, key))
             {
                 Report(context, route, method, userId, $"missing {key}", deny: _enforced || (_enforceWrites && IsWrite(method)),
                     result: Forbidden("You do not have permission to do this.", key));
@@ -170,6 +170,14 @@ namespace PoultryFarmAPIWeb.Filters
                         result: Forbidden("You do not have permission to do this.", view));
                 }
             }
+        }
+
+        /// <summary>A shared action ticked on the other page that offers it (see IamPermissionMap.AlsoAllowedBy).</summary>
+        private async Task<bool> HoldsAlternative(string userId, string? farmId, string key)
+        {
+            foreach (var alt in IamPermissionMap.AlsoAllowedBy(key))
+                if (await _iam.HasPermissionAsync(userId, farmId, alt)) return true;
+            return false;
         }
 
         /// <summary>
