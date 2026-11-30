@@ -48,7 +48,7 @@ import { entryTimestamp } from "@/lib/utils/date-key"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { SALE_PRODUCT_OPTIONS } from "@/components/sales/sale-item-row"
 import { listWaterProducts } from "@/lib/api/water"
-import { getProducts as getGenericProducts } from "@/lib/api/generic"
+import { getProducts as getGenericProducts, getExpenseCategories, type GenericExpenseCategory } from "@/lib/api/generic"
 import { RelatedProjectField } from "@/components/generic/projects/form-project-field"
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank Transfer", "Cheque", "Card", "Other"] as const
@@ -155,6 +155,21 @@ export function RecordPaymentDialog({
   // already recorded (owner / admin only -- it is a P&L exclusion).
   const [earlierSaleOnPL, setEarlierSaleOnPL] = useState(true)
 
+  // 535 (Generic supplier): "Payment for an Earlier Debt (Expense)" -- the money
+  // left over pays an expense owed from before the system, under a category.
+  const genericSupplierChoice = module === "generic" && !isCustomer && remainderAsOldDebt
+  const [debtCategories, setDebtCategories] = useState<GenericExpenseCategory[] | null>(null)
+  const [debtCategoryId, setDebtCategoryId] = useState("")
+  const [debtDescription, setDebtDescription] = useState("")
+  useEffect(() => {
+    if (!open || !genericSupplierChoice || debtCategories) return
+    getExpenseCategories()
+      .then((cs) => setDebtCategories(cs
+        .filter((c: any) => c.isActive !== false)
+        .sort((a, b) => a.name.localeCompare(b.name))))
+      .catch(() => setDebtCategories([]))
+  }, [open, genericSupplierChoice, debtCategories])
+
   // Load the lines this payment can be spread over. A single-document payment
   // still goes through the grid, so the two modes cannot drift apart.
   useEffect(() => {
@@ -163,11 +178,14 @@ export function RecordPaymentDialog({
     setTouched(false)
     setLinesEdited(false)
     setCountOnPL(true)
-    setKeepAsCredit(false)
+    // 535: on Generic supplier payments the leftover is credit until "earlier debt" is picked.
+    setKeepAsCredit(genericSupplierChoice)
     setAddToPL(false)
     setSaleType("")
     setSaleTypeOther("")
     setEarlierSaleOnPL(true)
+    setDebtCategoryId("")
+    setDebtDescription("")
 
     if (singleDocument) {
       setDocuments([singleDocument])
@@ -243,7 +261,9 @@ export function RecordPaymentDialog({
     ? validation.unallocated : 0
   const oldDebtSaleType = saleType === "Other" ? saleTypeOther.trim() : saleType
   // 384: an old customer debt on P&L must say what was sold.
-  const saleTypeMissing = isCustomer && oldDebt > 0 && earlierSaleOnPL && !oldDebtSaleType
+  // 535: an earlier Generic supplier debt on P&L must say which expense category.
+  const saleTypeMissing = (isCustomer && oldDebt > 0 && earlierSaleOnPL && !oldDebtSaleType)
+    || (genericSupplierChoice && oldDebt > 0 && earlierSaleOnPL && !debtCategoryId)
   const debtAllocated = recordedDebtAllocated + oldDebt
   const leftoverWord = oldDebt > 0 ? (isCustomer ? "old customer debt" : "old supplier debt") : creditWord
 
@@ -330,9 +350,15 @@ export function RecordPaymentDialog({
             documentId: d.documentId,
             amount: allocation[docKey(d)],
           })),
-        excludeFromPL: (debtAllocated > 0 && !countOnPL) || (isCustomer && oldDebt > 0 && !earlierSaleOnPL),
+        excludeFromPL: genericSupplierChoice && oldDebt > 0
+          ? !earlierSaleOnPL
+          : (debtAllocated > 0 && !countOnPL) || (isCustomer && oldDebt > 0 && !earlierSaleOnPL),
         remainderAsOldDebt: oldDebt > 0,
         oldDebtSaleType: isCustomer && oldDebt > 0 ? oldDebtSaleType : null,
+        ...(genericSupplierChoice && oldDebt > 0 ? {
+          oldDebtCategoryId: earlierSaleOnPL && debtCategoryId ? Number(debtCategoryId) : null,
+          oldDebtDescription: debtDescription.trim() || null,
+        } : {}),
         ...(module === "generic" && advanceProjectId && validation.unallocated > 0
           ? { projects: { projectId: advanceProjectId } } : {}),
       })
@@ -464,8 +490,11 @@ export function RecordPaymentDialog({
           </div>
           {module === "generic" && validation.unallocated > 0 && (
             <RelatedProjectField value={advanceProjectId} onChange={setAdvanceProjectId}
-              label={isCustomer ? "Advance received for project (optional)" : "Advance paid for project (optional)"}
-              hint="Only the part applied to nothing. It shows as project cash and an advance, never as revenue or expense." />
+              label={isCustomer ? "Advance received for project (optional)"
+                : oldDebt > 0 ? "Earlier debt is for project (optional)" : "Advance paid for project (optional)"}
+              hint={oldDebt > 0 && !isCustomer
+                ? "The earlier debt's expense goes on this project; the money paid follows it."
+                : "Only the part applied to nothing. It shows as project cash and an advance, never as revenue or expense."} />
           )}
         </FormSection>
 
@@ -725,7 +754,109 @@ export function RecordPaymentDialog({
           )
         })()}
 
-        {remainderAsOldDebt && !isCustomer && allowUnallocated && validation.unallocated > 0 && (
+        {/* 535: Generic supplier -- keep the leftover as credit, or pay an earlier
+            debt with it: an expense (category) on Profit & Loss unless the cost is
+            already recorded (owner / admin only), as the customer side does. */}
+        {genericSupplierChoice && allowUnallocated && validation.unallocated > 0 && (() => {
+          const remaining = validation.unallocated
+          const categoryName = debtCategories?.find((c) => String(c.genericExpenseCategoryId) === debtCategoryId)?.name
+          const option = (active: boolean, onPick: () => void, icon: ReactNode, iconCls: string, title: string, body: ReactNode, extra?: ReactNode) => (
+            <div className={cn("rounded-lg border p-3 transition-colors",
+                               active ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white")}>
+              <button type="button" role="radio" aria-checked={active} onClick={onPick}
+                      className="flex w-full items-start gap-3 text-left">
+                <span className={cn("mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2",
+                                    active ? "border-blue-600" : "border-slate-300")}>
+                  {active && <span className="h-2 w-2 rounded-full bg-blue-600" />}
+                </span>
+                <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", iconCls)}>{icon}</span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900">{title}</span>
+                  <span className="block text-sm text-slate-600">{body}</span>
+                </span>
+              </button>
+              {extra}
+            </div>
+          )
+          return (
+            <FormSection title={`Overpayment (Money Left Over) — ${fmt(remaining)}`} color="orange" tinted columns={1}>
+              <div className="flex items-start gap-3 text-sm text-slate-700">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+                  <AlertCircle className="h-4 w-4" />
+                </span>
+                <p>
+                  You paid <b>{fmt(amountValue)}</b> to this supplier.{" "}
+                  {allocated > 0 ? <><b>{fmt(allocated)}</b> settles what is listed above. </> : null}
+                  There is <b>{fmt(remaining)}</b> remaining. What would you like to do with it?
+                </p>
+              </div>
+
+              <div role="radiogroup" aria-label="What to do with the money left over" className="space-y-2">
+                {option(keepAsCredit, () => setKeepAsCredit(true),
+                  <Wallet className="h-5 w-5" />, "bg-amber-100 text-amber-700",
+                  "Keep as Supplier Credit (Advance Payment)",
+                  <>You are paying ahead for future bills. We will save <b>{fmt(remaining)}</b> as {creditWord}, used when you buy from them later.</>)}
+                {option(!keepAsCredit, () => setKeepAsCredit(false),
+                  <FileText className="h-5 w-5" />, "bg-blue-100 text-blue-700",
+                  "Payment for an Earlier Debt (Expense)",
+                  "You owed this supplier from before you started recording in VisibilityCore, and are paying it now.",
+                  !keepAsCredit && (
+                    <div className="mt-3 space-y-3 rounded-md bg-slate-50 p-3 sm:ml-[4.25rem]">
+                      <label className="flex items-start gap-2 text-sm">
+                        <Checkbox className="mt-0.5" checked={earlierSaleOnPL} onCheckedChange={(v) => setEarlierSaleOnPL(v === true)} />
+                        <span>
+                          Include this payment as an expense in Profit &amp; Loss?
+                          <span className="block text-xs text-slate-500">Record this amount as an expense under the category you choose.</span>
+                        </span>
+                      </label>
+                      <label className={cn("flex items-start gap-2 text-sm", !isAdmin && "opacity-60")}>
+                        <Checkbox className="mt-0.5" checked={!earlierSaleOnPL} disabled={!isAdmin}
+                                  onCheckedChange={(v) => setEarlierSaleOnPL(v !== true)} />
+                        <span>
+                          <b className="font-medium">The cost was already recorded</b> or should not be counted again
+                          <span className="block text-xs text-slate-500">
+                            Recorded as a supplier debt paid now, not as an expense in Profit &amp; Loss.
+                            {!isAdmin && " Only the owner or an admin can choose this."}
+                          </span>
+                        </span>
+                      </label>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {earlierSaleOnPL && (
+                          <div className="space-y-1">
+                            <Label className="text-xs">Expense category *</Label>
+                            <Select value={debtCategoryId} onValueChange={setDebtCategoryId}>
+                              <SelectTrigger className="w-full bg-white">
+                                <SelectValue placeholder={debtCategories ? "Choose a category" : "Loading…"} />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {(debtCategories ?? []).map((c) => (
+                                  <SelectItem key={c.genericExpenseCategoryId} value={String(c.genericExpenseCategoryId)}>{c.name}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        <div className={cn("space-y-1", !earlierSaleOnPL && "sm:col-span-2")}>
+                          <Label htmlFor="old-debt-desc" className="text-xs">What was it for? <span className="font-normal text-slate-400">(optional)</span></Label>
+                          <Input id="old-debt-desc" className="bg-white" value={debtDescription}
+                                 onChange={(e) => setDebtDescription(e.target.value)} placeholder="e.g. Fuel bill from March" />
+                        </div>
+                      </div>
+                      <p className={cn("text-xs", saleTypeMissing ? "text-amber-700" : "text-slate-500")}>
+                        {saleTypeMissing
+                          ? "Choose the expense category to add it to Profit & Loss."
+                          : earlierSaleOnPL
+                            ? `${fmt(remaining)} goes on Profit & Loss as an expense${categoryName ? ` (${categoryName})` : ""}, already paid.`
+                            : "Recorded as an earlier debt paid now, but kept off Profit & Loss."}
+                      </p>
+                    </div>
+                  ))}
+              </div>
+            </FormSection>
+          )
+        })()}
+
+        {remainderAsOldDebt && !isCustomer && !genericSupplierChoice && allowUnallocated && validation.unallocated > 0 && (
           <FormSection title="Overpayment (Money Left Over)" color="amber" tinted columns={1}>
           <div className="text-sm text-slate-800">
             <p>
@@ -744,7 +875,7 @@ export function RecordPaymentDialog({
 
         {/* 384: on the customer side the old debt was ticked onto P&L above, so this
             box only appears for debts recorded by hand. */}
-        {(isCustomer ? recordedDebtAllocated > 0 : debtAllocated > 0) && (
+        {(isCustomer || genericSupplierChoice ? recordedDebtAllocated > 0 : debtAllocated > 0) && (
           <FormSection title="Profit & Loss" color="emerald" tinted columns={1}>
           <div className="text-sm text-emerald-900">
             {isAdmin ? (

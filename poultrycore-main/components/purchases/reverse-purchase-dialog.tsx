@@ -51,7 +51,9 @@ type Handling = Record<string, PurchaseMoneyAction>
 
 const actionFor = (p: PurchaseMoneyLine, h: Handling): PurchaseMoneyAction => {
   const chosen = h[p.key]
-  return chosen && p.allowed.includes(chosen) ? chosen : p.default
+  if (chosen && p.allowed.includes(chosen)) return chosen
+  // "The supplier refunded it" is the default whenever it is allowed.
+  return p.allowed.includes("Refund") ? "Refund" : p.default
 }
 
 function Figure({ label, value, tone }: { label: string; value: string; tone?: "warn" | "good" }) {
@@ -242,16 +244,6 @@ export function ReversePurchaseDialog({
                           onValueChange={(v) => setHandling((h) => ({ ...h, [p.key]: v as PurchaseMoneyAction }))}
                           className="gap-2"
                         >
-                          <label className={cn("flex cursor-pointer gap-2 rounded-md border p-2.5", action === "KeepAsCredit" && "border-blue-400 bg-blue-50/60")}>
-                            <RadioGroupItem value="KeepAsCredit" className="mt-0.5" />
-                            <span className="text-sm">
-                              <span className="font-medium">Keep it as supplier credit</span>
-                              <span className="block text-xs text-slate-600">
-                                {preview.supplierName} still holds the money. {money(p.allocated)} becomes credit you can use on your
-                                next purchase from them. No cash moves.
-                              </span>
-                            </span>
-                          </label>
                           <label className={cn("flex cursor-pointer gap-2 rounded-md border p-2.5", action === "Refund" && "border-emerald-400 bg-emerald-50/60")}>
                             <RadioGroupItem value="Refund" className="mt-0.5" />
                             <span className="text-sm">
@@ -260,6 +252,16 @@ export function ReversePurchaseDialog({
                                 {p.noCashNote
                                   ? p.noCashNote
                                   : `${money(p.allocated)} comes back into ${where} today, shown in Cash Flow as a refund (not income).`}
+                              </span>
+                            </span>
+                          </label>
+                          <label className={cn("flex cursor-pointer gap-2 rounded-md border p-2.5", action === "KeepAsCredit" && "border-blue-400 bg-blue-50/60")}>
+                            <RadioGroupItem value="KeepAsCredit" className="mt-0.5" />
+                            <span className="text-sm">
+                              <span className="font-medium">Keep it as supplier credit</span>
+                              <span className="block text-xs text-slate-600">
+                                {preview.supplierName} still holds the money. {money(p.allocated)} becomes credit you can use on your
+                                next purchase from them. No cash moves.
                               </span>
                             </span>
                           </label>

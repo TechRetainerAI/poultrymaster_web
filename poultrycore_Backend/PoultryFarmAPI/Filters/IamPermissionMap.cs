@@ -220,6 +220,15 @@ namespace PoultryFarmAPIWeb.Filters
             ["poultry/raw-material-usage"] = "poultry.raw-materials",
             ["poultry/payments"] = "poultry.payments",
             ["poultry/products"] = "~poultry.products",
+            // 537. Idempotent "make sure the system products exist" calls that
+            // pages fire on load (Internal Use, Inventory, Driver Returns,
+            // Products). They only ever create the built-in Eggs / Birds /
+            // Broken Eggs / Dead Birds rows, so they need no page right; under
+            // EnforceWrites they were refused for staff without Products > Add
+            // and the "Not allowed" toast appeared on pages that saved fine.
+            ["poultry/products/ensure-byproducts"] = MemberResource,
+            ["poultry/products/ensure-defaults"] = MemberResource,
+            ["poultry/products/ensure-default-egg"] = MemberResource,
             ["poultry/stock"] = "poultry.stock",
             // 441. Batch Bird Count: setting every flock of a batch to its counted
             // birds is its own right, not simply "can add a stock movement".
@@ -672,6 +681,24 @@ namespace PoultryFarmAPIWeb.Filters
             ["reverse"] = new[] { "approve", "delete", "edit" },
             ["export"] = new[] { "view" },
         };
+
+        /// <summary>
+        /// Other keys that also allow a request, for actions two pages share.
+        /// Recording a payment is done from the payments page AND from the
+        /// balances page (its main use), so ticking Add on either is enough:
+        /// <c>{m}.payments.create</c> is also allowed by
+        /// <c>{m}.customer-balances.create</c>, and
+        /// <c>{m}.supplier-payments.create</c> by <c>{m}.supplier-balances.create</c>.
+        /// </summary>
+        public static IEnumerable<string> AlsoAllowedBy(string key)
+        {
+            var dot = key.IndexOf('.');
+            if (dot <= 0) yield break;
+            var module = key[..dot];
+            var rest = key[(dot + 1)..];
+            if (rest == "payments.create") yield return $"{module}.customer-balances.create";
+            else if (rest == "supplier-payments.create") yield return $"{module}.supplier-balances.create";
+        }
 
         /// <summary>
         /// Writes every member makes as a side effect of using the app, whatever

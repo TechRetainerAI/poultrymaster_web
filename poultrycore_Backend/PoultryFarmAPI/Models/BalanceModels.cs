@@ -141,6 +141,11 @@ namespace PoultryFarmAPIWeb.Models
         /// debt was for -- a sale type ("Fresh Eggs", "Chicken", ...) or the user's own
         /// text. Shown in the Profit &amp; Loss revenue detail.</summary>
         public string? OldDebtSaleType { get; set; }
+        /// <summary>535 (Generic supplier side, with RemainderAsOldDebt): the expense category
+        /// of the earlier debt. Required unless ExcludeFromPL (then it is a supplier debt, off P&amp;L).</summary>
+        public int? OldDebtCategoryId { get; set; }
+        /// <summary>535 (Generic supplier side): what the earlier debt was for (optional).</summary>
+        public string? OldDebtDescription { get; set; }
     }
 
     /// <summary>382: exclude a poultry debt payment from Profit &amp; Loss, or include it again.</summary>
