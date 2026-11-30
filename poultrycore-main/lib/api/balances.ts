@@ -161,6 +161,10 @@ export interface RecordPaymentRequest {
   remainderAsOldDebt?: boolean
   /** Poultry customer side (384): what that old debt was for -- shown on the P&L revenue detail. */
   oldDebtSaleType?: string | null
+  /** Generic supplier side (535): the expense category of the earlier debt (on P&L). */
+  oldDebtCategoryId?: number | null
+  /** Generic supplier side (535): what the earlier debt was for. */
+  oldDebtDescription?: string | null
 }
 
 export interface PaymentHistoryRow {

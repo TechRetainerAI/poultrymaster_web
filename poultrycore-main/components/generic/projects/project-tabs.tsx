@@ -14,7 +14,7 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SortableHeader, toggleSort, sortData, type SortDirection } from "@/components/ui/sortable-header"
@@ -579,7 +579,11 @@ export function InventoryTab({ projectId, tx }: { projectId: number; tx: Project
                   <TableCell><Link className="text-indigo-700 hover:underline" href={`/generic-purchases/${p.purchaseId}`}>{p.ref}</Link></TableCell>
                   <TableCell>{p.supplier ?? "—"}</TableCell><TableCell>{p.productName ?? "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{p.quantity}</TableCell><TableCell className="text-right tabular-nums">{fmt(p.amount)}</TableCell></TableRow>
-              ))}</TableBody></Table>
+              ))}</TableBody>
+              <TableFooter><TableRow className="font-semibold">
+                <TableCell colSpan={5}>Total</TableCell>
+                <TableCell className="text-right tabular-nums">{fmt(tx.purchases.reduce((a, p) => a + Number(p.amount || 0), 0))}</TableCell>
+              </TableRow></TableFooter></Table>
           </CardContent>
         </Card>
       )}
