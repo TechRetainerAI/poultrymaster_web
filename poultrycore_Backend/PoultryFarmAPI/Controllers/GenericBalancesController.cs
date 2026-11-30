@@ -300,9 +300,24 @@ namespace PoultryFarmAPIWeb.Controllers
             if (r.PartyId is null or 0) return BadRequest("A supplier is required to make a payment.");
             // 449: a payment applied to less than its amount (or to nothing) keeps
             // the rest as the supplier's credit -- an advance, as on Poultry.
+            // 535: or, with RemainderAsOldDebt, it pays an earlier debt (an expense on
+            // P&L). Keeping that off P&L is the owner's / an admin's call, as on Poultry.
+            if (r.RemainderAsOldDebt && r.ExcludeFromPL)
+            {
+                var me = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrWhiteSpace(me) || !await SetupAdminOnlyAttribute.IsSetupAdminAsync(HttpContext, me))
+                    return StatusCode(403, new { message = "Only the account owner or an admin can keep a payment off Profit & Loss." });
+            }
 
-            var paymentId = await _svc.RecordSupplierPayment(r);
-            return Ok(new { paymentId });
+            try
+            {
+                var paymentId = await _svc.RecordSupplierPayment(r);
+                return Ok(new { paymentId });
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(new { message = ex.MessageText });
+            }
         }
 
         [HttpPost("supplier-payments/{paymentId:int}/reverse")]

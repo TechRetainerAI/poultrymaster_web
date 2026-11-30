@@ -474,6 +474,36 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> RecordSupplierPayment(RecordPaymentRequest r)
         {
             using var conn = new NpgsqlConnection(_connectionString);
+            // 535: "Payment for an Earlier Debt (Expense)" -- the money left over pays a
+            // debt from before the system, recorded and paid in the same call: an
+            // expense on P&L (its project goes on that expense), or a supplier debt
+            // when the cost is already on the books (ExcludeFromPL). Not credit.
+            if (r.RemainderAsOldDebt)
+            {
+                using var odConn = new NpgsqlConnection(_connectionString);
+                using var od = new NpgsqlCommand(
+                    "SELECT spgenericsupplierpayment_recordolddebt(p_farmid => @FarmId::text, p_supplierid => @PartyId::int, p_amount => @Amount::numeric, p_allocations => @Allocations::jsonb, p_paymentmethod => @PaymentMethod::text, p_paymentdate => @PaymentDate::timestamp, p_cashaccountid => @CashAccountId::int, p_reference => @Reference::text, p_notes => @Notes::text, p_sourcetype => @SourceType::text, p_createdby => @CreatedBy::text, " +
+                    "p_onpl => @OnPL::boolean, p_categoryid => @CategoryId::int, p_description => @Description::text, p_projects => @Projects::jsonb)", odConn);
+                od.Parameters.AddWithValue("@FarmId", r.FarmId);
+                od.Parameters.AddWithValue("@PartyId", Db(r.PartyId));
+                od.Parameters.AddWithValue("@Amount", r.Amount);
+                od.Parameters.AddWithValue("@Allocations", SupplierAllocationsJson(r.Allocations));
+                od.Parameters.AddWithValue("@PaymentMethod", Db(r.PaymentMethod));
+                od.Parameters.AddWithValue("@PaymentDate", Db(r.PaymentDate));
+                od.Parameters.AddWithValue("@CashAccountId", Db(r.CashAccountId));
+                od.Parameters.AddWithValue("@Reference", Db(r.Reference));
+                od.Parameters.AddWithValue("@Notes", Db(r.Notes));
+                od.Parameters.AddWithValue("@SourceType", Db(r.SourceType ?? PaymentSourceTypes.SupplierBalances));
+                od.Parameters.AddWithValue("@CreatedBy", Db(r.CreatedBy));
+                od.Parameters.AddWithValue("@OnPL", !r.ExcludeFromPL);
+                od.Parameters.AddWithValue("@CategoryId", Db(r.OldDebtCategoryId));
+                od.Parameters.AddWithValue("@Description", Db(r.OldDebtDescription));
+                od.Parameters.AddWithValue("@Projects", GenericProjectAttach.Has(r.Projects)
+                    ? r.Projects!.Value.GetRawText() : (object)DBNull.Value);
+                await odConn.OpenAsync();
+                return Convert.ToInt32(await od.ExecuteScalarAsync());
+            }
+
             var projectCall = "spgenericsupplierpayment_record(p_farmid => @FarmId::text, p_supplierid => @PartyId::int, p_amount => @Amount::numeric, p_allocations => @Allocations::jsonb, p_paymentmethod => @PaymentMethod::text, p_paymentdate => @PaymentDate::timestamp, p_cashaccountid => @CashAccountId::int, p_reference => @Reference::text, p_notes => @Notes::text, p_sourcetype => @SourceType::text, p_createdby => @CreatedBy::text)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(r.Projects)
                 ? GenericProjectAttach.WrapInsert(projectCall, "SupplierPayment")

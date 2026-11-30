@@ -101,7 +101,7 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
             <DialogDescription>
               {isCustomer
                 ? "Choose who paid. You can then apply the money to their open sales; whatever is not applied is kept as their credit."
-                : "Choose who you paid. You can then apply the money to what you owe them; whatever is not applied is kept as supplier credit."}
+                : "Choose who you paid. You can then apply the money to what you owe them; whatever is left can be kept as supplier credit or pay an earlier debt."}
             </DialogDescription>
           </DialogHeader>
           <div className="min-w-0 space-y-4">

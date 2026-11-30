@@ -30,6 +30,12 @@ export const NAV_SECTIONS = [
 ] as const
 export type NavSection = (typeof NAV_SECTIONS)[number]
 
+/** What the Staff Page Access editor calls a section or group, when it differs from its key. */
+export const SECTION_LABELS: Readonly<Record<string, string>> = {
+  Administration: "Business Office / Administration",
+}
+export const sectionLabel = (s: string): string => SECTION_LABELS[s] ?? s
+
 export type PageModule = "poultry" | "water" | "generic" | "hotel" | "restaurant" | "livestock" | "office"
 
 /**
@@ -575,7 +581,7 @@ const OFFICE: PageDef[] = [
   pg("office", "employee-status", "Suspend or Terminate Employee", "Employees", "Employees", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.employees", carry: "office.employees.delete" }),
   pg("office", "employee-security", "View Employee Security History", "Employees", "Employees", [], "admin", { sensitive: true, dependsOn: "office.employees", carry: "office.access.view" }),
   pg("office", "audit-log", "Activity Log", "Administration", "Administration", ["/audit-logs"], [A], { actions: ["export"], sensitive: true }),
-  pg("office", "companies", "Companies", "Administration", "Administration", ["/companies", "/business-office/companies"], "always", { actions: ["create", "edit", "delete"] }),
+  pg("office", "companies", "Companies", "Administration", "Administration", ["/companies", "/business-office/companies"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "billing", "Billing & Subscription", "Administration", "Administration", ["/business-office/billing", "/billing"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "organization", "Organization Profile", "Administration", "Administration", ["/business-office/organization-profile"], "admin", { actions: ["edit"], sensitive: true }),
 ]

@@ -200,7 +200,14 @@ export function BalancesPage({
   const [historyFor, setHistoryFor] = useState<{ party: PartyBalanceRow | null; doc: OpenDocumentRow | null } | null>(null)
 
   const canView = can(permissions.view)
+  // 537. Same rule as the API (IamPermissionMap.AlsoAllowedBy): Add on the
+  // payments page OR on this balances page records a payment. The legacy
+  // `*.customer-payments.create` key is not on Staff Page Access, so it alone
+  // hid the button from every ticked staff member.
+  const payModule = permissions.view.split(".")[0]
   const canPay = can(permissions.pay)
+    || can((side === "customer" ? `${payModule}.payments.create` : `${payModule}.supplier-payments.create`) as typeof permissions.pay)
+    || can((side === "customer" ? `${payModule}.customer-balances.create` : `${payModule}.supplier-balances.create`) as typeof permissions.pay)
   const canReverse = can(permissions.reverse)
   const canStatement = can(permissions.statement)
 

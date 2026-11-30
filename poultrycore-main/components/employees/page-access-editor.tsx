@@ -32,7 +32,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import { useAuthStore } from "@/lib/store/auth-store"
-import { pagesForCompanyType, viewKey, type PageAction, type PageDef } from "@/lib/iam/page-catalog"
+import { pagesForCompanyType, sectionLabel, viewKey, type PageAction, type PageDef } from "@/lib/iam/page-catalog"
 import {
   actionKey, defaultProfile, describeKey, diffDrafts, groupForDisplay, sectionTotal,
   sensitiveTurnedOnBy, setPageAction, setPageView, setSection, type ShowFilter,
@@ -128,7 +128,7 @@ export function PageAccessChecklist({
                   aria-expanded={isOpen(section)}
                 >
                   <ChevronDown className={cn("h-4 w-4 text-slate-500 transition-transform", !isOpen(section) && "-rotate-90")} aria-hidden />
-                  <span className="text-sm font-semibold text-slate-800">{section}</span>
+                  <span className="text-sm font-semibold text-slate-800">{sectionLabel(section)}</span>
                   <span className="text-xs text-slate-500">— {enabled} of {total} pages enabled</span>
                 </button>
                 <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => selectAll(sectionPages)}>Select all</Button>
@@ -158,7 +158,7 @@ export function PageAccessChecklist({
                                 <Badge variant="secondary" className="text-[10px]">via {source.slice(5)}</Badge>
                               )}
                             </label>
-                            <p className="text-xs text-slate-500">{page.group}{page.description ? ` · ${page.description}` : ""}</p>
+                            <p className="text-xs text-slate-500">{sectionLabel(page.group)}{page.description ? ` · ${page.description}` : ""}</p>
                             {(page.actions?.length ?? 0) > 0 && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`${page.label} actions`}>
                                 {page.actions!.map((a) => {
