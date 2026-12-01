@@ -207,6 +207,7 @@ function buildPoultryNavConfigUnfiltered(
           // Inventory above already cover.
           // { id: "supplies",       title: "Supplies",                  icon: ShoppingCart,  href: "/supplies" },
           { id: "health",         title: "Health Records",            icon: AlertTriangle, href: "/health" },
+          { id: "medications",    title: "Medications & Vaccinations", icon: Pill,         href: "/poultry-medications" },
           // Internal Use moved to Sales, Expenses & Money > Expenses. Stock
           // taken for the farm's own use is a COST, not a stock count -- it is
           // read beside the other outflows, not beside what is on the shelf.

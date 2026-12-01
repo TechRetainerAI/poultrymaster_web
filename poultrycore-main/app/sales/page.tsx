@@ -25,6 +25,7 @@ import { getFlockBatches, type FlockBatch } from "@/lib/api/flock-batch"
 import { isFlockClosed } from "@/lib/utils/flock-eligibility"
 import { listPoultryCashAccounts, recordPoultryPayment, type PoultryCashAccount } from "@/lib/api/poultry-finance"
 import { listPoultryProducts, getPoultryByproductSettings, type PoultryProduct, type PoultryByproductSettings } from "@/lib/api/poultry-inventory"
+import { listEggWithdrawal } from "@/lib/api/medications"
 import { createSaleGroup, getMeatWithdrawal, getSaleReversal, getSaleApproval, listPendingSales, type MeatWithdrawal, type PendingSale, type SaleApprovalInfo } from "@/lib/api/sale"
 import { PendingSaleActions, PendingStatusBadge, SaleApprovalSwitch, pendingField } from "@/components/sales/pending-sales-panel"
 import { ReverseSaleDialog, type ReverseSaleResult } from "@/components/sales/reverse-sale-dialog"
@@ -473,6 +474,23 @@ export default function SalesPage() {
     ? (formData.flockId ? withdrawals.filter((w) => w.flockId === formData.flockId) : withdrawals)
     : []
   useEffect(() => { setAckWithdrawal(false) }, [shownWithdrawals.length, formData.flockId])
+
+  // 539: egg withdrawal -- eggs from flocks still inside a RECORDED egg
+  // withdrawal period on the sale date. Same rule as meat: a warning the
+  // seller acknowledges, never a refusal, and only from verified figures.
+  const anyEggLine = isEggsProduct || extraEggLines.some(extraLineIsEggs)
+  const [eggWithdrawals, setEggWithdrawals] = useState<{ flockid: number; flockname: string; itemname: string; lastdosedate: string; withdrawaluntil: string }[]>([])
+  const [ackEggWithdrawal, setAckEggWithdrawal] = useState(false)
+  useEffect(() => {
+    if (!anyEggLine || !formData.saleDate || editingSale) { setEggWithdrawals([]); return }
+    let live = true
+    listEggWithdrawal(String(formData.saleDate).slice(0, 10)).then((w) => { if (live) setEggWithdrawals(w) }).catch(() => {})
+    return () => { live = false }
+  }, [anyEggLine, formData.saleDate, editingSale])
+  const shownEggWithdrawals = anyEggLine
+    ? (formData.flockId ? eggWithdrawals.filter((w) => w.flockid === formData.flockId) : eggWithdrawals)
+    : []
+  useEffect(() => { setAckEggWithdrawal(false) }, [shownEggWithdrawals.length, formData.flockId])
 
   // The class's default price per crate (344), offered when a class is chosen.
   const classPrice = (eggProductId: number | null | undefined): number | undefined => {
@@ -1474,6 +1492,7 @@ export default function SalesPage() {
     else if (isBirdProduct && birdPricingProblem(quantity, birdPricing)) message = birdPricingProblem(quantity, birdPricing)!
     else if (!Number.isFinite(unitPrice) || unitPrice <= 0) message = "Enter the price per unit — it must be greater than zero."
     else if (shownWithdrawals.length > 0 && !ackWithdrawal) message = "These birds may still be inside a meat withdrawal period. Check them, then tick the box to record the sale anyway."
+    else if (shownEggWithdrawals.length > 0 && !ackEggWithdrawal) message = "Eggs from these flocks may still be inside an egg withdrawal period. Check them, then tick the box to record the sale anyway."
     else if (!paymentMethod && !noMoneyNow) message = "Select how the customer paid (cash, mobile money, bank, etc.)."
     // Selling more than the farm has is refused, not warned about — but the
     // override on the form lifts it, because a real sale that the records have
@@ -2075,6 +2094,31 @@ export default function SalesPage() {
                           <label className="flex items-center gap-2 text-xs font-medium">
                             <Checkbox checked={ackWithdrawal} onCheckedChange={(v) => setAckWithdrawal(v === true)} />
                             I have checked these birds can be sold. Record the sale anyway.
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {shownEggWithdrawals.length > 0 && (
+                    // 539: egg withdrawal. Recorded figures only, a warning only.
+                    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div className="min-w-0 space-y-1.5">
+                          <p className="font-semibold">
+                            {formData.flockId ? "This flock is" : "Some flocks are"} still inside an egg withdrawal period
+                          </p>
+                          <ul className="list-disc space-y-0.5 pl-4 text-xs">
+                            {shownEggWithdrawals.map((w) => (
+                              <li key={`${w.flockid}-${w.itemname}`}>
+                                <b>{w.flockname}</b>: {w.itemname}, last given {new Date(`${w.lastdosedate.slice(0, 10)}T00:00:00`).toLocaleDateString()},
+                                eggs withheld until {new Date(`${w.withdrawaluntil.slice(0, 10)}T00:00:00`).toLocaleDateString()}
+                              </li>
+                            ))}
+                          </ul>
+                          <label className="flex items-center gap-2 text-xs font-medium">
+                            <Checkbox checked={ackEggWithdrawal} onCheckedChange={(v) => setAckEggWithdrawal(v === true)} />
+                            I have checked these eggs can be sold. Record the sale anyway.
                           </label>
                         </div>
                       </div>
