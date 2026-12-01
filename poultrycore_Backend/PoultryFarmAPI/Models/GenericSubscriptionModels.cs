@@ -49,6 +49,7 @@ namespace PoultryFarmAPIWeb.Models
         public const string Tailor = "Tailor";
         public const string Laundry = "Laundry";
         public const string Pharmacy = "Pharmacy";
+        public const string Clothing = "Clothing";   // 528
         public const string Freelancer = "Freelancer";
     }
 

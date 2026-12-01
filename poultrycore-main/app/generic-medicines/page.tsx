@@ -21,6 +21,7 @@ import { Boxes, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { PharmacyShell } from "@/components/generic/pharmacy/pharmacy-shell"
+import { EMPTY_SAFETY, SafetyFields, safetyFormFrom, safetyInputFrom } from "@/components/generic/pharmacy/safety"
 import { ClassBadge, ExpiryBadge } from "@/components/generic/pharmacy/badges"
 import {
   getMedicines, getPharmacySettings, saveMedicine, savePharmacySettings,
@@ -36,6 +37,7 @@ const EMPTY_FORM = {
   genericName: "", strength: "", dosageForm: "", medicineClass: "C" as MedicineClass,
   fdaRegNo: "", manufacturer: "", storageNote: "", isControlled: false,
   packs: [] as { packName: string; unitsPerPack: string; sellingPrice: string }[],
+  safety: EMPTY_SAFETY,
 }
 
 export default function GenericMedicinesPage() {
@@ -101,6 +103,7 @@ export default function GenericMedicinesPage() {
       medicineClass: m.medicineClass ?? "C", fdaRegNo: m.fdaRegNo ?? "", manufacturer: m.manufacturer ?? "",
       storageNote: m.storageNote ?? "", isControlled: !!m.isControlled,
       packs: (m.packs ?? []).map((p) => ({ packName: p.packName, unitsPerPack: String(p.unitsPerPack), sellingPrice: String(p.sellingPrice) })),
+      safety: safetyFormFrom(m),
     })
   }
 
@@ -118,6 +121,7 @@ export default function GenericMedicinesPage() {
         genericName: form.genericName || null, strength: form.strength || null, dosageForm: form.dosageForm || null,
         medicineClass: form.medicineClass, fdaRegNo: form.fdaRegNo || null, manufacturer: form.manufacturer || null,
         storageNote: form.storageNote || null, isControlled: form.isControlled, packs: formPacks(),
+        ...safetyInputFrom(form.safety),
       })
       toast({ title: `${editing.productName} saved` })
       setEditing(null)
@@ -158,7 +162,7 @@ export default function GenericMedicinesPage() {
           <div className="flex items-center gap-2 pb-6">
             <Switch id="rx-required" checked={settings.requirePrescriptionClassA}
               onCheckedChange={(v) => setSettings((s) => ({ ...s, requirePrescriptionClassA: v }))} />
-            <Label htmlFor="rx-required" className="cursor-pointer text-sm">Class A sale needs a prescription record</Label>
+            <Label htmlFor="rx-required" className="cursor-pointer text-sm">Class A medicines are always sold as “Prescribed”</Label>
           </div>
           <div>
             <Label>Warn about expiry (days before)</Label>
@@ -323,6 +327,9 @@ export default function GenericMedicinesPage() {
               <Switch id="controlled" checked={form.isControlled} onCheckedChange={(v) => setForm((f) => ({ ...f, isControlled: v }))} />
               <Label htmlFor="controlled" className="cursor-pointer text-sm">Controlled drug (shows on the controlled drugs list in Pharmacy reports)</Label>
             </div>
+            {/* 539: who it is for, shown at the Pharmacy till */}
+            <div className="sm:col-span-2 border-t pt-2 text-sm font-medium text-slate-700">Who it is for and warnings</div>
+            <SafetyFields value={form.safety} onChange={(patch) => setForm((f) => ({ ...f, safety: { ...f.safety, ...patch } }))} />
           </div>
 
           <div className="mt-2 space-y-2 rounded-md border p-3">

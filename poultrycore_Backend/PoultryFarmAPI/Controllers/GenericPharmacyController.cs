@@ -103,6 +103,18 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(new { genericProductBatchId = id });
         }
 
+        /// <summary>540: stock found on the shelf that was never entered: adds the stock (approved
+        /// stock adjustment) and its batch. A blank batch no. becomes SHELF-YYYYMMDD-n.</summary>
+        [HttpPost("batches/receive")]
+        public async Task<ActionResult> ReceiveShelfStock(string farmId, [FromBody] GenericProductBatchRequest r)
+        {
+            var g = await Guard(farmId); if (g is not null) return g;
+            if (r.GenericProductId <= 0) return BadRequest("Choose the medicine.");
+            var id = await _svc.ReceiveShelfStockAsync(farmId, r.GenericProductId, r.BatchNumber, r.ExpiryDate, r.Quantity,
+                                                       r.ReceivedDate, r.Notes, CallerId());
+            return Ok(new { genericProductBatchId = id });
+        }
+
         [HttpPut("batches/{id:int}")]
         public async Task<ActionResult> UpdateBatch(string farmId, int id, [FromBody] GenericProductBatchRequest r)
         {

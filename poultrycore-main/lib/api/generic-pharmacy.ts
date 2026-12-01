@@ -6,6 +6,9 @@ import { explainHttpError } from "@/lib/api/http-error"
 
 export type MedicineClass = "A" | "B" | "C"
 export type PharmacyShopType = "Pharmacy" | "ChemicalShop"
+/** 539: who a medicine is for. */
+export type MedicineAgeGroup = "Everyone" | "AdultsOnly" | "Over12" | "ChildrenOnly"
+export type MedicineSafety = "Safe" | "Caution" | "Avoid"
 
 export interface PharmacySettings {
   shopType: PharmacyShopType
@@ -45,6 +48,12 @@ export interface Medicine {
   manufacturer?: string | null
   storageNote?: string | null
   isControlled: boolean
+  /** 539: what it is for (the product's description) and who it is for. */
+  description?: string | null
+  ageGroup?: MedicineAgeGroup | null
+  pregnancy?: MedicineSafety | null
+  breastfeeding?: MedicineSafety | null
+  warnings?: string | null
   packs: ProductPack[]
   /** Base units in batches that have expired (cannot be sold). */
   expiredQty: number
@@ -64,6 +73,11 @@ export interface MedicineInput {
   storageNote?: string | null
   isControlled: boolean
   packs: ProductPack[]
+  /** 539: sent only by screens that show them; left out = unchanged. */
+  ageGroup?: MedicineAgeGroup | null
+  pregnancy?: MedicineSafety | null
+  breastfeeding?: MedicineSafety | null
+  warnings?: string | null
 }
 
 export interface ProductBatch {
@@ -104,9 +118,10 @@ export interface PrescriptionItem {
 export interface Prescription {
   genericPrescriptionId: number
   prescriptionDate: string
-  patientName: string
+  /** 539: may be blank (the medicine was only marked "Prescribed"). */
+  patientName?: string | null
   patientPhone?: string | null
-  prescriberName: string
+  prescriberName?: string | null
   prescriberFacility?: string | null
   prescriptionRef?: string | null
   notes?: string | null
@@ -120,9 +135,9 @@ export interface Prescription {
 export interface PrescriptionInput {
   genericSaleId?: number | null
   prescriptionDate?: string | null
-  patientName: string
+  patientName?: string | null
   patientPhone?: string | null
-  prescriberName: string
+  prescriberName?: string | null
   prescriberFacility?: string | null
   prescriptionRef?: string | null
   notes?: string | null
@@ -191,6 +206,11 @@ export const addBatch = (input: {
   genericProductId: number; batchNumber?: string | null; expiryDate?: string | null; quantity: number
   unitCost?: number | null; receivedDate?: string | null; notes?: string | null
 }) => send<{ genericProductBatchId: number }>("POST", "/batches", input)
+/** 540: stock found on the shelf that was never entered: adds the stock and its batch (blank batch no. = SHELF-YYYYMMDD-n). */
+export const receiveShelfStock = (input: {
+  genericProductId: number; batchNumber?: string | null; expiryDate: string; quantity: number
+  receivedDate?: string | null; notes?: string | null
+}) => send<{ genericProductBatchId: number }>("POST", "/batches/receive", input)
 export const updateBatch = (id: number, input: { batchNumber?: string | null; expiryDate?: string | null; notes?: string | null }) =>
   send<void>("PUT", `/batches/${id}`, input)
 export const deleteBatch = (id: number) => send<void>("DELETE", `/batches/${id}`)

@@ -7,7 +7,7 @@
 // Sales take stock from the batch that expires first. Expired or damaged stock is written
 // off here; that is a stock adjustment and shows on Loss & Damage.
 
-import { useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -25,10 +25,10 @@ import { useFmt } from "@/lib/currency"
 import { PharmacyShell } from "@/components/generic/pharmacy/pharmacy-shell"
 import { ClassBadge, ExpiryBadge } from "@/components/generic/pharmacy/badges"
 import {
-  addBatch, deleteBatch, getBatches, getMedicines, getPharmacySettings, updateBatch, writeOffBatch,
+  addBatch, receiveShelfStock, deleteBatch, getBatches, getMedicines, getPharmacySettings, updateBatch, writeOffBatch,
   type Medicine, type ProductBatch,
 } from "@/lib/api/generic-pharmacy"
-import { describeQty, expiryState, sellUnits, type SellUnit } from "@/lib/generic/pharmacy"
+import { batchKey, describeQty, expiryState, sellUnits, shelfBatches, type SellUnit } from "@/lib/generic/pharmacy"
 
 type View = "live" | "expired" | "soon" | "ok" | "used" | "all"
 
@@ -46,7 +46,12 @@ export default function GenericBatchesPage() {
   const [search, setSearch] = useState("")
 
   const [addOpen, setAddOpen] = useState(false)
-  const [addForm, setAddForm] = useState({ productId: "", batchNumber: "", expiryDate: "", qty: "", unit: "", receivedDate: today(), notes: "" })
+  const EMPTY_ADD = {
+    productId: "", batchNumber: "", expiryDate: "", qty: "", unit: "", receivedDate: today(), notes: "",
+    /** 540: "receive" = add stock found on the shelf; "label" = batch for stock already counted. */
+    mode: "receive" as "receive" | "label", batchPick: "",
+  }
+  const [addForm, setAddForm] = useState(EMPTY_ADD)
   const [editTarget, setEditTarget] = useState<ProductBatch | null>(null)
   const [editForm, setEditForm] = useState({ batchNumber: "", expiryDate: "", notes: "" })
   const [woTarget, setWoTarget] = useState<ProductBatch | null>(null)
@@ -93,6 +98,17 @@ export default function GenericBatchesPage() {
     })
   }, [batches, productId, view, search, days])
 
+  // 538: deliveries of the same batch (same medicine, batch no. and expiry) are shown together,
+  // under one line with their total. Each delivery stays its own row (write-off, reversal).
+  const groups = useMemo(() => {
+    const m = new Map<string, ProductBatch[]>()
+    for (const b of filtered) {
+      const k = `${b.genericProductId}|${batchKey(b.batchNumber, b.expiryDate ? String(b.expiryDate) : null)}`
+      m.set(k, [...(m.get(k) ?? []), b])
+    }
+    return [...m.entries()].map(([key, rows]) => ({ key, rows }))
+  }, [filtered])
+
   const totals = useMemo(() => {
     const live = batches.filter((b) => b.quantityRemaining > 0)
     const exp = live.filter((b) => expiryState(b.expiryDate, days) === "expired")
@@ -110,18 +126,36 @@ export default function GenericBatchesPage() {
     if (!addMed) { toast({ title: "Choose the medicine", variant: "destructive" }); return }
     const qty = (Number(addForm.qty) || 0) * addFactor
     if (qty <= 0) { toast({ title: "Enter the quantity", variant: "destructive" }); return }
-    if (!addForm.batchNumber.trim() && !addForm.expiryDate) { toast({ title: "Enter a batch number or an expiry date", variant: "destructive" }); return }
+    const receive = addForm.mode === "receive"
+    if (!addForm.expiryDate && (receive || !addForm.batchNumber.trim())) {
+      toast({ title: "Enter the expiry date", description: "It is printed on the pack. Or pick a batch you already have.", variant: "destructive" }); return
+    }
+    if (!receive && qty > Math.max(0, addMed.unbatchedQty) + 1e-9) {
+      toast({
+        title: "More than the stock without a batch",
+        description: `Only ${describeQty(Math.max(0, addMed.unbatchedQty), addUnits)} have no batch. To add stock you never entered, choose “Add stock I never entered”.`,
+        variant: "destructive",
+      }); return
+    }
     setBusy(true)
     try {
-      await addBatch({
-        genericProductId: addMed.genericProductId, batchNumber: addForm.batchNumber || null, expiryDate: addForm.expiryDate || null,
-        quantity: qty, unitCost: addMed.costPrice || null, receivedDate: addForm.receivedDate || null, notes: addForm.notes || null,
-      })
-      toast({ title: "Batch recorded" })
+      if (receive) {
+        await receiveShelfStock({
+          genericProductId: addMed.genericProductId, batchNumber: addForm.batchNumber.trim() || null, expiryDate: addForm.expiryDate,
+          quantity: qty, receivedDate: addForm.receivedDate || null, notes: addForm.notes || null,
+        })
+        toast({ title: "Added to stock", description: `${describeQty(qty, addUnits)} of ${addMed.productName}, with its batch. It also shows on Stock adjustments.` })
+      } else {
+        await addBatch({
+          genericProductId: addMed.genericProductId, batchNumber: addForm.batchNumber || null, expiryDate: addForm.expiryDate || null,
+          quantity: qty, unitCost: addMed.costPrice || null, receivedDate: addForm.receivedDate || null, notes: addForm.notes || null,
+        })
+        toast({ title: "Batch recorded" })
+      }
       setAddOpen(false)
       load()
     } catch (e: any) {
-      toast({ title: "Could not record the batch", description: e?.message, variant: "destructive" })
+      toast({ title: receive ? "Could not add the stock" : "Could not record the batch", description: e?.message, variant: "destructive" })
     } finally { setBusy(false) }
   }
 
@@ -189,8 +223,14 @@ export default function GenericBatchesPage() {
       actions={
         <>
           <Button variant="outline" asChild><Link href="/generic-purchases/new"><Plus className="h-4 w-4 mr-1" /> Receive a purchase</Link></Button>
-          <Button onClick={() => { setAddForm({ productId: productId !== "all" ? productId : "", batchNumber: "", expiryDate: "", qty: "", unit: "", receivedDate: today(), notes: "" }); setAddOpen(true) }}>
-            <Tag className="h-4 w-4 mr-1" /> Label stock on the shelf
+          <Button onClick={() => {
+            const m = productId !== "all" ? medById.get(Number(productId)) : undefined
+            const unbatched = Math.max(0, m?.unbatchedQty ?? 0)
+            setAddForm({ ...EMPTY_ADD, productId: m ? productId : "", unit: m ? sellUnits(m)[0].unit : "",
+              mode: unbatched > 0 ? "label" : "receive", qty: unbatched > 0 ? String(unbatched) : "" })
+            setAddOpen(true)
+          }}>
+            <Tag className="h-4 w-4 mr-1" /> Stock on the shelf
           </Button>
         </>
       }
@@ -255,11 +295,31 @@ export default function GenericBatchesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((b) => {
+                  {groups.map((g) => (
+                    <Fragment key={g.key}>
+                    {g.rows.length > 1 && (() => {
+                      const f0 = g.rows[0]
+                      const gu = unitsOf(f0.genericProductId)
+                      const inQty = g.rows.reduce((n, x) => n + x.quantityReceived, 0)
+                      const leftQty = g.rows.reduce((n, x) => n + x.quantityRemaining, 0)
+                      return (
+                        <TableRow className="bg-slate-50 hover:bg-slate-50">
+                          <TableCell className="font-medium">{f0.productName}</TableCell>
+                          <TableCell className="font-mono text-sm font-semibold">{f0.batchNumber ?? "—"}</TableCell>
+                          <TableCell><ExpiryBadge date={f0.expiryDate} days={days} /></TableCell>
+                          <TableCell className="text-xs text-slate-500">{g.rows.length} deliveries</TableCell>
+                          <TableCell className="text-right text-sm font-semibold whitespace-nowrap">{describeQty(inQty, gu)}</TableCell>
+                          <TableCell className="text-right text-sm font-semibold whitespace-nowrap">{leftQty > 0 ? describeQty(leftQty, gu) : <Badge variant="secondary">Used up</Badge>}</TableCell>
+                          <TableCell colSpan={2} className="text-xs text-slate-500">Whole batch (the deliveries are below)</TableCell>
+                        </TableRow>
+                      )
+                    })()}
+                  {g.rows.map((b) => {
                     const units = unitsOf(b.genericProductId)
+                    const part = g.rows.length > 1
                     return (
-                      <TableRow key={b.genericProductBatchId}>
-                        <TableCell>
+                      <TableRow key={b.genericProductBatchId} className={part ? "text-slate-600" : undefined}>
+                        <TableCell className={part ? "pl-8" : undefined}>
                           <div className="font-medium">{b.productName}</div>
                           <div className="flex items-center gap-1 text-xs text-slate-500">
                             {b.genericName}{b.medicineClass && <ClassBadge cls={b.medicineClass} />}
@@ -296,6 +356,8 @@ export default function GenericBatchesPage() {
                       </TableRow>
                     )
                   })}
+                    </Fragment>
+                  ))}
                 </TableBody>
               </Table>
             </div>
@@ -303,14 +365,14 @@ export default function GenericBatchesPage() {
         </CardContent>
       </Card>
 
-      {/* Label stock on the shelf */}
+      {/* Stock on the shelf (515 label + 540 add) */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Label stock on the shelf</DialogTitle>
+            <DialogTitle>Stock on the shelf</DialogTitle>
             <DialogDescription>
-              For stock that is already counted (opening stock, older purchases). It gives that stock a batch number and
-              expiry date; it does not add stock. New deliveries get their batch on the purchase.
+              For medicine you have on the shelf that did not come in on a purchase. New deliveries you buy go on a
+              purchase (Receive a purchase), where they get their batch.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -318,21 +380,81 @@ export default function GenericBatchesPage() {
               <Label>Medicine *</Label>
               <Select value={addForm.productId} onValueChange={(v) => {
                 const m = medById.get(Number(v))
-                setAddForm((f) => ({ ...f, productId: v, unit: m ? sellUnits(m)[0].unit : "" }))
+                const unbatched = Math.max(0, m?.unbatchedQty ?? 0)
+                setAddForm((f) => ({
+                  ...f, productId: v, unit: m ? sellUnits(m)[0].unit : "", batchPick: "",
+                  batchNumber: "", expiryDate: "", mode: unbatched > 0 ? "label" : "receive",
+                  qty: unbatched > 0 ? String(unbatched) : "",
+                }))
               }}>
                 <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
                 <SelectContent>{medicines.map((m) => <SelectItem key={m.genericProductId} value={String(m.genericProductId)}>{m.productName}</SelectItem>)}</SelectContent>
               </Select>
               {addMed && (
                 <p className="mt-1 text-xs text-slate-500">
-                  Without a batch yet: <strong>{describeQty(Math.max(0, addMed.unbatchedQty), addUnits)}</strong>
+                  In stock: <strong>{describeQty(Math.max(0, addMed.currentStock), addUnits)}</strong>
+                  {" · "}without a batch yet: <strong>{describeQty(Math.max(0, addMed.unbatchedQty), addUnits)}</strong>
                 </p>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Batch no.</Label><Input value={addForm.batchNumber} maxLength={80} onChange={(e) => setAddForm((f) => ({ ...f, batchNumber: e.target.value }))} /></div>
-              <div><Label>Expiry date</Label><Input type="date" value={addForm.expiryDate} onChange={(e) => setAddForm((f) => ({ ...f, expiryDate: e.target.value }))} /></div>
-            </div>
+
+            {addMed && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button type="button" onClick={() => setAddForm((f) => ({ ...f, mode: "receive", qty: "" }))}
+                  className={`rounded-lg border p-2.5 text-left text-sm transition ${addForm.mode === "receive" ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500" : "hover:bg-slate-50"}`}>
+                  <div className="font-medium">Add stock I never entered</div>
+                  <div className="text-xs text-slate-500">Found on the shelf (setup, stock count). Stock goes up, with its batch. No purchase, no expense.</div>
+                </button>
+                <button type="button" disabled={addMed.unbatchedQty <= 0}
+                  onClick={() => setAddForm((f) => ({ ...f, mode: "label", qty: String(Math.max(0, addMed.unbatchedQty)) }))}
+                  className={`rounded-lg border p-2.5 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${addForm.mode === "label" ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500" : "hover:bg-slate-50"}`}>
+                  <div className="font-medium">Label stock I already have</div>
+                  <div className="text-xs text-slate-500">
+                    {addMed.unbatchedQty > 0
+                      ? "Gives a batch and expiry to stock already counted. Stock does not change."
+                      : "Nothing to label: all of its stock already has a batch."}
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {addMed && (() => {
+              const bs = shelfBatches(batches, addMed.genericProductId).filter((b) => !b.expired)
+              const pick = addForm.batchPick || (bs.length ? "" : "__new__")
+              const chosen = bs.find((b) => b.key === pick)
+              return (
+                <div className="space-y-2">
+                  {bs.length > 0 && (
+                    <div>
+                      <Label>Batch</Label>
+                      <Select value={pick || undefined} onValueChange={(v) => {
+                        const b = bs.find((x) => x.key === v)
+                        setAddForm((f) => ({ ...f, batchPick: v, batchNumber: b?.batchNumber ?? "", expiryDate: b?.expiryDate ?? "" }))
+                      }}>
+                        <SelectTrigger><SelectValue placeholder="Same as a batch you have, or a new one" /></SelectTrigger>
+                        <SelectContent>
+                          {bs.map((b) => <SelectItem key={b.key} value={b.key}>{b.batchNumber ? `Batch ${b.batchNumber}` : "No batch no."} · expires {b.expiryDate ?? "—"}</SelectItem>)}
+                          <SelectItem value="__new__">+ New batch</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {chosen ? (
+                    <div className="rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
+                      Batch <strong>{chosen.batchNumber ?? "(no number)"}</strong>, expiring <strong>{chosen.expiryDate}</strong>.
+                    </div>
+                  ) : pick === "__new__" ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label>Batch no.</Label><Input value={addForm.batchNumber} maxLength={80} placeholder={addForm.mode === "receive" ? "Automatic if empty" : "From the pack"}
+                        onChange={(e) => setAddForm((f) => ({ ...f, batchNumber: e.target.value }))} /></div>
+                      <div><Label>Expiry date *</Label><Input type="date" value={addForm.expiryDate}
+                        onChange={(e) => setAddForm((f) => ({ ...f, expiryDate: e.target.value }))} /></div>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })()}
+
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Quantity *</Label><NumberInput min="0" step="1" value={addForm.qty} onChange={(e) => setAddForm((f) => ({ ...f, qty: e.target.value }))} /></div>
               <div>
@@ -344,13 +466,15 @@ export default function GenericBatchesPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>Received</Label><Input type="date" value={addForm.receivedDate} onChange={(e) => setAddForm((f) => ({ ...f, receivedDate: e.target.value }))} /></div>
-              <div><Label>Notes</Label><Input value={addForm.notes} maxLength={500} onChange={(e) => setAddForm((f) => ({ ...f, notes: e.target.value }))} /></div>
+              <div><Label>Date</Label><Input type="date" value={addForm.receivedDate} max={today()} onChange={(e) => setAddForm((f) => ({ ...f, receivedDate: e.target.value }))} /></div>
+              <div><Label>Notes</Label><Input value={addForm.notes} maxLength={500} placeholder={addForm.mode === "receive" ? "e.g. Found in stock count" : ""} onChange={(e) => setAddForm((f) => ({ ...f, notes: e.target.value }))} /></div>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={onAdd} disabled={busy}>{busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Record batch</Button>
+            <Button onClick={onAdd} disabled={busy || !addMed}>
+              {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} {addForm.mode === "receive" ? "Add to stock" : "Record batch"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

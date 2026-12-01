@@ -82,3 +82,47 @@ describe("describeQty", () => {
     expect(describeQty(0, sellUnits(amox))).toBe("0 tablet")
   })
 })
+
+// 538: one expiry per batch number on purchases.
+import { batchKey, purchaseBatchProblem, shelfBatches } from "./pharmacy"
+
+describe("shelf batches and purchase batch checks (538)", () => {
+  const today = new Date(2026, 10, 30)
+  const rows = [
+    { genericProductId: 1, batchNumber: "A1", expiryDate: "2031-11-30T00:00:00", quantityRemaining: 60 },
+    { genericProductId: 1, batchNumber: "a1 ", expiryDate: "2031-11-30", quantityRemaining: 10 },
+    { genericProductId: 1, batchNumber: "B1", expiryDate: "2028-11-30", quantityRemaining: 40 },
+    { genericProductId: 1, batchNumber: "OLD", expiryDate: "2026-01-01", quantityRemaining: 3 },
+    { genericProductId: 2, batchNumber: "A1", expiryDate: "2030-01-01", quantityRemaining: 9 },
+  ]
+  const bs = shelfBatches(rows, 1, today)
+  it("groups rows of the same batch no. + expiry, latest expiry first", () => {
+    expect(bs.map((b) => [b.batchNumber, b.left, b.expired])).toEqual([["A1", 70, false], ["B1", 40, false], ["OLD", 3, true]])
+    expect(bs[0].key).toBe(batchKey("A1", "2031-11-30"))
+  })
+  it("refuses a known batch no. with another expiry", () => {
+    expect(purchaseBatchProblem("A1", "2029-01-01", bs, today)).toMatch(/already recorded with expiry 2031-11-30/)
+    expect(purchaseBatchProblem("a1", "2031-11-30", bs, today)).toBeNull()
+  })
+  it("refuses a past or missing date, accepts a new batch", () => {
+    expect(purchaseBatchProblem("N1", "2026-11-29", bs, today)).toMatch(/already passed/)
+    expect(purchaseBatchProblem("N1", "", bs, today)).toMatch(/expiry date/)
+    expect(purchaseBatchProblem("N1", "2027-06-30", bs, today)).toBeNull()
+    expect(purchaseBatchProblem("", "2027-06-30", bs, today)).toBeNull()
+  })
+})
+
+import { safetyNotes } from "./pharmacy"
+describe("safety notes for the till (539)", () => {
+  it("lists only what was set, with a tone", () => {
+    expect(safetyNotes({})).toEqual([])
+    expect(safetyNotes({ ageGroup: "AdultsOnly", pregnancy: "Avoid", breastfeeding: "Caution" })).toEqual([
+      { text: "Adults only", tone: "warn" },
+      { text: "Not in pregnancy", tone: "stop" },
+      { text: "Breastfeeding: doctor's advice", tone: "warn" },
+    ])
+    expect(safetyNotes({ ageGroup: "Everyone", pregnancy: "Safe" })).toEqual([
+      { text: "Adults & children", tone: "ok" }, { text: "OK in pregnancy", tone: "ok" },
+    ])
+  })
+})
