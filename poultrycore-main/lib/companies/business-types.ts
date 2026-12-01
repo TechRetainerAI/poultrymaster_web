@@ -132,7 +132,7 @@ export const BUSINESS_TYPES: BusinessType[] = [
     description: "Fashion, accessories — stock by size and style",
     companyType: "Generic",
     businessTemplate: "RetailBusiness",
-    industryTemplate: "Retail", // shares Retail template — no unique seeding yet
+    industryTemplate: "Clothing", // 528: clothing pages (styles, bales, till, reports)
     category: "retail",
     group: "retail",
   },
@@ -448,6 +448,7 @@ const LEGACY_CATEGORY_BY_INDUSTRY: Record<IndustryTemplate, string> = {
   Bakery: "Retail Shop",
   CarDealership: "Retail Shop",
   Pharmacy: "Retail Shop",
+  Clothing: "Retail Shop",
   Barbershop: "Other",
   Salon: "Other",
   AutoRepair: "Other",

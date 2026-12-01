@@ -14,7 +14,7 @@ import {
   CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
-  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList,
+  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -104,6 +104,20 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-batches",          "Batches & expiry", Boxes),
         item("/generic-prescriptions",    "Prescriptions",    ClipboardList),
         item("/generic-pharmacy-reports", "Pharmacy reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Clothing & shoes (528) ----
+  // Only for a business whose industry template is Clothing, first in Operations.
+  if (industry === "Clothing") {
+    catalog.push({
+      key: "catalog-clothing",
+      label: "Clothing & shoes",
+      items: [
+        item("/generic-clothing-pos",     "Clothing till",    ShoppingCart),
+        item("/generic-clothing-styles",  "Styles & sizes",   Shirt),
+        item("/generic-clothing-bales",   "Bales (bills)",    PackageOpen),
+        item("/generic-clothing-reports", "Clothing reports", BarChart3),
       ],
     })
   }

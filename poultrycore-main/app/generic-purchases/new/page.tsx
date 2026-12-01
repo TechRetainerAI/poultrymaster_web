@@ -27,7 +27,9 @@ import {
   type GenericCashAccount, type GenericProduct, type GenericSupplier, type GenericUomConversion,
 } from "@/lib/api/generic"
 import { baseUnitOf, sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
-import { getPurchaseBatches, setPurchaseBatches } from "@/lib/api/generic-pharmacy"
+import { getBatches, getPurchaseBatches, setPurchaseBatches, type ProductBatch } from "@/lib/api/generic-pharmacy"
+import { batchKey, purchaseBatchProblem, shelfBatches } from "@/lib/generic/pharmacy"
+import { SizeRunDialog } from "@/components/generic/clothing/size-run-dialog"
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit", "Mixed"]
 
@@ -50,6 +52,8 @@ type Row = {
   /** 515: batch number and expiry of what arrived on this line (products that track expiry). */
   batchNumber: string
   expiryDate: string
+  /** 538: which batch this line adds to: a shelfBatches key, "__new__" (typed), or unset (not chosen yet). */
+  batchPick?: string
 }
 
 const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "" })
@@ -63,12 +67,18 @@ export default function NewGenericPurchasePage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const { toast } = useToast()
-  const isPharmacy = useGenericModules().industry === "Pharmacy"
+  const industry = useGenericModules().industry
+  const isPharmacy = industry === "Pharmacy"
+  // 528 Clothing: add a style's sizes as lines in one go.
+  const isClothing = industry === "Clothing"
+  const [sizeRunOpen, setSizeRunOpen] = useState(false)
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
+  // 538: batches already on the shelf, so a medicine line can add to one of them.
+  const [shelfRows, setShelfRows] = useState<ProductBatch[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
   const [conversions, setConversions] = useState<GenericUomConversion[]>([])
   /** The company's saved units of measure (names). */
@@ -125,6 +135,9 @@ export default function NewGenericPurchasePage() {
           .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
           .catch(() => {})
         setSuppliers(ss); setProducts(ps); setCashAccounts(as); setConversions(cs ?? [])
+        if (ps.some((p) => p.trackExpiry)) {
+          getBatches().then((bs) => { if (!cancelled) setShelfRows(bs ?? []) }).catch(() => {})
+        }
         if (loadId) {
           if (!existing) throw new Error(`Purchase #${loadId} was not found.`)
           if (editParam && existing.status !== "Draft") {
@@ -231,6 +244,8 @@ export default function NewGenericPurchasePage() {
       purchaseUnit: pick.unit === opts[0].unit ? "" : pick.unit,
       unitFactor: factor,
       unitCost: p.costPrice > 0 ? round2(p.costPrice * factor) : rows[idx].unitCost,
+      // 538: another product, so the batch is chosen again.
+      ...(rows[idx].genericProductId !== p.genericProductId ? { batchPick: undefined, batchNumber: "", expiryDate: "" } : {}),
     })
   }
 
@@ -297,16 +312,82 @@ export default function NewGenericPurchasePage() {
     )
   }
 
-  /** 515: batch no. + expiry under a line, for products that track expiry (medicines). */
+  /**
+   * 515 + 538: the batch under a medicine line. The line ADDS TO a batch already on the shelf
+   * (pick it: its batch no. and expiry fill in and cannot be changed, so they always match), or it
+   * is a NEW batch (type the batch no. and expiry from the pack; a known batch no. with another
+   * expiry, or a date that has passed, is refused here and by the database).
+   */
+  const batchesOf = (productId?: number) => (productId ? shelfBatches(shelfRows, productId).filter((b) => !b.expired) : [])
+  const batchPickOf = (r: Row): string => {
+    if (r.batchPick) return r.batchPick
+    const bs = batchesOf(r.genericProductId)
+    if (r.batchNumber.trim() || r.expiryDate) {
+      const k = batchKey(r.batchNumber, r.expiryDate)
+      return bs.some((b) => b.key === k) ? k : "__new__"
+    }
+    return bs.length ? "" : "__new__"
+  }
+  const pickBatch = (idx: number, r: Row, pick: string) => {
+    if (pick === "__new__") { updateRow(idx, { batchPick: pick, batchNumber: "", expiryDate: "" }); return }
+    const b = batchesOf(r.genericProductId).find((x) => x.key === pick)
+    if (b) updateRow(idx, { batchPick: pick, batchNumber: b.batchNumber ?? "", expiryDate: b.expiryDate ?? "" })
+  }
+  /** Typing a new batch that turns out to be one already on the shelf (same no. + date) selects it. */
+  const typeBatch = (idx: number, r: Row, patch: { batchNumber?: string; expiryDate?: string }) => {
+    const next = { ...r, ...patch }
+    const k = batchKey(next.batchNumber, next.expiryDate)
+    const hit = next.batchNumber.trim() && next.expiryDate ? batchesOf(r.genericProductId).find((b) => b.key === k) : undefined
+    updateRow(idx, { ...patch, batchPick: hit ? hit.key : "__new__" })
+  }
+  const batchLineProblem = (r: Row): string | null => {
+    const p = productOf(r)
+    if (!p?.trackExpiry) return null
+    const pick = batchPickOf(r)
+    if (pick === "") return "Pick the batch this stock adds to, or choose New batch."
+    if (pick !== "__new__") return null
+    return purchaseBatchProblem(r.batchNumber, r.expiryDate, shelfBatches(shelfRows, r.genericProductId!))
+  }
+  const fmtDate = (d?: string | null) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "no expiry")
+
   const batchCell = (r: Row, idx: number) => {
     const p = productOf(r)
     if (!p || !p.trackExpiry) return null
+    const bs = batchesOf(r.genericProductId)
+    const pick = batchPickOf(r)
+    const chosen = bs.find((b) => b.key === pick)
+    const typed = pick === "__new__"
+    const problem = (r.batchNumber.trim() || r.expiryDate || pick === "") ? batchLineProblem(r) : null
+    const today = new Date().toISOString().slice(0, 10)
     return (
-      <div className="mt-1 grid grid-cols-2 gap-2">
-        <Input className="h-8 text-xs" placeholder="Batch no." maxLength={80} value={r.batchNumber}
-          onChange={(e) => updateRow(idx, { batchNumber: e.target.value })} />
-        <Input className="h-8 text-xs" type="date" title="Expiry date" value={r.expiryDate}
-          onChange={(e) => updateRow(idx, { expiryDate: e.target.value })} />
+      <div className="mt-1 space-y-1">
+        {bs.length > 0 && (
+          <Select value={pick || undefined} onValueChange={(v) => pickBatch(idx, r, v)}>
+            <SelectTrigger className={`h-8 text-xs ${pick === "" ? "border-amber-400" : ""}`}><SelectValue placeholder="Adds to which batch? Pick one, or New batch" /></SelectTrigger>
+            <SelectContent>
+              {bs.map((b) => (
+                <SelectItem key={b.key} value={b.key}>
+                  {b.batchNumber ? `Batch ${b.batchNumber}` : "No batch no."} · expires {fmtDate(b.expiryDate)} · {fmtQty(b.left)} left
+                </SelectItem>
+              ))}
+              <SelectItem value="__new__">+ New batch (type the batch no. and expiry)</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+        {chosen && !typed && (
+          <div className="rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
+            Adds to {chosen.batchNumber ? <>batch <strong>{chosen.batchNumber}</strong></> : "the batch"} expiring <strong>{fmtDate(chosen.expiryDate)}</strong>.
+          </div>
+        )}
+        {typed && (
+          <div className="grid grid-cols-2 gap-2">
+            <Input className="h-8 text-xs" placeholder="Batch no. (on the pack)" maxLength={80} value={r.batchNumber}
+              onChange={(e) => typeBatch(idx, r, { batchNumber: e.target.value })} />
+            <Input className="h-8 text-xs" type="date" title="Expiry date (on the pack)" min={today} value={r.expiryDate}
+              onChange={(e) => typeBatch(idx, r, { expiryDate: e.target.value })} />
+          </div>
+        )}
+        {problem && <div className="text-xs text-rose-600">{problem}</div>}
       </div>
     )
   }
@@ -338,10 +419,10 @@ export default function NewGenericPurchasePage() {
       toast({ title: "Say how many base units one purchase unit holds", description: `${badUnit.description}: fill in "1 ${badUnit.purchaseUnit} = ..." under the unit.`, variant: "destructive" })
       return
     }
-    // 515: a medicine's stock is only safe to sell with its expiry known.
-    const noExpiry = isPharmacy ? keptRows.find((r) => productOf(r)?.trackExpiry && !r.expiryDate) : undefined
-    if (noExpiry) {
-      toast({ title: "Enter the expiry date", description: `${noExpiry.description || "A line"}: type the expiry date printed on the pack, under the item.`, variant: "destructive" })
+    // 515 + 538: a medicine's line must say which batch it adds to (or a valid new batch).
+    const badBatch = isPharmacy ? keptRows.find((r) => batchLineProblem(r)) : undefined
+    if (badBatch) {
+      toast({ title: "Check the batch", description: `${badBatch.description || "A line"}: ${batchLineProblem(badBatch)}`, variant: "destructive" })
       return
     }
     if (totals.balance > 0 && !header.genericSupplierId) {
@@ -507,10 +588,24 @@ export default function NewGenericPurchasePage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-base">Items</CardTitle>
-                  <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
-                    <Plus className="h-4 w-4 mr-1" /> Add row
-                  </Button>
+                  <div className="flex gap-2">
+                    {isClothing && (
+                      <Button size="sm" variant="outline" className="border-indigo-300 text-indigo-700" onClick={() => setSizeRunOpen(true)}>
+                        <Plus className="h-4 w-4 mr-1" /> Add by size
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
+                      <Plus className="h-4 w-4 mr-1" /> Add row
+                    </Button>
+                  </div>
                 </CardHeader>
+                {isClothing && (
+                  <SizeRunDialog open={sizeRunOpen} onOpenChange={setSizeRunOpen}
+                    onAdd={(ls) => setRows((rs) => [
+                      ...rs.filter((r) => r.genericProductId != null),
+                      ...ls.map((l) => ({ ...blankRow(), genericProductId: l.genericProductId, description: l.description, quantity: l.quantity, unitCost: l.unitCost })),
+                    ])} />
+                )}
                 <CardContent className="p-0">
                   {/* Same responsive split as generic-sales/new: dense table
                       on lg+, two-column card-per-row on phones/tablets. */}

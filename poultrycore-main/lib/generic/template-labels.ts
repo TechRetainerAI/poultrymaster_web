@@ -48,6 +48,7 @@ export type IndustryTemplate =
   | "Tailor"
   | "Laundry"
   | "Pharmacy"
+  | "Clothing"   // 528
   | "Freelancer"
 
 export interface TemplateLabels {
@@ -186,6 +187,7 @@ const LABELS: Record<IndustryTemplate, TemplateLabels> = {
     paymentPlural: "Vehicle Payments",
   }),
   Pharmacy: labels("Customer", "Service / Plan", "Subscription"),
+  Clothing: labels("Customer", "Service / Plan", "Subscription"),   // 528
 
   // Phase B: expanded business types — service-focused
   Barbershop: labels("Customer", "Service / Plan", "Subscription / Contract"),

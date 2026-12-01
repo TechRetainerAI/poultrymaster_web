@@ -24,6 +24,7 @@ import {
   Loader2, Package, Plus, Pencil, Trash2, ArrowLeft, ShoppingCart,
   Factory, Users, Eye, ChevronDown, ChevronUp, X, ImageIcon, Upload,
   Wrench, Search,
+  Copy,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -51,6 +52,12 @@ import {
   EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
   medicineFormFrom, medicineFormProblems, medicineInputFrom, type MedicineForm,
 } from "@/components/generic/pharmacy/product-fields"
+import { getClothingItems, getClothingSettings, saveClothingDetails, type ClothingStockMode } from "@/lib/api/generic-clothing"
+import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
+import {
+  CLOTHING_CATEGORIES, CLOTHING_UNITS, ClothingProductFields, EMPTY_CLOTHING_FORM,
+  clothingDetailsFrom, clothingFormFrom, newClothingForm, type ClothingForm,
+} from "@/components/generic/clothing/product-fields"
 
 // =============================================================================
 // Helpers
@@ -208,7 +215,23 @@ export default function GenericProductsPage() {
   useEffect(() => {
     if (isPharmacy) getPharmacySettings().then((s) => setShopType(s.shopType)).catch(() => {})
   }, [isPharmacy])
-  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  // 528 Clothing: a clothing shop's form adds department, grade, size, colour and the bale switch.
+  const isClothing = industry === "Clothing"
+  const [clothForm, setClothForm] = useState<ClothingForm>(EMPTY_CLOTHING_FORM)
+  const [clothStyleName, setClothStyleName] = useState<string | null>(null)
+  const [clothMode, setClothMode] = useState<ClothingStockMode>("Both")
+  useEffect(() => {
+    if (isClothing) getClothingSettings().then((s) => setClothMode(s.stockMode)).catch(() => {})
+  }, [isClothing])
+  // Styles & sizes → "New item" opens the New item form here (?new=item), once the business type is known.
+  const [newItemAsked, setNewItemAsked] = useState(false)
+  useEffect(() => {
+    if (!newItemAsked && isClothing && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "item") {
+      setNewItemAsked(true)
+      openNew()
+    }
+  }, [isClothing, newItemAsked]) // eslint-disable-line react-hooks/exhaustive-deps
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
 
   // Save a sales unit to the company's unit list (if not already there) so it is offered next time.
   const addSalesUnitToList = async (name: string) => {
@@ -222,20 +245,29 @@ export default function GenericProductsPage() {
   const openNew = () => {
     setEditingId(null)
     // A pharmacy sells by the tablet and every medicine tracks expiry.
-    setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true } : EMPTY_FORM)
+    setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true }
+      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" } : EMPTY_FORM)
     setMedForm(EMPTY_MEDICINE_FORM)
+    setClothForm(newClothingForm(clothMode))
+    setClothStyleName(null)
     setConversions([])
     setShowAdvanced(false)
     setFormTab("details")
     setOpen(true)
   }
 
-  const openEdit = (p: GenericProduct) => {
-    setEditingId(p.genericProductId)
+  /**
+   * Edit an item, or (copy = true) open the New item form filled in from it: same details, prices,
+   * category and (pharmacy) medicine details, packs and who it is for, but a new name, no codes, no
+   * stock and no batch. For a similar item (another strength or brand), NOT for a new delivery of
+   * the same item (that is a new batch on a purchase).
+   */
+  const openEdit = (p: GenericProduct, copy = false) => {
+    setEditingId(copy ? null : p.genericProductId)
     setForm({
-      productName: p.productName,
-      sku: p.sku ?? "",
-      barcode: p.barcode ?? "",
+      productName: copy ? `${p.productName} (copy)` : p.productName,
+      sku: copy ? "" : p.sku ?? "",
+      barcode: copy ? "" : p.barcode ?? "",
       description: p.description ?? "",
       unitOfMeasure: p.unitOfMeasure ?? "",
       purchaseUnit: p.purchaseUnit ?? "",
@@ -244,12 +276,12 @@ export default function GenericProductsPage() {
       sellingPrice: String(p.sellingPrice),
       wholesalePrice: p.wholesalePrice != null ? String(p.wholesalePrice) : "",
       retailPrice: p.retailPrice != null ? String(p.retailPrice) : "",
-      openingStock: String(p.openingStock),
+      openingStock: copy ? "0" : String(p.openingStock),
       minimumStockAlert: String(p.minimumStockAlert),
       trackInventory: p.trackInventory,
       trackExpiry: p.trackExpiry ?? false,
-      expiryDate: p.expiryDate ? p.expiryDate.slice(0, 10) : "",
-      isActive: p.isActive,
+      expiryDate: !copy && p.expiryDate ? p.expiryDate.slice(0, 10) : "",
+      isActive: copy ? true : p.isActive,
       notes: p.notes ?? "",
       categoryId: p.genericProductCategoryId ? String(p.genericProductCategoryId) : "",
       canSell: p.canSell ?? (p.itemType !== "SupplyItem"),
@@ -259,14 +291,32 @@ export default function GenericProductsPage() {
     })
     setShowAdvanced(false)
     setFormTab("details")
-    getUomConversions(p.genericProductId).then(setConversions).catch(() => setConversions([]))
+    if (copy) setConversions([])
+    else getUomConversions(p.genericProductId).then(setConversions).catch(() => setConversions([]))
     setMedForm(EMPTY_MEDICINE_FORM)
     if (isPharmacy) {
       getMedicines()
         .then((ms) => setMedForm(medicineFormFrom(ms.find((m) => m.genericProductId === p.genericProductId && m.isMedicine))))
         .catch(() => {})
     }
+    setClothForm(EMPTY_CLOTHING_FORM)
+    setClothStyleName(null)
+    if (isClothing) {
+      getClothingItems()
+        .then((items) => {
+          const it = items.find((x) => x.genericProductId === p.genericProductId)
+          setClothForm(clothingFormFrom(it))
+          setClothStyleName(copy ? null : it?.styleName ?? null)
+        })
+        .catch(() => {})
+    }
     setOpen(true)
+    if (copy) {
+      toast({
+        title: `Copy of “${p.productName}”`,
+        description: "Change the name (and strength, prices…), then save. It starts with no stock. A new delivery of the same item is a new batch on a purchase, not a copy.",
+      })
+    }
   }
 
   const addConversion = async () => {
@@ -449,6 +499,14 @@ export default function GenericProductsPage() {
           toast({ title: "Item saved, but its medicine details were not", description: `${e?.message ?? e}. Open it again, or use Pharmacy → Medicines.`, variant: "destructive" })
         }
       }
+      // 528 Clothing: the clothing details (department, grade, size, colour, bale).
+      if (isClothing && productId != null) {
+        try {
+          await saveClothingDetails(productId, clothingDetailsFrom(clothForm))
+        } catch (e: any) {
+          toast({ title: "Item saved, but its clothing details were not", description: `${e?.message ?? e}. Open it again to retry.`, variant: "destructive" })
+        }
+      }
       setOpen(false)
       setForm(EMPTY_FORM)
       setEditingId(null)
@@ -484,12 +542,27 @@ export default function GenericProductsPage() {
               <Button onClick={() => { setTopTab("physical"); openNew() }} className="flex-1 sm:flex-none h-11 sm:h-10">
                 <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}
               </Button>
+              {/* 528 Clothing: one style in many sizes and colours at once. */}
+              {isClothing && (
+                <Button variant="outline" onClick={() => router.push("/generic-clothing-styles?new=1")}
+                  className="flex-1 sm:flex-none h-11 sm:h-10 border-indigo-300 text-indigo-700">
+                  <Plus className="h-4 w-4 mr-1" /> New style (sizes × colours)
+                </Button>
+              )}
               <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
                 className="flex-1 sm:flex-none h-11 sm:h-10">
                 <Wrench className="h-4 w-4 mr-1" /> New service
               </Button>
             </div>
           </div>
+
+          {/* 528 Clothing: New style vs New item, explained once. */}
+          {isClothing && (
+            <div className="mb-4">
+              <ClothingAddGuide onNewStyle={() => router.push("/generic-clothing-styles?new=1")}
+                onNewItem={() => { setTopTab("physical"); openNew() }} />
+            </div>
+          )}
 
           {/* Top-level tabs: Physical Items | Services */}
           <div className="flex gap-2 mb-4">
@@ -621,6 +694,9 @@ export default function GenericProductsPage() {
                       <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEdit(p)}>
                         <Pencil className="h-4 w-4 mr-1" /> Edit
                       </Button>
+                      <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEdit(p, true)}>
+                        <Copy className="h-4 w-4 mr-1" /> Copy
+                      </Button>
                       <Button size="sm" variant="outline" className="flex-1 h-10 text-red-600 border-red-200" onClick={() => setDeleteTarget(p)}>
                         <Trash2 className="h-4 w-4 mr-1" /> Delete
                       </Button>
@@ -668,6 +744,7 @@ export default function GenericProductsPage() {
                               </TableCell>
                               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>
+                                <Button size="sm" variant="ghost" onClick={() => openEdit(p, true)} title="Copy: a new item filled in from this one (no stock)"><Copy className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} title="Delete"><Trash2 className="h-4 w-4 text-red-500" /></Button>
                               </TableCell>
                             </TableRow>
@@ -700,6 +777,8 @@ export default function GenericProductsPage() {
             <DialogDescription>
               {isPharmacy
                 ? "Name it as it appears on the pack, set the price of one tablet (or bottle, tube…), its class and packs, and the batch and expiry of the stock you have."
+                : isClothing && editingId == null
+                  ? "One item in one size and colour, or a bale (switch on “This is a bale”). For one style in many sizes and colours use “New style”."
                 : editingId != null
                   ? "Update item details and purposes."
                   : "Create a product, raw material, or supply item. Select what it will be used for."}
@@ -868,7 +947,9 @@ export default function GenericProductsPage() {
                     {/* The same unit list as the poultry side (lib/units.ts); a pharmacy's units first. */}
                     {(isPharmacy
                       ? [...PHARMACY_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !PHARMACY_UNITS.includes(u.toLowerCase()))]
-                      : unitOptions(form.unitOfMeasure)
+                      : isClothing
+                        ? [...CLOTHING_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CLOTHING_UNITS.includes(u.toLowerCase()))]
+                        : unitOptions(form.unitOfMeasure)
                     ).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -986,6 +1067,17 @@ export default function GenericProductsPage() {
                 productId={editingId}
                 openingStock={Number(form.openingStock) || 0}
                 shopType={shopType}
+              />
+            )}
+
+            {/* 528 Clothing: department, grade, size, colour, lowest price, bale switch */}
+            {isClothing && form.canSell && (
+              <ClothingProductFields
+                value={clothForm}
+                onChange={(patch) => setClothForm((c) => ({ ...c, ...patch }))}
+                onUnit={(u) => setForm((f) => ({ ...f, unitOfMeasure: u }))}
+                stockMode={clothMode}
+                editingStyleName={clothStyleName}
               />
             )}
 

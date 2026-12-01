@@ -18,6 +18,9 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> GetBatchesAsync(string farmId, int? productId);
         Task<int> AddBatchAsync(string farmId, int productId, string? batchNumber, DateTime? expiryDate, decimal quantity,
                                 decimal? unitCost, DateTime? receivedDate, string? notes, string? by);
+        /// <summary>540: stock found on the shelf (never entered): an approved stock increase + its batch.</summary>
+        Task<int> ReceiveShelfStockAsync(string farmId, int productId, string? batchNumber, DateTime? expiryDate, decimal quantity,
+                                         DateTime? receivedDate, string? notes, string? by);
         Task UpdateBatchAsync(string farmId, int batchId, string? batchNumber, DateTime? expiryDate, string? notes);
         Task DeleteBatchAsync(string farmId, int batchId);
         Task<int> WriteOffBatchAsync(string farmId, int batchId, decimal quantity, string? reason, string? by);
@@ -80,6 +83,13 @@ namespace PoultryFarmAPIWeb.Business
                 "SELECT spgenericproductbatch_add(@f::text, @p::int, @n::text, @e::date, @q::numeric, @c::numeric, @r::date, @x::text, @b::text)",
                 P("f", farmId), P("p", productId), P("n", batchNumber), ("e", DbDate(expiryDate), null), P("q", quantity),
                 P("c", unitCost), ("r", DbDate(receivedDate), null), P("x", notes), P("b", by)));
+
+        public async Task<int> ReceiveShelfStockAsync(string farmId, int productId, string? batchNumber, DateTime? expiryDate, decimal quantity,
+                                                      DateTime? receivedDate, string? notes, string? by) =>
+            Convert.ToInt32(await ScalarAsync(
+                "SELECT spgenericproductbatch_receive(@f::text, @p::int, @n::text, @e::date, @q::numeric, @r::date, @x::text, @b::text)",
+                P("f", farmId), P("p", productId), P("n", batchNumber), ("e", DbDate(expiryDate), null), P("q", quantity),
+                ("r", DbDate(receivedDate), null), P("x", notes), P("b", by)));
 
         public async Task UpdateBatchAsync(string farmId, int batchId, string? batchNumber, DateTime? expiryDate, string? notes) =>
             await ScalarAsync("SELECT spgenericproductbatch_update(@f::text, @i::int, @n::text, @e::date, @x::text)",

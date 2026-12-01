@@ -18,6 +18,7 @@ import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { getBatches, updateBatch, type Medicine, type MedicineClass, type MedicineInput, type PharmacyShopType, type ProductBatch } from "@/lib/api/generic-pharmacy"
 import { DOSAGE_FORMS, MEDICINE_CLASSES, packProblems, sellBlockReason } from "@/lib/generic/pharmacy"
+import { EMPTY_SAFETY, SafetyFields, safetyFormFrom, safetyInputFrom, type SafetyForm } from "./safety"
 
 /** What a pharmacist sells by: offered first in the base-unit picker. */
 export const PHARMACY_UNITS = ["tablet", "capsule", "caplet", "bottle", "tube", "sachet", "vial", "ampoule", "piece", "pack", "pair", "roll"]
@@ -37,11 +38,14 @@ export type MedicineForm = {
   /** Opening stock: its batch no. and expiry (new medicine only). */
   openingBatchNumber: string
   openingExpiryDate: string
+  /** 539: who it is for (age, pregnancy, breastfeeding, warnings). */
+  safety: SafetyForm
 }
 
 export const EMPTY_MEDICINE_FORM: MedicineForm = {
   genericName: "", strength: "", dosageForm: "", medicineClass: "C", fdaRegNo: "", manufacturer: "",
   storageNote: "", isControlled: false, packs: [], openingBatchNumber: "", openingExpiryDate: "",
+  safety: EMPTY_SAFETY,
 }
 
 export function medicineFormFrom(m: Medicine | undefined): MedicineForm {
@@ -52,6 +56,7 @@ export function medicineFormFrom(m: Medicine | undefined): MedicineForm {
     storageNote: m.storageNote ?? "", isControlled: !!m.isControlled,
     packs: (m.packs ?? []).map((p) => ({ packName: p.packName, unitsPerPack: String(p.unitsPerPack), sellingPrice: String(p.sellingPrice) })),
     openingBatchNumber: "", openingExpiryDate: "",
+    safety: safetyFormFrom(m),
   }
 }
 
@@ -63,6 +68,7 @@ export function medicineInputFrom(f: MedicineForm): MedicineInput {
     packs: f.packs.filter((p) => p.packName.trim()).map((p) => ({
       packName: p.packName.trim(), unitsPerPack: Number(p.unitsPerPack) || 0, sellingPrice: Number(p.sellingPrice) || 0,
     })),
+    ...safetyInputFrom(f.safety),
   }
 }
 
@@ -131,6 +137,11 @@ export function PharmacyProductFields({ value, onChange, baseUnit, isNew, openin
             <Label htmlFor="med-controlled" className="cursor-pointer text-sm text-slate-600">Listed on the controlled drugs report</Label>
           </div>
         </FormField>
+      </FormSection>
+
+      {/* 539: who it is for, shown at the Pharmacy till */}
+      <FormSection title="Who it is for and warnings" color="amber">
+        <SafetyFields value={value.safety} onChange={(patch) => onChange({ safety: { ...value.safety, ...patch } })} />
       </FormSection>
 
       <FormSection title="Packs and prices" color="blue" columns={1}>
