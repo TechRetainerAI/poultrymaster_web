@@ -195,6 +195,13 @@ namespace PoultryFarmAPIWeb.Filters
             // cancel. Reversal is checked explicitly against .delete in the
             // controller.
             ["poultry/treatment-campaigns"] = "poultry.treatment-campaigns",
+            // 538/539. Medications & Vaccinations: view = stock, lots,
+            // administrations, planner, reports; create = record an
+            // administration / dispose of a lot; edit = lot details and status,
+            // settings, planned product. Reversal is checked explicitly against
+            // .delete in the controller. Buying medicine stays on the purchase
+            // routes and their own permission.
+            ["poultry/medications"] = "poultry.medication",
             // 400. Weigh-ins are a daily flock record, like production records,
             // and are kept by the same people. GET view, POST create, PUT edit,
             // DELETE delete (soft, with a reason).
@@ -713,6 +720,9 @@ namespace PoultryFarmAPIWeb.Filters
             var module = key[..dot];
             var rest = key[(dot + 1)..];
             if (rest == "payments.create") yield return $"{module}.customer-balances.create";
+            // 541. Flock Health & Medicine Report reads the medications API
+            // (reads only): holding the report is enough to view its data.
+            else if (rest == "medication.view") yield return $"{module}.health-report.view";
             else if (rest == "supplier-payments.create") yield return $"{module}.supplier-balances.create";
         }
 

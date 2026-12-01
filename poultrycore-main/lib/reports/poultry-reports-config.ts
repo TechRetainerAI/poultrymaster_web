@@ -263,6 +263,9 @@ export const POULTRY_REPORT_MENU_GROUPS: PoultryReportMenuGroup[] = [
       item("end-of-flock"),
       item("vaccination-schedule"),
       item("medicine-usage"),
+      // 539: standalone page -- medicine cost by batch/flock, vaccination
+      // record, withdrawal, write-offs and each flock's health timeline.
+      { id: "health-report", title: "Flock Health & Medicine Report", description: "Medicine cost by batch and flock, vaccination record, withdrawal, write-offs and flock health timelines.", icon: HeartPulse, href: "/poultry-health-report" },
     ],
   },
   {

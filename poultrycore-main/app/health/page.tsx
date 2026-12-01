@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import Link from "next/link"
 import { Plus, Edit, Trash2, Heart, Droplet, Pill, Search, RefreshCw, Calendar as CalendarIcon, ArrowUpDown, ArrowUp, ArrowDown, Building2, Package, Loader2, Filter, ChevronDown, ChevronUp } from "lucide-react"
 import { getFlocks, type Flock } from "@/lib/api/flock"
 import { isFlockOpenForEntry } from "@/lib/utils/flock-eligibility"
@@ -1047,6 +1048,12 @@ export default function HealthPage() {
                                   {record.waterConsumption != null && <div><span className="text-slate-500">Water</span> <span className="font-medium">{record.waterConsumption}L</span></div>}
                                   {record.notes && <div className="col-span-2"><span className="text-slate-500">Notes</span> <span className="font-medium">{record.notes.length > 60 ? record.notes.slice(0, 60) + "…" : record.notes}</span></div>}
                                 </div>
+                                {record.id != null && record.flockId != null && (
+                                  <div className="flex gap-3 text-xs">
+                                    <Link className="text-violet-700 underline" href={`/poultry-medications?tab=administration&healthRecordId=${record.id}`}>Medicine given for this record</Link>
+                                    <Link className="text-violet-700 underline" href={`/poultry-medications?record=1&flockId=${record.flockId}&healthRecordId=${record.id}`}>Record administration</Link>
+                                  </div>
+                                )}
                                 <div className="flex gap-2 pt-2">
                                   <Button variant="outline" size="sm" className="flex-1 h-10" onClick={() => openEditDialog(record)}>
                                     <Edit className="h-4 w-4 mr-2" /> Edit
@@ -1190,6 +1197,12 @@ export default function HealthPage() {
                           </TableCell>
                           <TableCell className={cn("text-right bg-white", isMobile && "sticky-col-actions")}>
                             <div className="flex items-center justify-end gap-2">
+                              {/* 539: medicine given for this record lives on Medications & Vaccinations. */}
+                              {record.id != null && record.flockId != null && (
+                                <Button asChild variant="ghost" size="sm" title="Medicine given for this record">
+                                  <Link href={`/poultry-medications?tab=administration&healthRecordId=${record.id}`}><Pill className="h-4 w-4" /></Link>
+                                </Button>
+                              )}
                               <Button variant="ghost" size="sm" onClick={() => openEditDialog(record)}>
                                 <Edit className="h-4 w-4" />
                               </Button>

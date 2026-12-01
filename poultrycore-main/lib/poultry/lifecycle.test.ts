@@ -8,7 +8,7 @@ describe("lifecycleActionHref — links only, never actions", () => {
   it("maps every action type to the ordinary page", () => {
     expect(lifecycleActionHref({ actionType: "FlockDetails", flockId: 7 })).toBe("/flocks/7")
     expect(lifecycleActionHref({ actionType: "FlockTransfer", flockId: 7 })).toBe("/flocks/7")
-    expect(lifecycleActionHref({ actionType: "MedicationCampaign", flockId: 7 })).toBe("/health")
+    expect(lifecycleActionHref({ actionType: "MedicationCampaign", flockId: 7 })).toBe("/poultry-medications?tab=planner")
     expect(lifecycleActionHref({ actionType: "Production", flockId: 7 })).toBe("/production-records/new?flockId=7")
     expect(lifecycleActionHref({ actionType: "Closeout", flockId: 7 })).toBe("/flock-closeout/7")
   })
