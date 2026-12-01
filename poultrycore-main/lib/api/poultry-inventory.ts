@@ -12,7 +12,7 @@ import type {
 
 // ----- Types -----
 // Which purchase batch gets drawn from first when an item is consumed.
-export type RawMaterialUsageMethod = "FIFO" | "LIFO" | "HIFO"
+export type RawMaterialUsageMethod = "FIFO" | "LIFO" | "HIFO" | "FEFO"
 
 export interface PoultryRawMaterialItem {
   poultryRawMaterialItemId: number

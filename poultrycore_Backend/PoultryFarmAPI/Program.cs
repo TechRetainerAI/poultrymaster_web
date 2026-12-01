@@ -377,6 +377,8 @@ builder.Services.AddScoped<IPoultryFlockAnomalyService>(sp => new PoultryFlockAn
 // Treatment campaigns (339): medication for many flocks over one or more days,
 // posted as medication lines through spproductionrecord_update.
 builder.Services.AddScoped<IPoultryTreatmentCampaignService>(sp => new PoultryTreatmentCampaignService(connectionString));
+// 538/539. Medications & Vaccinations.
+builder.Services.AddScoped<IPoultryMedicationService>(sp => new PoultryMedicationService(connectionString));
 // Livestock (458+): one gateway to the splivestock* functions, which return
 // JSON shaped for the web app. See Business/LivestockDb.cs.
 builder.Services.AddScoped<ILivestockDb>(sp => new LivestockDb(connectionString));

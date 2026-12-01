@@ -77,7 +77,8 @@ import {
 // finished feed is MILLED FROM, and drawing them here bypasses the feed batch
 // that turns them into feed. isFinishedFeedCategory is the same test the feed
 // formula builder and the feed trackers use.
-const isMedicationCategory = (c?: string | null) => !!c && /(medic|vaccin|drug)/i.test(c)
+// 538: supplements and vitamins are given as medication lines too (matches fnpoultry_ismedicationcategory).
+const isMedicationCategory = (c?: string | null) => !!c && /(medic|vaccin|drug|supplement|vitamin)/i.test(c)
 
 const FEED_TYPES = [
   "Starter Feed", "Grower Feed", "Layer Feed", "Broiler Feed", "Organic Feed", "Custom Mix",

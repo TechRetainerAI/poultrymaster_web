@@ -189,7 +189,7 @@ export function ProjectForm({ project }: { project?: GenericProject | null }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          {field("externalContractNumber", "Government / client contract number", { hint: "Separate from the project number (PRJ-…) given automatically." })}
+          {field("externalContractNumber", "Government / client contract number", { hint: "Separate from the number given automatically (PRJ-… for a project, CNT-… for a contract)." })}
           {field("contractReference", "Contract reference")}
           {field("contractingOrganization", "Contracting organisation", { placeholder: "e.g. Ministry of Education" })}
           {field("awardDate", "Award date", { type: "date" })}

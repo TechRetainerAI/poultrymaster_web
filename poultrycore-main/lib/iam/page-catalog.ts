@@ -241,8 +241,9 @@ const POULTRY: PageDef[] = [
   pg("poultry", "supply-purchases", "Inventory & Supply Purchases", "Operations", "Inventory & Health", ["/poultry-supply-purchases"], "always", { actions: ["create", "edit", "approve", "reverse"], carry: "poultry.inventory.view" }),
   pg("poultry", "raw-materials", "Raw Materials", "Operations", "Inventory & Health", ["/poultry-raw-materials"], "always", { actions: CRUD }),
   pg("poultry", "health", "Health Records", "Operations", "Inventory & Health", ["/health"], "always", { actions: CRUD }),
-  pg("poultry", "medication", "Medications & Vaccinations", "Operations", "Inventory & Health", [], "always", { actions: CRUD,
-    description: "Medication and vaccination entries inside Health and production records." }),
+  pg("poultry", "medication", "Medications & Vaccinations", "Operations", "Inventory & Health", ["/poultry-medications"], "always", { actions: CRUD,
+    carry: "poultry.health.view",
+    description: "Medicine stock and lots, administrations given to flocks, the vaccination planner and medicine cost reports." }),
   pg("poultry", "loss-records", "Loss & Damage", "Operations", "Inventory & Health", ["/poultry-loss-records"], "always", { actions: CRUD }),
   // --- Operations: Delivery
   pg("poultry", "driver-returns", "Deliveries", "Operations", "Delivery", ["/poultry-driver-returns", "/poultry-deliveries"], "always", { actions: ["create", "edit", "delete", "approve"] }),
@@ -266,6 +267,9 @@ const POULTRY: PageDef[] = [
     ["/egg-tracker", "/broken-eggs-tracker", "/feed-tracker", "/feed-inventory-tracker", "/birds-left-tracker",
      "/dead-birds-tracker", "/medication-tracker", "/feed-ingredient-tracker", "/poultry-broiler-performance", "/weekly-report"],
     "always", { carry: "poultry.production-records.view" }),
+  pg("poultry", "health-report", "Flock Health & Medicine Report", "Reports", "Reports", ["/poultry-health-report"], "always", {
+    actions: ["export"], carry: "poultry.medication.view",
+    description: "Medicine cost by batch and flock, vaccination record, withdrawal, write-offs and flock health timelines. Read-only." }),
   // --- Reports
   pg("poultry", "reports", "Reports menu", "Reports", "Reports", ["/poultry/reports", "/poultry-reports", "/reports"], [R], { actions: ["export"] }),
   ...reportCategories("poultry", {
