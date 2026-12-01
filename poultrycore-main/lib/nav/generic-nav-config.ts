@@ -99,7 +99,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       key: "catalog-pharmacy",
       label: "Pharmacy",
       items: [
-        item("/generic-pharmacy-pos",     "Pharmacy till",    ShoppingCart),
+        item("/generic-pharmacy-pos",     "Pharmacy till / counter", ShoppingCart),
         item("/generic-medicines",        "Medicines",        Pill),
         item("/generic-batches",          "Batches & expiry", Boxes),
         item("/generic-prescriptions",    "Prescriptions",    ClipboardList),
@@ -114,7 +114,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       key: "catalog-clothing",
       label: "Clothing & shoes",
       items: [
-        item("/generic-clothing-pos",     "Clothing till",    ShoppingCart),
+        item("/generic-clothing-pos",     "Clothing till / counter", ShoppingCart),
         item("/generic-clothing-styles",  "Styles & sizes",   Shirt),
         item("/generic-clothing-bales",   "Bales (bills)",    PackageOpen),
         item("/generic-clothing-reports", "Clothing reports", BarChart3),

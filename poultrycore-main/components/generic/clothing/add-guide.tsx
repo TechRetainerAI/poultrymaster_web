@@ -60,7 +60,7 @@ export function ClothingAddGuide({ onNewStyle, onNewItem }: { onNewStyle?: () =>
         </div>
       </div>
       <p className="mt-3 text-xs text-slate-500">
-        Both end up as normal items in Products &amp; Services, and both are sold at the Clothing till. A style's sizes are
+        Both end up as normal items in Products &amp; Services, and both are sold at the Clothing till / counter. A style's sizes are
         edited together in Styles &amp; sizes.
       </p>
     </div>

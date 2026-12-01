@@ -448,6 +448,22 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/module-settings"] = "~generic.setup",
             ["generic-company/business-settings"] = "~generic.setup",
             ["generic-company/business-template"] = "~generic.setup",
+            // Pharmacy (515/538-540) and Clothing (528): keys follow where the pages sit in
+            // lib/iam/page-catalog.ts. Medicines, clothing items/styles and the shop settings are
+            // "~": the till / counter (generic.pos) reads them, so reads are member-level while
+            // changes need Products & Services / Setup (the controllers also keep SetupAdminOnly on
+            // settings, item details and styles).
+            ["generic-company/pharmacy/medicines"] = "~generic.products",
+            ["generic-company/pharmacy/settings"] = "~generic.setup",
+            ["generic-company/pharmacy/batches"] = "generic.inventory",
+            ["generic-company/pharmacy/purchases"] = "generic.inventory",
+            ["generic-company/pharmacy/report"] = "generic.inventory",
+            ["generic-company/pharmacy/prescriptions"] = "generic.pos",
+            ["generic-company/clothing/items"] = "~generic.products",
+            ["generic-company/clothing/styles"] = "~generic.products",
+            ["generic-company/clothing/settings"] = "~generic.setup",
+            ["generic-company/clothing/bales"] = "generic.inventory",
+            ["generic-company/clothing/report"] = "generic.inventory",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the

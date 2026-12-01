@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 export const CLOTHING_PAGES = [
   { href: "/generic-clothing-styles",  label: "Styles & sizes",      icon: Shirt },
   { href: "/generic-clothing-bales",   label: "Bales (bills)",       icon: PackageOpen },
-  { href: "/generic-clothing-pos",     label: "Clothing till",       icon: ShoppingCart },
+  { href: "/generic-clothing-pos",     label: "Clothing till / counter", icon: ShoppingCart },
   { href: "/generic-clothing-reports", label: "Clothing reports",    icon: BarChart3 },
   { href: "/generic-products",         label: "Products & Services", icon: ShoppingBag },
 ] as const

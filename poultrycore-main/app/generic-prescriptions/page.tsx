@@ -45,7 +45,7 @@ export default function GenericPrescriptionsPage() {
   return (
     <PharmacyShell
       title="Prescriptions"
-      subtitle="Every sale where a medicine was ticked “Prescribed” at the Pharmacy till (Class A medicines are ticked by themselves)"
+      subtitle="Every sale where a medicine was ticked “Prescribed” at the Pharmacy till / counter (Class A medicines are ticked by themselves)"
       wide
       actions={<Button asChild><Link href="/generic-pharmacy-pos"><ShoppingCart className="h-4 w-4 mr-1" /> Open the till</Link></Button>}
     >
@@ -59,7 +59,7 @@ export default function GenericPrescriptionsPage() {
           {loading ? (
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
           ) : filtered.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-500">No prescriptions in this period. Tick “Prescribed” on a medicine at the Pharmacy till to record one.</p>
+            <p className="py-10 text-center text-sm text-slate-500">No prescriptions in this period. Tick “Prescribed” on a medicine at the Pharmacy till / counter to record one.</p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
