@@ -509,6 +509,8 @@ builder.Services.AddScoped<IGenericPurchaseService>(sp => new GenericPurchaseSer
 builder.Services.AddScoped<IGenericExpenseRecordService>(sp => new GenericExpenseRecordService(connectionString));
 // 482-486: Projects & Contracts (Generic).
 builder.Services.AddScoped<IGenericProjectDb>(sp => new GenericProjectDb(connectionString));
+// 545: Partnership & Capital -- body-dependent permission checks (approve-on-save, partner reversals).
+builder.Services.AddScoped<IGenericPartnerAccess, GenericPartnerAccess>();
 builder.Services.AddScoped<IGenericCashTransferService>(sp => new GenericCashTransferService(connectionString));
 
 // Phase 5: Daily Closing + Reports + Dashboard. The Submit SP auto-aggregates
@@ -520,6 +522,8 @@ builder.Services.AddScoped<IGenericReportService>(sp => new GenericReportService
 builder.Services.AddScoped<IPoultryAdvancedReportService>(sp => new PoultryAdvancedReportService(connectionString));
 // 481: Egg Cost & Profit Analyzer (read model + its own settings/snapshots)
 builder.Services.AddScoped<IPoultryEggCostService>(sp => new PoultryEggCostService(connectionString));
+// 509: Advanced Flock Costing (analytical layer: own settings, participation, allocation ledger)
+builder.Services.AddScoped<IPoultryAdvancedCostingService>(sp => new PoultryAdvancedCostingService(connectionString));
 
 // Phase 6: Staff + Attendance + Payroll (spec §13, §14). Payroll items use a
 // computed NetPay column; spGenericPayrollItem_Upsert rolls run totals

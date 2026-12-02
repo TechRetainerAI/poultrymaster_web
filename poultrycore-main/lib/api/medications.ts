@@ -395,6 +395,12 @@ export const disposeLot = (lotId: number, d: { quantity: number; kind: string; n
   call<{ movementId: number; movementNo?: string; repeated: boolean; value?: number }>("POST", `${base}/lots/${lotId}/disposals`, { farmId: farmId(), ...d })
 export const saveProductDetails = (itemId: number, d: ProductDetailsInput) =>
   call<void>("PUT", `${base}/products/${itemId}/details?${q()}`, d)
+/** 552: medicine pictures — up to 3 each (data URLs, JPG/PNG/WebP, max 2 MB), sortorder 1 = main. */
+export const MAX_MEDICINE_IMAGES = 3
+export const listMedicineImages = () => call<{ itemid: number; sortorder: number; imageurl: string }[]>("GET", `${base}/images?${q()}`)
+export const setMedicineImages = (itemId: number, imageUrls: string[]) =>
+  call<void>("POST", `${base}/products/${itemId}/images?${q()}`, { farmId: farmId(), imageUrls })
+
 export const saveMedicationSettings = (expiryWarningDays: number) =>
   call<void>("PUT", `${base}/settings`, { farmId: farmId(), expiryWarningDays })
 

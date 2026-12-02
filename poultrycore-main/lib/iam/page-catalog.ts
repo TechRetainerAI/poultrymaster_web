@@ -301,7 +301,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "alerts", "Flock & Farm Alerts", "Tools", "Tools", ["/poultry-flock-alerts", "/poultry-alerts"], "always", { actions: ["edit"], carry: "poultry.flocks.view" }),
   pg("poultry", "purchase-receipts", "Receive Purchase", "Tools", "Tools", ["/poultry-purchase-receipts"], "iam", { actions: ["create", "approve"] }),
   pg("poultry", "egg-cost-analyzer", "Egg Cost & Profit Analyzer", "Tools", "Tools", ["/egg-cost-analyzer"], [F, R], { actions: ["create", "edit", "delete", "reverse"], sensitive: true, carry: "poultry.reports.view" }),
-  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", [], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
+  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", ["/poultry-advanced-costing"], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
   // --- Employees
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
@@ -393,6 +393,19 @@ const GENERIC: PageDef[] = [
   pg("generic", "projects", "Projects & Contracts", "Operations", "Projects", ["/generic-projects", "/generic-projects/compare"], [F, R], { actions: CRUD }),
   pg("generic", "project-financials", "Project Details & Reporting", "Operations", "Projects", [], [F, R], { actions: ["export"], sensitive: true }),
   pg("generic", "project-allocations", "Link Older Transactions to Projects", "Operations", "Projects", ["/generic-projects/link"], [F], { actions: ["create", "edit"] }),
+  // 545+: Partners & Capital. Partner money and ownership are sensitive: only
+  // owners/admins by default, never carried over from Owner Money grants.
+  pg("generic", "partners", "Partners & Capital", "Money", "Partners & Capital", ["/generic-partners"], "admin", { actions: CRUD, sensitive: true, description: "The partner register and the Partners & Capital page. Delete means mark as exited; nothing is removed." }),
+  pg("generic", "partner-balances", "Partner Balances", "Money", "Partners & Capital", [], "admin", { sensitive: true, dependsOn: "generic.partners", description: "Each partner's capital, profit and account balance." }),
+  pg("generic", "partner-statements", "Partner Statements", "Money", "Partners & Capital", [], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.partners" }),
+  pg("generic", "partner-agreements", "Ownership & Profit Sharing", "Money", "Partners & Capital", [], "admin", { actions: ["create", "edit", "approve"], sensitive: true, dependsOn: "generic.partners", description: "Ownership, profit-sharing and loss-sharing agreements." }),
+  pg("generic", "partner-capital", "Partner Contributions & Withdrawals", "Money", "Partners & Capital", ["/generic-partners/link"], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Recording (create), approving and reversing partner money; linking older Owner Money; opening balances and adjustments (approve)." }),
+  pg("generic", "partner-allocations", "Profit Allocations", "Money", "Partners & Capital", [], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Calculating (create), approving and reversing profit and loss allocations." }),
+  pg("generic", "partner-distributions", "Profit Distributions", "Money", "Partners & Capital", [], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Preparing (create), approving and paying profit distributions." }),
+  pg("generic", "partner-loans", "Partner Loans", "Money", "Partners & Capital", [], "admin", { actions: ["create", "edit", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners" }),
+  pg("generic", "partner-projects", "Project Partnerships", "Money", "Partners & Capital", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.partners", description: "Which partners take part in each project, commitments and the project's sharing mode." }),
+  pg("generic", "partnership-settings", "Partnership Setup & Settings", "Money", "Partners & Capital", ["/generic-partners/setup"], "admin", { actions: ["edit"], sensitive: true, description: "Switching the module on or off and the setup wizard." }),
+  pg("generic", "reports-partnership", "Partnership Reports", "Reports", "Reports", ["/generic-reports/partnership"], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.reports" }),
   ...finance("generic", {
     "sales": "/generic-sales", "payments": "/generic-customer-payments", "customer-balances": "/generic-customer-balances",
     "customer-credits": "/generic-customer-credits", "expenses": "/generic-expenses",

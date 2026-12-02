@@ -196,6 +196,14 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>When the row was created -- the clock time tables show beside
         /// the business date (migration 301). Null on a database predating it.</summary>
         public DateTime? CreatedAt { get; set; }
+
+        // 546: Partners & Capital. Null on ordinary owner money. A partner's
+        // entry can also be a Draft (no cash yet) or Cancelled.
+        public int? PartnerId { get; set; }
+        public string? PartnerName { get; set; }
+        public string? PartnerCode { get; set; }
+        public string? PartnerMovement { get; set; }
+        public int? DistributionLineId { get; set; }
 }
 
     public class RecordOwnerEntryRequest

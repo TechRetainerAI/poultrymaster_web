@@ -20,7 +20,7 @@ import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   BarChart3, Boxes, CreditCard, DollarSign, Repeat, Scale, ShoppingCart,
-  TrendingUp, Truck, Users, Users2, Wallet, AlertTriangle, Cloud, ArrowLeft,
+  TrendingUp, Truck, Users, Users2, Wallet, AlertTriangle, Cloud, ArrowLeft, Handshake,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -64,6 +64,29 @@ function subscriptionReports(l: TemplateLabels): ReportCard[] {
     { href: "/generic-reports/unpaid-customers", title: `Unpaid ${l.customerPlural.toLowerCase()}`, description: `Who is late, by how much, for how long, and how to reach them.`, icon: AlertTriangle, accent: "rose" },
     { href: "/generic-reports/hosting-cost", title: "Hosting & cloud cost", description: "What infrastructure costs each month, and what share of revenue it eats.", icon: Cloud, accent: "violet" },
     { href: "/generic-reports/break-even", title: "Break-even", description: `How many paying ${l.customerPlural.toLowerCase()} it takes to cover a month.`, icon: Scale, accent: "amber" },
+  ]
+}
+
+/** 545: Partners & Capital — fifteen reports on one page (?report=). Only when the module is on. */
+function partnershipReports(): ReportCard[] {
+  const r = (key: string, title: string, description: string, accent: Accent = "emerald"): ReportCard =>
+    ({ href: `/generic-reports/partnership?report=${key}`, title, description, icon: Handshake, accent })
+  return [
+    r("capital", "Partner capital summary", "Contributions, withdrawals and net capital per partner."),
+    r("balances", "Partner account balances", "Each partner's capital, profit, distributions and balance."),
+    r("statement", "Partner financial statement", "One partner's transactions with a running balance.", "sky"),
+    r("allocations", "Profit allocation report", "Approved profit and loss allocations."),
+    r("distributions", "Profit distribution report", "What was actually paid to partners.", "orange"),
+    r("undistributed", "Undistributed profit", "Allocated profit not yet paid.", "amber"),
+    r("retained", "Retained profit", "Profit kept in the company and later released.", "slate"),
+    r("project-partnership", "Project partnership report", "Partner participation by project.", "cyan"),
+    r("project-capital", "Project capital contributions", "Contributions per partner per project.", "cyan"),
+    r("project-profit", "Project profit sharing", "Allocated project profit per partner.", "cyan"),
+    r("loans", "Partner loans", "Loans to and from partners, outstanding.", "violet"),
+    r("commitments", "Capital commitments", "Promised versus actual funding.", "violet"),
+    r("agreements", "Partnership agreement history", "Every agreement version and its ratios.", "slate"),
+    r("reconciliation", "Profit allocation reconciliation", "Allocated versus unallocated profit, by project and General.", "rose"),
+    r("performance", "Partner investment performance", "Profit earned on average capital, with the formula.", "sky"),
   ]
 }
 
@@ -123,6 +146,7 @@ export default function GenericReportsHubPage() {
           )}
           <Section title="Money" cards={coreReports(labels)} />
           {showRetail && <Section title="Products & stock" cards={retailReports()} />}
+          {settings?.enablePartnerships && <Section title="Partnership & capital" cards={partnershipReports()} />}
         </main>
       </div>
     </div>

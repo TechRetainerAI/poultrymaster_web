@@ -24,6 +24,8 @@ import { getFlockSelectEmptyHint } from "@/lib/utils/flock-utils"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { FeedPurchaseNotice, isFeedCategory, FEED_EXPENSE_BLOCKED_MESSAGE } from "@/components/expense/feed-purchase-notice"
 import { useBatchFlockSelect, BATCH_ALL } from "@/hooks/use-batch-flock-select"
+import { useToast } from "@/hooks/use-toast"
+import { CostAppliesTo, costSplitError, recordCostSplit, useAdvancedCosting, type CostSplitLine } from "@/components/advanced-costing/cost-applies-to"
 
 // Sentinel for "not tied to a single flock" — stored as a farm-level expense
 // (flockId = null), which the reports treat as an unallocated / all-flock cost.
@@ -31,6 +33,10 @@ const ALL_FLOCKS = "ALL"
 
 export default function NewExpensePage() {
   const router = useRouter()
+  const { toast } = useToast()
+  // 509: Advanced Flock Costing (only when the company switched it on)
+  const advCost = useAdvancedCosting()
+  const [costSplit, setCostSplit] = useState<CostSplitLine[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   // Batch + Flock dropdowns (James 2026-05-27).
@@ -150,6 +156,13 @@ export default function NewExpensePage() {
       return
     }
 
+    const splitErr = advCost.enabled ? costSplitError(costSplit) : null
+    if (splitErr) {
+      setError(splitErr)
+      setLoading(false)
+      return
+    }
+
     // Paying more than the chosen account holds -- see app/expenses/page.tsx.
     const acct = formData.poultryCashAccountId
       ? cashAccounts.find((a) => a.poultryCashAccountId === Number(formData.poultryCashAccountId))
@@ -186,6 +199,16 @@ export default function NewExpensePage() {
     const result = await createExpense(expense)
     
     if (result.success) {
+      // Advanced Flock Costing: a batch chosen without a flock, or a split over
+      // several batches, is recorded in the analysis (never on the expense).
+      const noFlock = !formData.flockId || formData.flockId === ALL_FLOCKS
+      const lines = !advCost.enabled ? null
+        : costSplit ?? (noFlock && selectedBatchId && selectedBatchId !== BATCH_ALL ? [{ batchId: Number(selectedBatchId), pct: 100 }] : null)
+      const newId = Number(result.data?.expenseId ?? 0)
+      if (lines && lines.length && newId) {
+        const msg = await recordCostSplit(newId, Number(formData.amount), lines)
+        if (msg) toast({ title: "Expense saved; batch split not recorded", description: `${msg} You can allocate it under Advanced Flock Costing.`, variant: "destructive" })
+      }
       router.push("/expenses")
     } else {
       setError(explainCashShortfall(result.message, acct?.accountName) ?? result.message ?? "Could not save the expense. Please try again.")
@@ -275,6 +298,9 @@ export default function NewExpensePage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  {advCost.enabled && (!formData.flockId || formData.flockId === ALL_FLOCKS) && (
+                    <CostAppliesTo batches={advCost.batches} value={costSplit} onChange={setCostSplit} />
+                  )}
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
                     <Input

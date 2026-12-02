@@ -64,7 +64,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> CreateAsync(GenericLoanCreateRequest m)
         {
             using var c = new NpgsqlConnection(_cs);
-            const string call =
+            var call =
                 "spgenericloan_create(" +
                 "p_farmid=>@FarmId::text, p_lendername=>@Lender::text, p_originalprincipal=>@Principal::numeric, " +
                 "p_amountreceived=>@Received::numeric, p_interestrate=>@Rate::numeric, " +
@@ -73,6 +73,10 @@ namespace PoultryFarmAPIWeb.Business
                 "p_lendertype=>@LenderType::text, p_accountnumber=>@AccountNumber::text, p_interesttype=>@InterestType::text, " +
                 "p_termmonths=>@Term::int, p_paymentfrequency=>@Frequency::text, p_nextpaymentdate=>@Next::date, " +
                 "p_approve=>@Approve::boolean)";
+            // 548: a loan from a partner is linked to the partner in the same
+            // statement (the link function returns the loan id it was given).
+            if (m.PartnerId.HasValue)
+                call = "spgenericpartner_setloanpartner(@FarmId::text, " + call + ", @PartnerId::int, @CreatedBy::text)";
             // Projects & Contracts: the loan and its project are saved in one statement.
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(m.Projects)
                 ? GenericProjectAttach.WrapInsert(call, "Loan")
@@ -96,6 +100,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@Frequency", N(m.PaymentFrequency));
             cmd.Parameters.AddWithValue("@Next", N(m.NextPaymentDate?.Date));
             cmd.Parameters.AddWithValue("@Approve", m.Approve ?? true);
+            if (m.PartnerId.HasValue) cmd.Parameters.AddWithValue("@PartnerId", m.PartnerId.Value);
             await c.OpenAsync(); return Convert.ToInt32(await cmd.ExecuteScalarAsync());
         }
 

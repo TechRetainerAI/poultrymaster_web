@@ -320,6 +320,12 @@ namespace PoultryFarmAPIWeb.Business
                 ReversedBy = Str(r, "reversedby"),
                 ReversedAt = DateN(r, "reversedat"),
                 ReversalReason = Str(r, "reversalreason"),
+                // 546 (deploy 546 before this build): partner columns.
+                PartnerId = IntN(r, "partnerid"),
+                PartnerName = Str(r, "partnername"),
+                PartnerCode = Str(r, "partnercode"),
+                PartnerMovement = Str(r, "partnermovement"),
+                DistributionLineId = IntN(r, "distributionlineid"),
             });
 
         private const string OwnerEntryCall = "spgenericownerentry_record(p_farmid => @FarmId::text, p_entrytype => @EntryType::text, p_amount => @Amount::numeric, p_cashaccountid => @CashAccountId::int, p_entrydate => @EntryDate::timestamp, p_paymentmethod => @Method::text, p_ownername => @OwnerName::text, p_reference => @Reference::text, p_notes => @Notes::text, p_createdby => @CreatedBy::text)";
