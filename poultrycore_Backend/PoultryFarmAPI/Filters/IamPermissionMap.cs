@@ -119,6 +119,9 @@ namespace PoultryFarmAPIWeb.Filters
             // 481. Egg Cost & Profit Analyzer: the same right as Profit & Loss.
             // Its costing-assumption writes are additionally [SetupAdminOnly].
             ["poultry/egg-cost"] = "poultry.egg-cost-analyzer",
+            // Advanced Flock Costing (Enock 509-514): one page key; approve / reverse
+            // route words resolve to .approve (reverse falls back to approve).
+            ["poultry/advanced-costing"] = "poultry.advanced-costing",
             ["poultry/cash-accounts"] = "poultry.cash",
             // 255 gave these three their own resources. They all rode on
             // poultry.cash until then, which meant anyone who could SEE cash
