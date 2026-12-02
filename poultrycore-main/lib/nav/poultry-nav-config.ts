@@ -15,6 +15,7 @@
 
 import {
   Calculator,
+  Sprout,
   Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Bell, Bird, BookOpen, Box, Boxes,
   Building2, CreditCard, DollarSign, Egg, Factory, FileText, HelpCircle, History, Hourglass,
   Coins, HandCoins, ListTodo, Package, PackageMinus, Pill, Receipt, Scale, Settings, ShoppingCart, Truck, User, UserCog, Users,
@@ -527,6 +528,9 @@ function buildPoultryNavConfigUnfiltered(
           // produce, why, and the margin at a given price. A read model over
           // existing records; same readers as Profit & Loss.
           { id: "egg-cost-analyzer", title: "Egg Cost & Profit Analyzer", icon: Calculator, href: "/egg-cost-analyzer", visible: money("/egg-cost-analyzer") },
+          // Advanced Flock Costing (509): optional management costing per batch,
+          // beside the Standard P&L. Its own IAM resource.
+          { id: "advanced-flock-costing", title: "Advanced Flock Costing", icon: Sprout, href: "/poultry-advanced-costing", visible: permissions.can("poultry.advanced-costing.view") },
         ],
       },
     ],

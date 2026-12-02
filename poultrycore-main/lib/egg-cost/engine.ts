@@ -147,6 +147,34 @@ export interface EggCostFacts {
   assetsInService: number
   fingerprint: string
   generatedAt: string
+  /**
+   * 509+: when the company runs Advanced Flock Costing, each laying flock's
+   * establishment charge by calendar month (one shared source). The pre-laying
+   * line then uses these figures instead of the analyzer's own per-egg spread;
+   * absent = the analyzer works exactly as before.
+   */
+  advancedCharges?: { flockId: number; month: string; charge: number }[] | null
+}
+
+/** Days of [a, b] (inclusive ISO days) that fall in the calendar month starting `month`. */
+function daysInMonthWithin(month: string, a: string, b: string) {
+  const m0 = month.slice(0, 10)
+  const d = new Date(Date.parse(`${m0}T00:00:00Z`))
+  const m1 = isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))
+  const lo = maxDay(m0, a.slice(0, 10)), hi = minDay(m1, b.slice(0, 10))
+  return { within: hi >= lo ? daysBetween(lo, hi) : 0, inMonth: daysBetween(m0, m1) }
+}
+
+/** A flock's Advanced Flock Costing charge for a window (months pro-rated by day, as the schedule accrues). */
+export function advancedChargeFor(facts: EggCostFacts, flockId: number, start: string, end: string): number | null {
+  if (!facts.advancedCharges) return null
+  let total = 0
+  for (const c of facts.advancedCharges) {
+    if (c.flockId !== flockId) continue
+    const { within, inMonth } = daysInMonthWithin(c.month, start, end)
+    if (within > 0 && inMonth > 0) total += (c.charge * within) / inMonth
+  }
+  return round2(total)
 }
 
 export interface HistoricalCost {
@@ -441,6 +469,7 @@ export function analyze(facts: EggCostFacts, scope: Scope, window?: { startDate:
 
     const pl = preLayRate(f, settings)
     const saleable = sum(layingRecs.map((r) => r.saleable))
+    const adv = settings.includePreLaying ? advancedChargeFor(facts, f.flockId, start, end) : null
     rows.set(f.flockId, {
       flockId: f.flockId, name: f.name, batchId: f.batchId, batchCode: f.batchCode, flockType: f.flockType,
       isLaying, inScope: inScope(f),
@@ -456,11 +485,14 @@ export function analyze(facts: EggCostFacts, scope: Scope, window?: { startDate:
       medication: round2(sum(layingRecs.map((r) => r.medicationCost))),
       veterinary: 0, labourDirect: 0, labourAllocated: 0, otherDirect: 0,
       overheadAllocated: 0, depreciationAllocated: 0, packagingAllocated: 0, directFeedExpense: 0,
-      preLay: {
-        ...pl,
-        allocated: pl.status === "Applied" && isLaying ? round2(pl.ratePerEgg! * saleable) : 0,
-        status: !isLaying && pl.status === "Applied" ? "NotLaying" : pl.status,
-      },
+      preLay: adv != null
+        ? { ...pl, allocated: isLaying ? adv : 0, ratePerEgg: saleable > 0 && isLaying ? adv / saleable : null,
+            expectedBasis: "Advanced Flock Costing schedule", status: isLaying ? (adv > 0 ? "Applied" : "NoAssumption") : "NotLaying" }
+        : {
+          ...pl,
+          allocated: pl.status === "Applied" && isLaying ? round2(pl.ratePerEgg! * saleable) : 0,
+          status: !isLaying && pl.status === "Applied" ? "NotLaying" : pl.status,
+        },
       feedWithoutCostRecords: layingRecs.filter((r) => r.feedKg > 0 && !(r.feedCost > 0)).length,
       direct: 0, full: 0, packaged: 0,
     })
@@ -655,6 +687,10 @@ export function analyze(facts: EggCostFacts, scope: Scope, window?: { startDate:
     } else if (facts.assetsInService === 0) {
       warnings.push({ code: "NoAssets", severity: "info", message: "Depreciation data is not configured (no capital assets recorded)." })
     }
+  }
+  if (settings.includePreLaying && facts.advancedCharges) {
+    warnings.push({ code: "AdvancedCosting", severity: "info",
+      message: "Pre-laying cost comes from Advanced Flock Costing: each flock's establishment cost spread over its productive life, the same figures that page shows." })
   }
   if (settings.includePreLaying) {
     const noAssumption = sc.filter((r) => r.preLay.status === "NoAssumption")
