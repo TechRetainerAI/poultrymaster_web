@@ -210,3 +210,53 @@ export function ClothingProductFields({ value, onChange, onUnit, stockMode, edit
     </FormSection>
   )
 }
+
+/**
+ * The words of the Products & Services item form for a clothing shop: titles, labels, hints and
+ * examples that fit what is being added (clothes, shoes, slippers, kids' wear, accessories, a bale),
+ * instead of the general shop's "Maize, Packaging Bags, Rice".
+ */
+export function clothingFormWords(f: ClothingForm, unit: string) {
+  const u = unit || (f.isBale ? "bale" : unitFor(f.department))
+  const name = f.isBale
+    ? "e.g. Mixed T-shirt bale (55 kg), Kids' wear bale – Grade A, Ladies' jeans bale"
+    : f.department === "Footwear"
+      ? "e.g. Nike Air Force 1 sneakers – EU 42 / White, Ladies' block heels – 38 / Black"
+      : f.department === "SlippersSandals"
+        ? "e.g. Rubber slides – EU 41 / Black, Ladies' flat sandals – 38 / Brown"
+        : f.department === "KidsBaby"
+          ? "e.g. Baby romper – 0-3M / Pink, Boys' school shorts – 8-10Y / Khaki"
+          : f.department === "Accessories"
+            ? "e.g. Leather belt – Brown, Baseball cap – Black, Ladies' handbag"
+            : "e.g. Men's long-sleeve shirt – L / White, Slim jeans – W32 / Blue, Ankara dress – M"
+  return {
+    title: f.isBale ? "bale" : f.department === "Footwear" || f.department === "SlippersSandals" ? "shoe / slipper item" : "clothing item",
+    nameLabel: f.isBale ? "Bale name *" : "Item name (as customers will see it) *",
+    nameHint: f.isBale
+      ? "What the bale holds, so you can tell bales apart, e.g. type, grade and weight"
+      : "Brand or type, then size and colour, so the till shows the right one",
+    namePlaceholder: name,
+    skuLabel: "Shop code (optional)",
+    skuHint: "Your own short code, e.g. on the price tag",
+    skuPlaceholder: f.isBale ? "e.g. BALE-TS-A" : f.department === "Footwear" ? "e.g. AF1-42-WHT" : "e.g. JNS-W32-BLU",
+    barcodeHint: f.isBale ? "Optional" : "Scan the barcode on the tag or box; the till finds the item by it",
+    barcodePlaceholder: "Scan or type the tag barcode",
+    descLabel: "Description / notes for staff",
+    descPlaceholder: f.isBale
+      ? "e.g. Bought from Kantamanto, mostly cotton T-shirts, some stains expected"
+      : f.department === "Footwear"
+        ? "e.g. Genuine leather, runs small: suggest one size up. Comes with box."
+        : "e.g. Slim fit, stretch denim. Grade A second-hand, no stains or holes.",
+    unitLabel: "Counted in *",
+    unitHint: "piece for clothes and accessories, pair for shoes and slippers, bale for an unopened bale",
+    unitPlaceholder: "e.g. piece, pair",
+    priceLabel: f.isBale ? `Price of one bale (only if you sell bales whole)` : `Price of one ${u} *`,
+    costLabel: `Cost of one ${u} (what you paid) *`,
+    openingLabel: `${u === "pair" ? "Pairs" : u === "bale" ? "Bales" : "Pieces"} already on your shelf`,
+    openingHint: "Stock you have now. New stock you buy goes on a purchase; bale pieces come in when you open a bale.",
+    alertLabel: "Warn me when stock is down to",
+    alertHint: `e.g. 2 ${u}s of this size`,
+    purchaseUnitPlaceholder: "e.g. dozen, carton, bale",
+    convFrom: "e.g. carton", convTo: `e.g. ${u}`, convFactor: "12",
+  }
+}

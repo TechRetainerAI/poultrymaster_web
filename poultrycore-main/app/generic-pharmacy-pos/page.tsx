@@ -232,7 +232,7 @@ export default function PharmacyPosPage() {
   }
 
   return (
-    <PharmacyShell title="Pharmacy till" subtitle={settings.shopType === "ChemicalShop" ? "Chemical shop: over-the-counter (Class C) medicines only" : "Sell medicines by the tablet, strip or box"} wide>
+    <PharmacyShell title="Pharmacy till / counter" subtitle={settings.shopType === "ChemicalShop" ? "Chemical shop: over-the-counter (Class C) medicines only" : "Sell medicines by the tablet, strip or box"} wide>
       {loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
       ) : (

@@ -214,7 +214,7 @@ export default function ClothingPosPage() {
   }
 
   return (
-    <ClothingShell title="Clothing till" subtitle="Pick the style, then the size and colour, or scan the barcode" wide>
+    <ClothingShell title="Clothing till / counter" subtitle="Pick the style, then the size and colour, or scan the barcode" wide>
       {loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
       ) : (
