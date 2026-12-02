@@ -23,6 +23,9 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> DisposeLotAsync(string farmId, int lotId, decimal quantity, string kind, string? note, DateTime? date, string? requestKey, string by);
         Task SaveSettingsAsync(string farmId, int expiryWarningDays, string by);
         Task SaveProductDetailsAsync(string farmId, int itemId, JsonElement details, string by);
+        /// <summary>552: medicine pictures (up to 3 each, in order), and replacing a medicine's set.</summary>
+        Task<string> ImagesAsync(string farmId);
+        Task SetImagesAsync(string farmId, int itemId, string[] imageUrls, string by);
         Task<string> FlockOptionsAsync(string farmId, DateTime date);
         Task<int> PostAdministrationAsync(string farmId, JsonElement payload, string by);
         Task ReverseAdministrationAsync(string farmId, int id, string reason, string by);
@@ -114,6 +117,13 @@ namespace PoultryFarmAPIWeb.Business
         public Task SaveProductDetailsAsync(string farmId, int itemId, JsonElement details, string by)
             => Exec("SELECT sppoultrymedication_saveproductdetails(@f, @i, @d, @b)",
                     Farm(farmId), I("i", itemId), ("d", details.GetRawText(), NpgsqlDbType.Jsonb), T("b", by));
+
+        public Task<string> ImagesAsync(string farmId)
+            => Rows("sppoultrymedication_images(@f)", Farm(farmId));
+
+        public Task SetImagesAsync(string farmId, int itemId, string[] imageUrls, string by)
+            => Exec("SELECT sppoultrymedication_setimages(@f, @i, @u, @b)",
+                    Farm(farmId), I("i", itemId), ("u", System.Text.Json.JsonSerializer.Serialize(imageUrls), NpgsqlDbType.Jsonb), T("b", by));
 
         public Task SaveSettingsAsync(string farmId, int expiryWarningDays, string by)
             => Exec("SELECT sppoultrymedication_savesettings(@f, @w, @b)", Farm(farmId), I("w", expiryWarningDays), T("b", by));

@@ -70,7 +70,15 @@ namespace PoultryFarmAPIWeb.Controllers
             if (guard is not null) return guard;
 
             s.FarmId = farmId;
-            return Ok(await _svc.SaveModuleSettings(s));
+            try
+            {
+                return Ok(await _svc.SaveModuleSettings(s));
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                // 545: e.g. Partnership & Capital can't be switched off while work is open.
+                return BadRequest(new { message = ex.MessageText });
+            }
         }
 
         /// <summary>

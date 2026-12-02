@@ -46,6 +46,8 @@ import {
 } from "@/lib/api/medications"
 import { RecordAdministrationDialog, type AdministrationPrefill } from "@/components/medications/record-administration-dialog"
 import { StockTab } from "@/components/medications/stock-tab"
+import { PurchasesTab } from "@/components/medications/purchases-tab"
+import { ImagesTab } from "@/components/medications/images-tab"
 import { AdministrationTab, AdministrationDetailDialog } from "@/components/medications/administration-tab"
 import { PlannerTab } from "@/components/medications/planner-tab"
 import { WithdrawalPanel } from "@/components/medications/reports-tab"
@@ -56,8 +58,8 @@ import { listPoultryRawMaterialItems, type PoultryRawMaterialItem } from "@/lib/
 import { listPoultryCashAccounts, type PoultryCashAccount } from "@/lib/api/poultry-finance"
 import { isHealthStockCategory } from "@/lib/api/medications"
 
-type Tab = "overview" | "stock" | "administration" | "planner"
-const TABS: Tab[] = ["overview", "stock", "administration", "planner"]
+type Tab = "overview" | "stock" | "purchases" | "images" | "administration" | "planner"
+const TABS: Tab[] = ["overview", "stock", "purchases", "images", "administration", "planner"]
 
 const daysBefore = (d: string, n: number) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() - n); return t.toISOString().slice(0, 10) }
 
@@ -117,6 +119,8 @@ function MedicationsPage() {
   const [cashAccounts, setCashAccounts] = useState<PoultryCashAccount[]>([])
   const [purchaseLoading, setPurchaseLoading] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  // Bumped after a purchase is recorded so the Medication Purchases tab reloads.
+  const [purchasesKey, setPurchasesKey] = useState(0)
 
   useEffect(() => {
     if (!businessDate || from) return
@@ -262,6 +266,8 @@ function MedicationsPage() {
               <TabsList className={tabListCls}>
                 <TabsTrigger value="overview" className={tabTriggerCls}>Overview</TabsTrigger>
                 <TabsTrigger value="stock" className={tabTriggerCls}>Medicine Stock{attentionStock.length > 0 && <span className={tabCountCls}>{attentionStock.length}</span>}</TabsTrigger>
+                <TabsTrigger value="purchases" className={tabTriggerCls}>Medication Purchases</TabsTrigger>
+                <TabsTrigger value="images" className={tabTriggerCls}>Medication Images</TabsTrigger>
                 <TabsTrigger value="administration" className={tabTriggerCls}>Administration</TabsTrigger>
                 <TabsTrigger value="planner" className={tabTriggerCls}>Vaccination Planner{dueToday.length > 0 && <span className={tabCountCls}>{dueToday.length}</span>}</TabsTrigger>
               </TabsList>
@@ -346,6 +352,15 @@ function MedicationsPage() {
                     onAdminister={(itemId) => openRecord({ itemId })} onBuy={openPurchase} onAdd={() => setAddOpen(true)} />
                 </TabsContent>
 
+                <TabsContent value="purchases" className="mt-3">
+                  <PurchasesTab stock={stock} lots={lots} from={from} to={to} onRange={(a, b) => { setFrom(a); setTo(b) }}
+                    canCreate={canCreate} onBuy={openPurchase} reloadKey={purchasesKey} />
+                </TabsContent>
+
+                <TabsContent value="images" className="mt-3">
+                  <ImagesTab stock={stock} canEdit={canEdit} onChanged={refresh} />
+                </TabsContent>
+
                 <TabsContent value="administration" className="mt-3">
                   <AdministrationTab rows={admins} from={from} to={to} onRange={(a, b) => { setFrom(a); setTo(b) }}
                     canCreate={canCreate} canReverse={canReverse} onRecord={() => openRecord()} onChanged={refresh}
@@ -374,7 +389,7 @@ function MedicationsPage() {
         cashAccounts={cashAccounts}
         defaults={{ itemId: purchaseItemId }}
         defaultCashAccountId={defaultCashAccountId}
-        onSaved={refresh}
+        onSaved={() => { refresh(); setPurchasesKey((k) => k + 1) }}
       />
       <AdministrationDetailDialog row={openAdmin} canReverse={canReverse} onClose={() => setOpenAdmin(null)} onChanged={refresh} />
     </div>

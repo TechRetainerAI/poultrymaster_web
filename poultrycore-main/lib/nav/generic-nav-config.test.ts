@@ -66,3 +66,30 @@ describe("generic nav — Projects & Contracts", () => {
     expect(reports).not.toContain("/generic-projects/link")
   })
 })
+
+describe("generic nav — Partners & Capital (545)", () => {
+  const partnerHrefs = (nav: unknown) =>
+    hrefs(nav as Record<string, MegaMenuGroup[]>).filter((h) => h.startsWith("/generic-partners") || h === "/generic-reports/partnership")
+
+  it("is hidden for a company that has not switched it on, and while settings load", () => {
+    expect(partnerHrefs(buildGenericNavConfig(modules(BASE)))).toEqual([])
+    expect(partnerHrefs(buildGenericNavConfig(modules(null)))).toEqual([])
+  })
+
+  it("appears under Money and Reports when switched on, linking to pages that exist", () => {
+    const nav = buildGenericNavConfig(modules({ ...BASE, enablePartnerships: true }))
+    expect(nav.money.flatMap((g) => g.items.map((i) => i.href))).toContain("/generic-partners")
+    const links = partnerHrefs(nav)
+    expect(links.sort()).toEqual(["/generic-partners", "/generic-reports/partnership"])
+    for (const h of links) {
+      expect(existsSync(join(process.cwd(), "app", ...h.slice(1).split("/"), "page.tsx")), h).toBe(true)
+    }
+  })
+
+  it("is never opened by a legacy staff flag (Owner Money access does not reveal partner balances)", () => {
+    const on = modules({ ...BASE, enablePartnerships: true })
+    const staff = perms(false, { canViewCashLedger: true, canViewFinancial: true, canViewReports: true })
+    expect(partnerHrefs(buildGenericNavConfig(on, staff))).toEqual([])
+    expect(partnerHrefs(buildGenericNavConfig(on, perms(true))).length).toBe(2)
+  })
+})

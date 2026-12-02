@@ -5,7 +5,7 @@
 // a second balance: quantity and value are the lots' remaining quantity and
 // cost, the same numbers the draw engine uses.
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { History, MoreHorizontal, Pencil, Search, ShieldAlert, ShoppingCart, Syringe, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useFmt } from "@/lib/currency"
 import { downloadCsv } from "@/lib/utils/download-csv"
-import { stateTone, type MedicineLot, type MedicineStockRow } from "@/lib/api/medications"
+import { listMedicineImages, stateTone, type MedicineLot, type MedicineStockRow } from "@/lib/api/medications"
 import { Empty, Pill, fmtQ, td, th } from "./bits"
 import { DisposeLotDialog, LotDetailsDialog, LotHistoryDialog, LotStatusDialog } from "./lot-dialogs"
 import { ProductDetailsDialog } from "./product-details-dialog"
@@ -36,6 +36,11 @@ export function StockTab({
   onAdd: () => void
 }) {
   const fmt = useFmt()
+  // 552: the main picture (sortorder 1) of each medicine, shown beside its name.
+  const [images, setImages] = useState<Map<number, string>>(new Map())
+  useEffect(() => {
+    listMedicineImages().then((r) => setImages(new Map(r.filter((x) => x.sortorder === 1).map((x) => [x.itemid, x.imageurl])))).catch(() => setImages(new Map()))
+  }, [stock])
   const [view, setView] = useState<"products" | "lots">("products")
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("all")
@@ -141,7 +146,10 @@ export function StockTab({
                 {products.map((p) => (
                   <tr key={p.itemid} className="border-t border-slate-100 hover:bg-slate-50/60">
                     <td className={td}>
-                      <button type="button" className="text-left font-medium text-slate-900 hover:text-violet-700 hover:underline" onClick={() => setProductOpen(p)}>{p.itemname}</button>
+                      <div className="flex items-center gap-2">
+                        {images.get(p.itemid) && <img src={images.get(p.itemid)} alt="" className="h-9 w-9 shrink-0 rounded-md border object-cover" />}
+                        <button type="button" className="text-left font-medium text-slate-900 hover:text-violet-700 hover:underline" onClick={() => setProductOpen(p)}>{p.itemname}</button>
+                      </div>
                       {(p.strength || p.manufacturer) && <div className="text-xs text-slate-500">{[p.strength, p.productform, p.manufacturer].filter(Boolean).join(" · ")}</div>}
                       {p.isadministrable && p.eggwithdrawaldays == null && p.meatwithdrawaldays == null && !/(supplement|vitamin)/i.test(p.category) && (
                         <div className="text-[11px] text-amber-700">Withdrawal not verified</div>
@@ -164,6 +172,10 @@ export function StockTab({
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setItemFilter(p.itemid); setView("lots"); setStatus("all") }}>Lots</Button>
                         <Button size="sm" variant={["Low stock", "Out of stock", "Expired"].includes(p.status) ? "default" : "ghost"} className="h-7 px-2" onClick={() => onBuy(p.itemid)}>
                           <ShoppingCart className="mr-1 h-3.5 w-3.5" />Buy
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setProductOpen(p)}
+                          title={canEdit ? "Edit details (label, strength, storage, withdrawal)" : "View details"} aria-label={`${canEdit ? "Edit" : "View"} details of ${p.itemname}`}>
+                          <Pencil className="h-4 w-4" />
                         </Button>
                       </div>
                     </td>

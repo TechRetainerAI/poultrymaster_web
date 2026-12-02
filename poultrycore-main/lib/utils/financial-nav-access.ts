@@ -176,6 +176,11 @@ export function isFinancialNavItemVisible(
     return isAdmin || f.canViewFinancial || f.canEnterSales || f.canViewCustomers
   }
   if (href === "/generic-coupons") return isAdmin || f.canEnterSales
+  // 545 Partners & Capital: who owns the business and what each partner is
+  // owed is the most sensitive money in the company. No legacy flag opens it;
+  // staff get it only through an explicit Staff Page Access grant (IAM).
+  if (href === "/generic-partners" || href === "/generic-partners/setup" || href === "/generic-partners/link"
+      || href === "/generic-reports/partnership") return Boolean(isAdmin)
   if (href === "/generic-setup" || href === "/generic-settings" || href === "/generic-business-features") return isAdmin
 
   return false

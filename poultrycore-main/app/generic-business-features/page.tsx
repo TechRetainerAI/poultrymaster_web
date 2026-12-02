@@ -36,7 +36,7 @@ import { invalidateGenericModules } from "@/hooks/use-generic-modules"
 import { businessTypeForIndustry } from "@/lib/companies/business-types"
 import {
   getRecommendedModules, groupedFeatures,
-  type ModuleKey, type FeatureKey, type RecommendedModules, PROJECTS_OFF_WARNING,
+  type ModuleKey, type FeatureKey, type RecommendedModules, PROJECTS_OFF_WARNING, PARTNERSHIPS_OFF_WARNING,
 } from "@/lib/generic/recommended-modules"
 
 // ---------------------------------------------------------------------------
@@ -140,11 +140,15 @@ export default function GenericBusinessFeaturesPage() {
     if (key === "enableProjects" && !newValue && !window.confirm(`Turn off Projects & Contracts?
 
 ${PROJECTS_OFF_WARNING}`)) return
+    // 545: Partnership & Capital keeps all history; open work must be finished first (checked on save).
+    if (key === "enablePartnerships" && !newValue && !window.confirm(`Turn off Partnership & Capital Management?
+
+${PARTNERSHIPS_OFF_WARNING}`)) return
     let updated = { ...modules, [key]: newValue }
 
     // If disabling, also disable dependents
     if (!newValue) {
-      const deps = key === "enableProjects" ? [] : getDependents(key as ModuleKey, modules)
+      const deps = key === "enableProjects" || key === "enablePartnerships" ? [] : getDependents(key as ModuleKey, modules)
       for (const dep of deps) {
         updated = { ...updated, [dep]: false }
       }
@@ -308,7 +312,7 @@ ${PROJECTS_OFF_WARNING}`)) return
                             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                               {features.map((f) => {
                                 const isEnabled = Boolean(modules[f.key])
-                                const isRecommended = f.key === "enableProjects" ? null : (recommended?.[f.key] ?? null)
+                                const isRecommended = f.key === "enableProjects" || f.key === "enablePartnerships" ? null : (recommended?.[f.key] ?? null)
                                 return (
                                   <div
                                     key={f.key}

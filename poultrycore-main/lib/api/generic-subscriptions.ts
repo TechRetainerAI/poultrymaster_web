@@ -45,6 +45,12 @@ export interface GenericModuleSettings {
    * Optional on save: leaving it out keeps what is stored.
    */
   enableProjects?: boolean
+  /**
+   * 545: Partnership & Capital. Off by default, the company's own choice (no
+   * template turns it on). Off = no new partnership activity; partners,
+   * statements and history stay readable. Optional on save.
+   */
+  enablePartnerships?: boolean
 }
 
 /**

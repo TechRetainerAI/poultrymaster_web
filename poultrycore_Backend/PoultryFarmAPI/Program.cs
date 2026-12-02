@@ -509,6 +509,8 @@ builder.Services.AddScoped<IGenericPurchaseService>(sp => new GenericPurchaseSer
 builder.Services.AddScoped<IGenericExpenseRecordService>(sp => new GenericExpenseRecordService(connectionString));
 // 482-486: Projects & Contracts (Generic).
 builder.Services.AddScoped<IGenericProjectDb>(sp => new GenericProjectDb(connectionString));
+// 545: Partnership & Capital -- body-dependent permission checks (approve-on-save, partner reversals).
+builder.Services.AddScoped<IGenericPartnerAccess, GenericPartnerAccess>();
 builder.Services.AddScoped<IGenericCashTransferService>(sp => new GenericCashTransferService(connectionString));
 
 // Phase 5: Daily Closing + Reports + Dashboard. The Submit SP auto-aggregates
