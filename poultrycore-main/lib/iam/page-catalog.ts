@@ -291,7 +291,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "alerts", "Flock & Farm Alerts", "Tools", "Tools", ["/poultry-flock-alerts", "/poultry-alerts"], "always", { actions: ["edit"], carry: "poultry.flocks.view" }),
   pg("poultry", "purchase-receipts", "Receive Purchase", "Tools", "Tools", ["/poultry-purchase-receipts"], "iam", { actions: ["create", "approve"] }),
   pg("poultry", "egg-cost-analyzer", "Egg Cost & Profit Analyzer", "Tools", "Tools", ["/egg-cost-analyzer"], [F, R], { actions: ["create", "edit", "delete", "reverse"], sensitive: true, carry: "poultry.reports.view" }),
-  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", [], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
+  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", ["/poultry-advanced-costing"], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
   // --- Employees
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
