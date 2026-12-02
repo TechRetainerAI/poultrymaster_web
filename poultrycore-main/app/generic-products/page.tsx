@@ -151,6 +151,13 @@ const DEFAULT_PRODUCT_CATEGORIES = [
   "Kitchenware", "Furniture", "Auto Parts", "Agricultural Inputs", "Raw Materials",
   "Packaging", "Spare Parts", "Other",
 ]
+const HARDWARE_CATEGORIES = [
+  "Building Materials", "Cement & Concrete", "Iron Rods & Steel", "Roofing & Ceiling",
+  "Plumbing Supplies", "Electrical Supplies", "Paint & Finishes", "Tiles & Flooring",
+  "Nails, Screws & Fasteners", "Tools & Equipment", "Doors & Windows", "Wood & Timber",
+  "Glass & Mirrors", "Safety & Protective Gear", "Adhesives & Sealants", "Pipes & Fittings",
+  "Sand, Gravel & Aggregates", "Other",
+]
 const DEFAULT_OPTION_PREFIX = "__default__:"
 
 
@@ -215,6 +222,8 @@ export default function GenericProductsPage() {
   useEffect(() => {
     if (isPharmacy) getPharmacySettings().then((s) => setShopType(s.shopType)).catch(() => {})
   }, [isPharmacy])
+  // Hardware: a hardware shop gets its own category list and default unit.
+  const isHardware = industry === "HardwareShop"
   // 528 Clothing: a clothing shop's form adds department, grade, size, colour and the bale switch.
   const isClothing = industry === "Clothing"
   const [clothForm, setClothForm] = useState<ClothingForm>(EMPTY_CLOTHING_FORM)
@@ -231,7 +240,7 @@ export default function GenericProductsPage() {
       openNew()
     }
   }, [isClothing, newItemAsked]) // eslint-disable-line react-hooks/exhaustive-deps
-  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : isHardware ? HARDWARE_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
   // 528 Clothing: the form's words and examples for clothes, shoes, kids' wear, accessories and bales.
   const cw = isClothing ? clothingFormWords(clothForm, form.unitOfMeasure) : null
 
@@ -248,7 +257,8 @@ export default function GenericProductsPage() {
     setEditingId(null)
     // A pharmacy sells by the tablet and every medicine tracks expiry.
     setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true }
-      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" } : EMPTY_FORM)
+      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" }
+      : isHardware ? { ...EMPTY_FORM, unitOfMeasure: "Piece" } : EMPTY_FORM)
     setMedForm(EMPTY_MEDICINE_FORM)
     setClothForm(newClothingForm(clothMode))
     setClothStyleName(null)

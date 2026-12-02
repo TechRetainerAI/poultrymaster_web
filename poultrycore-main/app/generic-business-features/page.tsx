@@ -11,7 +11,7 @@
 // Turning a feature off hides its menus and blocks new writes. It never
 // deletes data — re-enabling restores access to all historical records.
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -19,25 +19,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog"
 import {
-  Loader2, Save, Settings2, RotateCcw, Check, Info, ShieldCheck, ArrowLeft,
+  Loader2, Settings2, RotateCcw, Check, Info, ShieldCheck, ArrowLeft, ArrowRightLeft, Search,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getModuleSettings, saveModuleSettings, getBusinessTemplate,
+  getModuleSettings, saveModuleSettings, getBusinessTemplate, applyBusinessTemplate,
   type GenericModuleSettings,
 } from "@/lib/api/generic-subscriptions"
 import { invalidateGenericModules } from "@/hooks/use-generic-modules"
-import { businessTypeForIndustry } from "@/lib/companies/business-types"
+import { businessTypeForIndustry, GENERIC_BUSINESS_TYPES, type BusinessType } from "@/lib/companies/business-types"
 import {
   getRecommendedModules, groupedFeatures,
   type ModuleKey, type FeatureKey, type RecommendedModules, PROJECTS_OFF_WARNING, PARTNERSHIPS_OFF_WARNING,
 } from "@/lib/generic/recommended-modules"
+import type { BusinessTemplate, IndustryTemplate } from "@/lib/generic/template-labels"
 
 // ---------------------------------------------------------------------------
 // Feature dependency rules
@@ -47,10 +49,6 @@ const DEPENDENCIES: { feature: ModuleKey; requires: ModuleKey; reason: string }[
   { feature: "enableInventory",        requires: "enableProducts",   reason: "Inventory tracks stock for your products." },
   { feature: "enableStockAdjustments", requires: "enableInventory",  reason: "Stock adjustments correct inventory counts." },
   { feature: "enableInternalUse",      requires: "enableInventory",  reason: "Internal use consumes inventory stock." },
-  // enableInvoices is independent — invoices can be generated from any posted
-  // sale, not just subscription billing runs.
-  // Customer balances do not depend on Invoices: credit sales and customer debts
-  // are owed too (as on Poultry, where Customer Balances is always there).
 ]
 
 function getDependencyWarning(
@@ -59,7 +57,6 @@ function getDependencyWarning(
   modules: GenericModuleSettings,
 ): string | null {
   if (!disabling) return null
-  // Check if any enabled feature depends on the one being disabled
   for (const dep of DEPENDENCIES) {
     if (dep.requires === key && modules[dep.feature]) {
       return `${dep.reason} Disabling this will also hide dependent features.`
@@ -100,11 +97,20 @@ export default function GenericBusinessFeaturesPage() {
   const [modules, setModules] = useState<GenericModuleSettings | null>(null)
   const [recommended, setRecommended] = useState<RecommendedModules | null>(null)
   const [industryLabel, setIndustryLabel] = useState<string | null>(null)
-  const [dirty, setDirty] = useState(false)
+  const [currentTemplate, setCurrentTemplate] = useState<{ business?: string | null; industry?: string | null }>({})
 
   // Restore dialog
   const [showRestore, setShowRestore] = useState(false)
   const [restoring, setRestoring] = useState(false)
+
+  // Switch business type dialog
+  const [showSwitch, setShowSwitch] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const [switchSearch, setSwitchSearch] = useState("")
+  const [selectedType, setSelectedType] = useState<BusinessType | null>(null)
+
+  // Ref to track save-in-progress to avoid race conditions
+  const saveRef = useRef(0)
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -127,14 +133,37 @@ export default function GenericBusinessFeaturesPage() {
         setRecommended(rec)
         const bt = businessTypeForIndustry(t.value?.genericIndustryTemplate)
         setIndustryLabel(bt?.label ?? t.value?.genericIndustryTemplate ?? null)
+        setCurrentTemplate({ business: t.value?.genericBusinessTemplate, industry: t.value?.genericIndustryTemplate })
       }
       setLoading(false)
     })()
     return () => { cancelled = true }
   }, [activeFarmType, router, toast])
 
+  // Auto-save: persists module settings immediately after toggle
+  const autoSave = useCallback(async (updated: GenericModuleSettings) => {
+    const id = ++saveRef.current
+    setSaving(true)
+    try {
+      const { farmId, ...rest } = updated
+      const saved = await saveModuleSettings(rest)
+      // Only apply if this is still the latest save
+      if (saveRef.current === id) {
+        if (saved) setModules(saved)
+        invalidateGenericModules(activeFarmId ?? undefined)
+        toast({ title: "Saved" })
+      }
+    } catch (e: any) {
+      if (saveRef.current === id) {
+        toast({ title: "Could not save", description: e?.message ?? String(e), variant: "destructive" })
+      }
+    } finally {
+      if (saveRef.current === id) setSaving(false)
+    }
+  }, [activeFarmId, toast])
+
   const toggle = (key: FeatureKey) => {
-    if (!modules) return
+    if (!modules || saving) return
     const newValue = !modules[key]
     // 482: switching Projects off keeps everything but stops new assignment. Say so first.
     if (key === "enableProjects" && !newValue && !window.confirm(`Turn off Projects & Contracts?
@@ -155,24 +184,7 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
     }
 
     setModules(updated)
-    setDirty(true)
-  }
-
-  const save = async () => {
-    if (!modules) return
-    setSaving(true)
-    try {
-      const { farmId, ...rest } = modules
-      const saved = await saveModuleSettings(rest)
-      if (saved) setModules(saved)
-      invalidateGenericModules(activeFarmId ?? undefined)
-      setDirty(false)
-      toast({ title: "Business features saved" })
-    } catch (e: any) {
-      toast({ title: "Could not save", description: e?.message ?? String(e), variant: "destructive" })
-    } finally {
-      setSaving(false)
-    }
+    autoSave(updated)
   }
 
   // Restore recommended
@@ -199,13 +211,39 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
       const saved = await saveModuleSettings(rest)
       if (saved) setModules(saved)
       invalidateGenericModules(activeFarmId ?? undefined)
-      setDirty(false)
       setShowRestore(false)
       toast({ title: "Recommended features restored", description: "Your menus now match the recommended configuration." })
     } catch (e: any) {
       toast({ title: "Could not restore", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
       setRestoring(false)
+    }
+  }
+
+  // Switch business type
+  const doSwitch = async () => {
+    if (!selectedType || !selectedType.businessTemplate || !selectedType.industryTemplate) return
+    setSwitching(true)
+    try {
+      const saved = await applyBusinessTemplate({
+        businessTemplate: selectedType.businessTemplate as BusinessTemplate,
+        industryTemplate: selectedType.industryTemplate as IndustryTemplate,
+      })
+      if (saved) setModules(saved)
+      // Update recommended and labels
+      const rec = getRecommendedModules(selectedType.businessTemplate)
+      setRecommended(rec)
+      setIndustryLabel(selectedType.label)
+      setCurrentTemplate({ business: selectedType.businessTemplate, industry: selectedType.industryTemplate })
+      invalidateGenericModules(activeFarmId ?? undefined)
+      setShowSwitch(false)
+      setSelectedType(null)
+      setSwitchSearch("")
+      toast({ title: "Business type switched", description: `Your business is now set up as "${selectedType.label}".` })
+    } catch (e: any) {
+      toast({ title: "Could not switch", description: e?.message ?? String(e), variant: "destructive" })
+    } finally {
+      setSwitching(false)
     }
   }
 
@@ -223,6 +261,16 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
     return key
   }
 
+  // Filter business types for switch dialog
+  const filteredTypes = switchSearch.trim()
+    ? GENERIC_BUSINESS_TYPES.filter((t) => {
+        const q = switchSearch.toLowerCase()
+        return t.label.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.searchAliases?.some((a) => a.toLowerCase().includes(q))
+      })
+    : GENERIC_BUSINESS_TYPES
+
   return (
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
@@ -239,10 +287,10 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                 <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
                   <Settings2 className="h-6 w-6 text-indigo-600" />
                   Business Features
+                  {saving && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
                 </h1>
                 <p className="text-sm text-slate-500 mt-1">
-                  Your business is already set up with the recommended features. You can
-                  customise which features appear in your workspace anytime.
+                  Toggle features on or off — changes save automatically.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -255,10 +303,6 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                     <RotateCcw className="h-4 w-4 mr-1" /> Restore Recommended
                   </Button>
                 )}
-                <Button onClick={save} disabled={saving || loading || !modules || !dirty}>
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
-                  Save Changes
-                </Button>
               </div>
             </div>
 
@@ -268,24 +312,30 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
               </div>
             ) : (
               <>
-                {/* Template info card */}
-                {industryLabel && (
-                  <Card>
-                    <CardContent className="p-4 flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 shrink-0">
-                        <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                {/* Template info card with switch button */}
+                <Card>
+                  <CardContent className="p-4 flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 shrink-0">
+                      <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-slate-900">
+                        Business Type: {industryLabel ?? "Not set"}
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-slate-900">
-                          Business Type: {industryLabel}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          Recommended Configuration: {recommended ? "Applied" : "Not available"}
-                        </div>
+                      <div className="text-xs text-slate-500">
+                        {recommended ? "Recommended configuration applied" : "No template — using default features"}
                       </div>
-                    </CardContent>
-                  </Card>
-                )}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setSelectedType(null); setSwitchSearch(""); setShowSwitch(true) }}
+                      disabled={saving}
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5 mr-1" /> Switch
+                    </Button>
+                  </CardContent>
+                </Card>
 
                 {/* Feature groups */}
                 {!modules ? (
@@ -307,8 +357,6 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                             </span>
                           </CardHeader>
                           <CardContent>
-                            {/* Every feature is an equal tile in one grid, so rows line up
-                                however many features a group has. */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                               {features.map((f) => {
                                 const isEnabled = Boolean(modules[f.key])
@@ -326,7 +374,7 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                                       isEnabled
                                         ? "border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50"
                                         : "border-slate-200 bg-white hover:bg-slate-50"
-                                    }`}
+                                    } ${saving ? "pointer-events-none opacity-70" : ""}`}
                                   >
                                     <div className="flex items-start justify-between gap-3">
                                       <span className="text-sm font-medium text-slate-900">{f.label}</span>
@@ -334,6 +382,7 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                                         checked={isEnabled}
                                         onCheckedChange={() => toggle(f.key)}
                                         onClick={(e) => e.stopPropagation()}
+                                        disabled={saving}
                                         className="shrink-0"
                                       />
                                     </div>
@@ -368,9 +417,8 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                       </div>
                     </div>
 
-                    {/* Same actions as the header, where the eye ends up after the last group. */}
+                    {/* Bottom actions */}
                     <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
-                      {dirty && <span className="text-xs text-amber-700 sm:mr-auto">You have unsaved changes.</span>}
                       {recommended && (
                         <Button
                           variant="outline"
@@ -380,10 +428,6 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                           <RotateCcw className="h-4 w-4 mr-1" /> Restore Recommended
                         </Button>
                       )}
-                      <Button onClick={save} disabled={saving || loading || !modules || !dirty}>
-                        {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
-                        Save Changes
-                      </Button>
                     </div>
                   </div>
                 )}
@@ -449,6 +493,93 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                   <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Restoring…</>
                 ) : (
                   <><RotateCcw className="h-4 w-4 mr-1" /> Restore Recommended Features</>
+                )}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Switch Business Type dialog */}
+      <Dialog open={showSwitch} onOpenChange={setShowSwitch}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Switch Business Type</DialogTitle>
+            <DialogDescription>
+              Change your business type to get the right labels, recommended features and starter configuration.
+              Your existing data is never deleted.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            {/* Current type */}
+            {industryLabel && (
+              <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                <span className="text-slate-500">Current type:</span>{" "}
+                <span className="font-medium text-slate-900">{industryLabel}</span>
+              </div>
+            )}
+
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                className="pl-9 bg-white"
+                placeholder="Search business types…"
+                value={switchSearch}
+                onChange={(e) => setSwitchSearch(e.target.value)}
+              />
+            </div>
+
+            {/* Business type list */}
+            <div className="max-h-[320px] overflow-y-auto space-y-1 rounded-lg border p-1">
+              {filteredTypes.length === 0 ? (
+                <div className="p-4 text-center text-sm text-slate-500">No matching business types found.</div>
+              ) : (
+                filteredTypes.map((t) => {
+                  const isCurrent = t.industryTemplate === currentTemplate.industry
+                  const isSelected = selectedType?.id === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSelectedType(isCurrent ? null : t)}
+                      disabled={isCurrent}
+                      className={`w-full text-left rounded-md px-3 py-2.5 transition-colors ${
+                        isSelected
+                          ? "bg-indigo-50 border border-indigo-300"
+                          : isCurrent
+                            ? "bg-emerald-50/50 border border-emerald-200 opacity-70"
+                            : "hover:bg-slate-50 border border-transparent"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-slate-900">{t.label}</span>
+                        {isCurrent && (
+                          <Badge variant="outline" className="text-xs border-emerald-300 bg-emerald-50 text-emerald-700 shrink-0">
+                            Current
+                          </Badge>
+                        )}
+                        {isSelected && !isCurrent && (
+                          <Check className="h-4 w-4 text-indigo-600 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">{t.description}</p>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="ghost" onClick={() => setShowSwitch(false)} disabled={switching}>
+                Cancel
+              </Button>
+              <Button onClick={doSwitch} disabled={switching || !selectedType}>
+                {switching ? (
+                  <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Switching…</>
+                ) : (
+                  <><ArrowRightLeft className="h-4 w-4 mr-1" /> Switch to {selectedType?.label ?? "…"}</>
                 )}
               </Button>
             </div>

@@ -167,48 +167,143 @@ const LABELS: Record<IndustryTemplate, TemplateLabels> = {
 
   // A shop and an unclassified business both keep the neutral words. "Service /
   // Plan" is the spec's own wording for a business that may have either.
-  Retail: labels("Customer", "Service / Plan", "Subscription"),
-  Other: labels("Customer", "Service / Plan", "Subscription / Contract"),
-
-  // Phase B: expanded business types — retail-focused
-  ProduceSeller: labels("Customer", "Service / Plan", "Subscription"),
-  Grocery: labels("Customer", "Service / Plan", "Subscription"),
-  HardwareShop: labels("Customer", "Service / Plan", "Subscription"),
-  ElectronicsShop: labels("Customer", "Service / Plan", "Subscription"),
-  Wholesaler: labels("Customer", "Service / Plan", "Subscription", {
+  Retail: labels("Customer", "Product Plan", "Standing Order", {
+    invoice: "Sales Invoice",
+    invoicePlural: "Sales Invoices",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
     customerBalance: "Customer Balances",
     overdueCustomer: "Overdue Customer",
   }),
-  Bakery: labels("Customer", "Service / Plan", "Subscription"),
-  CarDealership: labels("Customer", "Service / Plan", "Subscription", {
+  Other: labels("Customer", "Service / Plan", "Agreement", {
+    invoice: "Invoice",
+    invoicePlural: "Invoices",
+    payment: "Payment",
+    paymentPlural: "Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+
+  // Phase B: expanded business types — retail-focused
+  ProduceSeller: labels("Customer", "Supply Plan", "Supply Agreement", {
+    invoice: "Sales Receipt",
+    invoicePlural: "Sales Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  Grocery: labels("Customer", "Product Plan", "Standing Order", {
+    invoice: "Sales Receipt",
+    invoicePlural: "Sales Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  HardwareShop: labels("Customer", "Supply Plan", "Supply Agreement", {
+    invoice: "Sales Invoice",
+    invoicePlural: "Sales Invoices",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  ElectronicsShop: labels("Customer", "Product Plan", "Service Agreement", {
+    invoice: "Sales Invoice",
+    invoicePlural: "Sales Invoices",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  Wholesaler: labels("Customer", "Supply Plan", "Supply Contract", {
+    invoice: "Sales Invoice",
+    invoicePlural: "Sales Invoices",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  Bakery: labels("Customer", "Product Plan", "Standing Order", {
+    invoice: "Sales Receipt",
+    invoicePlural: "Sales Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  CarDealership: labels("Buyer", "Vehicle Package", "Purchase Agreement", {
+    customerPlural: "Buyers",
     invoice: "Vehicle Invoice",
     invoicePlural: "Vehicle Invoices",
     payment: "Vehicle Payment",
     paymentPlural: "Vehicle Payments",
+    customerBalance: "Buyer Balances",
+    overdueCustomer: "Overdue Buyer",
   }),
   Pharmacy: labels("Customer", "Service / Plan", "Subscription"),
-  Clothing: labels("Customer", "Service / Plan", "Subscription"),   // 528
+  Clothing: labels("Customer", "Product Line", "Supply Order", {
+    invoice: "Sales Receipt",
+    invoicePlural: "Sales Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),   // 528
 
   // Phase B: expanded business types — service-focused
-  Barbershop: labels("Customer", "Service / Plan", "Subscription / Contract"),
-  Salon: labels("Customer", "Service / Plan", "Subscription / Contract"),
-  AutoRepair: labels("Customer", "Service / Plan", "Subscription / Contract", {
+  Barbershop: labels("Customer", "Service Package", "Service Plan", {
+    invoice: "Service Receipt",
+    invoicePlural: "Service Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
+  }),
+  Salon: labels("Client", "Beauty Package", "Service Plan", {
+    customerPlural: "Clients",
+    invoice: "Service Receipt",
+    invoicePlural: "Service Receipts",
+    payment: "Client Payment",
+    paymentPlural: "Client Payments",
+    customerBalance: "Client Balances",
+    overdueCustomer: "Overdue Client",
+  }),
+  AutoRepair: labels("Vehicle Owner", "Service Package", "Repair Contract", {
+    customerPlural: "Vehicle Owners",
     invoice: "Job Invoice",
     invoicePlural: "Job Invoices",
+    payment: "Repair Payment",
+    paymentPlural: "Repair Payments",
+    customerBalance: "Owner Balances",
+    overdueCustomer: "Overdue Owner",
   }),
-  Tailor: labels("Customer", "Service / Plan", "Subscription / Contract", {
+  Tailor: labels("Client", "Sewing Package", "Tailoring Order", {
+    customerPlural: "Clients",
     invoice: "Job Invoice",
     invoicePlural: "Job Invoices",
     payment: "Job Payment",
     paymentPlural: "Job Payments",
+    customerBalance: "Client Balances",
+    overdueCustomer: "Overdue Client",
   }),
-  Laundry: labels("Customer", "Service / Plan", "Subscription / Contract", {
-    invoice: "Service Invoice",
-    invoicePlural: "Service Invoices",
+  Laundry: labels("Customer", "Service Package", "Laundry Plan", {
+    invoice: "Service Receipt",
+    invoicePlural: "Service Receipts",
+    payment: "Customer Payment",
+    paymentPlural: "Customer Payments",
+    customerBalance: "Customer Balances",
+    overdueCustomer: "Overdue Customer",
   }),
-  Freelancer: labels("Client", "Retainer Package", "Retainer", {
+  Freelancer: labels("Client", "Service Package", "Project Retainer", {
+    customerPlural: "Clients",
+    invoice: "Project Invoice",
+    invoicePlural: "Project Invoices",
     payment: "Client Payment",
     paymentPlural: "Client Payments",
+    customerBalance: "Client Balances",
+    overdueCustomer: "Overdue Client",
   }),
 }
 
