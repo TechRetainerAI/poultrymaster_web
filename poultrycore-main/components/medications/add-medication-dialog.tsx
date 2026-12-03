@@ -7,7 +7,7 @@
 // the farm's default and can be changed on Inventory & Supply Purchases.
 
 import { useEffect, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { ImageIcon, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,6 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/use-toast"
 import { RAW_MATERIAL_UNITS } from "@/lib/units"
 import { createPoultryRawMaterialItem, type RawMaterialUsageMethod } from "@/lib/api/poultry-inventory"
+import { MAX_MEDICINE_IMAGES, setMedicineImages } from "@/lib/api/medications"
+import { MedicineImagesEditor } from "./medicine-images"
 import { cn } from "@/lib/utils"
 
 const CATEGORIES = [
@@ -49,11 +51,16 @@ export function AddMedicationDialog({ open, onOpenChange, onCreated }: {
   const [notes, setNotes] = useState("")
   const [usage, setUsage] = useState<RawMaterialUsageMethod>("FEFO")
   const [saving, setSaving] = useState(false)
+  // 552: up to 3 pictures of the box / bottle / label (the first is the main one).
+  const [tab, setTab] = useState<"details" | "image">("details")
+  const [images, setImages] = useState<string[]>([])
 
   useEffect(() => {
     if (!open) return
     setName(""); setCategory("Medication"); setUnit(""); setPurchaseUnit(""); setMinStock(""); setNotes(""); setUsage("FEFO")
+    setTab("details"); setImages([])
   }, [open])
+
 
   const min = minStock === "" ? 0 : Number(minStock)
   const valid = name.trim().length > 0 && unit !== "" && Number.isFinite(min) && min >= 0
@@ -75,6 +82,10 @@ export function AddMedicationDialog({ open, onOpenChange, onCreated }: {
         setCostRecognitionOverride: true,
       })
       const id = Number(created?.poultryRawMaterialItemId)
+      if (images.length > 0 && id > 0) {
+        try { await setMedicineImages(id, images) }
+        catch (e: any) { toast({ title: `${name.trim()} added, pictures not saved`, description: e?.message, variant: "destructive" }) }
+      }
       toast({ title: `${name.trim()} added`, description: buyNow ? undefined : "Record a purchase to put it in stock." })
       onOpenChange(false)
       onCreated(id, buyNow && id > 0)
@@ -102,7 +113,22 @@ export function AddMedicationDialog({ open, onOpenChange, onCreated }: {
           <DialogTitle>Add medication</DialogTitle>
           <DialogDescription>A new medicine, vaccine, supplement or disinfectant. It goes into your inventory like any other item.</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex gap-1 border-b border-slate-200" role="tablist">
+          {(["details", "image"] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+              className={cn("-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium",
+                tab === t ? "border-violet-600 text-violet-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
+              {t === "image" && <ImageIcon className="h-4 w-4" />}{t === "details" ? "Details" : "Images"}
+              {t === "image" && images.length > 0 && <span className="rounded-full bg-emerald-100 px-1.5 text-[11px] text-emerald-800">{images.length}/{MAX_MEDICINE_IMAGES}</span>}
+            </button>
+          ))}
+        </div>
+
+        {tab === "image" && (
+          <div className="py-4"><MedicineImagesEditor value={images} onChange={setImages} /></div>
+        )}
+
+        <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", tab !== "details" && "hidden")}>
           <div className="space-y-1 sm:col-span-2">
             <Label htmlFor="am-name">Name</Label>
             <Input id="am-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Amoxycillin 20%" />

@@ -10,7 +10,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 import {
   Archive, Briefcase, Flag, HandCoins, LayoutDashboard, ListChecks, Loader2, Package, Pencil, PiggyBank, Receipt,
-  RotateCcw, ShoppingCart, TrendingUp, Users, Wallet,
+  RotateCcw, ShoppingCart, TrendingUp, Users, Wallet, Handshake,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,8 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { invalidateProjectOptions, useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { useFmt } from "@/lib/currency"
 import { TeamTab } from "@/components/generic/projects/team-tab"
+import { ProjectWorkspacePartnersTab } from "@/components/generic/partners/tabs-other"
+import { usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import {
   archiveProject, getProject, getProjectSummary, getProjectTransactions, restoreProject, setProjectStatus,
   PROJECT_STATUSES, type GenericProject, type ProjectSummary, type ProjectTransactions,
@@ -48,7 +50,7 @@ const TABS = [
   ["inventory", "Purchases & Inventory", Package], ["sales", "Sales & Receivables", ShoppingCart],
   ["costs", "Expenses & Costs", Receipt], ["cash", "Cash Flow & Funding", Wallet],
   ["pnl", "Profit & Loss", TrendingUp], ["budget", "Budget", PiggyBank],
-  ["milestones", "Milestones", Flag], ["team", "Team", Users],
+  ["milestones", "Milestones", Flag], ["team", "Team", Users], ["partners", "Partners", Handshake],
 ] as const
 
 function Workspace() {
@@ -60,6 +62,9 @@ function Workspace() {
   const { toast } = useToast()
   const { can } = usePermissions()
   const { enabled } = useProjectsEnabled()
+  // 545: the Partners tab, only when Partners & Capital is on (or has history) and the user may see partners.
+  const partnerships = usePartnershipsEnabled()
+  const showPartners = partnerships.enabled && can("generic.partners.view")
   const [tab, setTab] = useState<string>(sp.get("tab") ?? "overview")
   const [project, setProject] = useState<GenericProject | null>(null)
   const [summary, setSummary] = useState<ProjectSummary | null>(null)
@@ -89,7 +94,7 @@ function Workspace() {
     { label: "Record purchase", href: `/generic-purchases/new?${q}`, icon: Package, tone: "orange", show: can("generic.purchases.create") },
     { label: "Add expense", href: `/generic-expenses/new?${q}`, icon: Receipt, tone: "rose", show: can("generic.expenses.create") },
     { label: "Record sale", href: `/generic-sales/new?${q}`, icon: ShoppingCart, tone: "emerald", show: can("generic.sales.create") },
-    { label: "Owner contribution", href: `/generic-owner-money?${q}&new=Contribution`, icon: HandCoins, tone: "violet", show: can("generic.owner-entries.create") },
+    { label: "Owner contribution", href: `/generic-owner-money?${q}&new=Contribution`, icon: HandCoins, tone: "violet", show: can("generic.owner-money.create") },
   ] : [], [canWork, q, can])
 
   const changeStatus = async () => {
@@ -175,7 +180,7 @@ function Workspace() {
         {/* One row of pill tabs; scrolls sideways on narrow screens instead of wrapping. */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
           <TabsList className="flex h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
-            {TABS.map(([v, l, Icon]) => (
+            {TABS.filter(([v]) => v !== "partners" || showPartners).map(([v, l, Icon]) => (
               <TabsTrigger key={v} value={v}
                 className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[state=active]:bg-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm data-[state=active]:hover:bg-indigo-600">
                 <Icon className="h-4 w-4" />{l}
@@ -210,6 +215,7 @@ function Workspace() {
         <TabsContent value="budget">{tab === "budget" && <BudgetTab projectId={projectId} />}</TabsContent>
         <TabsContent value="milestones">{tab === "milestones" && <MilestonesTab projectId={projectId} openNew={newMilestone} />}</TabsContent>
         <TabsContent value="team">{tab === "team" && <TeamTab projectId={projectId} />}</TabsContent>
+        {showPartners && <TabsContent value="partners">{tab === "partners" && <ProjectWorkspacePartnersTab projectId={projectId} />}</TabsContent>}
       </Tabs>
 
       <Dialog open={statusOpen} onOpenChange={setStatusOpen}>

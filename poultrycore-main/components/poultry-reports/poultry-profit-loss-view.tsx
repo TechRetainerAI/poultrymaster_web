@@ -50,6 +50,7 @@ import {
   getPoultryPlDepreciation, getPoultryPlFinancing, getPoultryPlCapital, drilldownKindFor,
   type PoultryProfitLossReport, type PoultryProfitLossLine, type PlSection,
 } from "@/lib/api/poultry-profit-loss"
+import { AdvancedCostingLink } from "@/components/advanced-costing/advanced-costing-link"
 import {
   PROFIT_VS_CASH_TITLE, PROFIT_VS_CASH_BODY,
   CASH_NOT_PROFIT_EXAMPLES, PROFIT_NOT_CASH_EXAMPLES,
@@ -484,6 +485,9 @@ export function PoultryProfitLossView({ chrome = "report" }: { chrome?: "report"
               {/* Dates only. The other filters the shared engine offers -- flock,
                   customer, supplier -- do not apply: a P&L is a company statement,
                   and a flock-scoped one is a different report that already exists. */}
+              {/* 509: pointer to the optional Advanced Farm Profitability (renders nothing when off) */}
+              <AdvancedCostingLink />
+
               <PoultryReportFilter
                 value={filter}
                 onChange={setFilter}

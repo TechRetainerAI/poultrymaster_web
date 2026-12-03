@@ -61,7 +61,9 @@ import {
 } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
-const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "FamilyFriend", "Supplier", "Other"]
+import { listPartners, type Partner } from "@/lib/api/generic-partners"
+import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "Partner", "FamilyFriend", "Supplier", "Other"]
 const INTEREST_TYPES = ["Simple", "ReducingBalance", "Flat", "Unknown"]
 const FREQUENCIES = ["Weekly", "BiWeekly", "Monthly", "Quarterly", "Custom"]
 const STATUS_FILTERS = ["All", "Draft", "Active", "PaidOff", "Cancelled"] as const
@@ -103,6 +105,7 @@ const canReverse = isApproved
 const canCancel = isDraft
 
 const blankForm = () => ({
+  partnerId: null as number | null,
   lenderName: "", lenderType: "Bank", accountNumber: "",
   originalPrincipal: "0", amountReceived: "0", genericCashAccountId: "",
   startDate: today(), interestRate: "", interestType: "ReducingBalance",
@@ -258,6 +261,10 @@ export default function GenericLoansPage() {
   const [newOpen, setNewOpen] = useState(false)
   /** The loan being edited; null = recording a new one. */
   const [editing, setEditing] = useState<GenericLoan | null>(null)
+  // 548 Partners & Capital: the lender may be a partner.
+  const { enabled: partnershipsOn } = usePartnershipsEnabled()
+  const [partners, setPartners] = useState<Partner[]>([])
+  useEffect(() => { if (partnershipsOn) listPartners().then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [partnershipsOn])
   const [form, setForm] = useState(blankForm())
 
   const [repaying, setRepaying] = useState<GenericLoan | null>(null)
@@ -374,7 +381,7 @@ export default function GenericLoansPage() {
       void loadSingleProject("Loan", l.genericLoanId).then((v) => setProject({ ...v, costClass: "Financing" }))
     }
     setForm({
-      lenderName: l.lenderName ?? "", lenderType: l.lenderType || "Other", accountNumber: l.accountNumber ?? "",
+      partnerId: null, lenderName: l.lenderName ?? "", lenderType: l.lenderType || "Other", accountNumber: l.accountNumber ?? "",
       originalPrincipal: String(l.originalPrincipal), amountReceived: String(l.amountReceived),
       genericCashAccountId: l.genericCashAccountId ? String(l.genericCashAccountId) : "",
       startDate: dateOnly(l.startDate ?? l.loanDate),
@@ -439,6 +446,7 @@ export default function GenericLoansPage() {
       } else {
         await createLoan({
           approve,
+          partnerId: partnershipsOn ? form.partnerId : null,
           lenderName: form.lenderName.trim(),
           lenderType: form.lenderType,
           accountNumber: form.accountNumber.trim() || null,
@@ -812,6 +820,13 @@ export default function GenericLoansPage() {
 
           <div className="space-y-4">
             <FormSection title="Lender" color="purple">
+              {partnershipsOn && !editing && (
+                <FormField label="Lent by a partner?" full>
+                  <PartnerSelect partners={partners} value={form.partnerId} allowAll="No — another lender"
+                    onChange={(v) => setForm((f) => ({ ...f, partnerId: v, lenderName: v ? (partners.find((p) => p.partnerId === v)?.name ?? f.lenderName) : f.lenderName, lenderType: v ? "Partner" : f.lenderType }))} />
+                  <p className="text-[11px] text-slate-500 mt-1">A partner's loan is a debt of the company, never capital: it does not change ownership or profit shares.</p>
+                </FormField>
+              )}
               <FormField label="Lender *" full>
                 <Input value={form.lenderName} placeholder="Who lent the money?"
                        onChange={(e) => setForm((f) => ({ ...f, lenderName: e.target.value }))} />

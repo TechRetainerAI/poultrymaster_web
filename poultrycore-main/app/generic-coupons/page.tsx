@@ -372,10 +372,10 @@ export default function GenericCouponsPage() {
                   onChange={(e) => setForm((f) => ({ ...f, validUntil: e.target.value }))} />
               </FormField>
               <FormField label="Applicable plan" hint="Leave empty to apply to all plans" full>
-                <Select value={form.applicableServiceId} onValueChange={(v) => setForm((f) => ({ ...f, applicableServiceId: v }))}>
+                <Select value={form.applicableServiceId || "__all__"} onValueChange={(v) => setForm((f) => ({ ...f, applicableServiceId: v === "__all__" ? "" : v }))}>
                   <SelectTrigger className="bg-white"><SelectValue placeholder="All plans" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All plans</SelectItem>
+                    <SelectItem value="__all__">All plans</SelectItem>
                     {plans.map((p) => <SelectItem key={p.genericServiceId} value={String(p.genericServiceId)}>{p.serviceName}</SelectItem>)}
                   </SelectContent>
                 </Select>

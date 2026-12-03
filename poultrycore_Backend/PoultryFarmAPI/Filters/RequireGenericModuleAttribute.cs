@@ -136,6 +136,7 @@ namespace PoultryFarmAPIWeb.Filters
                 "EnableRecurringExpenses" => s.EnableRecurringExpenses,
                 "EnableSupplierBalances"  => s.EnableSupplierBalances,
                 "EnableProjects"          => s.EnableProjects == true,
+                "EnablePartnerships"      => s.EnablePartnerships == true,
                 _ => true // Unknown module name — fail open
             };
         }

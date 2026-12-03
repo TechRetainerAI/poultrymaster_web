@@ -42,6 +42,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public record SettingsRequest(string FarmId, int ExpiryWarningDays);
         public record ReasonRequest(string FarmId, string Reason);
         public record MilestoneItemRequest(string FarmId, int? ItemId);
+        public record ImagesRequest(string FarmId, string[]? ImageUrls);
 
         // ---- stock -----------------------------------------------------------
 
@@ -120,6 +121,28 @@ namespace PoultryFarmAPIWeb.Controllers
             var by = Actor();
             if (by is null) return Unauthorized(new { message = "Sign in again." });
             return await Refusals(async () => { await _svc.SaveProductDetailsAsync(farmId, itemId, details, by); return NoContent(); });
+        }
+
+        /// <summary>552: pictures of the company's medicines ([{itemid, sortorder, imageurl}]), position 1 = main.</summary>
+        [HttpGet("images")]
+        public async Task<IActionResult> Images([FromQuery] string farmId)
+            => Missing(farmId) ?? Json(await _svc.ImagesAsync(farmId));
+
+        /// <summary>
+        /// 552: replace a medicine's pictures with up to 3 (data URLs, JPG/PNG/WebP,
+        /// max 2 MB each, in display order). POST so whoever may add a medicine may
+        /// also give it its pictures.
+        /// </summary>
+        [HttpPost("products/{itemId:int}/images")]
+        [RequestSizeLimit(12_000_000)]
+        public async Task<IActionResult> SetImages(int itemId, [FromQuery] string farmId, [FromBody] ImagesRequest req)
+        {
+            if (Missing(farmId) is { } bad) return bad;
+            var by = Actor();
+            if (by is null) return Unauthorized(new { message = "Sign in again." });
+            var urls = req.ImageUrls ?? Array.Empty<string>();
+            if (urls.Length > 3) return BadRequest(new { message = "A medicine can have at most 3 pictures." });
+            return await Refusals(async () => { await _svc.SetImagesAsync(farmId, itemId, urls, by); return NoContent(); });
         }
 
         // ---- administrations -------------------------------------------------

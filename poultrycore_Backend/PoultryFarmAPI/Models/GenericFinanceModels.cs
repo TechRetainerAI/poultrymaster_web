@@ -44,6 +44,8 @@ namespace PoultryFarmAPIWeb.Models
     public class GenericLoanCreateRequest
     {
         public string FarmId { get; set; } = string.Empty;
+        /// <summary>548: the lender is a business partner (Partners &amp; Capital). Optional.</summary>
+        public int? PartnerId { get; set; }
         public string LenderName { get; set; } = string.Empty;
         public string? LenderType { get; set; }
         public string? AccountNumber { get; set; }

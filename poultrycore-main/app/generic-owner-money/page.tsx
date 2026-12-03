@@ -11,6 +11,7 @@ import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
@@ -50,10 +51,14 @@ import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
+// 546 Partners & Capital: a partner's money is recorded here too, through the same posting.
+import { listPartners, recordMovement, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
+import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { KIND_LABELS } from "@/lib/generic/partner-math"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
 const TYPE_FILTERS = ["All", "Contribution", "Draw"] as const
-const STATUS_FILTERS = ["All", "Posted", "Reversed"] as const
+const STATUS_FILTERS = ["All", "Posted", "Draft", "Reversed", "Cancelled"] as const
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -88,6 +93,13 @@ export default function GenericOwnerMoneyPage() {
   const { enabled: projectsEnabled } = useProjectsEnabled()
   const [project, setProject] = useState<SingleProjectValue>(EMPTY_SINGLE_PROJECT)
   const [fromProject, setFromProject] = useState<number | null>(null)
+
+  // 546: optional partner on the entry (only when Partners & Capital is on).
+  const { enabled: partnershipsOn } = usePartnershipsEnabled()
+  const [partners, setPartners] = useState<Partner[]>([])
+  const [partnerId, setPartnerId] = useState<number | null>(null)
+  const [drawMovement, setDrawMovement] = useState<PartnerMovement>("CapitalWithdrawal")
+  useEffect(() => { if (partnershipsOn) listPartners().then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [partnershipsOn])
 
   const [reversing, setReversing] = useState<GenericOwnerEntry | null>(null)
   const [reason, setReason] = useState("")
@@ -148,7 +160,7 @@ export default function GenericOwnerMoneyPage() {
 
   // Summary stats computed client-side from all rows
   const summary = useMemo(() => {
-    const live = rows.filter((r) => r.status !== "Reversed")
+    const live = rows.filter((r) => r.status === "Posted")
     const totalContributions = live.filter((r) => r.entryType === "Contribution").reduce((s, r) => s + r.amount, 0)
     const totalDraws = live.filter((r) => r.entryType === "Draw").reduce((s, r) => s + r.amount, 0)
     const contributionCount = live.filter((r) => r.entryType === "Contribution").length
@@ -173,6 +185,8 @@ export default function GenericOwnerMoneyPage() {
 
   const openRecord = (t: OwnerEntryType, projectId: number | null = null) => {
     setRecording(t)
+    setPartnerId(null)
+    setDrawMovement("CapitalWithdrawal")
     setProject({ ...EMPTY_SINGLE_PROJECT, projectId, costClass: "Financing" })
     setForm({
       amount: "0", cashAccountId: "", entryDate: today(),
@@ -196,6 +210,22 @@ export default function GenericOwnerMoneyPage() {
     }
     setSaving(true)
     try {
+      if (partnershipsOn && partnerId) {
+        // The same Owner Money posting, tagged to the partner (546). Approval
+        // rights decide whether it posts now or waits as a draft.
+        const r = await recordMovement({
+          partnerId, movement: recording === "Contribution" ? "Contribution" : drawMovement, amount: amountNum,
+          cashAccountId: Number(form.cashAccountId), date: form.entryDate || undefined, paymentMethod: form.paymentMethod || undefined,
+          reference: form.reference.trim() || undefined, notes: form.notes.trim() || undefined, approve: true,
+          projects: projectsEnabled && (project.projectId || project.splits) ? singleAssignment(project) : undefined,
+        })
+        toast({ title: r.status === "Posted" ? "Recorded for the partner" : "Saved as a draft",
+                description: r.status === "Posted" ? "Cash and the partner's account are updated. Not revenue or expense." : "No money moves until someone with approval rights approves it on Partners & Capital." })
+        setRecording(null)
+        if (fromProject) { router.push(`/generic-projects/${fromProject}?tab=cash`); return }
+        await load()
+        return
+      }
       await recordOwnerEntry({
         entryType: recording,
         amount: amountNum,
@@ -315,10 +345,10 @@ export default function GenericOwnerMoneyPage() {
                   hint="Contributions less draws"
                   accent={summary.netFunding >= 0 ? "emerald" : "rose"} />
             <Stat label="Contributions in range" value={fmt(
-              visible.filter((r) => r.entryType === "Contribution" && r.status !== "Reversed").reduce((s, r) => s + r.amount, 0)
+              visible.filter((r) => r.entryType === "Contribution" && r.status === "Posted").reduce((s, r) => s + r.amount, 0)
             )} />
             <Stat label="Draws in range" value={fmt(
-              visible.filter((r) => r.entryType === "Draw" && r.status !== "Reversed").reduce((s, r) => s + r.amount, 0)
+              visible.filter((r) => r.entryType === "Draw" && r.status === "Posted").reduce((s, r) => s + r.amount, 0)
             )} />
           </div>
 
@@ -394,7 +424,7 @@ export default function GenericOwnerMoneyPage() {
                   : []),
               ]}
               actions={(r) =>
-                r.status !== "Reversed" ? (
+                r.status === "Posted" ? (
                   <div className="flex gap-2 w-full">
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                       onClick={() => openEdit(r)}>
@@ -431,7 +461,12 @@ export default function GenericOwnerMoneyPage() {
                           <TableCell className="whitespace-nowrap">
                             {fmtDateTime(r.entryDate, r)}
                           </TableCell>
-                          <TableCell>{r.ownerName ?? "–"}</TableCell>
+                          <TableCell>
+                            {r.partnerId
+                              ? <Link className="hover:underline" href={`/generic-partners/${r.partnerId}`}>{r.partnerName}</Link>
+                              : (r.ownerName ?? "–")}
+                            {r.partnerMovement && <div className="text-[11px] text-slate-500">{KIND_LABELS[r.partnerMovement] ?? r.partnerMovement}</div>}
+                          </TableCell>
                           {projectLabels.enabled && <ProjectCell labels={projectLabels.labelsOf(r.genericOwnerEntryId)} />}
                           <TableCell>
                             <Badge className={typeBadge(r.entryType)}>{r.entryType}</Badge>
@@ -452,7 +487,10 @@ export default function GenericOwnerMoneyPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
-                            {r.status !== "Reversed" && (
+                            {r.status === "Draft" && (
+                              <Link className="text-xs text-sky-700 hover:underline" href="/generic-partners?tab=contributions">Approve on Partners &amp; Capital</Link>
+                            )}
+                            {r.status === "Posted" && (
                               <>
                                 <Button size="sm" variant="ghost" className="mr-1"
                                         onClick={() => openEdit(r)} title="Edit non-financial fields">
@@ -544,10 +582,27 @@ export default function GenericOwnerMoneyPage() {
             )}
 
             <FormSection title="Details" color="slate">
-              <FormField label="Owner">
-                <Input value={form.ownerName} placeholder="Whose money is this?"
-                       onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))} />
-              </FormField>
+              {partnershipsOn && (
+                <FormField label="Partner (optional)">
+                  <PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} allowAll="Not a partner's money" />
+                </FormField>
+              )}
+              {partnershipsOn && partnerId && recording === "Draw" && (
+                <FormField label="Partner withdrawal type">
+                  <Select value={drawMovement} onValueChange={(v) => setDrawMovement(v as PartnerMovement)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {(["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"] as const).map((m) => <SelectItem key={m} value={m}>{KIND_LABELS[m]}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              )}
+              {!(partnershipsOn && partnerId) && (
+                <FormField label="Owner">
+                  <Input value={form.ownerName} placeholder="Whose money is this?"
+                         onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))} />
+                </FormField>
+              )}
               <FormField label="Method">
                 <Select value={form.paymentMethod}
                         onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))}>
