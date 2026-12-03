@@ -22,9 +22,25 @@ import { getCashAccounts } from "@/lib/api/generic"
 import { exportTableToPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 import { downloadCsv } from "@/lib/utils/download-csv"
 import { filterFromScope, scopeFromFilter, KIND_LABELS } from "@/lib/generic/partner-math"
-import { getImpact, type Impact, type Partner } from "@/lib/api/generic-partners"
+import { checkMovement, getImpact, type Impact, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
 
 // ---------------------------------------------------------------- module + access
+
+/**
+ * The withdrawal type to start with for a partner, from what they actually hold:
+ * undistributed profit is paid out first (Profit distribution); a partner with
+ * no profit gets Capital withdrawal. "Record withdrawal" used to always start on
+ * Capital withdrawal, which warned "more than capital (0.00)" for a partner whose
+ * money was all profit.
+ */
+export async function suggestWithdrawalType(partnerId: number): Promise<{ movement: PartnerMovement; reason: string } | null> {
+  try {
+    const c = await checkMovement({ partnerId, movement: "CapitalWithdrawal", amount: 0 })
+    return c.currentBalance > 0
+      ? { movement: "ProfitDistribution", reason: "Chosen because this partner has undistributed profit to pay out." }
+      : { movement: "CapitalWithdrawal", reason: "Chosen because this partner has no undistributed profit." }
+  } catch { return null }
+}
 
 export function usePartnershipsEnabled() {
   const m = useGenericModules()
