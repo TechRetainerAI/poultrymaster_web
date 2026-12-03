@@ -14,7 +14,7 @@ import {
   CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
-  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen,
+  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -118,6 +118,21 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-clothing-styles",  "Styles & sizes",   Shirt),
         item("/generic-clothing-bales",   "Bales (bills)",    PackageOpen),
         item("/generic-clothing-reports", "Clothing reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Car dealership (553) ----
+  // Only for a business whose industry template is CarDealership, first in Operations.
+  if (industry === "CarDealership") {
+    catalog.push({
+      key: "catalog-cars",
+      label: "Cars",
+      items: [
+        item("/generic-cars/sell",     "Car sales counter",   ShoppingCart),
+        item("/generic-cars",          "Vehicle stock",       Car),
+        item("/generic-cars/buy",      "Buy / receive a car", PackagePlus),
+        item("/generic-cars/reports",  "Car reports",         BarChart3),
+        item("/generic-cars/settings", "Dealership settings", Cog),
       ],
     })
   }
@@ -315,6 +330,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-setup",              "Business Profile",  Settings, canSee("/generic-setup")),
         item("/generic-business-features",  "Business Features", Zap, canSee("/generic-business-features")),
         item("/generic-settings",           "Settings",          Cog, canSee("/generic-settings")),
+        // 554: a car dealership's own setup form.
+        ...(industry === "CarDealership"
+          ? [item("/generic-cars/settings", "Dealership settings", Car, canSee("/generic-cars/settings"))] : []),
       ]),
     },
     {

@@ -54,6 +54,8 @@ import {
 } from "@/components/generic/pharmacy/product-fields"
 import { getClothingItems, getClothingSettings, saveClothingDetails, type ClothingStockMode } from "@/lib/api/generic-clothing"
 import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
+import { CAR_PART_CATEGORIES, CAR_PART_UNITS, CarAddGuide } from "@/components/generic/cars/add-guide"
+import { getCars } from "@/lib/api/generic-cars"
 import {
   CLOTHING_CATEGORIES, CLOTHING_UNITS, ClothingProductFields, EMPTY_CLOTHING_FORM,
   clothingDetailsFrom, clothingFormFrom, clothingFormWords, newClothingForm, type ClothingForm,
@@ -231,7 +233,17 @@ export default function GenericProductsPage() {
       openNew()
     }
   }, [isClothing, newItemAsked]) // eslint-disable-line react-hooks/exhaustive-deps
-  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  // 553/554 Car dealership: cars are added through the car form; this form is for parts and accessories.
+  // A car's own item opens its car page instead of this form.
+  const isCar = industry === "CarDealership"
+  const [carOfProduct, setCarOfProduct] = useState<Record<number, number>>({})
+  useEffect(() => {
+    if (!isCar) return
+    getCars()
+      .then((cs) => setCarOfProduct(Object.fromEntries(cs.filter((c) => c.genericProductId).map((c) => [c.genericProductId!, c.genericCarVehicleId]))))
+      .catch(() => {})
+  }, [isCar])
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : isCar ? CAR_PART_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
   // 528 Clothing: the form's words and examples for clothes, shoes, kids' wear, accessories and bales.
   const cw = isClothing ? clothingFormWords(clothForm, form.unitOfMeasure) : null
 
@@ -248,7 +260,7 @@ export default function GenericProductsPage() {
     setEditingId(null)
     // A pharmacy sells by the tablet and every medicine tracks expiry.
     setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true }
-      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" } : EMPTY_FORM)
+      : isClothing || isCar ? { ...EMPTY_FORM, unitOfMeasure: "piece" } : EMPTY_FORM)
     setMedForm(EMPTY_MEDICINE_FORM)
     setClothForm(newClothingForm(clothMode))
     setClothStyleName(null)
@@ -265,6 +277,10 @@ export default function GenericProductsPage() {
    * the same item (that is a new batch on a purchase).
    */
   const openEdit = (p: GenericProduct, copy = false) => {
+    if (isCar && carOfProduct[p.genericProductId]) {
+      router.push(copy ? "/generic-cars/buy" : `/generic-cars/${carOfProduct[p.genericProductId]}`)
+      return
+    }
     setEditingId(copy ? null : p.genericProductId)
     setForm({
       productName: copy ? `${p.productName} (copy)` : p.productName,
@@ -542,8 +558,15 @@ export default function GenericProductsPage() {
                 can be added without switching to Services first. */}
             <div className="flex w-full gap-2 sm:w-auto">
               <Button onClick={() => { setTopTab("physical"); openNew() }} className="flex-1 sm:flex-none h-11 sm:h-10">
-                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isClothing ? "New single item" : "New item"}
+                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isClothing ? "New single item" : isCar ? "New part / accessory" : "New item"}
               </Button>
+              {/* 553 Car dealership: a car goes through the car form (chassis number, papers, purchase). */}
+              {isCar && (
+                <Button onClick={() => router.push("/generic-cars/buy")}
+                  className="flex-1 sm:flex-none h-11 sm:h-10 bg-indigo-600 hover:bg-indigo-700">
+                  <Plus className="h-4 w-4 mr-1" /> Add a car
+                </Button>
+              )}
               {/* 528 Clothing: one style in many sizes and colours at once. */}
               {isClothing && (
                 <Button variant="outline" onClick={() => router.push("/generic-clothing-styles?new=1")}
@@ -557,6 +580,13 @@ export default function GenericProductsPage() {
               </Button>
             </div>
           </div>
+
+          {/* 553 Car dealership: Add a car vs New part / accessory, explained once. */}
+          {isCar && (
+            <div className="mb-4">
+              <CarAddGuide onNewCar={() => router.push("/generic-cars/buy")} onNewPart={() => { setTopTab("physical"); openNew() }} />
+            </div>
+          )}
 
           {/* 528 Clothing: New style vs New item, explained once. */}
           {isClothing && (
@@ -657,7 +687,8 @@ export default function GenericProductsPage() {
               <Package className="h-12 w-12 mx-auto text-slate-300 mb-3" />
               <p className="font-medium text-slate-700">No items yet</p>
               <p className="text-sm mt-1">Create your first product, raw material, or supply item.</p>
-              <Button onClick={openNew} className="mt-4"><Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}</Button>
+              {isCar && <Button onClick={() => router.push("/generic-cars/buy")} className="mt-4 mr-2 bg-indigo-600 hover:bg-indigo-700"><Plus className="h-4 w-4 mr-1" /> Add a car</Button>}
+              <Button onClick={openNew} className="mt-4" variant={isCar ? "outline" : "default"}><Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isCar ? "New part / accessory" : "New item"}</Button>
             </CardContent></Card>
           ) : visibleRows.length === 0 ? (
             <Card><CardContent className="py-8 text-center text-slate-500">
@@ -774,7 +805,7 @@ export default function GenericProductsPage() {
             <DialogTitle className="flex items-center gap-2">
               {editingId != null
                 ? <><Pencil className="w-5 h-5 text-blue-600" /> {isPharmacy ? "Edit medicine / product" : cw ? `Edit ${cw.title}` : "Edit item"}</>
-                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : cw ? `New ${cw.title}` : "New item"}</>}
+                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : cw ? `New ${cw.title}` : isCar ? "New part / accessory" : "New item"}</>}
             </DialogTitle>
             <DialogDescription>
               {isPharmacy
@@ -881,7 +912,7 @@ export default function GenericProductsPage() {
               <FormField label={isPharmacy ? "Medicine / product name (as on the pack) *" : cw ? cw.nameLabel : "Item name *"} full={true}
                 hint={isPharmacy ? "Brand name and strength, so staff pick the right one at the till" : cw ? cw.nameHint : undefined}>
                 <Input value={form.productName} onChange={(e) => setForm((f) => ({ ...f, productName: e.target.value }))} maxLength={200}
-                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : cw ? cw.namePlaceholder : "e.g. Maize, Packaging Bags, Rice"} />
+                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : cw ? cw.namePlaceholder : isCar ? "e.g. Corolla front brake pads, Engine oil 5W-30 (4 L), Floor mats (set)" : "e.g. Maize, Packaging Bags, Rice"} />
               </FormField>
               <FormField label={isPharmacy ? "Item code (your own shelf code)" : cw ? cw.skuLabel : "SKU / Item code"}
                 hint={isPharmacy ? "Optional short code you use in the shop, e.g. PAN-500" : cw ? cw.skuHint : "Your own code for this item (optional)"}>
@@ -953,7 +984,9 @@ export default function GenericProductsPage() {
                       ? [...PHARMACY_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !PHARMACY_UNITS.includes(u.toLowerCase()))]
                       : isClothing
                         ? [...CLOTHING_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CLOTHING_UNITS.includes(u.toLowerCase()))]
-                        : unitOptions(form.unitOfMeasure)
+                        : isCar
+                          ? [...CAR_PART_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CAR_PART_UNITS.includes(u.toLowerCase()))]
+                          : unitOptions(form.unitOfMeasure)
                     ).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                   </SelectContent>
                 </Select>

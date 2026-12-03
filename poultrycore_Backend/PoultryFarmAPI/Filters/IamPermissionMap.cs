@@ -471,6 +471,15 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/clothing/settings"] = "~generic.setup",
             ["generic-company/clothing/bales"] = "generic.inventory",
             ["generic-company/clothing/report"] = "generic.inventory",
+            // Car dealership (553). Vehicles are read by the sale desk too, so reads are member-level
+            // ("~"); costs and the report sit with Inventory, sales and cheques with Sales (edit / void need it).
+            ["generic-company/cars/setup"] = "~generic.products",
+            ["generic-company/cars/settings"] = "~generic.setup",
+            ["generic-company/cars/vehicles"] = "~generic.products",
+            ["generic-company/cars/costs"] = "generic.inventory",
+            ["generic-company/cars/report"] = "generic.inventory",
+            ["generic-company/cars/sales"] = "generic.sales",
+            ["generic-company/cars/cheques"] = "generic.sales",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the

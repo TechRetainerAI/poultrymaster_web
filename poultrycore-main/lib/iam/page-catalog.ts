@@ -381,9 +381,9 @@ const GENERIC: PageDef[] = [
   pg("generic", "billing-runs", "Billing Runs", "Sales", "Billing & Subscriptions", ["/generic-billing-runs"], "always", { actions: CRUD }),
   pg("generic", "coupons", "Coupons", "Sales", "Billing & Subscriptions", ["/generic-coupons"], [S], { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "invoices", "Invoices", "Sales", "Sales", ["/generic-invoices", "/generic-invoice-documents"], [F, S, U], { actions: CRUD }),
-  pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions", "/generic-clothing-pos"], [S], { actions: ["create"], carry: "generic.sales.create" }),
-  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles"], "always", { actions: CRUD }),
-  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports"], "always", { actions: CRUD }),
+  pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions", "/generic-clothing-pos", "/generic-cars/sell"], [S], { actions: ["create"], carry: "generic.sales.create" }),
+  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles", "/generic-cars"], "always", { actions: CRUD }),
+  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports", "/generic-cars/buy", "/generic-cars/reports"], "always", { actions: CRUD }),
   pg("generic", "stock-adjustments", "Stock Adjustments", "Operations", "Catalog & Stock", ["/generic-stock-adjustments"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements"], "always", { actions: ["create"], carry: "generic.inventory.view" }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
@@ -428,7 +428,7 @@ const GENERIC: PageDef[] = [
     "reports-operations": ["/generic-reports/delivery-report"],
   }),
   pg("generic", "setup", "Business Profile, Features & Settings", "Setup", "Company",
-    ["/generic-setup", "/generic-business-features", "/generic-settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
+    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-cars/settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
 ]
 
 // =============================================================================
