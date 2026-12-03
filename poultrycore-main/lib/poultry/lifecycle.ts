@@ -25,7 +25,7 @@ export const CATEGORY_SUGGESTIONS = ["Vaccination", "Housing", "Health", "Feedin
 export const ACTION_TYPES: { value: LifecycleActionType; label: string; hint: string }[] = [
   { value: "FlockDetails", label: "Flock details", hint: "Opens the flock" },
   { value: "FlockTransfer", label: "Move house", hint: "Opens the flock, where its house is changed" },
-  { value: "MedicationCampaign", label: "Treatment records", hint: "Opens Health records to record a treatment" },
+  { value: "MedicationCampaign", label: "Vaccination / treatment", hint: "Opens the Vaccination Planner to record what was given" },
   { value: "Production", label: "Production record", hint: "Opens a new production record for the flock" },
   { value: "Closeout", label: "Flock closeout", hint: "Opens the flock's lifetime page, where it is closed" },
 ]
@@ -40,7 +40,9 @@ export function lifecycleActionHref(task: Pick<LifecycleTask, "actionType" | "fl
     case "FlockTransfer":
       return `/flocks/${task.flockId}`
     case "MedicationCampaign":
-      return "/health"
+      // 539: recorded as an administration from the planner, which also
+      // completes the task and takes the stock.
+      return "/poultry-medications?tab=planner"
     case "Production":
       return `/production-records/new?flockId=${task.flockId}`
     case "Closeout":

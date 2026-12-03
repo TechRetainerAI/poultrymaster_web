@@ -18,10 +18,10 @@ import type { BusinessTemplate } from "./template-labels"
  * purpose: it is the company's own choice, and "Restore recommended" must never
  * switch it off under a business that runs its contracts in it.
  */
-export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects">
+export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects" | "enablePartnerships">
 
 /** Every key the Business Features page can switch. */
-export type FeatureKey = ModuleKey | "enableProjects"
+export type FeatureKey = ModuleKey | "enableProjects" | "enablePartnerships"
 
 /** The full set of module defaults a template applies. */
 export type RecommendedModules = Record<ModuleKey, boolean>
@@ -123,6 +123,9 @@ export const FEATURE_CATALOG: FeatureInfo[] = [
   // Projects & Contracts (482)
   { key: "enableProjects",         label: "Projects & Contracts", description: "Manage multiple jobs, projects, and contracts within one company. Track purchases, expenses, inventory, payments, budgets, and profitability separately for each project.", group: "Projects & Contracts" },
 
+  // Partnership & Capital (545)
+  { key: "enablePartnerships",     label: "Partnership & Capital Management", description: "Manage business partners, capital contributions, withdrawals, profit-sharing agreements, individual partner accounts, and project-specific financial participation.", group: "Partnership & Capital" },
+
   // Employees & Payroll
   { key: "enableStaffPayments",    label: "Staff payments",     description: "Pay staff, contractors and commission-based workers",       group: "Employees & Payroll" },
 ]
@@ -131,6 +134,12 @@ export const FEATURE_CATALOG: FeatureInfo[] = [
 export const PROJECTS_OFF_WARNING =
   "Your projects, contracts and everything assigned to them are kept, and reports still show them. " +
   "New transactions can't be assigned to a project until you turn this back on."
+
+/** What turning Partnership & Capital off means, shown before it is saved. */
+export const PARTNERSHIPS_OFF_WARNING =
+  "Partners, their accounts, statements and history are kept and stay readable. " +
+  "No new contributions, withdrawals, allocations or distributions can be recorded until you turn this back on. " +
+  "Open drafts and approved-but-unpaid distributions must be finished or cancelled first."
 
 /** Group the feature catalog by group name, preserving order. */
 export function groupedFeatures(): { group: string; features: FeatureInfo[] }[] {

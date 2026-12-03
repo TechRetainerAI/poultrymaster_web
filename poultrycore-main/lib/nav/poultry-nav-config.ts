@@ -15,6 +15,7 @@
 
 import {
   Calculator,
+  Sprout,
   Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Bell, Bird, BookOpen, Box, Boxes,
   Building2, CreditCard, DollarSign, Egg, Factory, FileText, HelpCircle, History, Hourglass,
   Coins, HandCoins, ListTodo, Package, PackageMinus, Pill, Receipt, Scale, Settings, ShoppingCart, Truck, User, UserCog, Users,
@@ -207,6 +208,7 @@ function buildPoultryNavConfigUnfiltered(
           // Inventory above already cover.
           // { id: "supplies",       title: "Supplies",                  icon: ShoppingCart,  href: "/supplies" },
           { id: "health",         title: "Health Records",            icon: AlertTriangle, href: "/health" },
+          { id: "medications",    title: "Medications & Vaccinations", icon: Pill,         href: "/poultry-medications" },
           // Internal Use moved to Sales, Expenses & Money > Expenses. Stock
           // taken for the farm's own use is a COST, not a stock count -- it is
           // read beside the other outflows, not beside what is on the shelf.
@@ -526,6 +528,9 @@ function buildPoultryNavConfigUnfiltered(
           // produce, why, and the margin at a given price. A read model over
           // existing records; same readers as Profit & Loss.
           { id: "egg-cost-analyzer", title: "Egg Cost & Profit Analyzer", icon: Calculator, href: "/egg-cost-analyzer", visible: money("/egg-cost-analyzer") },
+          // Advanced Flock Costing (509): optional management costing per batch,
+          // beside the Standard P&L. Its own IAM resource.
+          { id: "advanced-flock-costing", title: "Advanced Flock Costing", icon: Sprout, href: "/poultry-advanced-costing", visible: permissions.can("poultry.advanced-costing.view") },
         ],
       },
     ],

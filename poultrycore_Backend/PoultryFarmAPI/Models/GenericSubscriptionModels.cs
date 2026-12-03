@@ -49,6 +49,7 @@ namespace PoultryFarmAPIWeb.Models
         public const string Tailor = "Tailor";
         public const string Laundry = "Laundry";
         public const string Pharmacy = "Pharmacy";
+        public const string Clothing = "Clothing";   // 528
         public const string Freelancer = "Freelancer";
     }
 
@@ -103,6 +104,12 @@ namespace PoultryFarmAPIWeb.Models
         /// Always true/false when read.
         /// </summary>
         public bool? EnableProjects { get; set; }
+        /// <summary>
+        /// 545: Partnership &amp; Capital. Null on a save means "leave it"; a value
+        /// is written through spgenericpartnership_setenabled, which logs the
+        /// change in the partner audit log. Switching off never deletes history.
+        /// </summary>
+        public bool? EnablePartnerships { get; set; }
     }
 
     /// <summary>

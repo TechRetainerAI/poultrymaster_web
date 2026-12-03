@@ -8,7 +8,10 @@
 //   - sell by the tablet, strip or box (each with its own price); stock goes down in tablets;
 //   - never sells more than the stock that has not expired;
 //   - a chemical shop cannot sell Class A or B medicines;
-//   - a Class A medicine needs a prescription record (patient, prescriber), saved with the sale.
+//   - 539: any line can be ticked "Prescribed" (a Class A medicine is ticked by itself); the
+//     prescription details (patient, prescriber, hospital…) are optional and saved with the sale;
+//   - 539: who a medicine is for (age, pregnancy, breastfeeding, warnings) on its tile, and an
+//     "about this medicine" panel (the i button).
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
@@ -19,7 +22,9 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { AlertTriangle, ClipboardList, Loader2, Minus, Plus, Printer, Search, ShoppingCart, Trash2 } from "lucide-react"
+import { AlertTriangle, ClipboardList, Info, Loader2, Minus, Plus, Printer, Search, ShoppingCart, Trash2 } from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox"
+import { MedicineInfoDialog, SafetyBadges } from "@/components/generic/pharmacy/safety"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { PharmacyShell } from "@/components/generic/pharmacy/pharmacy-shell"
@@ -36,7 +41,7 @@ import { describeQty, sellBlockReason, sellUnits, sellableStock } from "@/lib/ge
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
-type Line = { key: number; med: Medicine; unit: string; factor: number; qty: number; price: number; directions: string }
+type Line = { key: number; med: Medicine; unit: string; factor: number; qty: number; price: number; directions: string; prescribed: boolean }
 
 type Receipt = {
   saleId: number; receiptNumber: string; date: string; customer: string; paymentMethod: string
@@ -68,6 +73,7 @@ export default function PharmacyPosPage() {
   const [rx, setRx] = useState({ patientName: "", patientPhone: "", prescriberName: "", prescriberFacility: "", prescriptionRef: "", prescriptionDate: new Date().toISOString().slice(0, 10) })
   const [completing, setCompleting] = useState(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [infoFor, setInfoFor] = useState<Medicine | null>(null)
 
   const loadMeds = () => getMedicines().then((ms) => setMeds(ms.filter((m) => m.isActive)))
 
@@ -110,8 +116,11 @@ export default function PharmacyPosPage() {
     return out
   }, [inCart, meds])
 
-  const needsRx = lines.some((l) => l.med.isMedicine && l.med.medicineClass === "A")
-  const rxRequired = needsRx && settings.requirePrescriptionClassA
+  // 539: a prescription is kept when any line is ticked "Prescribed"; its details are optional.
+  const isClassA = (m: Medicine) => m.isMedicine && m.medicineClass === "A"
+  /** A Class A line stays ticked when the shop's setting says Class A is always sold as prescribed. */
+  const rxLocked = (m: Medicine) => isClassA(m) && settings.requirePrescriptionClassA
+  const needsRx = lines.some((l) => l.prescribed)
   const total = round2(lines.reduce((s, l) => s + l.qty * l.price, 0))
   const receivedNum = Number(received) || 0
   const change = payMethod === "Cash" ? round2(receivedNum - total) : 0
@@ -123,7 +132,7 @@ export default function PharmacyPosPage() {
     setLines((ls) => {
       const same = ls.find((l) => l.med.genericProductId === m.genericProductId && l.unit === u.unit)
       if (same) return ls.map((l) => (l === same ? { ...l, qty: l.qty + 1 } : l))
-      return [...ls, { key: nextKey.current++, med: m, unit: u.unit, factor: u.factor, qty: 1, price: u.price, directions: "" }]
+      return [...ls, { key: nextKey.current++, med: m, unit: u.unit, factor: u.factor, qty: 1, price: u.price, directions: "", prescribed: isClassA(m) }]
     })
     setSearch("")
     searchRef.current?.focus()
@@ -147,9 +156,6 @@ export default function PharmacyPosPage() {
     if (overStock.size > 0) { toast({ title: "Not enough stock that has not expired", description: "Lower the quantities shown in red.", variant: "destructive" }); return }
     const blocked = lines.find((l) => l.med.isMedicine && sellBlockReason(settings.shopType, l.med.medicineClass))
     if (blocked) { toast({ title: "Cannot sell this here", description: sellBlockReason(settings.shopType, blocked.med.medicineClass)!, variant: "destructive" }); return }
-    if (rxRequired && (!rx.patientName.trim() || !rx.prescriberName.trim())) {
-      toast({ title: "Prescription needed", description: "A Class A medicine is in the sale: enter the patient and the prescriber.", variant: "destructive" }); return
-    }
     const credit = payMethod === "Credit"
     if (credit && customerId === "walk-in") { toast({ title: "Choose the customer", description: "A credit sale must be on a customer's account.", variant: "destructive" }); return }
     if (!credit && !cashAccountId) { toast({ title: "Choose where the money goes", description: "Pick a cash account.", variant: "destructive" }); return }
@@ -191,7 +197,7 @@ export default function PharmacyPosPage() {
       await approveSale(sale.genericSaleId)
 
       let prescriptionId: number | null = null
-      if (needsRx && rx.patientName.trim() && rx.prescriberName.trim()) {
+      if (needsRx) {
         try {
           const r = await createPrescription({
             genericSaleId: sale.genericSaleId,
@@ -199,7 +205,7 @@ export default function PharmacyPosPage() {
             patientName: rx.patientName, patientPhone: rx.patientPhone || null,
             prescriberName: rx.prescriberName, prescriberFacility: rx.prescriberFacility || null,
             prescriptionRef: rx.prescriptionRef || null,
-            items: lines.filter((l) => l.med.medicineClass === "A").map((l) => ({
+            items: lines.filter((l) => l.prescribed).map((l) => ({
               genericProductId: l.med.genericProductId, medicineName: l.med.productName,
               quantity: l.qty * l.factor, unit: l.med.baseUnit, directions: l.directions || null,
             })),
@@ -226,7 +232,7 @@ export default function PharmacyPosPage() {
   }
 
   return (
-    <PharmacyShell title="Pharmacy till" subtitle={settings.shopType === "ChemicalShop" ? "Chemical shop: over-the-counter (Class C) medicines only" : "Sell medicines by the tablet, strip or box"} wide>
+    <PharmacyShell title="Pharmacy till / counter" subtitle={settings.shopType === "ChemicalShop" ? "Chemical shop: over-the-counter (Class C) medicines only" : "Sell medicines by the tablet, strip or box"} wide>
       {loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
       ) : (
@@ -248,6 +254,7 @@ export default function PharmacyPosPage() {
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2 max-h-[65vh] overflow-y-auto pr-1">
                   {results.map((m) => {
+                    const hasInfo = !!(m.description || m.ageGroup || m.pregnancy || m.breastfeeding || m.warnings)
                     const units = sellUnits(m)
                     const sellable = sellableStock(m)
                     const block = m.isMedicine ? sellBlockReason(settings.shopType, m.medicineClass) : null
@@ -260,6 +267,7 @@ export default function PharmacyPosPage() {
                           {m.isMedicine && <ClassBadge cls={m.medicineClass} />}
                         </div>
                         <div className="text-xs text-slate-500">{[m.genericName, m.strength, m.dosageForm].filter(Boolean).join(" · ")}</div>
+                        <SafetyBadges m={m} className="mt-1" />
                         <div className="mt-1 text-xs">
                           {units.map((u) => <span key={u.unit} className="mr-2 whitespace-nowrap">{u.unit} <strong>{fmt(u.price)}</strong></span>)}
                         </div>
@@ -268,6 +276,12 @@ export default function PharmacyPosPage() {
                           {m.expiredQty > 0 && <span className="text-rose-600"> · {describeQty(m.expiredQty, units)} expired</span>}
                         </div>
                         {block && <div className="mt-1 text-[11px] text-amber-700">Pharmacy only</div>}
+                        <span role="button" tabIndex={0} title="About this medicine"
+                          onClick={(e) => { e.stopPropagation(); setInfoFor(m) }}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); e.preventDefault(); setInfoFor(m) } }}
+                          className={`mt-1 inline-flex items-center gap-1 rounded px-1 text-[11px] ${hasInfo ? "text-sky-700 hover:bg-sky-50" : "text-slate-400 hover:bg-slate-50"}`}>
+                          <Info className="h-3 w-3" /> About
+                        </span>
                       </button>
                     )
                   })}
@@ -291,6 +305,7 @@ export default function PharmacyPosPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-medium leading-tight">{l.med.productName}</div>
+                          <SafetyBadges m={l.med} className="mt-0.5" />
                           {over && (
                             <div className="flex items-center gap-1 text-xs text-rose-600">
                               <AlertTriangle className="h-3 w-3" /> Only {describeQty(sellableStock(l.med), units)} can be sold
@@ -316,8 +331,13 @@ export default function PharmacyPosPage() {
                         <NumberInput className="h-8 text-right" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: Number(e.target.value) || 0 })} title="Price each" />
                         <div className="w-20 text-right font-medium">{fmt(l.qty * l.price)}</div>
                       </div>
-                      {l.med.medicineClass === "A" && (
-                        <Input className="mt-1 h-8 text-xs" placeholder="Directions, e.g. 1 tablet 3 times a day for 5 days" value={l.directions}
+                      <label className={`mt-1.5 flex items-center gap-2 text-xs ${rxLocked(l.med) ? "text-slate-500" : "cursor-pointer text-slate-700"}`}>
+                        <Checkbox checked={l.prescribed} disabled={rxLocked(l.med)}
+                          onCheckedChange={(v) => setLine(l.key, { prescribed: v === true })} />
+                        Prescribed{rxLocked(l.med) ? " (prescription-only medicine)" : ""}
+                      </label>
+                      {l.prescribed && (
+                        <Input className="mt-1 h-8 text-xs" placeholder="Directions (optional), e.g. 1 tablet 3 times a day for 5 days" value={l.directions}
                           onChange={(e) => setLine(l.key, { directions: e.target.value })} />
                       )}
                     </div>
@@ -332,13 +352,16 @@ export default function PharmacyPosPage() {
             {needsRx && (
               <Card className="border-rose-200">
                 <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-base"><ClipboardList className="h-4 w-4" /> Prescription {rxRequired ? "(required)" : "(optional)"}</CardTitle>
-                  <p className="text-xs text-slate-500">A prescription-only (Class A) medicine is in this sale.</p>
+                  <CardTitle className="flex items-center gap-2 text-base"><ClipboardList className="h-4 w-4" /> Prescription</CardTitle>
+                  <p className="text-xs text-slate-500">
+                    Marked as prescribed: {lines.filter((l) => l.prescribed).map((l) => l.med.productName).join(", ")}.
+                    Fill in what you know; every field may be left blank. It is saved with the sale (Pharmacy → Prescriptions).
+                  </p>
                 </CardHeader>
                 <CardContent className="grid gap-2 p-3 pt-0 sm:grid-cols-2">
-                  <div><Label className="text-xs">Patient name {rxRequired && "*"}</Label><Input value={rx.patientName} maxLength={200} onChange={(e) => setRx((r) => ({ ...r, patientName: e.target.value }))} /></div>
+                  <div><Label className="text-xs">Patient name</Label><Input value={rx.patientName} maxLength={200} onChange={(e) => setRx((r) => ({ ...r, patientName: e.target.value }))} /></div>
                   <div><Label className="text-xs">Patient phone</Label><Input value={rx.patientPhone} maxLength={40} onChange={(e) => setRx((r) => ({ ...r, patientPhone: e.target.value }))} /></div>
-                  <div><Label className="text-xs">Prescriber (doctor) {rxRequired && "*"}</Label><Input value={rx.prescriberName} maxLength={200} onChange={(e) => setRx((r) => ({ ...r, prescriberName: e.target.value }))} /></div>
+                  <div><Label className="text-xs">Prescriber (doctor)</Label><Input value={rx.prescriberName} maxLength={200} onChange={(e) => setRx((r) => ({ ...r, prescriberName: e.target.value }))} /></div>
                   <div><Label className="text-xs">Hospital / clinic</Label><Input value={rx.prescriberFacility} maxLength={200} onChange={(e) => setRx((r) => ({ ...r, prescriberFacility: e.target.value }))} /></div>
                   <div><Label className="text-xs">Prescription no.</Label><Input value={rx.prescriptionRef} maxLength={80} onChange={(e) => setRx((r) => ({ ...r, prescriptionRef: e.target.value }))} /></div>
                   <div><Label className="text-xs">Prescription date</Label><Input type="date" value={rx.prescriptionDate} onChange={(e) => setRx((r) => ({ ...r, prescriptionDate: e.target.value }))} /></div>
@@ -422,6 +445,7 @@ export default function PharmacyPosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <MedicineInfoDialog m={infoFor} onClose={() => setInfoFor(null)} />
     </PharmacyShell>
   )
 }

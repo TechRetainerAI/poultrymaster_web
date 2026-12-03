@@ -24,6 +24,7 @@ import {
   Loader2, Package, Plus, Pencil, Trash2, ArrowLeft, ShoppingCart,
   Factory, Users, Eye, ChevronDown, ChevronUp, X, ImageIcon, Upload,
   Wrench, Search,
+  Copy,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -51,6 +52,12 @@ import {
   EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
   medicineFormFrom, medicineFormProblems, medicineInputFrom, type MedicineForm,
 } from "@/components/generic/pharmacy/product-fields"
+import { getClothingItems, getClothingSettings, saveClothingDetails, type ClothingStockMode } from "@/lib/api/generic-clothing"
+import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
+import {
+  CLOTHING_CATEGORIES, CLOTHING_UNITS, ClothingProductFields, EMPTY_CLOTHING_FORM,
+  clothingDetailsFrom, clothingFormFrom, clothingFormWords, newClothingForm, type ClothingForm,
+} from "@/components/generic/clothing/product-fields"
 
 // =============================================================================
 // Helpers
@@ -144,6 +151,13 @@ const DEFAULT_PRODUCT_CATEGORIES = [
   "Kitchenware", "Furniture", "Auto Parts", "Agricultural Inputs", "Raw Materials",
   "Packaging", "Spare Parts", "Other",
 ]
+const HARDWARE_CATEGORIES = [
+  "Building Materials", "Cement & Concrete", "Iron Rods & Steel", "Roofing & Ceiling",
+  "Plumbing Supplies", "Electrical Supplies", "Paint & Finishes", "Tiles & Flooring",
+  "Nails, Screws & Fasteners", "Tools & Equipment", "Doors & Windows", "Wood & Timber",
+  "Glass & Mirrors", "Safety & Protective Gear", "Adhesives & Sealants", "Pipes & Fittings",
+  "Sand, Gravel & Aggregates", "Other",
+]
 const DEFAULT_OPTION_PREFIX = "__default__:"
 
 
@@ -208,7 +222,27 @@ export default function GenericProductsPage() {
   useEffect(() => {
     if (isPharmacy) getPharmacySettings().then((s) => setShopType(s.shopType)).catch(() => {})
   }, [isPharmacy])
-  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  // Hardware: a hardware shop gets its own category list and default unit.
+  const isHardware = industry === "HardwareShop"
+  // 528 Clothing: a clothing shop's form adds department, grade, size, colour and the bale switch.
+  const isClothing = industry === "Clothing"
+  const [clothForm, setClothForm] = useState<ClothingForm>(EMPTY_CLOTHING_FORM)
+  const [clothStyleName, setClothStyleName] = useState<string | null>(null)
+  const [clothMode, setClothMode] = useState<ClothingStockMode>("Both")
+  useEffect(() => {
+    if (isClothing) getClothingSettings().then((s) => setClothMode(s.stockMode)).catch(() => {})
+  }, [isClothing])
+  // Styles & sizes → "New item" opens the New item form here (?new=item), once the business type is known.
+  const [newItemAsked, setNewItemAsked] = useState(false)
+  useEffect(() => {
+    if (!newItemAsked && isClothing && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "item") {
+      setNewItemAsked(true)
+      openNew()
+    }
+  }, [isClothing, newItemAsked]) // eslint-disable-line react-hooks/exhaustive-deps
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : isHardware ? HARDWARE_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  // 528 Clothing: the form's words and examples for clothes, shoes, kids' wear, accessories and bales.
+  const cw = isClothing ? clothingFormWords(clothForm, form.unitOfMeasure) : null
 
   // Save a sales unit to the company's unit list (if not already there) so it is offered next time.
   const addSalesUnitToList = async (name: string) => {
@@ -222,20 +256,30 @@ export default function GenericProductsPage() {
   const openNew = () => {
     setEditingId(null)
     // A pharmacy sells by the tablet and every medicine tracks expiry.
-    setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true } : EMPTY_FORM)
+    setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true }
+      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" }
+      : isHardware ? { ...EMPTY_FORM, unitOfMeasure: "Piece" } : EMPTY_FORM)
     setMedForm(EMPTY_MEDICINE_FORM)
+    setClothForm(newClothingForm(clothMode))
+    setClothStyleName(null)
     setConversions([])
     setShowAdvanced(false)
     setFormTab("details")
     setOpen(true)
   }
 
-  const openEdit = (p: GenericProduct) => {
-    setEditingId(p.genericProductId)
+  /**
+   * Edit an item, or (copy = true) open the New item form filled in from it: same details, prices,
+   * category and (pharmacy) medicine details, packs and who it is for, but a new name, no codes, no
+   * stock and no batch. For a similar item (another strength or brand), NOT for a new delivery of
+   * the same item (that is a new batch on a purchase).
+   */
+  const openEdit = (p: GenericProduct, copy = false) => {
+    setEditingId(copy ? null : p.genericProductId)
     setForm({
-      productName: p.productName,
-      sku: p.sku ?? "",
-      barcode: p.barcode ?? "",
+      productName: copy ? `${p.productName} (copy)` : p.productName,
+      sku: copy ? "" : p.sku ?? "",
+      barcode: copy ? "" : p.barcode ?? "",
       description: p.description ?? "",
       unitOfMeasure: p.unitOfMeasure ?? "",
       purchaseUnit: p.purchaseUnit ?? "",
@@ -244,12 +288,12 @@ export default function GenericProductsPage() {
       sellingPrice: String(p.sellingPrice),
       wholesalePrice: p.wholesalePrice != null ? String(p.wholesalePrice) : "",
       retailPrice: p.retailPrice != null ? String(p.retailPrice) : "",
-      openingStock: String(p.openingStock),
+      openingStock: copy ? "0" : String(p.openingStock),
       minimumStockAlert: String(p.minimumStockAlert),
       trackInventory: p.trackInventory,
       trackExpiry: p.trackExpiry ?? false,
-      expiryDate: p.expiryDate ? p.expiryDate.slice(0, 10) : "",
-      isActive: p.isActive,
+      expiryDate: !copy && p.expiryDate ? p.expiryDate.slice(0, 10) : "",
+      isActive: copy ? true : p.isActive,
       notes: p.notes ?? "",
       categoryId: p.genericProductCategoryId ? String(p.genericProductCategoryId) : "",
       canSell: p.canSell ?? (p.itemType !== "SupplyItem"),
@@ -259,14 +303,32 @@ export default function GenericProductsPage() {
     })
     setShowAdvanced(false)
     setFormTab("details")
-    getUomConversions(p.genericProductId).then(setConversions).catch(() => setConversions([]))
+    if (copy) setConversions([])
+    else getUomConversions(p.genericProductId).then(setConversions).catch(() => setConversions([]))
     setMedForm(EMPTY_MEDICINE_FORM)
     if (isPharmacy) {
       getMedicines()
         .then((ms) => setMedForm(medicineFormFrom(ms.find((m) => m.genericProductId === p.genericProductId && m.isMedicine))))
         .catch(() => {})
     }
+    setClothForm(EMPTY_CLOTHING_FORM)
+    setClothStyleName(null)
+    if (isClothing) {
+      getClothingItems()
+        .then((items) => {
+          const it = items.find((x) => x.genericProductId === p.genericProductId)
+          setClothForm(clothingFormFrom(it))
+          setClothStyleName(copy ? null : it?.styleName ?? null)
+        })
+        .catch(() => {})
+    }
     setOpen(true)
+    if (copy) {
+      toast({
+        title: `Copy of “${p.productName}”`,
+        description: "Change the name (and strength, prices…), then save. It starts with no stock. A new delivery of the same item is a new batch on a purchase, not a copy.",
+      })
+    }
   }
 
   const addConversion = async () => {
@@ -449,6 +511,14 @@ export default function GenericProductsPage() {
           toast({ title: "Item saved, but its medicine details were not", description: `${e?.message ?? e}. Open it again, or use Pharmacy → Medicines.`, variant: "destructive" })
         }
       }
+      // 528 Clothing: the clothing details (department, grade, size, colour, bale).
+      if (isClothing && productId != null) {
+        try {
+          await saveClothingDetails(productId, clothingDetailsFrom(clothForm))
+        } catch (e: any) {
+          toast({ title: "Item saved, but its clothing details were not", description: `${e?.message ?? e}. Open it again to retry.`, variant: "destructive" })
+        }
+      }
       setOpen(false)
       setForm(EMPTY_FORM)
       setEditingId(null)
@@ -482,14 +552,29 @@ export default function GenericProductsPage() {
                 can be added without switching to Services first. */}
             <div className="flex w-full gap-2 sm:w-auto">
               <Button onClick={() => { setTopTab("physical"); openNew() }} className="flex-1 sm:flex-none h-11 sm:h-10">
-                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}
+                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isClothing ? "New single item" : "New item"}
               </Button>
+              {/* 528 Clothing: one style in many sizes and colours at once. */}
+              {isClothing && (
+                <Button variant="outline" onClick={() => router.push("/generic-clothing-styles?new=1")}
+                  className="flex-1 sm:flex-none h-11 sm:h-10 border-indigo-300 text-indigo-700">
+                  <Plus className="h-4 w-4 mr-1" /> New style (sizes × colours)
+                </Button>
+              )}
               <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
                 className="flex-1 sm:flex-none h-11 sm:h-10">
                 <Wrench className="h-4 w-4 mr-1" /> New service
               </Button>
             </div>
           </div>
+
+          {/* 528 Clothing: New style vs New item, explained once. */}
+          {isClothing && (
+            <div className="mb-4">
+              <ClothingAddGuide onNewStyle={() => router.push("/generic-clothing-styles?new=1")}
+                onNewItem={() => { setTopTab("physical"); openNew() }} />
+            </div>
+          )}
 
           {/* Top-level tabs: Physical Items | Services */}
           <div className="flex gap-2 mb-4">
@@ -621,6 +706,9 @@ export default function GenericProductsPage() {
                       <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEdit(p)}>
                         <Pencil className="h-4 w-4 mr-1" /> Edit
                       </Button>
+                      <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEdit(p, true)}>
+                        <Copy className="h-4 w-4 mr-1" /> Copy
+                      </Button>
                       <Button size="sm" variant="outline" className="flex-1 h-10 text-red-600 border-red-200" onClick={() => setDeleteTarget(p)}>
                         <Trash2 className="h-4 w-4 mr-1" /> Delete
                       </Button>
@@ -668,6 +756,7 @@ export default function GenericProductsPage() {
                               </TableCell>
                               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>
+                                <Button size="sm" variant="ghost" onClick={() => openEdit(p, true)} title="Copy: a new item filled in from this one (no stock)"><Copy className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} title="Delete"><Trash2 className="h-4 w-4 text-red-500" /></Button>
                               </TableCell>
                             </TableRow>
@@ -694,12 +783,14 @@ export default function GenericProductsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {editingId != null
-                ? <><Pencil className="w-5 h-5 text-blue-600" /> {isPharmacy ? "Edit medicine / product" : "Edit item"}</>
-                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : "New item"}</>}
+                ? <><Pencil className="w-5 h-5 text-blue-600" /> {isPharmacy ? "Edit medicine / product" : cw ? `Edit ${cw.title}` : "Edit item"}</>
+                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : cw ? `New ${cw.title}` : "New item"}</>}
             </DialogTitle>
             <DialogDescription>
               {isPharmacy
                 ? "Name it as it appears on the pack, set the price of one tablet (or bottle, tube…), its class and packs, and the batch and expiry of the stock you have."
+                : isClothing && editingId == null
+                  ? "One single item: one size and colour (or no size, like a belt), or a bale you buy whole (switch on “This is a bale” below). For one design in several sizes or colours, use “New style” instead."
                 : editingId != null
                   ? "Update item details and purposes."
                   : "Create a product, raw material, or supply item. Select what it will be used for."}
@@ -779,10 +870,12 @@ export default function GenericProductsPage() {
                   <input type="checkbox" checked={form.canSell} onChange={(e) => setForm((f) => ({ ...f, canSell: e.target.checked }))} className="h-3 w-3 rounded border-slate-300 text-blue-600" />
                   <ShoppingCart className="h-3 w-3" /> Sell to Customers
                 </label>
+                {!isClothing && (
                 <label className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${form.canUseInProduction ? "border-amber-300 bg-amber-50 text-amber-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
                   <input type="checkbox" checked={form.canUseInProduction} onChange={(e) => setForm((f) => ({ ...f, canUseInProduction: e.target.checked }))} className="h-3 w-3 rounded border-slate-300 text-amber-600" />
                   <Factory className="h-3 w-3" /> Raw Materials (used in Production)
                 </label>
+                )}
                 <label className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${form.canUseInternally ? "border-purple-300 bg-purple-50 text-purple-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
                   <input type="checkbox" checked={form.canUseInternally} onChange={(e) => setForm((f) => ({ ...f, canUseInternally: e.target.checked }))} className="h-3 w-3 rounded border-slate-300 text-purple-600" />
                   <Users className="h-3 w-3" /> Use Internally
@@ -795,23 +888,23 @@ export default function GenericProductsPage() {
 
             {/* Basic Details */}
             <FormSection title="Basic Details" color="indigo">
-              <FormField label={isPharmacy ? "Medicine / product name (as on the pack) *" : "Item name *"} full={true}
-                hint={isPharmacy ? "Brand name and strength, so staff pick the right one at the till" : undefined}>
+              <FormField label={isPharmacy ? "Medicine / product name (as on the pack) *" : cw ? cw.nameLabel : "Item name *"} full={true}
+                hint={isPharmacy ? "Brand name and strength, so staff pick the right one at the till" : cw ? cw.nameHint : undefined}>
                 <Input value={form.productName} onChange={(e) => setForm((f) => ({ ...f, productName: e.target.value }))} maxLength={200}
-                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : "e.g. Maize, Packaging Bags, Rice"} />
+                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : cw ? cw.namePlaceholder : "e.g. Maize, Packaging Bags, Rice"} />
               </FormField>
-              <FormField label={isPharmacy ? "Item code (your own shelf code)" : "SKU / Item code"}
-                hint={isPharmacy ? "Optional short code you use in the shop, e.g. PAN-500" : "Your own code for this item (optional)"}>
+              <FormField label={isPharmacy ? "Item code (your own shelf code)" : cw ? cw.skuLabel : "SKU / Item code"}
+                hint={isPharmacy ? "Optional short code you use in the shop, e.g. PAN-500" : cw ? cw.skuHint : "Your own code for this item (optional)"}>
                 <Input value={form.sku} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} maxLength={60}
-                  placeholder={isPharmacy ? "e.g. PAN-500" : undefined} />
+                  placeholder={isPharmacy ? "e.g. PAN-500" : cw ? cw.skuPlaceholder : undefined} />
               </FormField>
-              <FormField label="Barcode" hint={isPharmacy ? "Scan the barcode on the pack; the till finds the medicine by it" : undefined}>
+              <FormField label="Barcode" hint={isPharmacy ? "Scan the barcode on the pack; the till finds the medicine by it" : cw ? cw.barcodeHint : undefined}>
                 <Input value={form.barcode} onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))} maxLength={60}
-                  placeholder={isPharmacy ? "Scan or type the pack barcode" : undefined} />
+                  placeholder={isPharmacy ? "Scan or type the pack barcode" : cw ? cw.barcodePlaceholder : undefined} />
               </FormField>
-              <FormField label={isPharmacy ? "What it is for / notes for staff" : "Description"} full>
+              <FormField label={isPharmacy ? "What it is for / notes for staff" : cw ? cw.descLabel : "Description"} full>
                 <Textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                  placeholder={isPharmacy ? "e.g. For pain and fever. Adults: 2 tablets every 6 hours. Not for children under 12." : "Describe this item (optional)"} />
+                  placeholder={isPharmacy ? "e.g. For pain and fever. Adults: 2 tablets every 6 hours. Not for children under 12." : cw ? cw.descPlaceholder : "Describe this item (optional)"} />
               </FormField>
               <FormField label="Category">
                 <Select value={form.categoryId || "__none__"} onValueChange={async (v) => {
@@ -859,16 +952,18 @@ export default function GenericProductsPage() {
                   </Button>
                 </div>
               </FormField>
-              <FormField label={isPharmacy ? "Smallest unit you sell *" : "Base stock unit"}
-                hint={isPharmacy ? "Tablet, capsule, bottle, tube, sachet… Stock is counted in this unit" : "Pick from the list or type a custom unit below"}>
+              <FormField label={isPharmacy ? "Smallest unit you sell *" : cw ? cw.unitLabel : "Base stock unit"}
+                hint={isPharmacy ? "Tablet, capsule, bottle, tube, sachet… Stock is counted in this unit" : cw ? cw.unitHint : "Pick from the list or type a custom unit below"}>
                 <Select value={form.unitOfMeasure || "__none__"} onValueChange={(v) => { setForm((f) => ({ ...f, unitOfMeasure: v === "__none__" ? "" : v })); setUnitSearch("") }}>
-                  <SelectTrigger><SelectValue placeholder={isPharmacy ? "e.g. tablet" : "e.g. kg, piece, litre"} /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={isPharmacy ? "e.g. tablet" : cw ? cw.unitPlaceholder : "e.g. kg, piece, litre"} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">— None —</SelectItem>
                     {/* The same unit list as the poultry side (lib/units.ts); a pharmacy's units first. */}
                     {(isPharmacy
                       ? [...PHARMACY_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !PHARMACY_UNITS.includes(u.toLowerCase()))]
-                      : unitOptions(form.unitOfMeasure)
+                      : isClothing
+                        ? [...CLOTHING_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CLOTHING_UNITS.includes(u.toLowerCase()))]
+                        : unitOptions(form.unitOfMeasure)
                     ).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -896,10 +991,21 @@ export default function GenericProductsPage() {
               </FormField>
             </FormSection>
 
+            {/* 528 Clothing: department, grade, size, colour, lowest price, bale switch */}
+            {isClothing && form.canSell && (
+              <ClothingProductFields
+                value={clothForm}
+                onChange={(patch) => setClothForm((c) => ({ ...c, ...patch }))}
+                onUnit={(u) => setForm((f) => ({ ...f, unitOfMeasure: u }))}
+                stockMode={clothMode}
+                editingStyleName={clothStyleName}
+              />
+            )}
+
             {/* Dynamic: Sale settings */}
             {form.canSell && (
               <FormSection title="Sale Settings" color="blue">
-                <FormField label={isPharmacy ? `Price of one ${form.unitOfMeasure || "unit"} *` : "Selling price *"}>
+                <FormField label={isPharmacy ? `Price of one ${form.unitOfMeasure || "unit"} *` : cw ? cw.priceLabel : "Selling price *"}>
                   <NumberInput step="0.01" min="0" value={form.sellingPrice} onChange={(e) => setForm((f) => ({ ...f, sellingPrice: e.target.value }))} />
                 </FormField>
                 <FormField label="Sales unit" hint="Unit used when selling (optional, defaults to base unit)">
@@ -938,7 +1044,7 @@ export default function GenericProductsPage() {
             {form.canUseInProduction && (
               <FormSection title="Production Settings" color="amber">
                 <FormField label="Purchase / consumption unit" hint="Unit used when purchasing or consuming in production (optional)">
-                  <Input value={form.purchaseUnit} onChange={(e) => setForm((f) => ({ ...f, purchaseUnit: e.target.value }))} maxLength={50} placeholder="e.g. bag" />
+                  <Input value={form.purchaseUnit} onChange={(e) => setForm((f) => ({ ...f, purchaseUnit: e.target.value }))} maxLength={50} placeholder={cw ? cw.purchaseUnitPlaceholder : "e.g. bag"} />
                 </FormField>
                 <p className="text-xs text-slate-500 col-span-full">Production workflows will be configured in later phases.</p>
               </FormSection>
@@ -948,22 +1054,22 @@ export default function GenericProductsPage() {
             {form.canUseInternally && !form.canUseInProduction && (
               <FormSection title="Internal Use Settings" color="purple">
                 <FormField label="Purchase / consumption unit" hint="Unit used when purchasing or consuming internally (optional)">
-                  <Input value={form.purchaseUnit} onChange={(e) => setForm((f) => ({ ...f, purchaseUnit: e.target.value }))} maxLength={50} placeholder="e.g. bag" />
+                  <Input value={form.purchaseUnit} onChange={(e) => setForm((f) => ({ ...f, purchaseUnit: e.target.value }))} maxLength={50} placeholder={cw ? cw.purchaseUnitPlaceholder : "e.g. bag"} />
                 </FormField>
               </FormSection>
             )}
 
             {/* Pricing (cost always shown) */}
             <FormSection title="Cost & Inventory" color="amber">
-              <FormField label="Cost price *">
+              <FormField label={cw ? cw.costLabel : "Cost price *"}>
                 <NumberInput step="0.01" min="0" value={form.costPrice} onChange={(e) => setForm((f) => ({ ...f, costPrice: e.target.value }))} />
               </FormField>
               {/* Opening stock is set once, when the item is created (it posts the
                   "Opening stock" movement); the update call has no opening-stock
                   field. So on edit it is shown as saved, read-only. */}
               <FormField
-                label="Opening stock"
-                hint={editingId ? "Set when the item was created. To change the stock, use Adjust Stock on Inventory." : undefined}
+                label={cw ? cw.openingLabel : "Opening stock"}
+                hint={editingId ? "Set when the item was created. To change the stock, use Adjust Stock on Inventory." : cw ? cw.openingHint : undefined}
               >
                 <NumberInput
                   step="0.01" min="0" value={form.openingStock}
@@ -971,7 +1077,7 @@ export default function GenericProductsPage() {
                   onChange={(e) => setForm((f) => ({ ...f, openingStock: e.target.value }))}
                 />
               </FormField>
-              <FormField label="Low-stock alert at">
+              <FormField label={cw ? cw.alertLabel : "Low-stock alert at"} hint={cw ? cw.alertHint : undefined}>
                 <NumberInput step="0.01" min="0" value={form.minimumStockAlert} onChange={(e) => setForm((f) => ({ ...f, minimumStockAlert: e.target.value }))} />
               </FormField>
             </FormSection>
@@ -988,6 +1094,7 @@ export default function GenericProductsPage() {
                 shopType={shopType}
               />
             )}
+
 
             {/* Advanced (collapsible) */}
             <div>
@@ -1047,15 +1154,15 @@ export default function GenericProductsPage() {
                       <div className="flex gap-2 items-end">
                         <div className="flex-1">
                           <Label className="text-xs">From</Label>
-                          <Input value={newConv.fromUnit} maxLength={50} onChange={(e) => setNewConv((p) => ({ ...p, fromUnit: e.target.value }))} placeholder="e.g. basket" />
+                          <Input value={newConv.fromUnit} maxLength={50} onChange={(e) => setNewConv((p) => ({ ...p, fromUnit: e.target.value }))} placeholder={cw ? cw.convFrom : "e.g. basket"} />
                         </div>
                         <div className="flex-1">
                           <Label className="text-xs">To</Label>
-                          <Input value={newConv.toUnit} maxLength={50} onChange={(e) => setNewConv((p) => ({ ...p, toUnit: e.target.value }))} placeholder="e.g. tuber" />
+                          <Input value={newConv.toUnit} maxLength={50} onChange={(e) => setNewConv((p) => ({ ...p, toUnit: e.target.value }))} placeholder={cw ? cw.convTo : "e.g. tuber"} />
                         </div>
                         <div className="w-24">
                           <Label className="text-xs">Factor</Label>
-                          <NumberInput step="0.01" min="0" value={newConv.factor} onChange={(e) => setNewConv((p) => ({ ...p, factor: e.target.value }))} placeholder="20" />
+                          <NumberInput step="0.01" min="0" value={newConv.factor} onChange={(e) => setNewConv((p) => ({ ...p, factor: e.target.value }))} placeholder={cw ? cw.convFactor : "20"} />
                         </div>
                         <Button type="button" variant="outline" size="sm" onClick={addConversion} className="shrink-0">
                           <Plus className="h-3.5 w-3.5" />

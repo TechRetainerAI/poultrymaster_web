@@ -119,6 +119,9 @@ namespace PoultryFarmAPIWeb.Filters
             // 481. Egg Cost & Profit Analyzer: the same right as Profit & Loss.
             // Its costing-assumption writes are additionally [SetupAdminOnly].
             ["poultry/egg-cost"] = "poultry.egg-cost-analyzer",
+            // Advanced Flock Costing (Enock 509-514): one page key; approve / reverse
+            // route words resolve to .approve (reverse falls back to approve).
+            ["poultry/advanced-costing"] = "poultry.advanced-costing",
             ["poultry/cash-accounts"] = "poultry.cash",
             // 255 gave these three their own resources. They all rode on
             // poultry.cash until then, which meant anyone who could SEE cash
@@ -195,6 +198,13 @@ namespace PoultryFarmAPIWeb.Filters
             // cancel. Reversal is checked explicitly against .delete in the
             // controller.
             ["poultry/treatment-campaigns"] = "poultry.treatment-campaigns",
+            // 538/539. Medications & Vaccinations: view = stock, lots,
+            // administrations, planner, reports; create = record an
+            // administration / dispose of a lot; edit = lot details and status,
+            // settings, planned product. Reversal is checked explicitly against
+            // .delete in the controller. Buying medicine stays on the purchase
+            // routes and their own permission.
+            ["poultry/medications"] = "poultry.medication",
             // 400. Weigh-ins are a daily flock record, like production records,
             // and are kept by the same people. GET view, POST create, PUT edit,
             // DELETE delete (soft, with a reason).
@@ -434,6 +444,20 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/recurring-expenses"] = "generic.recurring-expenses",
             ["generic-company/staff-payments"] = "generic.payroll",
             ["generic-company/owner-entries"] = "generic.owner-money",
+            // 545-549: Partners & Capital. Each area has its own key; the
+            // action comes from the route word (approve/post, reverse/void,
+            // export) or the verb, like everywhere else.
+            ["generic-company/partners"] = "generic.partners",
+            ["generic-company/partner-balances"] = "generic.partner-balances",
+            ["generic-company/partner-statements"] = "generic.partner-statements",
+            ["generic-company/partner-agreements"] = "generic.partner-agreements",
+            ["generic-company/partner-capital"] = "generic.partner-capital",
+            ["generic-company/partner-allocations"] = "generic.partner-allocations",
+            ["generic-company/partner-distributions"] = "generic.partner-distributions",
+            ["generic-company/partner-loans"] = "generic.partner-loans",
+            ["generic-company/partner-projects"] = "generic.partner-projects",
+            ["generic-company/partnership-settings"] = "generic.partnership-settings",
+            ["generic-company/partner-reports"] = "generic.reports-partnership",
             // 482: Projects & Contracts. Longest prefix wins, so the sub-routes
             // below beat the bare register entry.
             ["generic-company/projects"] = "generic.projects",
@@ -448,6 +472,22 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/module-settings"] = "~generic.setup",
             ["generic-company/business-settings"] = "~generic.setup",
             ["generic-company/business-template"] = "~generic.setup",
+            // Pharmacy (515/538-540) and Clothing (528): keys follow where the pages sit in
+            // lib/iam/page-catalog.ts. Medicines, clothing items/styles and the shop settings are
+            // "~": the till / counter (generic.pos) reads them, so reads are member-level while
+            // changes need Products & Services / Setup (the controllers also keep SetupAdminOnly on
+            // settings, item details and styles).
+            ["generic-company/pharmacy/medicines"] = "~generic.products",
+            ["generic-company/pharmacy/settings"] = "~generic.setup",
+            ["generic-company/pharmacy/batches"] = "generic.inventory",
+            ["generic-company/pharmacy/purchases"] = "generic.inventory",
+            ["generic-company/pharmacy/report"] = "generic.inventory",
+            ["generic-company/pharmacy/prescriptions"] = "generic.pos",
+            ["generic-company/clothing/items"] = "~generic.products",
+            ["generic-company/clothing/styles"] = "~generic.products",
+            ["generic-company/clothing/settings"] = "~generic.setup",
+            ["generic-company/clothing/bales"] = "generic.inventory",
+            ["generic-company/clothing/report"] = "generic.inventory",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the
@@ -697,6 +737,9 @@ namespace PoultryFarmAPIWeb.Filters
             var module = key[..dot];
             var rest = key[(dot + 1)..];
             if (rest == "payments.create") yield return $"{module}.customer-balances.create";
+            // 541. Flock Health & Medicine Report reads the medications API
+            // (reads only): holding the report is enough to view its data.
+            else if (rest == "medication.view") yield return $"{module}.health-report.view";
             else if (rest == "supplier-payments.create") yield return $"{module}.supplier-balances.create";
         }
 

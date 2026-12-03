@@ -116,6 +116,7 @@ namespace PoultryFarmAPIWeb.Business
             EnableRecurringExpenses = Bool(r, "enablerecurringexpenses"),
             EnableSupplierBalances = Bool(r, "enablesupplierbalances"),
             EnableProjects = Bool(r, "enableprojects"),
+            EnablePartnerships = Bool(r, "enablepartnerships"),
         };
 
         private static GenericBusinessSettings ReadSettings(NpgsqlDataReader r) => new()
@@ -175,7 +176,9 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<GenericModuleSettings> GetModuleSettings(string farmId)
         {
             var rows = await Query(
-                "SELECT * FROM spgenericmodulesettings_get(p_farmid => @FarmId::text)",
+                // 545: the partnership switch has its own reader (the settings
+                // function was rewritten in place by 487 and is left alone).
+                "SELECT s.*, fngenericpartner_enabled(@FarmId::text) AS enablepartnerships FROM spgenericmodulesettings_get(p_farmid => @FarmId::text) s",
                 cmd => cmd.Parameters.AddWithValue("@FarmId", farmId),
                 Read);
             return rows.FirstOrDefault() ?? new GenericModuleSettings { FarmId = farmId };
@@ -213,6 +216,15 @@ namespace PoultryFarmAPIWeb.Business
                 cmd.Parameters.Add(new NpgsqlParameter("@Projects", NpgsqlTypes.NpgsqlDbType.Boolean) { Value = (object?)s.EnableProjects ?? DBNull.Value });
                 await conn.OpenAsync();
                 await cmd.ExecuteNonQueryAsync();
+                if (s.EnablePartnerships.HasValue)
+                {
+                    using var p = new NpgsqlCommand(
+                        "SELECT spgenericpartnership_setenabled(@FarmId::text, @On::boolean, @By::text, NULL)", conn);
+                    p.Parameters.AddWithValue("@FarmId", s.FarmId);
+                    p.Parameters.AddWithValue("@On", s.EnablePartnerships.Value);
+                    p.Parameters.AddWithValue("@By", "Business Features");
+                    await p.ExecuteNonQueryAsync();
+                }
             }
             return await GetModuleSettings(s.FarmId);
         }

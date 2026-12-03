@@ -150,6 +150,12 @@ export interface GenericOwnerEntry {
   reversedBy?: string | null
   reversedAt?: string | null
   reversalReason?: string | null
+  /** 546 Partners & Capital: set when the money is a partner's. Such entries can also be Draft / Cancelled. */
+  partnerId?: number | null
+  partnerName?: string | null
+  partnerCode?: string | null
+  partnerMovement?: string | null
+  distributionLineId?: number | null
 }
 
 export interface RecordOwnerEntryInput {

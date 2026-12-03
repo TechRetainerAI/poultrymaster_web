@@ -59,12 +59,13 @@ import { PoultryPurchaseDialog } from "@/components/raw-materials/poultry-purcha
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { ensureDefaultFeedFormulas } from "@/lib/api/poultry-feed-production"
 
-const CATEGORIES = ["FeedIngredient", "FinishedFeed", "Packaging", "Medication", "Vaccine", "Bedding", "Disinfectant", "Equipment", "SparePart", "Fuel", "Other"]
+const CATEGORIES = ["FeedIngredient", "FinishedFeed", "Packaging", "Medication", "Vaccine", "Supplement", "Bedding", "Disinfectant", "Equipment", "SparePart", "Fuel", "Other"]
 // Readable labels for the camel-case category codes stored in the DB.
 const CATEGORY_LABELS: Record<string, string> = {
   FeedIngredient: "Feed Ingredient",
   FinishedFeed: "Finished Feed",
   SparePart: "Spare Part",
+  Supplement: "Vitamin / Supplement",
 }
 const categoryLabel = (c: string) => CATEGORY_LABELS[c] ?? c
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank", "Credit"]
@@ -85,12 +86,17 @@ const OVERRIDE_CHOICES: { value: CostRecognitionOverride; label: string }[] = [
 // Categories whose stock is actually drawn from a specific batch when recorded
 // as "used" (production-records feed/medication pickers). Only these show the
 // FIFO/LIFO/HIFO consumption-policy picker on the item form.
-const USAGE_METHOD_CATEGORIES = ["FeedIngredient", "FinishedFeed", "Medication"]
+const USAGE_METHOD_CATEGORIES = ["FeedIngredient", "FinishedFeed", "Medication", "Vaccine", "Supplement"]
 const USAGE_METHOD_OPTIONS: { value: RawMaterialUsageMethod; label: string; hint: string }[] = [
   { value: "FIFO", label: "FIFO", hint: "First bought, first used" },
   { value: "LIFO", label: "LIFO", hint: "Last bought, first used" },
   { value: "HIFO", label: "HIFO", hint: "Highest cost, first used" },
+  // 538. Medicine: the lot that expires first is used first; expired,
+  // quarantined and recalled lots are skipped.
+  { value: "FEFO", label: "FEFO", hint: "Earliest expiry, first used" },
 ]
+// 538. New medicine items draw earliest-expiry-first by default.
+const isMedicineCategory = (c: string) => ["Medication", "Vaccine", "Supplement"].includes(c)
 
 
 // Mobile card for a table row: title + optional badge, a 2-col field grid, and
@@ -374,6 +380,20 @@ function PoultryRawMaterialsPageInner() {
     // Drop the params so a refresh or a back-navigation doesn't reopen it.
     router.replace("/poultry-supply-purchases", { scroll: false })
   }, [loading, items, defaultCashAccountId, router, searchParams])
+
+  // ?newItem=1[&category=X] opens the new-item form, e.g. "Add medication" on
+  // Medications & Vaccinations. Cleared from the URL like ?purchase=1.
+  useEffect(() => {
+    if (loading) return
+    if (searchParams.get("newItem") !== "1") return
+    const cat = searchParams.get("category")
+    const category = cat && CATEGORIES.includes(cat) ? cat : EMPTY_ITEM.category
+    setEditItemId(null)
+    setItemForm({ ...EMPTY_ITEM, category, usageMethod: isMedicineCategory(category) ? "FEFO" : "FIFO" })
+    setOriginalUsageMethod(null); setOriginalOverride(undefined)
+    setItemOpen(true)
+    router.replace("/poultry-supply-purchases", { scroll: false })
+  }, [loading, router, searchParams])
 
   // ?purchaseId=N from Supplier Balances. Copied into state and left in the URL
   // — unlike ?purchase=1 there is no dialog to guard against reopening, and
@@ -1169,7 +1189,7 @@ function PoultryRawMaterialsPageInner() {
           <FormSection title="Item details" color="blue">
             <FormField label="Item name *"><Input value={itemForm.itemName} onChange={(e) => setItemForm({ ...itemForm, itemName: e.target.value })} /></FormField>
             <FormField label="Category *">
-              <Select value={itemForm.category} onValueChange={(v) => setItemForm({ ...itemForm, category: v })}>
+              <Select value={itemForm.category} onValueChange={(v) => setItemForm({ ...itemForm, category: v, usageMethod: editItemId == null && isMedicineCategory(v) && itemForm.usageMethod === "FIFO" ? "FEFO" : editItemId == null && !isMedicineCategory(v) && itemForm.usageMethod === "FEFO" ? "FIFO" : itemForm.usageMethod })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{categoryLabel(c)}</SelectItem>)}</SelectContent>
               </Select>

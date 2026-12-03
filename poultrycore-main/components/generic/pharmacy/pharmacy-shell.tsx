@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 export const PHARMACY_PAGES = [
   { href: "/generic-medicines",        label: "Medicines",        icon: Pill },
   { href: "/generic-batches",          label: "Batches & expiry", icon: Boxes },
-  { href: "/generic-pharmacy-pos",     label: "Pharmacy till",    icon: ShoppingCart },
+  { href: "/generic-pharmacy-pos",     label: "Pharmacy till / counter", icon: ShoppingCart },
   { href: "/generic-prescriptions",    label: "Prescriptions",    icon: ClipboardList },
   { href: "/generic-pharmacy-reports", label: "Pharmacy reports", icon: BarChart3 },
 ] as const

@@ -6,7 +6,8 @@
 //   + earlier days with eggs still unsorted
 //   + active flock alerts
 //   + stock items that need action soon
-//   + lifecycle reminders due or overdue (vaccinations, 387).
+//   + lifecycle reminders due or overdue (vaccinations, 387)
+//   + medicine lots expired, expiring or held (quarantined / recalled) (538).
 // Each source fails on its own: a missing permission or an unapplied migration
 // marks that part unknown (null) and contributes 0 to the total. Cached per farm
 // for a minute so moving between pages does not fire three requests each time;
@@ -18,6 +19,7 @@ import { getActivityChecks } from "@/lib/api/activity-checks"
 import { getFlockAlerts } from "@/lib/api/flock-alerts"
 import { getStockSupply } from "@/lib/api/stock-supply"
 import { getLifecycleSummary } from "@/lib/api/poultry-lifecycle"
+import { getMedicationSummary } from "@/lib/api/medications"
 import { isActionable } from "@/lib/inventory/days-of-supply"
 import { PRODUCTION_CHECK_KEY, findCheck } from "@/lib/activity/completeness"
 
@@ -37,6 +39,10 @@ export interface FarmAlertBreakdown {
   /** Lifecycle reminders (vaccinations and the farm's own) due now or overdue. */
   lifecycleDue: number | null
   lifecycleOverdue: number | null
+  /** Medicine lots needing a decision: expired, expiring within the warning window, quarantined or recalled. */
+  medicineExpired: number | null
+  medicineExpiring: number | null
+  medicineHeld: number | null
   total: number
   loadedAt: number
 }
@@ -47,16 +53,18 @@ const inflight = new Map<string, Promise<FarmAlertBreakdown>>()
 const listeners = new Set<() => void>()
 
 async function fetchBreakdown(farmId: string): Promise<FarmAlertBreakdown> {
-  const [checks, alerts, supply, lifecycle] = await Promise.allSettled([
+  const [checks, alerts, supply, lifecycle, medicine] = await Promise.allSettled([
     getActivityChecks(),
     getFlockAlerts({ status: "active" }),
     getStockSupply(),
     getLifecycleSummary(farmId),
+    getMedicationSummary(),
   ])
   const b: FarmAlertBreakdown = {
     productionToday: null, productionEarlier: null, productionExpected: null, productionRecorded: null,
     unsortedDays: null, unsortedEggs: null, flockAlerts: null, stockActionable: null,
-    lifecycleDue: null, lifecycleOverdue: null, total: 0, loadedAt: Date.now(),
+    lifecycleDue: null, lifecycleOverdue: null,
+    medicineExpired: null, medicineExpiring: null, medicineHeld: null, total: 0, loadedAt: Date.now(),
   }
   if (checks.status === "fulfilled") {
     const production = findCheck(checks.value, PRODUCTION_CHECK_KEY)
@@ -78,8 +86,14 @@ async function fetchBreakdown(farmId: string): Promise<FarmAlertBreakdown> {
     b.lifecycleDue = lifecycle.value.due ?? 0
     b.lifecycleOverdue = lifecycle.value.overdue ?? 0
   }
+  if (medicine.status === "fulfilled" && medicine.value) {
+    b.medicineExpired = medicine.value.expiredLots ?? 0
+    b.medicineExpiring = medicine.value.expiringLots ?? 0
+    b.medicineHeld = medicine.value.blockedLots ?? 0
+  }
   b.total = (b.productionToday ?? 0) + (b.productionEarlier ?? 0) + (b.unsortedDays ?? 0) + (b.flockAlerts ?? 0) + (b.stockActionable ?? 0)
     + (b.lifecycleDue ?? 0) + (b.lifecycleOverdue ?? 0)
+    + (b.medicineExpired ?? 0) + (b.medicineExpiring ?? 0) + (b.medicineHeld ?? 0)
   cache.set(farmId, b)
   for (const l of listeners) l()
   return b

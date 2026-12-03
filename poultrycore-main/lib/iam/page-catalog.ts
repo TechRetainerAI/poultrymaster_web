@@ -241,8 +241,9 @@ const POULTRY: PageDef[] = [
   pg("poultry", "supply-purchases", "Inventory & Supply Purchases", "Operations", "Inventory & Health", ["/poultry-supply-purchases"], "always", { actions: ["create", "edit", "approve", "reverse"], carry: "poultry.inventory.view" }),
   pg("poultry", "raw-materials", "Raw Materials", "Operations", "Inventory & Health", ["/poultry-raw-materials"], "always", { actions: CRUD }),
   pg("poultry", "health", "Health Records", "Operations", "Inventory & Health", ["/health"], "always", { actions: CRUD }),
-  pg("poultry", "medication", "Medications & Vaccinations", "Operations", "Inventory & Health", [], "always", { actions: CRUD,
-    description: "Medication and vaccination entries inside Health and production records." }),
+  pg("poultry", "medication", "Medications & Vaccinations", "Operations", "Inventory & Health", ["/poultry-medications"], "always", { actions: CRUD,
+    carry: "poultry.health.view",
+    description: "Medicine stock and lots, administrations given to flocks, the vaccination planner and medicine cost reports." }),
   pg("poultry", "loss-records", "Loss & Damage", "Operations", "Inventory & Health", ["/poultry-loss-records"], "always", { actions: CRUD }),
   // --- Operations: Delivery
   pg("poultry", "driver-returns", "Deliveries", "Operations", "Delivery", ["/poultry-driver-returns", "/poultry-deliveries"], "always", { actions: ["create", "edit", "delete", "approve"] }),
@@ -266,6 +267,9 @@ const POULTRY: PageDef[] = [
     ["/egg-tracker", "/broken-eggs-tracker", "/feed-tracker", "/feed-inventory-tracker", "/birds-left-tracker",
      "/dead-birds-tracker", "/medication-tracker", "/feed-ingredient-tracker", "/poultry-broiler-performance", "/weekly-report"],
     "always", { carry: "poultry.production-records.view" }),
+  pg("poultry", "health-report", "Flock Health & Medicine Report", "Reports", "Reports", ["/poultry-health-report"], "always", {
+    actions: ["export"], carry: "poultry.medication.view",
+    description: "Medicine cost by batch and flock, vaccination record, withdrawal, write-offs and flock health timelines. Read-only." }),
   // --- Reports
   pg("poultry", "reports", "Reports menu", "Reports", "Reports", ["/poultry/reports", "/poultry-reports", "/reports"], [R], { actions: ["export"] }),
   ...reportCategories("poultry", {
@@ -297,7 +301,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "alerts", "Flock & Farm Alerts", "Tools", "Tools", ["/poultry-flock-alerts", "/poultry-alerts"], "always", { actions: ["edit"], carry: "poultry.flocks.view" }),
   pg("poultry", "purchase-receipts", "Receive Purchase", "Tools", "Tools", ["/poultry-purchase-receipts"], "iam", { actions: ["create", "approve"] }),
   pg("poultry", "egg-cost-analyzer", "Egg Cost & Profit Analyzer", "Tools", "Tools", ["/egg-cost-analyzer"], [F, R], { actions: ["create", "edit", "delete", "reverse"], sensitive: true, carry: "poultry.reports.view" }),
-  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", [], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
+  pg("poultry", "advanced-costing", "Advanced Flock Costing", "Tools", "Tools", ["/poultry-advanced-costing"], "admin", { actions: ["create", "edit", "approve"], sensitive: true }),
   // --- Employees
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
@@ -377,9 +381,9 @@ const GENERIC: PageDef[] = [
   pg("generic", "billing-runs", "Billing Runs", "Sales", "Billing & Subscriptions", ["/generic-billing-runs"], "always", { actions: CRUD }),
   pg("generic", "coupons", "Coupons", "Sales", "Billing & Subscriptions", ["/generic-coupons"], [S], { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "invoices", "Invoices", "Sales", "Sales", ["/generic-invoices", "/generic-invoice-documents"], [F, S, U], { actions: CRUD }),
-  pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions"], [S], { actions: ["create"], carry: "generic.sales.create" }),
-  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines"], "always", { actions: CRUD }),
-  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports"], "always", { actions: CRUD }),
+  pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions", "/generic-clothing-pos"], [S], { actions: ["create"], carry: "generic.sales.create" }),
+  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles"], "always", { actions: CRUD }),
+  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports"], "always", { actions: CRUD }),
   pg("generic", "stock-adjustments", "Stock Adjustments", "Operations", "Catalog & Stock", ["/generic-stock-adjustments"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements"], "always", { actions: ["create"], carry: "generic.inventory.view" }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
@@ -389,6 +393,19 @@ const GENERIC: PageDef[] = [
   pg("generic", "projects", "Projects & Contracts", "Operations", "Projects", ["/generic-projects", "/generic-projects/compare"], [F, R], { actions: CRUD }),
   pg("generic", "project-financials", "Project Details & Reporting", "Operations", "Projects", [], [F, R], { actions: ["export"], sensitive: true }),
   pg("generic", "project-allocations", "Link Older Transactions to Projects", "Operations", "Projects", ["/generic-projects/link"], [F], { actions: ["create", "edit"] }),
+  // 545+: Partners & Capital. Partner money and ownership are sensitive: only
+  // owners/admins by default, never carried over from Owner Money grants.
+  pg("generic", "partners", "Partners & Capital", "Money", "Partners & Capital", ["/generic-partners"], "admin", { actions: CRUD, sensitive: true, description: "The partner register and the Partners & Capital page. Delete means mark as exited; nothing is removed." }),
+  pg("generic", "partner-balances", "Partner Balances", "Money", "Partners & Capital", [], "admin", { sensitive: true, dependsOn: "generic.partners", description: "Each partner's capital, profit and account balance." }),
+  pg("generic", "partner-statements", "Partner Statements", "Money", "Partners & Capital", [], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.partners" }),
+  pg("generic", "partner-agreements", "Ownership & Profit Sharing", "Money", "Partners & Capital", [], "admin", { actions: ["create", "edit", "approve"], sensitive: true, dependsOn: "generic.partners", description: "Ownership, profit-sharing and loss-sharing agreements." }),
+  pg("generic", "partner-capital", "Partner Contributions & Withdrawals", "Money", "Partners & Capital", ["/generic-partners/link"], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Recording (create), approving and reversing partner money; linking older Owner Money; opening balances and adjustments (approve)." }),
+  pg("generic", "partner-allocations", "Profit Allocations", "Money", "Partners & Capital", [], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Calculating (create), approving and reversing profit and loss allocations." }),
+  pg("generic", "partner-distributions", "Profit Distributions", "Money", "Partners & Capital", [], "admin", { actions: ["create", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners", description: "Preparing (create), approving and paying profit distributions." }),
+  pg("generic", "partner-loans", "Partner Loans", "Money", "Partners & Capital", [], "admin", { actions: ["create", "edit", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners" }),
+  pg("generic", "partner-projects", "Project Partnerships", "Money", "Partners & Capital", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.partners", description: "Which partners take part in each project, commitments and the project's sharing mode." }),
+  pg("generic", "partnership-settings", "Partnership Setup & Settings", "Money", "Partners & Capital", ["/generic-partners/setup"], "admin", { actions: ["edit"], sensitive: true, description: "Switching the module on or off and the setup wizard." }),
+  pg("generic", "reports-partnership", "Partnership Reports", "Reports", "Reports", ["/generic-reports/partnership"], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.reports" }),
   ...finance("generic", {
     "sales": "/generic-sales", "payments": "/generic-customer-payments", "customer-balances": "/generic-customer-balances",
     "customer-credits": "/generic-customer-credits", "expenses": "/generic-expenses",

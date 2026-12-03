@@ -1,7 +1,7 @@
 "use client"
 
-// Pharmacy -> Prescriptions (migration 515): every prescription a Class A (prescription-only)
-// sale was dispensed against, recorded at the Pharmacy till with the sale.
+// Pharmacy -> Prescriptions (515, 539): every prescription recorded at the till (a line ticked "Prescribed";
+// Class A medicines are ticked by themselves), saved with the sale. Patient and prescriber may be blank (539).
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
@@ -45,7 +45,7 @@ export default function GenericPrescriptionsPage() {
   return (
     <PharmacyShell
       title="Prescriptions"
-      subtitle="Prescriptions recorded with prescription-only (Class A) sales"
+      subtitle="Every sale where a medicine was ticked “Prescribed” at the Pharmacy till / counter (Class A medicines are ticked by themselves)"
       wide
       actions={<Button asChild><Link href="/generic-pharmacy-pos"><ShoppingCart className="h-4 w-4 mr-1" /> Open the till</Link></Button>}
     >
@@ -59,7 +59,7 @@ export default function GenericPrescriptionsPage() {
           {loading ? (
             <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
           ) : filtered.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-500">No prescriptions in this period.</p>
+            <p className="py-10 text-center text-sm text-slate-500">No prescriptions in this period. Tick “Prescribed” on a medicine at the Pharmacy till / counter to record one.</p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -77,11 +77,11 @@ export default function GenericPrescriptionsPage() {
                     <TableRow key={r.genericPrescriptionId}>
                       <TableCell className="whitespace-nowrap">{String(r.prescriptionDate).slice(0, 10)}</TableCell>
                       <TableCell>
-                        <div className="font-medium">{r.patientName}</div>
+                        <div className="font-medium">{r.patientName || <span className="font-normal text-slate-400">Not recorded</span>}</div>
                         {r.patientPhone && <div className="text-xs text-slate-500">{r.patientPhone}</div>}
                       </TableCell>
                       <TableCell>
-                        <div>{r.prescriberName}</div>
+                        <div>{r.prescriberName || <span className="text-slate-400">Not recorded</span>}</div>
                         <div className="text-xs text-slate-500">{[r.prescriberFacility, r.prescriptionRef && `No. ${r.prescriptionRef}`].filter(Boolean).join(" · ")}</div>
                       </TableCell>
                       <TableCell className="text-sm">

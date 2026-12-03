@@ -10,7 +10,7 @@ import { Briefcase, Columns3, FileSignature, Link2, Loader2, Plus, Search, Troph
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { MultiSelectFilter } from "@/components/ui/multi-select-filter"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SortableHeader, toggleSort, sortData, type SortDirection } from "@/components/ui/sortable-header"
 import { DataPagination } from "@/components/ui/data-pagination"
@@ -70,8 +70,11 @@ export default function GenericProjectsPage() {
   const { can } = usePermissions()
   const [search, setSearch] = useState("")
   const [query, setQuery] = useState("")
-  const [status, setStatus] = useState("")
-  const [kind, setKind] = useState("all")
+  // Several statuses / kinds can be ticked. None ticked: status = all but
+  // archived, kind = both. Everything is loaded once and filtered here, so the
+  // totals cards follow the ticks.
+  const [statuses, setStatuses] = useState<string[]>([])
+  const [kinds, setKinds] = useState<string[]>([])
   const [items, setItems] = useState<GenericProject[] | null>(null)
   const [enabled, setEnabled] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -92,8 +95,8 @@ export default function GenericProjectsPage() {
       let pageNo = 1
       for (;;) {
         const r = await listProjects({
-          search: query || undefined, status: status || undefined,
-          kind: kind === "all" ? undefined : kind, page: pageNo, pageSize: FETCH_SIZE,
+          search: query || undefined, status: "All",
+          page: pageNo, pageSize: FETCH_SIZE,
         })
         setEnabled(r.enabled !== false)
         all.push(...r.items)
@@ -106,15 +109,19 @@ export default function GenericProjectsPage() {
     } finally {
       setLoading(false)
     }
-  }, [query, status, kind, toast])
+  }, [query, toast])
 
   useEffect(() => { void load() }, [load])
 
   const canCreate = can("generic.projects.create")
 
+  const shown = useMemo(() => (items ?? []).filter((p) =>
+    (statuses.length === 0 ? p.status !== "Archived" : statuses.includes(p.status))
+    && (kinds.length === 0 || kinds.includes(p.kind === "Contract" ? "Contract" : "Project"))), [items, statuses, kinds])
+
   // Score cards: over every project the filters match.
   const totals = useMemo(() => {
-    const list = items ?? []
+    const list = shown
     return {
       award: list.reduce((a, p) => a + Number(p.awardValue ?? 0), 0),
       budget: list.reduce((a, p) => a + Number(p.approvedBudget ?? 0), 0),
@@ -122,7 +129,7 @@ export default function GenericProjectsPage() {
       contracts: list.filter((p) => p.kind === "Contract").length,
       projects: list.filter((p) => p.kind !== "Contract").length,
     }
-  }, [items])
+  }, [shown])
 
   const sortValue = (p: GenericProject, key: string): any => {
     switch (key) {
@@ -136,7 +143,7 @@ export default function GenericProjectsPage() {
       default: return (p as any)[key] ?? null
     }
   }
-  const sorted = useMemo(() => sortData(items ?? [], sortKey, sortDir, sortValue), [items, sortKey, sortDir]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sorted = useMemo(() => sortData(shown, sortKey, sortDir, sortValue), [shown, sortKey, sortDir]) // eslint-disable-line react-hooks/exhaustive-deps
   const pg = usePagination(sorted, PAGE_SIZE)
   const onSort = (k: string) => { const n = toggleSort(k, sortKey, sortDir); setSortKey(n.key); setSortDir(n.direction) }
   const head = (label: string, key: string, right = false) => (
@@ -166,26 +173,15 @@ export default function GenericProjectsPage() {
         <CardContent className="flex flex-wrap items-center gap-3 p-4">
           <div className="relative min-w-64 flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input className="pl-8" placeholder="Search name, PRJ number, contract number, organisation…" value={search}
+            <Input className="pl-8" placeholder="Search name, PRJ / CNT number, client contract number, organisation…" value={search}
               onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <Select value={status || "open"} onValueChange={(v) => { setStatus(v === "open" ? "" : v) }}>
-            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="open">All but archived</SelectItem>
-              {PROJECT_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
-              <SelectItem value="Archived">Archived</SelectItem>
-              <SelectItem value="All">Everything</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={kind} onValueChange={(v) => { setKind(v) }}>
-            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Projects &amp; contracts</SelectItem>
-              <SelectItem value="Project">Projects</SelectItem>
-              <SelectItem value="Contract">Contracts</SelectItem>
-            </SelectContent>
-          </Select>
+          <MultiSelectFilter className="w-44" align="end" value={statuses} onChange={setStatuses}
+            emptyLabel="All but archived" pluralLabel="statuses"
+            options={[...PROJECT_STATUSES, { value: "Archived", label: "Archived" }]} />
+          <MultiSelectFilter className="w-44" align="end" value={kinds} onChange={setKinds}
+            emptyLabel="Projects & contracts" pluralLabel="kinds"
+            options={[{ value: "Project", label: "Projects" }, { value: "Contract", label: "Contracts" }]} />
         </CardContent>
       </Card>
 
@@ -213,7 +209,7 @@ export default function GenericProjectsPage() {
                 <TableRow><TableCell colSpan={11} className="py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" /></TableCell></TableRow>
               ) : items && items.length === 0 ? (
                 <TableRow><TableCell colSpan={11} className="py-10 text-center text-sm text-slate-500">
-                  {query || status ? "No project matches these filters." : "No projects yet. Create one, then pick it on your purchases, expenses and sales."}
+                  {query || statuses.length || kinds.length || (items?.length ?? 0) > 0 ? "No project matches these filters." : "No projects yet. Create one, then pick it on your purchases, expenses and sales."}
                 </TableCell></TableRow>
               ) : pg.pageItems.map((p) => {
                 const profit = expectedProfitOf(p)

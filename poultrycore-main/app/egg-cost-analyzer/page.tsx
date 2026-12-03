@@ -28,6 +28,7 @@ import { useBatchFlockSelect } from "@/hooks/use-batch-flock-select"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { getEggCostFacts, getSnapshot, saveSnapshot, type SnapshotSummary } from "@/lib/api/egg-cost"
+import { getAdvancedCostingSettings, getFlockMonths } from "@/lib/api/advanced-costing"
 import {
   analyze, CALC_VERSION, NEUTRAL_SCENARIO, runScenario, sources,
   type EggCostFacts, type ScenarioInputs, type Scope, type SourceRow,
@@ -107,10 +108,17 @@ export default function EggCostAnalyzerPage() {
     if (!startDate || !endDate || !activeFarmId) return
     if (endDate < startDate) { setError("The period must end on or after it starts."); return }
     setLoading(true); setError(null)
-    const r = await getEggCostFacts(startDate, endDate)
+    const [r, adv] = await Promise.all([getEggCostFacts(startDate, endDate), getAdvancedCostingSettings()])
+    if (!r.success || !r.data) { setLoading(false); setError(r.message ?? "Could not load the analysis."); setFacts(null); return }
+    // Advanced Flock Costing on: pre-laying cost comes from its schedule (one
+    // shared source). Off, or no access to it: the analyzer's own method.
+    let advancedCharges: { flockId: number; month: string; charge: number }[] | null = null
+    if (adv.success && adv.data?.enabled) {
+      const m = await getFlockMonths(startDate, endDate)
+      if (m.success && m.data) advancedCharges = m.data.map((x) => ({ flockId: x.flockId, month: x.month, charge: x.charge }))
+    }
     setLoading(false)
-    if (!r.success || !r.data) { setError(r.message ?? "Could not load the analysis."); setFacts(null); return }
-    setFacts(r.data)
+    setFacts({ ...r.data, advancedCharges })
   }, [startDate, endDate, activeFarmId])
   useEffect(() => { void load() }, [load])
 

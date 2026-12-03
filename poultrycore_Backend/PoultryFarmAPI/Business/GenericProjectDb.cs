@@ -16,6 +16,8 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> JsonAsync(string function, params PrjArg[] args);
         Task<int> IntAsync(string function, params PrjArg[] args);
         Task ExecAsync(string function, params PrjArg[] args);
+        /// <summary>Run several statements in one transaction (545: record + split + approve).</summary>
+        Task<T> InTransactionAsync<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> work);
     }
 
     public class GenericProjectDb : IGenericProjectDb
@@ -56,6 +58,16 @@ namespace PoultryFarmAPIWeb.Business
             await using var cmd = Build(c, function, args);
             var result = await cmd.ExecuteScalarAsync();
             return result is null or DBNull ? 0 : Convert.ToInt32(result);
+        }
+
+        public async Task<T> InTransactionAsync<T>(Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> work)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            var result = await work(c, tx);
+            await tx.CommitAsync();
+            return result;
         }
 
         public async Task ExecAsync(string function, params PrjArg[] args)

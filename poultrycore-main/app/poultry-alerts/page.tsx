@@ -13,7 +13,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Activity, ArrowRight, Bell, CheckCircle2, ClipboardCheck, Egg, Loader2, Package, RefreshCw, Syringe } from "lucide-react"
+import { Activity, ArrowRight, Bell, CheckCircle2, ClipboardCheck, Egg, Loader2, Package, Pill, RefreshCw, Syringe } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
@@ -87,7 +87,17 @@ function tilesFor(d: FarmAlertBreakdown | null): Tile[] {
           : d.lifecycleOverdue ? `${fmt(d.lifecycleOverdue)} overdue` : "Vaccinations and reminders due now",
         tone: reminders === 0 ? "ok" : "warn",
       }
-  return [production, sorting, flocks, lifecycle, stock]
+  const medLots = (d?.medicineExpired ?? 0) + (d?.medicineExpiring ?? 0) + (d?.medicineHeld ?? 0)
+  const medicine: Tile = d?.medicineExpired == null
+    ? { id: "medicine", title: "Medicine expiry", icon: Pill, value: "—", detail: "Not available", tone: "off" }
+    : {
+        id: "medicine", title: "Medicine expiry", icon: Pill,
+        value: medLots === 0 ? "All in date" : `${fmt(medLots)} lot${medLots === 1 ? "" : "s"}`,
+        detail: medLots === 0 ? "No medicine lot expired, expiring or held"
+          : [d.medicineExpired ? `${fmt(d.medicineExpired)} expired` : "", d.medicineExpiring ? `${fmt(d.medicineExpiring)} expiring` : "", d.medicineHeld ? `${fmt(d.medicineHeld)} held` : ""].filter(Boolean).join(" · "),
+        tone: medLots === 0 ? "ok" : "warn",
+      }
+  return [production, sorting, flocks, lifecycle, stock, medicine]
 }
 
 const TONE: Record<Tone, { card: string; icon: string; value: string }> = {
@@ -188,7 +198,7 @@ export default function FarmAlertsPage() {
               </div>
 
               {/* ------------------------------------------------- tiles */}
-              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+              <div className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 {tiles.map((t) => {
                   const tone = TONE[t.tone]
                   const Icon = t.icon
@@ -234,6 +244,20 @@ export default function FarmAlertsPage() {
               description="Vaccinations and other flock milestones due now or overdue, from the plans assigned to each batch."
               href="/poultry-lifecycle" linkLabel="Flock Lifecycle">
               <LifecycleRemindersCard key={`lc-${cardsKey}`} />
+            </Section>
+
+            <Section id="medicine" title="Medicine expiry"
+              description="Medicine and vaccine lots that are expired, expiring within the warning window, quarantined or recalled."
+              href="/poultry-medications?tab=stock" linkLabel="Medications & Vaccinations">
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
+                {data?.medicineExpired == null ? "Not available."
+                  : (data.medicineExpired + (data.medicineExpiring ?? 0) + (data.medicineHeld ?? 0)) === 0 ? "Every medicine lot with an expiry date is in date and available."
+                  : <>
+                      {data.medicineExpired > 0 && <div><b>{data.medicineExpired}</b> expired lot{data.medicineExpired === 1 ? "" : "s"}: dispose of {data.medicineExpired === 1 ? "it" : "them"}; they are never used for treatment.</div>}
+                      {(data.medicineExpiring ?? 0) > 0 && <div><b>{data.medicineExpiring}</b> lot{data.medicineExpiring === 1 ? "" : "s"} expiring soon: used first automatically.</div>}
+                      {(data.medicineHeld ?? 0) > 0 && <div><b>{data.medicineHeld}</b> quarantined or recalled lot{data.medicineHeld === 1 ? "" : "s"} waiting for a decision.</div>}
+                    </>}
+              </div>
             </Section>
           </div>
         </main>

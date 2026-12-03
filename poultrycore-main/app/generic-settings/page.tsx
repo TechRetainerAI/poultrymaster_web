@@ -20,7 +20,7 @@
 // opening cash, business type. That page answers "who is this company"; this
 // one answers "how does it work".
 
-import { PROJECTS_OFF_WARNING } from "@/lib/generic/recommended-modules"
+import { PROJECTS_OFF_WARNING, PARTNERSHIPS_OFF_WARNING } from "@/lib/generic/recommended-modules"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -203,6 +203,18 @@ export default function GenericSettingsPage() {
 
 ${PROJECTS_OFF_WARNING}`)) return
                                   setModules((m) => (m ? { ...m, enableProjects: v } : m))
+                                }} />
+                      </Group>
+
+                      <Group title="Partnership &amp; Capital">
+                        <Toggle label="Partnership & Capital Management"
+                                hint="Partners, capital contributions, withdrawals, profit sharing and each partner's account"
+                                checked={Boolean(modules.enablePartnerships)}
+                                onChange={(v) => {
+                                  if (!v && modules.enablePartnerships && !window.confirm(`Turn off Partnership & Capital Management?
+
+${PARTNERSHIPS_OFF_WARNING}`)) return
+                                  setModules((m) => (m ? { ...m, enablePartnerships: v } : m))
                                 }} />
                       </Group>
                     </div>

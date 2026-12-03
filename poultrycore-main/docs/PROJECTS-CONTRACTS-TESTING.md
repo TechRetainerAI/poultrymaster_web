@@ -217,7 +217,7 @@ You will do **7 steps**. After each step, look at the project's **Overview** tab
 
 | Field | What it means | Type this |
 |---|---|---|
-| **Government / client contract number** | The number written on the customer's contract. It is **separate** from the project number (PRJ-0001) the system gives automatically. Two projects cannot share the same contract number. | `GOV-2026-001` |
+| **Government / client contract number** | The number written on the customer's contract. It is **separate** from the number the system gives automatically (CNT-0001 for a contract, PRJ-0001 for a project). Two projects cannot share the same contract number. | `GOV-2026-001` |
 | **Contract reference** | Any other reference on the paperwork (tender number, LPO, file number). | `MOE/ICT/2026/14` |
 | **Contracting organisation** | The office that awarded the contract. | `Ministry of Education` |
 | **Award date** | The date you were given the contract. | today's date |
@@ -252,7 +252,7 @@ Under these fields a grey line works it out for you:
 3. Click **Create** (bottom right).
 
 ✅ **Check** — you are now on the contract's own page:
-- The title shows something like **PRJ-0001 — Supply of Computers**, with a green **Active** label.
+- The title shows something like **CNT-0001 — Supply of Computers**, with a green **Active** label.
 - Under the title: *Contract · Ministry of Education · Contract GOV-2026-001 · Award 500,000 · Due (the expected completion date)*.
 - A bar **"Work inside this project:"** with buttons: *Record purchase, Add expense, Record sale, Owner contribution, View inventory, View P&L, View cash flow, Add milestone*.
 - On the **Overview** tab:
@@ -272,7 +272,7 @@ Under these fields a grey line works it out for you:
 - Your contract is in the list with its number, *GOV-2026-001* under it, the customer, **Active**, award **500,000**, budget **350,000** and the expected completion date.
 - In the search box, type `GOV-2026` or `Ministry` or `Supply`. It is found each time.
 
-> **Changing it later:** open the contract and click **Edit** (top right) to change any of these fields. The project number (PRJ-0001) never changes.
+> **Changing it later:** open the contract and click **Edit** (top right) to change any of these fields. The number (CNT-0001) stays the same, unless you change the Type between Project and Contract: then it gets the next number of the new type (PRJ-… or CNT-…).
 
 ---
 
@@ -284,7 +284,7 @@ Under these fields a grey line works it out for you:
    - **Cash account**: choose your account (e.g. *Bank*)
    - **Date**: leave today
    - **Owner**: your name (optional)
-   - **Project / contract**: it already shows **PRJ-0001 — Supply of Computers**. Leave it.
+   - **Project / contract**: it already shows **CNT-0001 — Supply of Computers**. Leave it.
 3. Click **Record Contribution**.
 4. You are taken back to the contract page (on the cash tab). Click the **Overview** tab.
 
@@ -307,14 +307,14 @@ Under these fields a grey line works it out for you:
    - **Purchase date**: leave today
    - **Supplier**: choose **Computer Supplier**
    - **Invoice number**: leave what is there
-   - **Related project / contract**: already shows **PRJ-0001 — Supply of Computers**. Leave it.
+   - **Related project / contract**: already shows **CNT-0001 — Supply of Computers**. Leave it.
 3. In the **Items** box, first row:
    - **Product**: choose **Computer**
    - **Qty**: `40`
    - **Unit**: leave as it is
    - **Cost per unit**: `5000`
    - The **Line total** shows **200,000**.
-   - Under the product you see a small grey link **Project: PRJ-0001 (as above)**. Leave it.
+   - Under the product you see a small grey link **Project: CNT-0001 (as above)**. Leave it.
 4. In the **Payment** box (right side), important:
    - **Amount paid now**: it fills in 200,000 by itself. **Change it to `0`**, because we are buying on credit.
    - Under the box it now says *Your own figure*.
@@ -368,7 +368,7 @@ Under these fields a grey line works it out for you:
    - **Sale date**: leave today
    - **Sales type**: choose **CreditSale**
    - **Customer (optional)**: choose **Ministry of Education**
-   - **Related project / contract**: already shows **PRJ-0001**. Leave it.
+   - **Related project / contract**: already shows **CNT-0001**. Leave it.
 3. In the **Items** box, first row:
    - **Type**: *Product*
    - **Product**: **Computer**
@@ -382,7 +382,7 @@ Under these fields a grey line works it out for you:
 5. Click **Create as Draft**.
 6. The sale's own page opens with status **Draft**. Click the green **Approve** button (top right).
    > A sale only counts once it is **Approved**.
-7. Scroll down on that sale page. In the **Project / Contract** box you see the line "Computer — PRJ-0001 — Supply of Computers".
+7. Scroll down on that sale page. In the **Project / Contract** box you see the line "Computer — CNT-0001 — Supply of Computers".
 
 ✅ **Check (contract → Overview):**
 
@@ -431,7 +431,7 @@ Under these fields a grey line works it out for you:
    - **Paid to**: `Haulier`
    - **Payment method**: *Cash* or *Bank* (not *Credit*)
    - **Cash account**: your account
-   - **Related project / contract**: already shows **PRJ-0001**. Leave it.
+   - **Related project / contract**: already shows **CNT-0001**. Leave it.
    - Under it, **Kind of cost**: leave **Direct project cost**.
 3. Click **Create as Draft**. You are taken back to the contract page.
 4. The expense must now be **approved**:
@@ -494,7 +494,7 @@ On the **Profit & Loss** tab, click **Open in the full P&L** (top right). The co
 2. Next to the dates there is a box with a briefcase icon that says **All projects (entire company)**.
    - ✅ With *All projects*, this is the company's normal P&L, exactly as it would be without the module.
 3. Click that box → choose **General company activity**. This shows everything **not** linked to any contract.
-4. Click it again → choose **PRJ-0001 — Supply of Computers**.
+4. Click it again → choose **CNT-0001 — Supply of Computers**.
    - ✅ The contract's figures + the General figures = the *All projects* figures.
 5. Top menu **Money** → **Cash Flow**. Try the same box there.
 6. Top menu **Operations** → **Compare projects**.
@@ -526,7 +526,7 @@ On the **Profit & Loss** tab, click **Open in the full P&L** (top right). The co
 4. Leave **Amount paid now** as the full total (paid now). Click **Save & Approve**.
 
 ✅ **Check:**
-- **Operations → Purchases**: only **one** purchase of 10,000 (with "PRJ-0001, PRJ-0002" under its number).
+- **Operations → Purchases**: only **one** purchase of 10,000 (with "CNT-0001, CNT-0002" under its number).
 - **Operations → Products**: Office chair stock is **100** (not 200).
 - Contract → Overview: *Purchases made* is **6,000** on Supply of Computers and **4,000** on Contract B.
 
@@ -572,7 +572,7 @@ Open **Supply of Computers** → tab **Purchases & Inventory**. You have 10 comp
 | 2 | Click **Reserve** on the Computer row, Quantity `20`, **Save**. | Refused: *Only 10 Computer in stock…* |
 | 3 | Click the **⇄** (move) button on the Computer row. Quantity `2`, **To project**: Contract B, **Save**. | Supply of Computers still reserved **3**. |
 | 4 | In **Reservation history**, click **↶** (undo) on the move. **Why**: `test`. Click **Undo**. | The move is crossed out. Still reserved **5** again. |
-| 5 | Top menu **Operations → Inventory & Purchases** | Under Computer's stock: *5 reserved for PRJ-0001*. |
+| 5 | Top menu **Operations → Inventory & Purchases** | Under Computer's stock: *5 reserved for CNT-0001*. |
 
 > Reserving stock never sells, moves or uses anything. It only says "these items on the shelf are for this contract".
 

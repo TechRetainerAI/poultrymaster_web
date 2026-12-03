@@ -176,11 +176,16 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         private readonly IGenericMoneyOutService _svc;
         private readonly IGenericCompanyService _companies;
+        private readonly IGenericProjectDb _db;
+        private readonly IGenericPartnerAccess _partnerAccess;
 
-        public GenericOwnerEntriesController(IGenericMoneyOutService svc, IGenericCompanyService companies)
+        public GenericOwnerEntriesController(IGenericMoneyOutService svc, IGenericCompanyService companies,
+            IGenericProjectDb db, IGenericPartnerAccess partnerAccess)
         {
             _svc = svc;
             _companies = companies;
+            _db = db;
+            _partnerAccess = partnerAccess;
         }
 
         [HttpGet]
@@ -229,6 +234,16 @@ namespace PoultryFarmAPIWeb.Controllers
             if (guard is not null) return guard;
 
             r.FarmId = farmId;
+            // 546: a partner's money (Partners & Capital) also needs the
+            // partner-capital reverse permission, wherever it is reversed from.
+            var partner = await _db.IntAsync("fngenericpartner_ownerentrypartner",
+                GenericProjectDb.Text("p_farmid", farmId), GenericProjectDb.Int("p_entryid", entryId));
+            if (partner > 0 && !await _partnerAccess.CanAsync(User, farmId, "generic.partner-capital.reverse"))
+                return StatusCode(403, new
+                {
+                    message = "This is a partner's money. Reversing it needs the Partner Contributions & Withdrawals reverse permission.",
+                    requiredPermission = "generic.partner-capital.reverse",
+                });
             await _svc.ReverseOwnerEntry(farmId, entryId, r.Reason, r.ReversedBy);
             return NoContent();
         }

@@ -14,7 +14,7 @@ import {
   CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
-  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList,
+  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Handshake,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -99,11 +99,25 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       key: "catalog-pharmacy",
       label: "Pharmacy",
       items: [
-        item("/generic-pharmacy-pos",     "Pharmacy till",    ShoppingCart),
+        item("/generic-pharmacy-pos",     "Pharmacy till / counter", ShoppingCart),
         item("/generic-medicines",        "Medicines",        Pill),
         item("/generic-batches",          "Batches & expiry", Boxes),
         item("/generic-prescriptions",    "Prescriptions",    ClipboardList),
         item("/generic-pharmacy-reports", "Pharmacy reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Clothing & shoes (528) ----
+  // Only for a business whose industry template is Clothing, first in Operations.
+  if (industry === "Clothing") {
+    catalog.push({
+      key: "catalog-clothing",
+      label: "Clothing & shoes",
+      items: [
+        item("/generic-clothing-pos",     "Clothing till / counter", ShoppingCart),
+        item("/generic-clothing-styles",  "Styles & sizes",   Shirt),
+        item("/generic-clothing-bales",   "Bales (bills)",    PackageOpen),
+        item("/generic-clothing-reports", "Clothing reports", BarChart3),
       ],
     })
   }
@@ -194,6 +208,10 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-daily-closings", "Daily Closing",                       FileText, canSee("/generic-daily-closings")),
       item("/generic-owner-money",    isSub ? "Owner funds" : "Owner money", Wallet, canSee("/generic-owner-money")),
       item("/generic-loans",          "Loans (Financing)",                   Landmark, canSee("/generic-loans")),
+      // 545: Partnership & Capital -- a NEW item, so showNew (hidden while
+      // settings load and for every company that has not chosen it).
+      ...(showNew("enablePartnerships")
+        ? [item("/generic-partners", "Partners & Capital", Handshake, canSee("/generic-partners"))] : []),
     ]),
   }]
 
@@ -252,6 +270,8 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-reports/customer-balance",         "Customer Balance",   Users, canSee("/generic-reports")),
         item("/generic-reports/supplier-balance",         "Supplier Balance",   Truck, canSee("/generic-reports")),
         item("/generic-reports/staff-cost",               "Staff & Contractor Cost", Users2, canSee("/generic-reports")),
+        ...(showNew("enablePartnerships")
+          ? [item("/generic-reports/partnership", "Partnership Reports", Handshake, canSee("/generic-reports/partnership"))] : []),
       ]),
     },
     ...(showNew("enableInvoices") ? [{

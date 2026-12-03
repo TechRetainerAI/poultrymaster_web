@@ -29,6 +29,10 @@ import {
 import type { PoultryCashAccount } from "@/lib/api/poultry-finance"
 import { getSuppliers, type Supplier } from "@/lib/api/supplier"
 import { getUserContext } from "@/lib/utils/user-context"
+import { STORAGE_LOCATIONS, isAdministrableCategory, isHealthStockCategory, listMedicineLots, listMedicineStock, saveLotDetails, saveProductDetails, type MedicineStockRow } from "@/lib/api/medications"
+import {
+  EMPTY_PRODUCT_DETAILS, ProductDetailsFields, productDetailsBadDays, productDetailsFromRow, productDetailsInput, type ProductDetailsForm,
+} from "@/components/medications/product-details-dialog"
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank", "Credit"]
 /** Select value for an older purchase whose typed supplier name matches no supplier. */
@@ -76,6 +80,9 @@ export function PoultryPurchaseDialog({
   const gh = useFmt()
 
   const [f, setF] = useState<PoultryPurchaseForm>({ ...EMPTY_PURCHASE })
+  // 538. Medicine lot details for a NEW medicine purchase. Saved onto the lot
+  // after the purchase; they never change its quantity or value.
+  const [lot, setLot] = useState({ lotNumber: "", expiryDate: "", storageLocation: "" })
   // When ON, the user enters the production-level unit cost directly instead of
   // it auto-calculating from the purchase total ÷ production quantity. We store
   // it by back-solving the units-per-purchase-unit factor, so it persists with
@@ -93,6 +100,37 @@ export function PoultryPurchaseDialog({
   const savingRef = useRef(false) // synchronous re-entry guard against double/triple submits
 
   const itemById = useMemo(() => new Map(items.map((i) => [i.poultryRawMaterialItemId, i])), [items])
+  const isLotItem = isHealthStockCategory(itemById.get(f.poultryRawMaterialItemId)?.category)
+  // "Stored at" choices: the usual places plus any this farm has already used.
+  const [usedLocations, setUsedLocations] = useState<string[]>([])
+  const [otherLocation, setOtherLocation] = useState(false)
+  useEffect(() => {
+    if (!open || !isLotItem) return
+    listMedicineLots(null, true)
+      .then((ls) => setUsedLocations([...new Set(ls.map((l) => l.storagelocation?.trim()).filter((x): x is string => !!x))]))
+      .catch(() => {})
+  }, [open, isLotItem])
+  const locationOptions = [...new Set<string>([...STORAGE_LOCATIONS, ...usedLocations])]
+
+  // The medicine's own details (manufacturer, form, strength, storage, label,
+  // withdrawal period) -- the same fields as Medicine Stock's product dialog,
+  // filled in from what is already saved for the item. Saved onto the PRODUCT
+  // (not the lot) after the purchase, only when something was changed.
+  const [medProducts, setMedProducts] = useState<MedicineStockRow[]>([])
+  const [details, setDetails] = useState<ProductDetailsForm>({ ...EMPTY_PRODUCT_DETAILS })
+  const [detailsSaved, setDetailsSaved] = useState<ProductDetailsForm>({ ...EMPTY_PRODUCT_DETAILS })
+  useEffect(() => {
+    if (!open || !isLotItem) return
+    listMedicineStock().then(setMedProducts).catch(() => setMedProducts([]))
+  }, [open, isLotItem])
+  const medProduct = medProducts.find((p) => p.itemid === f.poultryRawMaterialItemId)
+  useEffect(() => {
+    const d = productDetailsFromRow(medProduct)
+    setDetails(d); setDetailsSaved(d)
+  }, [medProduct, f.poultryRawMaterialItemId])
+  const detailsChanged = JSON.stringify(details) !== JSON.stringify(detailsSaved)
+  const detailsBad = isLotItem && !editing && productDetailsBadDays(details)
+  const isTreatmentItem = medProduct?.isadministrable ?? isAdministrableCategory(itemById.get(f.poultryRawMaterialItemId)?.category)
 
   // Picked from the supplier list, like an expense, so the purchase lands on
   // that supplier in Supplier Balances. Loaded here so every page that opens
@@ -124,6 +162,8 @@ export function PoultryPurchaseDialog({
   // must survive the items/accounts arrays refreshing underneath.
   useEffect(() => {
     if (!open) return
+    setLot({ lotNumber: "", expiryDate: "", storageLocation: "" })
+    setOtherLocation(false)
     setManualProdCost(false); setManualPurchaseCost(false)
     // An existing purchase already carries a deliberate figure; a new one does not.
     setAmountPaidTouched(Boolean(editing))
@@ -178,6 +218,7 @@ export function PoultryPurchaseDialog({
     if (savingRef.current) return // already submitting — ignore extra clicks (slow network)
     if (!f.poultryRawMaterialItemId) { toast({ title: "Pick a raw material item", variant: "destructive" }); return }
     if (f.quantity <= 0) { toast({ title: "Quantity must be greater than 0", variant: "destructive" }); return }
+    if (detailsBad) { toast({ title: "Withdrawal days must be whole numbers from 0 to 365", variant: "destructive" }); return }
     const total = f.totalPurchaseCost > 0 ? f.totalPurchaseCost : f.quantity * f.unitCost
     const payload = {
       poultryRawMaterialItemId: f.poultryRawMaterialItemId,
@@ -199,7 +240,25 @@ export function PoultryPurchaseDialog({
     setSaving(true)
     try {
       if (editing) await updatePoultryRawMaterialPurchase(editing.poultryRawMaterialPurchaseId, payload)
-      else await createPoultryRawMaterialPurchase(payload)
+      else {
+        const created: any = await createPoultryRawMaterialPurchase(payload)
+        const newId = Number(created?.poultryRawMaterialPurchaseId)
+        if (isLotItem && (lot.lotNumber || lot.expiryDate || lot.storageLocation)) {
+          try {
+            if (!newId) throw new Error("The purchase number was not returned.")
+            await saveLotDetails(newId, { lotNumber: lot.lotNumber || null, expiryDate: lot.expiryDate || null, storageLocation: lot.storageLocation || null })
+          } catch (e: any) {
+            toast({ title: "Purchase recorded, lot details not saved", description: `${e?.message ?? ""} Add them under Medications & Vaccinations > Medicine Stock > Lots.`, variant: "destructive" })
+          }
+        }
+        if (isLotItem && detailsChanged) {
+          try {
+            await saveProductDetails(f.poultryRawMaterialItemId, productDetailsInput(details))
+          } catch (e: any) {
+            toast({ title: "Purchase recorded, product details not saved", description: `${e?.message ?? ""} Change them under Medications & Vaccinations > Medicine Stock.`, variant: "destructive" })
+          }
+        }
+      }
       toast({ title: editing ? "Purchase updated" : "Purchase recorded" })
       onOpenChange(false)
       await onSaved?.({ itemId: f.poultryRawMaterialItemId, quantity: f.quantity })
@@ -365,6 +424,45 @@ export function PoultryPurchaseDialog({
           <FormField label="Balance (auto)"><Input readOnly tabIndex={-1} className={roCls} value={gh(Math.max(0, total - (f.amountPaid || 0)))} /></FormField>
           <FormField label="" full><p className="text-xs text-slate-500">Choosing a cash account posts a cash-out for the amount paid and reduces that account&apos;s balance.</p></FormField>
         </FormSection>
+
+        {isLotItem && !editing && (
+          <FormSection title="Medicine lot (from the label)" color="purple">
+            <FormField label="Lot / batch number"><Input value={lot.lotNumber} onChange={(e) => setLot({ ...lot, lotNumber: e.target.value })} placeholder="e.g. MED-2026-001" /></FormField>
+            <FormField label="Expiry date"><Input type="date" value={lot.expiryDate} onChange={(e) => setLot({ ...lot, expiryDate: e.target.value })} /></FormField>
+            <FormField label="Stored at">
+              <Select
+                value={otherLocation ? "__other" : lot.storageLocation || "__none"}
+                onValueChange={(v) => {
+                  if (v === "__other") { setOtherLocation(true); setLot({ ...lot, storageLocation: "" }) }
+                  else { setOtherLocation(false); setLot({ ...lot, storageLocation: v === "__none" ? "" : v }) }
+                }}>
+                <SelectTrigger><SelectValue placeholder="Choose where it is kept" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">Not recorded</SelectItem>
+                  {locationOptions.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
+                  <SelectItem value="__other">Other…</SelectItem>
+                </SelectContent>
+              </Select>
+              {otherLocation && (
+                <Input className="mt-2" autoFocus value={lot.storageLocation} onChange={(e) => setLot({ ...lot, storageLocation: e.target.value })} placeholder="Type the place, e.g. Brooder house fridge" />
+              )}
+            </FormField>
+            <FormField label="" full><p className="text-xs text-slate-500">Optional, but without an expiry date the farm cannot be warned before this stock expires.</p></FormField>
+          </FormSection>
+        )}
+
+        {isLotItem && !editing && f.poultryRawMaterialItemId > 0 && (
+          <FormSection title="Medicine details (from the label)" color="purple" columns={1}>
+            <FormField label="" full>
+              <p className="text-xs text-slate-500">
+                Saved on the medicine itself, so every lot of it shares them. {medProduct ? "Filled in from what is already recorded — change only what the label says differently." : "Optional."}
+              </p>
+            </FormField>
+            <FormField label="" full>
+              <ProductDetailsFields value={details} onChange={setDetails} isTreatment={!!isTreatmentItem} idPrefix="pp" />
+            </FormField>
+          </FormSection>
+        )}
 
         <FormSection title="Notes" color="slate" columns={1}>
           <FormField label="Notes"><Textarea rows={3} placeholder="Optional notes about this purchase" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>

@@ -102,3 +102,86 @@ export function describeQty(qty: number, units: SellUnit[]): string {
   }
   return parts.join(" + ")
 }
+
+// ---------------------------------------------------------------------------
+// 538: a purchase line picks the batch it adds to, so one batch no. keeps one expiry.
+// ---------------------------------------------------------------------------
+
+/** One batch on the shelf: every row with the same batch no. + expiry, added together. */
+export interface ShelfBatch {
+  key: string
+  batchNumber: string | null
+  expiryDate: string | null
+  left: number
+  expired: boolean
+}
+
+export const batchKey = (batchNumber?: string | null, expiryDate?: string | null) =>
+  `${(batchNumber ?? "").trim().toLowerCase()}|${(expiryDate ?? "").slice(0, 10)}`
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+/** The batches a product has (rows grouped by batch no. + expiry), latest expiry first. */
+export function shelfBatches(
+  rows: { genericProductId: number; batchNumber?: string | null; expiryDate?: string | null; quantityRemaining: number }[],
+  productId: number, today: Date = new Date(),
+): ShelfBatch[] {
+  const t = ymd(today)
+  const m = new Map<string, ShelfBatch>()
+  for (const r of rows) {
+    if (r.genericProductId !== productId) continue
+    const exp = r.expiryDate ? String(r.expiryDate).slice(0, 10) : null
+    const k = batchKey(r.batchNumber, exp)
+    const g = m.get(k) ?? { key: k, batchNumber: r.batchNumber?.trim() || null, expiryDate: exp, left: 0, expired: !!exp && exp < t }
+    g.left += Number(r.quantityRemaining) || 0
+    m.set(k, g)
+  }
+  return [...m.values()].sort((a, b) => (b.expiryDate ?? "").localeCompare(a.expiryDate ?? ""))
+}
+
+/**
+ * Why this batch no. + expiry cannot go on a purchase line (same rules as migration 538), or null.
+ * `batches` = the product's shelf batches.
+ */
+export function purchaseBatchProblem(batchNumber: string, expiryDate: string, batches: ShelfBatch[],
+                                     today: Date = new Date()): string | null {
+  const bn = batchNumber.trim().toLowerCase()
+  if (!expiryDate) return "Enter the expiry date printed on the pack."
+  if (expiryDate < ymd(today)) return "This date has already passed. Expired stock cannot be bought in."
+  if (bn) {
+    const same = batches.find((b) => (b.batchNumber ?? "").toLowerCase() === bn && b.expiryDate !== expiryDate)
+    if (same) return `Batch ${same.batchNumber} is already recorded with expiry ${same.expiryDate ?? "(none)"}. Pick it from the list, or check the pack.`
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// 539: who a medicine is for, shown at the till.
+// ---------------------------------------------------------------------------
+import type { MedicineAgeGroup, MedicineSafety } from "@/lib/api/generic-pharmacy"
+
+export const AGE_GROUPS: { value: MedicineAgeGroup; label: string; short: string }[] = [
+  { value: "Everyone",     label: "Everyone (adults and children)",   short: "Adults & children" },
+  { value: "Over12",       label: "Adults and children over 12",      short: "Over 12 only" },
+  { value: "AdultsOnly",   label: "Adults only (18+)",                short: "Adults only" },
+  { value: "ChildrenOnly", label: "Children only",                    short: "Children only" },
+]
+
+export const SAFETY_LEVELS: { value: MedicineSafety; label: string }[] = [
+  { value: "Safe",    label: "Safe" },
+  { value: "Caution", label: "Only on a doctor's advice" },
+  { value: "Avoid",   label: "Do not use" },
+]
+
+export type SafetyNote = { text: string; tone: "ok" | "warn" | "stop" }
+
+/** Short notes for the till: who it is for, pregnancy, breastfeeding (only what was set). */
+export function safetyNotes(m: { ageGroup?: MedicineAgeGroup | null; pregnancy?: MedicineSafety | null; breastfeeding?: MedicineSafety | null }): SafetyNote[] {
+  const out: SafetyNote[] = []
+  const age = AGE_GROUPS.find((a) => a.value === m.ageGroup)
+  if (age) out.push({ text: age.short, tone: m.ageGroup === "Everyone" ? "ok" : "warn" })
+  const tone = (v: MedicineSafety): SafetyNote["tone"] => (v === "Safe" ? "ok" : v === "Caution" ? "warn" : "stop")
+  if (m.pregnancy) out.push({ text: m.pregnancy === "Safe" ? "OK in pregnancy" : m.pregnancy === "Caution" ? "Pregnancy: doctor's advice" : "Not in pregnancy", tone: tone(m.pregnancy) })
+  if (m.breastfeeding) out.push({ text: m.breastfeeding === "Safe" ? "OK when breastfeeding" : m.breastfeeding === "Caution" ? "Breastfeeding: doctor's advice" : "Not when breastfeeding", tone: tone(m.breastfeeding) })
+  return out
+}

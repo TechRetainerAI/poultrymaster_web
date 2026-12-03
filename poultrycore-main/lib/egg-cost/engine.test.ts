@@ -4,7 +4,7 @@
 // database/checks/poultry-481-egg-cost-analyzer.test.sql.)
 import { describe, expect, it } from "vitest"
 import {
-  allocate, analyze, breakageEffect, costPerCrate, DEFAULT_SETTINGS, margin, maxFeedCost, NEUTRAL_SCENARIO,
+  advancedChargeFor, allocate, analyze, breakageEffect, costPerCrate, DEFAULT_SETTINGS, margin, maxFeedCost, NEUTRAL_SCENARIO,
   runScenario, sources, targetPrice, targetProduction, trend, validateScenario,
   type EggCostFacts, type FactCost, type FactFlock, type FactRecord,
 } from "./engine"
@@ -306,5 +306,40 @@ describe("drilldown and trends", () => {
   it("weekly trend buckets cover the period", () => {
     const t = trend(f, FARM, "week")
     expect(t.reduce((s, p) => s + p.saleable, 0)).toBe(10000)
+  })
+})
+
+describe("Advanced Flock Costing shares one source with the analyzer (509+)", () => {
+  // October: 31 days; the week analysed is 7 of them
+  const base = () => facts({
+    flocks: [flock(1, { birdCost: 240000, assumptions: { expectedLifetimeSaleableEggs: 300000, expectedLayingWeeks: null, expectedLayRatePct: null,
+      expectedMortalityPct: null, expectedResidualValue: null, useResidualValue: false, notes: null } })],
+    records: week(1, { gross: 28000, feed: 5000 }),
+  })
+
+  it("without advanced charges the analyzer's own per-egg spread is unchanged", () => {
+    const a = analyze(base(), FARM)
+    expect(a.flocks[0].preLay.allocated).toBeCloseTo(240000 / 300000 * 28000, 2)
+    expect(a.warnings.some((w) => w.code === "AdvancedCosting")).toBe(false)
+  })
+
+  it("with advanced charges, pre-laying = the schedule's charge, pro-rated to the window by day", () => {
+    const f = { ...base(), advancedCharges: [{ flockId: 1, month: "2026-10-01", charge: 18333.33 }] }
+    const a = analyze(f, FARM)
+    expect(a.flocks[0].preLay.allocated).toBeCloseTo(18333.33 * 7 / 31, 2)
+    expect(a.flocks[0].preLay.expectedBasis).toBe("Advanced Flock Costing schedule")
+    expect(a.warnings.some((w) => w.code === "AdvancedCosting")).toBe(true)
+  })
+
+  it("a full calendar month gets exactly the month's charge (trend buckets agree with the page)", () => {
+    const f = { ...base(), startDate: "2026-10-01", endDate: "2026-10-31", advancedCharges: [{ flockId: 1, month: "2026-10-01", charge: 18333.33 }] }
+    expect(advancedChargeFor(f, 1, "2026-10-01", "2026-10-31")).toBe(18333.33)
+    expect(advancedChargeFor(f, 1, "2026-11-01", "2026-11-30")).toBe(0)
+  })
+
+  it("pre-laying excluded in the analyzer's settings stays excluded", () => {
+    const f = { ...base(), settings: { ...DEFAULT_SETTINGS, includePreLaying: false }, advancedCharges: [{ flockId: 1, month: "2026-10-01", charge: 18333.33 }] }
+    const a = analyze(f, FARM)
+    expect(a.components.find((c) => c.key === "PreLaying")!.inFull).toBe(false)
   })
 })

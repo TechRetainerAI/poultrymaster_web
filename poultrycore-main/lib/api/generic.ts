@@ -1612,6 +1612,8 @@ export async function createLoan(input: {
   approve?: boolean
   /** Projects & Contracts: saved with the loan (singleAssignment). */
   projects?: unknown
+  /** 548 Partners & Capital: the lender is this partner (kept apart from their capital). */
+  partnerId?: number | null
 }): Promise<number | null> {
   const { userId } = getUserContext()
   return postJson<number>(`${farmBase()}/loans`, withFarmId({ ...input, createdBy: userId || null }))

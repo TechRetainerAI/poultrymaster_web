@@ -13,14 +13,19 @@ import { cn } from "@/lib/utils"
 import { formatLongDate } from "@/lib/closing/daily-closing"
 import { getFlockTreatmentHistory, type FlockTreatmentHistoryRow } from "@/lib/api/treatment-campaigns"
 import { fmtQty } from "@/lib/production/treatment-campaigns"
+import { listWithdrawalStatus, type WithdrawalRow } from "@/lib/api/medications"
 
 export function FlockTreatmentHistory({ flockId }: { flockId: number }) {
   const [rows, setRows] = useState<FlockTreatmentHistoryRow[] | null>(null)
   const [failed, setFailed] = useState(false)
+  // 539: recorded withdrawal on this flock today (egg / meat), and doses with
+  // no verified figure -- shown as unknown, never as cleared.
+  const [withdrawal, setWithdrawal] = useState<WithdrawalRow[]>([])
 
   useEffect(() => {
     if (!Number.isFinite(flockId)) return
     getFlockTreatmentHistory(flockId).then(setRows).catch(() => setFailed(true))
+    listWithdrawalStatus().then((w) => setWithdrawal(w.filter((x) => x.flockid === flockId))).catch(() => {})
   }, [flockId])
 
   if (failed || rows === null) return null
@@ -31,8 +36,23 @@ export function FlockTreatmentHistory({ flockId }: { flockId: number }) {
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
           <Pill className="h-4 w-4 text-violet-600" /> Treatment history
         </h2>
-        <Link href="/poultry-treatment-campaigns" className="text-xs text-violet-700 hover:underline">Treatment campaigns →</Link>
+        <div className="flex flex-wrap gap-3 text-xs">
+          <Link href={`/poultry-medications?record=1&flockId=${flockId}`} className="text-violet-700 hover:underline">Record administration</Link>
+          <Link href={`/poultry-health-report?flockId=${flockId}`} className="text-violet-700 hover:underline">Health timeline →</Link>
+          <Link href="/poultry-treatment-campaigns" className="text-violet-700 hover:underline">Treatment campaigns →</Link>
+        </div>
       </div>
+      {withdrawal.length > 0 && (
+        <div role="alert" className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {withdrawal.map((w, i) => (
+            <div key={i}>
+              {w.kind === "Not verified"
+                ? <><b>{w.itemname}</b> given {formatLongDate(w.lastdosedate.slice(0, 10))}: no withdrawal period recorded. Check the label or your vet before selling eggs or birds.</>
+                : <><b>Withdrawal ({w.kind.toLowerCase()})</b>: {w.itemname}, until {formatLongDate((w.withdrawaluntil ?? "").slice(0, 10))}. From the recorded treatment; check before selling.</>}
+            </div>
+          ))}
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-slate-500">No treatments recorded for this flock through a campaign yet.</p>
       ) : (
