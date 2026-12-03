@@ -26,7 +26,8 @@ import {
   submitWaterDailyClosing, emailWaterDailyClosing, approveWaterDailyClosing, rejectWaterDailyClosing,
   deleteWaterDailyClosing, updateWaterDailyClosingNotes,
   reopenWaterDailyClosing, linkSupersededWaterDailyClosing, recreateWaterDailyClosing,
-  type WaterDailyClosing,
+  getWaterDailyClosingDetails,
+  type WaterDailyClosing, type WaterDailyClosingDetailRow,
 } from "@/lib/api/water"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { PromptDialog } from "@/components/ui/prompt-dialog"
@@ -79,6 +80,11 @@ export default function WaterDailyClosingPage() {
   const [newDate, setNewDate] = useState(new Date().toISOString().split("T")[0])
 
   const [view, setView] = useState<WaterDailyClosing | null>(null)
+  // Migration 553 — the records behind the owed figures of the open closing.
+  const [details, setDetails] = useState<WaterDailyClosingDetailRow[] | null>(null)
+  // The owed list needs migration 553; until it is on the server, hide the
+  // section instead of claiming nothing is owed.
+  const [detailsFailed, setDetailsFailed] = useState(false)
   const [submitForm, setSubmitForm] = useState({ actualCashCounted: 0, managerNotes: "" })
   // Reject dialog state — replaces window.prompt so the layout matches the rest of the app.
   const [rejectDlg, setRejectDlg] = useState<{ id: number; reason: string } | null>(null)
@@ -108,11 +114,25 @@ export default function WaterDailyClosingPage() {
       await load()
       // Prefer the closing returned by the endpoint so we don't pay for an
       // extra GetById round-trip.
-      setView(closing ?? (waterDailyClosingId ? await getWaterDailyClosing(waterDailyClosingId) : null))
+      const fresh = closing ?? (waterDailyClosingId ? await getWaterDailyClosing(waterDailyClosingId) : null)
+      setView(fresh)
+      setSubmitForm({ actualCashCounted: fresh?.actualCashCounted ?? c.actualCashCounted ?? 0, managerNotes: fresh?.managerNotes ?? c.managerNotes ?? "" })
     } catch (e: any) {
       toast({ title: "Could not recreate closing", description: e?.message, variant: "destructive" })
     }
   }
+
+  const viewId = view?.waterDailyClosingId
+  const viewStatus = view?.status
+  useEffect(() => {
+    if (!viewId) { setDetails(null); return }
+    let cancelled = false
+    setDetails(null); setDetailsFailed(false)
+    getWaterDailyClosingDetails(viewId)
+      .then((rows) => { if (!cancelled) setDetails(rows) })
+      .catch(() => { if (!cancelled) setDetailsFailed(true) })
+    return () => { cancelled = true }
+  }, [viewId, viewStatus])
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Water") { router.replace("/dashboard"); return }
@@ -146,7 +166,9 @@ export default function WaterDailyClosingPage() {
   async function openView(c: WaterDailyClosing) {
     try {
       const full = await getWaterDailyClosing(c.waterDailyClosingId)
-      setView(full); setSubmitForm({ actualCashCounted: 0, managerNotes: full.managerNotes ?? "" })
+      // Prefill what was already counted (a recreated draft carries it over),
+      // so submitting without retyping it never overwrites the count with 0.
+      setView(full); setSubmitForm({ actualCashCounted: full.actualCashCounted ?? 0, managerNotes: full.managerNotes ?? "" })
     } catch (e: any) { toast({ title: "Load failed", description: e?.message, variant: "destructive" }) }
   }
 
@@ -285,6 +307,8 @@ export default function WaterDailyClosingPage() {
                     { label: "Date", value: fmtDateTime(c.closingDate, c) },
                     { label: "Income", value: gh(c.totalIncome) },
                     { label: "Expenses", value: gh(c.totalExpenses) },
+                    { label: "Cash counted", value: hasCount(c) ? gh(c.actualCashCounted) : "—" },
+                    { label: "Variance", value: hasCount(c) ? gh(c.cashDifference) : "—" },
                     { label: "Status", value: c.status },
                   ]}
                   actions={(c) => (
@@ -325,6 +349,7 @@ export default function WaterDailyClosingPage() {
                           <TableHead className="text-right">Income</TableHead>
                           <TableHead className="text-right">Expenses</TableHead>
                           <TableHead className="text-right">Cash at hand</TableHead>
+                          <TableHead className="text-right">Variance</TableHead>
                           <TableHead>Status</TableHead>
                           <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
@@ -338,6 +363,7 @@ export default function WaterDailyClosingPage() {
                             <TableCell className="text-right tabular-nums">{gh(c.totalIncome)}</TableCell>
                             <TableCell className="text-right tabular-nums">{gh(c.totalExpenses)}</TableCell>
                             <TableCell className="text-right tabular-nums">{gh(c.cashAtHand)}</TableCell>
+                            <TableCell className={`text-right tabular-nums ${varianceColor(c)}`}>{hasCount(c) ? gh(c.cashDifference) : "—"}</TableCell>
                             <TableCell><Badge className={STATUS_COLORS[c.status] ?? ""}>{c.status}</Badge></TableCell>
                             <TableCell className="text-right">
                               <div className="inline-flex gap-1">
@@ -446,6 +472,17 @@ export default function WaterDailyClosingPage() {
                 </p>
               </div>
 
+              {/* Migration 553 — who owes, and what was bought on credit. A sale
+                  only counts as owed if it was recorded with an unpaid balance
+                  (or as driver credit); anything missing here was recorded as paid. */}
+              {!detailsFailed && <OwedBreakdown rows={details} creditSales={view.creditSales ?? 0} />}
+
+              {/* The count, as saved. Shown on every closing that has been
+                  submitted — before, it vanished once the draft stage ended. */}
+              {view.status !== "Draft" && view.status !== "Rejected" && (
+                <CashCount closing={view} />
+              )}
+
               {/* Submit form is now reachable from BOTH Draft and Rejected. Operators were stuck on
                   rejected closings with no way to address the manager's feedback and resubmit. */}
               {(view.status === "Draft" || view.status === "Rejected") && (
@@ -500,7 +537,7 @@ export default function WaterDailyClosingPage() {
                 </div>
               )}
 
-              {view.status === "Approved" && view.managerNotes && (
+              {view.status !== "Draft" && view.status !== "Rejected" && view.managerNotes && (
                 <div className="border-t pt-2 text-sm">
                   <span className="text-slate-500">Manager notes:</span> {view.managerNotes}
                 </div>
@@ -587,6 +624,109 @@ function Tile({ label, value, accent }: { label: string; value: string; accent?:
     <div className="rounded border p-2">
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`font-semibold tabular-nums ${color}`}>{value}</div>
+    </div>
+  )
+}
+
+/** A count exists once the closing has been submitted (a Draft's difference is
+ *  live and meaningless until someone counts). */
+function hasCount(c: WaterDailyClosing) {
+  return c.status !== "Draft" && c.status !== "Rejected" && c.actualCashCounted != null
+}
+
+function varianceColor(c: WaterDailyClosing) {
+  if (!hasCount(c)) return "text-slate-400"
+  const d = c.cashDifference ?? 0
+  return Math.abs(d) < 0.01 ? "text-emerald-700" : d < 0 ? "text-rose-600" : "text-amber-700"
+}
+
+function CashCount({ closing }: { closing: WaterDailyClosing }) {
+  const diff = closing.cashDifference ?? 0
+  const balanced = Math.abs(diff) < 0.01
+  return (
+    <div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Cash count</div>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+        <Tile label="Cash at hand (expected)" value={gh(closing.cashAtHand)} />
+        <Tile label="Actual cash counted" value={gh(closing.actualCashCounted ?? 0)} />
+        <div className="rounded border p-2">
+          <div className="text-xs text-slate-500">Variance</div>
+          <div className={`font-semibold tabular-nums ${balanced ? "text-emerald-700" : diff < 0 ? "text-rose-600" : "text-amber-700"}`}>
+            {gh(diff)}
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {balanced ? "Cash matches" : diff < 0 ? "Short — less cash than expected" : "Over — more cash than expected"}
+          </div>
+        </div>
+      </div>
+      {closing.differenceReason && (
+        <p className="mt-2 text-sm"><span className="text-slate-500">Reason for difference:</span> {closing.differenceReason}</p>
+      )}
+    </div>
+  )
+}
+
+const OWED_SECTIONS: { key: string; title: string; hint: string; amount: "owed" | "paid" }[] = [
+  { key: "CustomerOwed", title: "Customers owing from this day", hint: "Already taken out of Cash at hand as Credit sales.", amount: "owed" },
+  { key: "SupplierUnpaid", title: "Bought on credit (not yet paid)", hint: "Not taken out of Cash at hand — no cash left the business for these.", amount: "owed" },
+  { key: "SupplierPaidToday", title: "Paid today on earlier supplier bills", hint: "Included in Total expenses — this cash left today.", amount: "paid" },
+]
+
+function OwedBreakdown({ rows, creditSales }: { rows: WaterDailyClosingDetailRow[] | null; creditSales: number }) {
+  if (rows === null) {
+    return <div className="text-xs text-slate-500 flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Loading owed records…</div>
+  }
+  const customerTotal = rows.filter((r) => r.section === "CustomerOwed").reduce((a, r) => a + r.owedAmount, 0)
+  return (
+    <div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Owed</div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {OWED_SECTIONS.map((sec) => {
+          const list = rows.filter((r) => r.section === sec.key)
+          if (sec.key === "SupplierPaidToday" && list.length === 0) return null
+          const total = list.reduce((a, r) => a + (sec.amount === "owed" ? r.owedAmount : r.paidAmount), 0)
+          return (
+            <div key={sec.key} className="rounded border">
+              <div className="flex items-center justify-between gap-2 border-b bg-slate-50 px-3 py-2">
+                <div className="text-sm font-medium text-slate-700">{sec.title}</div>
+                <div className="text-sm font-semibold tabular-nums">{gh(total)}</div>
+              </div>
+              {list.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-slate-500">
+                  {sec.key === "CustomerOwed"
+                    ? "No sale on this day was recorded with an unpaid balance. If a customer still owes, the sale was recorded as paid — correct the sale, then recreate the closing."
+                    : "Nothing bought on credit on this day."}
+                </div>
+              ) : (
+                <ul className="divide-y text-sm">
+                  {list.map((r, i) => (
+                    <li key={`${r.reference}-${i}`} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-800 truncate">{r.party}</div>
+                        <div className="text-xs text-slate-500 truncate">
+                          {r.reference}{r.description ? ` · ${r.description}` : ""}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-semibold tabular-nums">{gh(sec.amount === "owed" ? r.owedAmount : r.paidAmount)}</div>
+                        {sec.amount === "owed" && r.paidAmount > 0 && (
+                          <div className="text-[11px] text-slate-500 tabular-nums">of {gh(r.totalAmount)}</div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="px-3 py-1.5 text-[11px] text-slate-500 border-t">{sec.hint}</div>
+            </div>
+          )
+        })}
+      </div>
+      {Math.abs(customerTotal - creditSales) >= 0.01 && (
+        <p className="mt-2 text-xs text-amber-700">
+          The records above now total {gh(customerTotal)}, but this closing saved Credit sales of {gh(creditSales)} — sales or payments for this day changed after it was submitted. Reopen and recreate the closing to bring it up to date.
+        </p>
+      )}
     </div>
   )
 }
