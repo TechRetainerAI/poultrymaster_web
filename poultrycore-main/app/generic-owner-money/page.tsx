@@ -53,7 +53,7 @@ import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 // 546 Partners & Capital: a partner's money is recorded here too, through the same posting.
 import { listPartners, recordMovement, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
-import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { PartnerSelect, suggestWithdrawalType, usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import { KIND_LABELS } from "@/lib/generic/partner-math"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
@@ -99,6 +99,15 @@ export default function GenericOwnerMoneyPage() {
   const [partners, setPartners] = useState<Partner[]>([])
   const [partnerId, setPartnerId] = useState<number | null>(null)
   const [drawMovement, setDrawMovement] = useState<PartnerMovement>("CapitalWithdrawal")
+  const [drawTouched, setDrawTouched] = useState(false)
+  // Start on the type that matches what the partner holds (profit first),
+  // until the type is picked by hand.
+  useEffect(() => {
+    if (!partnershipsOn || recording !== "Draw" || !partnerId || drawTouched) return
+    let live = true
+    suggestWithdrawalType(partnerId).then((s) => { if (live && s) setDrawMovement(s.movement) })
+    return () => { live = false }
+  }, [partnershipsOn, recording, partnerId, drawTouched])
   useEffect(() => { if (partnershipsOn) listPartners().then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [partnershipsOn])
 
   const [reversing, setReversing] = useState<GenericOwnerEntry | null>(null)
@@ -187,6 +196,7 @@ export default function GenericOwnerMoneyPage() {
     setRecording(t)
     setPartnerId(null)
     setDrawMovement("CapitalWithdrawal")
+    setDrawTouched(false)
     setProject({ ...EMPTY_SINGLE_PROJECT, projectId, costClass: "Financing" })
     setForm({
       amount: "0", cashAccountId: "", entryDate: today(),
@@ -589,7 +599,7 @@ export default function GenericOwnerMoneyPage() {
               )}
               {partnershipsOn && partnerId && recording === "Draw" && (
                 <FormField label="Partner withdrawal type">
-                  <Select value={drawMovement} onValueChange={(v) => setDrawMovement(v as PartnerMovement)}>
+                  <Select value={drawMovement} onValueChange={(v) => { setDrawMovement(v as PartnerMovement); setDrawTouched(true) }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"] as const).map((m) => <SelectItem key={m} value={m}>{KIND_LABELS[m]}</SelectItem>)}
