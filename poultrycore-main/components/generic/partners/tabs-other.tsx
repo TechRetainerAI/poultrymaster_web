@@ -189,8 +189,8 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <Kpi label="Project result to date" value={fmt(d.resultToDate)} tone={d.resultToDate < 0 ? "bad" : "good"} hint="Revenue − cost of goods sold − project costs, from the project P&L (inventory purchases counted once, as COGS)." />
-        <Kpi label="Not yet shared" value={fmt(d.unshared)} tone={d.unshared ? "warn" : "muted"} />
+        <Kpi label="Project result to date" value={fmt(d.resultToDate)} tone={d.resultToDate < 0 ? "bad" : "good"} hint="The project’s net profit, the same figure as the project P&L." />
+        <Kpi label="Shared automatically" value={fmt(d.unshared)} tone="muted" hint="Profit not in an approved run is shared to partners automatically by the agreement ratios." />
         <Kpi label="Retained in project" value={fmt(d.retainedAvailable)} />
         <Kpi label="Capital committed" value={fmt(committed)} hint="A promise. It moves no cash and no capital until money is actually contributed." />
         <Kpi label="Capital contributed" value={fmt(contributed)} sub={committed > contributed ? `${fmt(committed - contributed)} still to come` : undefined} />

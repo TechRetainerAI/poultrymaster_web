@@ -24,7 +24,7 @@ export function HistoricalLinkView({ partners, onChanged }: { partners: Partner[
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [type, setType] = useState("All")
-  const [linked, setLinked] = useState<"unlinked" | "linked" | "all">("unlinked")
+  const [linked, setLinked] = useState<"unlinked" | "linked" | "all">("all")
   const [rows, setRows] = useState<LinkCandidate[]>([])
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [pid, setPid] = useState<number | null>(null)
