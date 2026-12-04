@@ -228,6 +228,22 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(500)] public string? ReopenReason { get; set; }
     }
 
+    /// <summary>
+    /// Migration 553 -- one record behind a closing's owed figures.
+    /// Section: CustomerOwed | SupplierUnpaid | SupplierPaidToday.
+    /// </summary>
+    public class WaterDailyClosingDetailRow
+    {
+        public string Section { get; set; } = string.Empty;
+        public string? Reference { get; set; }
+        public string? Party { get; set; }
+        public string? Description { get; set; }
+        public DateTime? DocDate { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal PaidAmount { get; set; }
+        public decimal OwedAmount { get; set; }
+    }
+
     public class WaterDailyClosingSubmitRequest
     {
         public decimal? ActualCashCounted { get; set; }
