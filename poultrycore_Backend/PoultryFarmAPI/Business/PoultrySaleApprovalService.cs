@@ -342,13 +342,17 @@ namespace PoultryFarmAPIWeb.Business
                     // "Paid now" on the form: the payment the browser records
                     // after an ordinary sale, recorded here for a waiting one.
                     var total = req.Items.Sum(i => i.Quantity * i.UnitPrice);
-                    if (req.PaidNow == true && total > 0)
+                    // A request carrying PaidAmount had its payment recorded by
+                    // Create, in the sale's transaction. Only older waiting sales
+                    // (PaidNow without PaidAmount) still get it recorded here.
+                    var paid = total;
+                    if (req.PaidNow == true && req.PaidAmount is null && total > 0)
                     {
                         try
                         {
                             await _waterPayments.Record(new WaterPaymentModel
                             {
-                                FarmId = farmId, WaterSaleId = saleId, Amount = total,
+                                FarmId = farmId, WaterSaleId = saleId, Amount = paid,
                                 PaymentMethod = string.IsNullOrWhiteSpace(req.PaidMethod) ? "Cash" : req.PaidMethod,
                                 PaymentDate = req.SaleDate ?? DateTime.UtcNow,
                                 Note = "Paid at point of sale", CreatedBy = submittedBy,
