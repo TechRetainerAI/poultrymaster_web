@@ -11,12 +11,14 @@ import { Badge } from "@/components/ui/badge"
 import {
   TrendingUp, TrendingDown, ShoppingCart, Wallet, Boxes, Users, Truck,
   AlertTriangle, Loader2, ShoppingBag, FileText, Plus, ArrowLeft,
+  Smartphone, Wrench, Shield, CreditCard,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getDashboard, type GenericDashboard } from "@/lib/api/generic"
 import { getBusinessTemplateFor } from "@/lib/api/generic-subscriptions"
+import { getElectronicsDashboard, type ElectronicsDashboard } from "@/lib/api/generic-electronics"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
@@ -34,6 +36,7 @@ export default function GenericDashboardPage() {
   // Page access: sales, profit, cash and debt figures need "Dashboard money figures" (test 20).
   const showMoney = useDashboardMoney()
   const [data, setData] = useState<GenericDashboard | null>(null)
+  const [elecDash, setElecDash] = useState<ElectronicsDashboard | null>(null)
   const [loading, setLoading] = useState(true)
 
   // A subscription business gets a different dashboard, not the same one with
@@ -82,8 +85,11 @@ export default function GenericDashboardPage() {
     let cancelled = false
     ;(async () => {
       try {
-        const d = await getDashboard()
-        if (!cancelled) setData(d)
+        const [d, ed] = await Promise.all([
+          getDashboard(),
+          modules.industry === "ElectronicsShop" ? getElectronicsDashboard().catch(() => null) : Promise.resolve(null),
+        ])
+        if (!cancelled) { setData(d); setElecDash(ed) }
       } catch (e: any) {
         if (!cancelled) {
           toast({ title: "Could not load dashboard", description: e?.message ?? String(e), variant: "destructive" })
@@ -236,8 +242,56 @@ export default function GenericDashboardPage() {
                 </Card>
               </div>
 
+              {/* Electronics shop widgets */}
+              {elecDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Smartphone className="h-4 w-4" /> Phone Shop Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Devices in stock" value={String(elecDash.devicesInStock)} icon={Smartphone} accent="sky"
+                      hint={showMoney ? `Value: ${fmtMoney(elecDash.stockValue)}` : undefined} />
+                    <MetricCard title="Active repairs" value={String(elecDash.activeRepairs)} icon={Wrench} accent="orange"
+                      hint={elecDash.readyRepairs > 0 ? `${elecDash.readyRepairs} ready for collection` : undefined} />
+                    <MetricCard title="Warranties" value={String(elecDash.activeWarranties)} icon={Shield} accent="emerald"
+                      hint={elecDash.expiringWarranties > 0 ? `${elecDash.expiringWarranties} expiring in 30 days` : undefined} />
+                    <MetricCard title="Installments" value={String(elecDash.activeInstallments)} icon={CreditCard} accent="amber"
+                      hint={showMoney ? `Balance: ${fmtMoney(elecDash.installmentBalance)}` : elecDash.overdueInstallments > 0 ? `${elecDash.overdueInstallments} overdue` : undefined} />
+                  </div>
+                </div>
+              )}
+
               {/* Quick links */}
               <div className="flex flex-wrap gap-2">
+                {/* Electronics quick links */}
+                {elecDash && elecDash.readyRepairs > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-electronics-repairs?status=Ready">
+                      <Wrench className="h-3.5 w-3.5 mr-1" /> {elecDash.readyRepairs} repair(s) ready →
+                    </Link>
+                  </Button>
+                )}
+                {elecDash && elecDash.overdueInstallments > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-electronics-installments?status=Active">
+                      <CreditCard className="h-3.5 w-3.5 mr-1" /> {elecDash.overdueInstallments} overdue installment(s) →
+                    </Link>
+                  </Button>
+                )}
+                {elecDash && elecDash.expiringWarranties > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-electronics-warranty">
+                      <Shield className="h-3.5 w-3.5 mr-1" /> {elecDash.expiringWarranties} warranty expiring soon →
+                    </Link>
+                  </Button>
+                )}
+                {elecDash && elecDash.pendingTradeIns > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-electronics-trade-ins">
+                      {elecDash.pendingTradeIns} trade-in(s) pending →
+                    </Link>
+                  </Button>
+                )}
                 {alerts!.pendingClosingsCount > 0 && (
                   <Button asChild size="sm" variant="secondary">
                     <Link href="/generic-daily-closings">

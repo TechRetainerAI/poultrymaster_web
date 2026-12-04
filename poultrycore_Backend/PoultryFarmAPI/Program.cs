@@ -500,7 +500,11 @@ builder.Services.AddScoped<IGenericSubscriptionReportService>(sp => new GenericS
 builder.Services.AddScoped<IGenericSchoolService>(sp => new GenericSchoolService(connectionString));
 builder.Services.AddScoped<IGenericPharmacyService>(sp => new GenericPharmacyService(connectionString));   // 515
 builder.Services.AddScoped<IGenericClothingService>(sp => new GenericClothingService(connectionString));   // 528
-builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));   // 553
+builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));               // 553
+builder.Services.AddScoped<IGenericElectronicsService>(sp => new GenericElectronicsService(connectionString)); // 553
+builder.Services.AddScoped<IGenericWholesalerService>(sp => new GenericWholesalerService(connectionString));   // 555
+builder.Services.AddScoped<IGenericBakeryService>(sp => new GenericBakeryService(connectionString));           // 556
+builder.Services.AddScoped<IGenericGroceryService>(sp => new GenericGroceryService(connectionString));         // 557
 
 // Phase 4: Suppliers + Purchases + Expenses + Cash Transfers (the money-out
 // side). Purchase_Approve mirrors Sale_Approve; Expense_Approve branches on

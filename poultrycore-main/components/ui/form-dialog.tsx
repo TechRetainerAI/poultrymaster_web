@@ -38,6 +38,7 @@ const TILE = {
   rose:    "bg-rose-600",
   red:     "bg-red-600",
   purple:  "bg-purple-600",
+  orange:  "bg-orange-500",
   slate:   "bg-slate-700",
 } as const
 
@@ -52,6 +53,7 @@ export const FORM_DIALOG_PRIMARY: Record<FormDialogColor, string> = {
   rose:    "bg-rose-600 text-white hover:bg-rose-700",
   red:     "bg-red-600 text-white hover:bg-red-700",
   purple:  "bg-purple-600 text-white hover:bg-purple-700",
+  orange:  "bg-orange-500 text-white hover:bg-orange-600",
   slate:   "bg-slate-700 text-white hover:bg-slate-800",
 }
 

@@ -193,7 +193,7 @@ const LABELS: Record<IndustryTemplate, TemplateLabels> = {
     customerBalance: "Customer Balances",
     overdueCustomer: "Overdue Customer",
   }),
-  Grocery: labels("Customer", "Product Plan", "Standing Order", {
+  Grocery: labels("Customer", "Stock Plan", "Standing Order", {
     invoice: "Sales Receipt",
     invoicePlural: "Sales Receipts",
     payment: "Customer Payment",
@@ -209,24 +209,24 @@ const LABELS: Record<IndustryTemplate, TemplateLabels> = {
     customerBalance: "Customer Balances",
     overdueCustomer: "Overdue Customer",
   }),
-  ElectronicsShop: labels("Customer", "Product Plan", "Service Agreement", {
-    invoice: "Sales Invoice",
-    invoicePlural: "Sales Invoices",
+  ElectronicsShop: labels("Customer", "Device Plan", "Repair Agreement", {
+    invoice: "Device Invoice",
+    invoicePlural: "Device Invoices",
     payment: "Customer Payment",
     paymentPlural: "Customer Payments",
     customerBalance: "Customer Balances",
     overdueCustomer: "Overdue Customer",
   }),
-  Wholesaler: labels("Customer", "Supply Plan", "Supply Contract", {
-    invoice: "Sales Invoice",
-    invoicePlural: "Sales Invoices",
-    payment: "Customer Payment",
-    paymentPlural: "Customer Payments",
-    customerBalance: "Customer Balances",
-    overdueCustomer: "Overdue Customer",
+  Wholesaler: labels("Retailer", "Supply Plan", "Distribution Agreement", {
+    invoice: "Wholesale Invoice",
+    invoicePlural: "Wholesale Invoices",
+    payment: "Retailer Payment",
+    paymentPlural: "Retailer Payments",
+    customerBalance: "Retailer Balances",
+    overdueCustomer: "Overdue Retailer",
   }),
-  Bakery: labels("Customer", "Product Plan", "Standing Order", {
-    invoice: "Sales Receipt",
+  Bakery: labels("Customer", "Bake Plan", "Standing Order", {
+    invoice: "Bakery Receipt",
     invoicePlural: "Sales Receipts",
     payment: "Customer Payment",
     paymentPlural: "Customer Payments",
