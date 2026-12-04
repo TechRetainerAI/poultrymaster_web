@@ -729,6 +729,16 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    // Two controllers can each nest a request class with the same name (e.g.
+    // PoultryEggCostController.ReasonBody and PoultryAdvancedCostingController.
+    // ReasonBody); Swagger's default schema id is the bare class name, so they
+    // collide and /swagger/v1/swagger.json returns 500. Nested types get their
+    // declaring type as a prefix; everything else keeps its default id.
+    var defaultSchemaId = c.SchemaGeneratorOptions.SchemaIdSelector;
+    c.CustomSchemaIds(t => t.IsNested && !t.IsGenericType && t.DeclaringType is not null
+        ? t.DeclaringType.Name + t.Name
+        : defaultSchemaId(t));
+
     // Adds the "Authorize" button to Swagger UI so [Authorize] endpoints (e.g.
     // EmailController) can be tested. Paste the raw JWT from the Login API — the
     // Bearer scheme prefixes "Bearer " for you, so don't include it.
