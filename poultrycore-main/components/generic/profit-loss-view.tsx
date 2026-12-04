@@ -85,12 +85,14 @@ function drillKindFor(line: Line): DrillKind {
 /** Generic's entries carry a description and a reference, so those are the two text columns. */
 const DRILL_COLUMNS: Record<DrillKind, { mid: string; right: string; blurb: string }> = {
   revenue: { mid: "Customer", right: "Reference", blurb: "Every sale behind this figure." },
-  inventory: { mid: "Detail", right: "Reference", blurb: "Stock bought in this period. On cash-basis it is a direct cost the day it is purchased." },
+  inventory: { mid: "Detail", right: "Reference", blurb: "Stock bought in this period and expensed when bought. Items set to deferred recognition are left out here; their cost appears when they are sold or used." },
   depreciation: { mid: "Description", right: "Reference", blurb: "Each depreciation charge for the period." },
   financing: { mid: "Detail", right: "Reference", blurb: "Every entry behind this figure. None of it is profit." },
   capital: { mid: "Asset", right: "Reference", blurb: "What was bought. It is an asset, not an expense." },
   expenses: { mid: "Description", right: "Reference", blurb: "Every expense behind this figure." },
-  cogs: { mid: "Customer", right: "Reference", blurb: "The recorded cost of the stock you SOLD this period. Shown for reference only — it is NOT deducted from profit, because your purchases already are (cash-basis)." },
+  // 558: from the company's cost-recognition date COGS is only the DEFERRED cost
+  // a sale drew; stock already expensed at purchase is never counted again.
+  cogs: { mid: "Customer", right: "Reference", blurb: "The cost of the stock you sold this period that had not already been expensed when it was bought (deferred stock). Stock expensed at purchase is not counted again here." },
 }
 
 const DRILL_TONES: Record<DrillKind, {

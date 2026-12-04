@@ -60,6 +60,7 @@ import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/gene
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
+import { expenseSourceLabel } from "@/lib/api/generic-costing"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -1111,7 +1112,7 @@ function GenericExpensesPageInner() {
                                 <div>{renderPaymentStatus(expense)}</div>
                                 {expense.sourceType === "GenericPayrollRun" ? (
                                   <div className="text-xs text-slate-500">From <Link href="/generic-payroll" className="text-blue-600 hover:underline">Payroll</Link> (change it there)</div>
-                                ) : expense.sourceType && <div className="text-xs text-slate-500">Made by {expense.sourceType}</div>}
+                                ) : expense.sourceType && <div className="text-xs text-slate-500">{expenseSourceLabel(expense.sourceType)}</div>}
                                 <div className="flex flex-wrap gap-2 pt-2">{rowActions(expense, true)}</div>
                               </div>
                             </CollapsibleContent>
@@ -1168,7 +1169,7 @@ function GenericExpensesPageInner() {
                                 {expense.notes && <div className="text-sm text-slate-500">{expense.notes}</div>}
                                 {expense.sourceType === "GenericPayrollRun" ? (
                                   <div className="text-[10px] text-slate-500 mt-0.5">From <Link href="/generic-payroll" className="text-blue-600 hover:underline">Payroll</Link> (change it there)</div>
-                                ) : expense.sourceType && <div className="text-[10px] text-slate-500 mt-0.5">Made by {expense.sourceType}</div>}
+                                ) : expense.sourceType && <div className="text-[10px] text-slate-500 mt-0.5">{expenseSourceLabel(expense.sourceType)}</div>}
                                 {expense.status === "Rejected" && expense.rejectionReason && (
                                   <div className="text-[10px] text-rose-600 mt-0.5">Rejected: {expense.rejectionReason}</div>
                                 )}
@@ -1358,7 +1359,7 @@ function GenericExpensesPageInner() {
           {viewFor && (<>
             <DialogHeader>
               <DialogTitle>Expense #{viewFor.genericExpenseId}</DialogTitle>
-              <DialogDescription>{viewFor.sourceType ? `Source: ${viewFor.sourceType}` : "Manual expense"}</DialogDescription>
+              <DialogDescription>{viewFor.sourceType ? expenseSourceLabel(viewFor.sourceType) : "Manual expense"}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">

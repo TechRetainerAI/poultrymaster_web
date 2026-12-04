@@ -317,6 +317,7 @@ builder.Services.AddScoped<IPoultryEmployeeCreditService>(sp => new PoultryEmplo
 builder.Services.AddScoped<IGenericEmployeeCreditService>(sp => new GenericEmployeeCreditService(connectionString));   // 450
 builder.Services.AddScoped<IWaterEmployeeCreditService>(sp => new WaterEmployeeCreditService(connectionString));   // 460
 builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new GenericDeferredInventoryCostService(connectionString));   // 452
+builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
 builder.Services.AddScoped<IGenericPayRunService>(sp => new GenericPayRunService(connectionString));                     // 451
 builder.Services.AddScoped<IGenericPayrollTemplateService>(sp => new GenericPayrollTemplateService(connectionString));   // 451

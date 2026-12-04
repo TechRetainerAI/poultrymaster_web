@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen } from "lucide-react"
+import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen, Layers } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -22,6 +22,8 @@ import { useToast } from "@/hooks/use-toast"
 import { approveSale, cancelSale, getSale, reopenSale, type GenericSale } from "@/lib/api/generic"
 // 483: a sale is reversed (Poultry / Water model), no longer refunded in one click.
 import { ReverseSaleDialog } from "@/components/sales/reverse-sale-dialog"
+import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
+import { usePermissions } from "@/hooks/use-permissions"
 import { getGenericSaleReversal } from "@/lib/api/generic-sale-reversal"
 import type { SaleReversalRecord } from "@/lib/api/sale"
 import { getUserContext } from "@/lib/api/config"
@@ -68,6 +70,10 @@ export default function GenericSaleDetailPage() {
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
+  // 558: Transaction effects (stock cost and what this sale put on the P&L)
+  const [effectsOpen, setEffectsOpen] = useState(false)
+  const permissions = usePermissions()
+  const canViewCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.view")
   // 485: Correct = reverse, then New sale filled in from it (Edit & repost).
   const [reverseMode, setReverseMode] = useState<"reverse" | "correct">("reverse")
   const [reversal, setReversal] = useState<SaleReversalRecord | null>(null)
@@ -307,6 +313,11 @@ export default function GenericSaleDetailPage() {
                       </Button>
                     )
                   )}
+                  {canViewCosting && sale.status !== "Draft" && (
+                    <Button variant="outline" onClick={() => setEffectsOpen(true)}>
+                      <Layers className="h-4 w-4 mr-1" /> Transaction effects
+                    </Button>
+                  )}
                   {/* Print & Email — always visible */}
                   <Button variant="outline" onClick={() => window.print()}>
                     <Printer className="h-4 w-4 mr-1" /> Print
@@ -450,7 +461,10 @@ export default function GenericSaleDetailPage() {
             </DialogContent>
           </Dialog>
 
-          <ReverseSaleDialog
+          <TransactionEffectsDialog type="Sale" id={sale?.genericSaleId ?? null} open={effectsOpen} onOpenChange={setEffectsOpen}
+        title={sale ? `Sale #${sale.genericSaleId}` : undefined}
+        revenue={sale ? (sale.totalAmount ?? 0) - (sale.taxAmount ?? 0) : null} />
+      <ReverseSaleDialog
             open={reverseOpen}
             module="generic"
             mode={reverseMode}

@@ -405,6 +405,10 @@ const GENERIC: PageDef[] = [
   pg("generic", "partner-loans", "Partner Loans", "Money", "Partners & Capital", [], "admin", { actions: ["create", "edit", "approve", "reverse"], sensitive: true, dependsOn: "generic.partners" }),
   pg("generic", "partner-projects", "Project Partnerships", "Money", "Partners & Capital", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.partners", description: "Which partners take part in each project, commitments and the project's sharing mode." }),
   pg("generic", "partnership-settings", "Partnership Setup & Settings", "Money", "Partners & Capital", ["/generic-partners/setup"], "admin", { actions: ["edit"], sensitive: true, description: "Switching the module on or off and the setup wizard." }),
+  // 555: inventory costing -- cost layers, consumption history and the costing
+  // reconciliation (view); the company / product costing method (edit). It has
+  // no page of its own: it appears on Products & Services. Cost is sensitive.
+  pg("generic", "inventory-costing", "Inventory Costing", "Expenses", "Costing", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.products", description: "See where each product's stock cost came from: cost layers, what used them, and the costing reconciliation (view). Change the company or product costing method (edit)." }),
   pg("generic", "reports-partnership", "Partnership Reports", "Reports", "Reports", ["/generic-reports/partnership"], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.reports" }),
   ...finance("generic", {
     "sales": "/generic-sales", "payments": "/generic-customer-payments", "customer-balances": "/generic-customer-balances",
@@ -441,7 +445,7 @@ const GENERIC: PageDef[] = [
     "reports-operations": ["/generic-reports/delivery-report"],
   }),
   pg("generic", "setup", "Business Profile, Features & Settings", "Setup", "Company",
-    ["/generic-setup", "/generic-business-features", "/generic-settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
+    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-financial-settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
 ]
 
 // =============================================================================
