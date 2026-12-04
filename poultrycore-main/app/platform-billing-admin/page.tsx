@@ -550,6 +550,8 @@ function Organizations({ act }: { act: any }) {
   const [disc, setDisc] = useState({ name: "", discountType: "Percentage", value: "", scope: "Organization", farmId: "", durationPeriods: "", stackable: true, reason: "" })
   const [preview, setPreview] = useState<any | null>(null)
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
+  const [trialDate, setTrialDate] = useState("")
+  const [freeReason, setFreeReason] = useState("")
 
   const find = async () => setOrgs(await aget<any[]>(`organizations?search=${encodeURIComponent(search)}`))
   const open = async (ownerUserId: string) => {
@@ -741,6 +743,49 @@ function Organizations({ act }: { act: any }) {
                 </CardContent>
               </Card>
             </div>
+
+            <Card>
+              <CardHeader className="py-3"><CardTitle className="text-sm">Trial & free access (553) — reason is audited</CardTitle></CardHeader>
+              <CardContent className="grid gap-4 pb-4 lg:grid-cols-2">
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">
+                    Trial ends: <span className="font-medium text-slate-700">{insp.account.trialEndUtc ? String(insp.account.trialEndUtc).slice(0, 10) : "—"}</span>
+                    {insp.account.status === "Trial" ? " · on trial" : ` · ${insp.account.status}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" className="text-amber-700" onClick={async () => {
+                      if (!window.confirm("End this organization's free trial now? They will owe for the current period (no one is blocked unless enforcement is on).")) return
+                      if (await act(asend("POST", "set-trial", { ownerUserId: owner, endNow: true }), false)) refresh()
+                    }}>End trial now</Button>
+                    <Input className="h-8 w-40" type="date" value={trialDate} onChange={(e) => setTrialDate(e.target.value)} title="Extend trial to this date" />
+                    <Button size="sm" variant="outline" disabled={!trialDate} onClick={async () => {
+                      if (await act(asend("POST", "set-trial", { ownerUserId: owner, trialEndUtc: new Date(trialDate + "T00:00:00Z").toISOString() }), false)) { setTrialDate(""); refresh() }
+                    }}>Extend trial</Button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">
+                    Billing: {insp.account.billingExempt
+                      ? <span className="font-medium text-emerald-700">FREE ACCESS{insp.account.billingExemptReason ? ` — ${insp.account.billingExemptReason}` : ""}</span>
+                      : <span className="font-medium text-slate-700">billable</span>}
+                  </p>
+                  {insp.account.billingExempt ? (
+                    <Button size="sm" variant="outline" className="text-red-600" onClick={async () => {
+                      if (!window.confirm("Remove free access? This organization will be billed again from the next period.")) return
+                      if (await act(asend("POST", "free-access", { ownerUserId: owner, free: false }), false)) refresh()
+                    }}>Remove free access</Button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input className="h-8 flex-1" placeholder="Reason (required — e.g. test account)" value={freeReason} onChange={(e) => setFreeReason(e.target.value)} />
+                      <Button size="sm" disabled={!freeReason.trim()} onClick={async () => {
+                        if (!window.confirm("Grant FREE ACCESS? This organization will never be invoiced or blocked for billing until you remove it.")) return
+                        if (await act(asend("POST", "free-access", { ownerUserId: owner, free: true, reason: freeReason.trim() }), false)) { setFreeReason(""); refresh() }
+                      }}>Grant free access</Button>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
 
             <Card>
               <CardHeader className="py-3"><CardTitle className="text-sm">Invoices & payments (spec 31)</CardTitle></CardHeader>

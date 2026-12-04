@@ -142,6 +142,26 @@ namespace PoultryFarmAPIWeb.Controllers
             return r.Ok ? Ok(new { ok = true, message = r.Message }) : BadRequest(new { ok = false, message = r.Message });
         }
 
+        // ---------------- Trial + free access (553_James) ----------------
+
+        /// <summary>End a customer's free trial now, or extend it to a date.</summary>
+        [HttpPost("set-trial")]
+        public async Task<IActionResult> SetTrial([FromBody] AdminTrialBody b)
+        {
+            if (await Gate(b.UserId, "BillingAdmin.ManageAccount") is { } denied) return denied;
+            var r = await _admin.AdminSetTrialAsync(b.OwnerUserId, b.TrialEndUtc, b.EndNow, b.UserId);
+            return r.Ok ? Ok(new { ok = true, message = r.Message }) : BadRequest(new { ok = false, message = r.Message });
+        }
+
+        /// <summary>Grant or remove FREE ACCESS (billing-exempt) for an organization.</summary>
+        [HttpPost("free-access")]
+        public async Task<IActionResult> SetFreeAccess([FromBody] AdminFreeAccessBody b)
+        {
+            if (await Gate(b.UserId, "BillingAdmin.ManageAccount") is { } denied) return denied;
+            var r = await _admin.AdminSetFreeAccessAsync(b.OwnerUserId, b.Free, b.Reason, b.UserId);
+            return r.Ok ? Ok(new { ok = true, message = r.Message }) : BadRequest(new { ok = false, message = r.Message });
+        }
+
         // ---------------- Tier rules (spec 4/5/6/39) ----------------
 
         [HttpGet("tier-rules")]
@@ -216,6 +236,22 @@ namespace PoultryFarmAPIWeb.Controllers
         public string UserId { get; set; } = string.Empty;
         public string OwnerUserId { get; set; } = string.Empty;
         public string Code { get; set; } = string.Empty;
+    }
+    public class AdminTrialBody
+    {
+        public string UserId { get; set; } = string.Empty;      // the admin acting
+        public string OwnerUserId { get; set; } = string.Empty; // the organization owner
+        /// <summary>When set (and EndNow false), the trial is extended to this date.</summary>
+        public DateTime? TrialEndUtc { get; set; }
+        /// <summary>End the trial immediately. Wins over TrialEndUtc.</summary>
+        public bool EndNow { get; set; }
+    }
+    public class AdminFreeAccessBody
+    {
+        public string UserId { get; set; } = string.Empty;      // the admin acting
+        public string OwnerUserId { get; set; } = string.Empty; // the organization owner
+        public bool Free { get; set; }
+        public string? Reason { get; set; }
     }
 
     /// <summary>
