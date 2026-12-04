@@ -11,7 +11,7 @@
 
 import {
   Activity, AlertTriangle, ArrowUpDown, Banknote, BarChart3, Boxes, Building2, CalendarClock, CalendarDays,
-  CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
+  CheckCircle2, ClipboardCheck, Coins, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
   Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus, Handshake,
@@ -347,6 +347,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       items: gated([
         item("/generic-customers",  labels.customerPlural, Users, canSee("/generic-customers")),
         item("/generic-suppliers",  isSub ? "Vendors" : "Suppliers", Truck, canSee("/generic-suppliers")),
+        item("/generic-financial-settings", "Financial Settings", Coins, canSee("/generic-financial-settings")),
         ...(showExisting("enableCashAccounts") ? [
           item("/generic-cash",     "Cash Accounts", Wallet, canSee("/generic-cash")),
         ] : []),

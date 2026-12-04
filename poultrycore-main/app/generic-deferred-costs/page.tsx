@@ -1,10 +1,11 @@
 "use client"
 
 // Generic Deferred inventory cost (Expenses -> Deferred inventory cost; Report 40
-// Part 6). The Poultry/Water page, read-only, on migration 452: every purchase
-// (and opening stock, production output, adjustment in) is a lot; sales,
-// internal use, deliveries, losses and production use draw on the oldest stock
-// first (FIFO), and that is when its cost reaches Profit & Loss. Nothing here
+// Part 6). The Poultry/Water page, read-only. Since 558 it reads the STORED
+// cost layers (555/557): every stock-in is a layer with its own recognition
+// policy; sales, internal use, deliveries and losses draw on the layers by the
+// item's costing method, and a DEFERRED layer's cost reaches Profit & Loss as
+// it is drawn. Layers expensed at purchase are listed as such. Nothing here
 // changes a figure.
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react"

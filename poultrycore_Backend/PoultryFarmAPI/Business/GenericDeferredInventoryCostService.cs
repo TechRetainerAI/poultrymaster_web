@@ -97,6 +97,12 @@ namespace PoultryFarmAPIWeb.Business
         private static string? Str(NpgsqlDataReader r, string c) { var i = r.GetOrdinal(c); return r.IsDBNull(i) ? null : r.GetString(i); }
         private static DateTime? DateN(NpgsqlDataReader r, string c) { var i = r.GetOrdinal(c); return r.IsDBNull(i) ? null : r.GetDateTime(i); }
 
+        private static bool HasCol(NpgsqlDataReader r, string c)
+        {
+            for (var i = 0; i < r.FieldCount; i++) if (string.Equals(r.GetName(i), c, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         private async Task<List<GenericDeferredLot>> LotsAsync(string farmId, string scope, int? itemId, int? supplierId,
             string? category, DateTime? fromDate, DateTime? toDate, string? search)
         {
@@ -144,7 +150,14 @@ namespace PoultryFarmAPIWeb.Business
                     QuantityAheadInQueue = r.IsDBNull(r.GetOrdinal("quantityaheadinqueue")) ? null : Dec(r, "quantityaheadinqueue"),
                 };
                 lot.ProductionUnit = lot.UnitOfMeasure;
-                lot.DeferredTotalCost = lot.OperationalCost;       // Generic defers every lot until it is sold or used
+                // 558: the stored layer says what is deferred. Before 558 every lot was treated as deferred.
+                var hasPolicy = HasCol(r, "recognitionpolicy");
+                lot.DeferredTotalCost = HasCol(r, "deferredtotalcost") ? Dec(r, "deferredtotalcost") : lot.OperationalCost;
+                if (hasPolicy && Str(r, "recognitionpolicy") == "EXPENSE_AT_PURCHASE")
+                {
+                    lot.CostRecognitionMethod = "OnPurchase";
+                    lot.RecognitionMethodLabel = "Expensed at purchase";
+                }
                 lot.AllocatedRecognizedCost = lot.RecognizedCost;  // one count, so no drift
                 list.Add(lot);
             }
@@ -160,9 +173,9 @@ namespace PoultryFarmAPIWeb.Business
             var rows = sc switch
             {
                 "ALL" => all,
-                "RECOGNIZED" => all.Where(l => l.RemainingQuantity <= 0).ToList(),
-                "EXCEPTION" => new List<GenericDeferredLot>(),
-                _ => all.Where(l => l.RemainingQuantity > 0).ToList(),
+                "RECOGNIZED" => all.Where(l => l.DeferredTotalCost > 0 && l.DeferredRemainingCost <= 0.005m).ToList(),
+                "EXCEPTION" => all.Where(l => l.Status == "Exception").ToList(),
+                _ => all.Where(l => l.DeferredRemainingCost > 0.005m).ToList(),
             };
             var basis = all.Sum(l => l.DeferredTotalCost);
             var rec = all.Sum(l => l.RecognizedCost);
@@ -177,10 +190,10 @@ namespace PoultryFarmAPIWeb.Business
                     DeferredBasis = basis,
                     OperationalCost = all.Sum(l => l.OperationalCost),
                     PurchaseCount = all.Count,
-                    DeferredPurchases = all.Count(l => l.RemainingQuantity > 0),
-                    FullyRecognized = all.Count(l => l.RemainingQuantity <= 0),
-                    NotRecognized = all.Count(l => l.ConsumedQuantity <= 0),
-                    Exceptions = 0,
+                    DeferredPurchases = all.Count(l => l.DeferredRemainingCost > 0.005m),
+                    FullyRecognized = all.Count(l => l.DeferredTotalCost > 0 && l.DeferredRemainingCost <= 0.005m),
+                    NotRecognized = all.Count(l => l.DeferredTotalCost > 0 && l.DeferredRemainingCost >= l.DeferredTotalCost - 0.005m),
+                    Exceptions = all.Count(l => l.Status == "Exception"),
                     ExceptionDrift = 0,
                     RecognitionPercent = basis > 0 ? Math.Round(100m * rec / basis, 1) : 0,
                     BlockedPurchases = blocked.Count,

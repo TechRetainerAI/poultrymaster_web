@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { Loader2, Package, Pencil } from "lucide-react"
+import { Layers, Loader2, Package, Pencil } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -16,6 +16,8 @@ import { ProjectPage } from "@/components/generic/projects/project-page"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
 import { useFmt } from "@/lib/currency"
 import { getPurchase, getProducts, type GenericPurchaseDetail, type GenericProduct } from "@/lib/api/generic"
+import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
+import { usePermissions } from "@/hooks/use-permissions"
 
 export default function GenericPurchaseDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -23,6 +25,9 @@ export default function GenericPurchaseDetailPage() {
   const [p, setP] = useState<GenericPurchaseDetail | null>(null)
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [effectsOpen, setEffectsOpen] = useState(false)
+  const permissions = usePermissions()
+  const canViewCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.view")
 
   useEffect(() => {
     getPurchase(Number(id)).then(setP).catch((e) => setError(e?.message ?? String(e)))
@@ -34,7 +39,11 @@ export default function GenericPurchaseDetailPage() {
   return (
     <ProjectPage title={p ? (p.invoiceNumber || `Purchase #${p.genericPurchaseId}`) : "Purchase"} icon={<Package className="h-5 w-5 text-orange-600" />}
       back="/generic-purchases" projectsBanner={false} subtitle={p ? `${p.supplierName ?? "No supplier"} · ${p.purchaseDate?.slice(0, 10)}` : undefined}
-      actions={p?.status === "Draft" ? <Button variant="outline" asChild><Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button> : undefined}>
+      actions={p?.status === "Draft"
+        ? <Button variant="outline" asChild><Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button>
+        : p && canViewCosting ? <Button variant="outline" onClick={() => setEffectsOpen(true)}><Layers className="mr-1 h-4 w-4" />Transaction effects</Button> : undefined}>
+      <TransactionEffectsDialog type="Purchase" id={p?.genericPurchaseId ?? null} open={effectsOpen} onOpenChange={setEffectsOpen}
+        title={p ? (p.invoiceNumber || `Purchase #${p.genericPurchaseId}`) : undefined} />
       {error ? <p className="text-sm text-rose-600">{error}</p> : !p ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : (
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
