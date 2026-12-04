@@ -247,6 +247,14 @@ namespace PoultryFarmAPIWeb.Models
         public bool? PaidNow { get; set; }
         [StringLength(40)]
         public string? PaidMethod { get; set; }
+        /// <summary>
+        /// What the customer paid at the point of sale (poultry's AmountPaidNow).
+        /// When set with PaidNow, the SERVER records that payment in the sale's
+        /// own transaction: the full total for "Paid now", less for "Part
+        /// payment" (the rest stays owed). Null = an older client that records
+        /// the payment itself after saving, so it is not recorded twice.
+        /// </summary>
+        public decimal? PaidAmount { get; set; }
 
         [Required]
         [MinLength(1)]

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NumberInput } from "@/components/ui/number-input"
+import { toastFormGuide } from "@/lib/utils/validation-toast"
+import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -171,6 +173,11 @@ function WaterSalesPageInner() {
   // sub-flow. "Paid now" defaults Cash but the method is editable below.
   const [draftPaidNow, setDraftPaidNow] = useState<boolean>(false)
   const [draftPaidMethod, setDraftPaidMethod] = useState<string>("Cash")
+  // Part payment: with "Paid now", a customer who hands over less than the
+  // total. Blank = paid in full. The rest stays on the sale as their balance,
+  // so the daily closing counts it as credit instead of a cash shortfall.
+  const [draftPartPaid, setDraftPartPaid] = useState<boolean>(false)
+  const [draftPaidAmount, setDraftPaidAmount] = useState<number | undefined>(undefined)
 
   const [detailSale, setDetailSale] = useState<WaterSale | null>(null)
   const [payOpen, setPayOpen] = useState(false)
@@ -252,6 +259,12 @@ function WaterSalesPageInner() {
   async function saveSale() {
     if (draftItems.length === 0) return toast({ title: "Add at least one product", variant: "destructive" })
     if (draftItems.some((i) => !i.quantity || i.quantity < 1)) return toast({ title: "Quantity must be ≥ 1", variant: "destructive" })
+    if (draftPartPaid) {
+      const paidNow = Number(draftPaidAmount) || 0
+      if (!draftCustomerId) { toastFormGuide(toast, "A part payment needs a customer, so the rest can be owed by someone."); return }
+      if (paidNow <= 0) { toastFormGuide(toast, "Enter the amount the customer paid now."); return }
+      if (paidNow >= draftTotal) { toastFormGuide(toast, "That covers the whole sale. Choose Paid now instead."); return }
+    }
     setSaving(true)
     try {
       const input = {
@@ -261,6 +274,9 @@ function WaterSalesPageInner() {
         // 528: kept with a sale that waits for approval; recorded when approved.
         paidNow: draftPaidNow,
         paidMethod: draftPaidNow ? draftPaidMethod || "Cash" : null,
+        // The server records this payment in the sale's own transaction
+        // (as poultry): the whole total for Paid now, the amount for Part payment.
+        paidAmount: draftPaidNow ? (draftPartPaid ? Number(draftPaidAmount) || 0 : draftTotal) : null,
         items: draftItems.map((i) => ({
           waterProductId: i.waterProductId,
           quantity: i.quantity,
@@ -281,40 +297,27 @@ function WaterSalesPageInner() {
         })
         setNewOpen(false); setDraftItems([]); setDraftCustomerId(null); setDraftNotes("")
         setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null); setEditingPending(null)
+        setDraftPartPaid(false); setDraftPaidAmount(undefined)
         await loadApproval()
         return
       }
       const created = result as WaterSale
-      // Issue 6 (test-report): "Pay now" toggle in the modal records the full
-      // payment immediately so walk-in cash sales never enter the Pending
-      // state. The backend total is derived from items; we re-compute here.
-      const total = draftItems.reduce((a, i) => a + (i.quantity || 0) * (i.unitPrice || 0), 0)
-      if (draftPaidNow && created?.waterSaleId && total > 0) {
-        try {
-          await recordWaterPayment({
-            waterSaleId: created.waterSaleId,
-            amount: total,
-            paymentMethod: draftPaidMethod || "Cash",
+      // The payment (Paid now / Part payment) was recorded by the server in the
+      // same transaction as the sale, as poultry does — nothing left to post here.
+      const saleTotal = Number(created?.totalAmount ?? draftTotal)
+      const cashNow = draftPartPaid ? Number(draftPaidAmount) || 0 : 0
+      const partNote = draftPartPaid
+        ? ` Paid ${cashNow.toFixed(2)}. Owed ${Math.max(0, saleTotal - cashNow).toFixed(2)}.`
+        : ""
+      toast(draftPaidNow
+        ? { title: `Sale #${created?.waterSaleId ?? ""} created`, description: draftPartPaid ? partNote.trim() : "Paid in full." }
+        : {
+            title: `Sale #${created?.waterSaleId ?? ""} created`,
+            description: saleTotal > 0 ? "Records the full amount as owed — record payments later." : undefined,
           })
-          toast({ title: `Sale #${created.waterSaleId} recorded · Paid in full` })
-        } catch (payErr: any) {
-          // Sale already saved; surface the payment error but don't roll back.
-          toast({
-            title: `Sale #${created.waterSaleId} recorded, but payment failed`,
-            description: payErr?.message ?? "You can record payment from the row.",
-            variant: "destructive",
-          })
-        }
-      } else {
-        // Sub-fix 4 — give the operator a clear next-step when the sale lands
-        // as Pending instead of leaving them to discover the Details button.
-        toast({
-          title: `Sale #${created?.waterSaleId ?? ""} recorded`,
-          description: total > 0 ? "Tap 'Mark as Paid' on the row when payment is collected." : undefined,
-        })
-      }
       setNewOpen(false); setDraftItems([]); setDraftCustomerId(null); setDraftNotes("")
       setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null)
+      setDraftPartPaid(false); setDraftPaidAmount(undefined)
       await loadAll()
     } catch (e: any) { toast({ title: "Sale failed", description: e?.message, variant: "destructive" }) }
     finally { setSaving(false) }
@@ -406,6 +409,9 @@ function WaterSalesPageInner() {
     }))
     setDraftPaidNow(!!pendingField(p, "paidNow"))
     setDraftPaidMethod(pendingField(p, "paidMethod") || "Cash")
+    const pa = Number(pendingField(p, "paidAmount")) || 0
+    const full = pa > 0 && pa >= items.reduce((a: number, i: any) => a + (Number(f(i, "quantity")) || 0) * (Number(f(i, "unitPrice")) || 0), 0)
+    setDraftPartPaid(pa > 0 && !full); setDraftPaidAmount(pa > 0 && !full ? pa : undefined)
     setEditingPending(p)
     setNewOpen(true)
   }
@@ -430,7 +436,7 @@ function WaterSalesPageInner() {
         productName: i.productName ?? undefined,
         sellingUnit: i.sellingUnit ?? undefined,
       })))
-      setDraftPaidNow(false); setDraftPaidMethod("Cash")
+      setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftPartPaid(false); setDraftPaidAmount(undefined)
       setNewOpen(true)
     } catch (e: any) { toast({ title: "Could not load the sale", description: e?.message, variant: "destructive" }) }
   }
@@ -465,7 +471,7 @@ function WaterSalesPageInner() {
               <ShoppingCart className="h-6 w-6 text-sky-600" /> Water sales
             </h1>
             {canCreate && (
-              <Button onClick={() => { setDraftItems([]); setDraftCustomerId(null); setDraftNotes(""); setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftCorrects(null); setEditingPending(null); setNewOpen(true) }} className="w-full sm:w-auto h-11 sm:h-10">
+              <Button onClick={() => { setDraftItems([]); setDraftCustomerId(null); setDraftNotes(""); setDraftPaidNow(false); setDraftPaidMethod("Cash"); setDraftPartPaid(false); setDraftPaidAmount(undefined); setDraftCorrects(null); setEditingPending(null); setNewOpen(true) }} className="w-full sm:w-auto h-11 sm:h-10">
                 <Plus className="h-4 w-4 mr-1" /> New sale
               </Button>
             )}
@@ -645,7 +651,14 @@ function WaterSalesPageInner() {
                             <TableCell className="text-right tabular-nums">{p.totalAmount.toFixed(2)}</TableCell>
                             <TableCell className="text-right text-slate-400">—</TableCell>
                             <TableCell className="text-right text-slate-400">—</TableCell>
-                            <TableCell>{pendingField(p, "paidNow") ? <MethodBadge method={pendingField(p, "paidMethod") || "Cash"} /> : <span className="text-slate-400">Pay later</span>}</TableCell>
+                            <TableCell>{pendingField(p, "paidNow") ? (
+                              <>
+                                <MethodBadge method={pendingField(p, "paidMethod") || "Cash"} />
+                                {Number(pendingField(p, "paidAmount")) > 0 && Number(pendingField(p, "paidAmount")) < p.totalAmount && (
+                                  <span className="block text-xs text-amber-700 tabular-nums">Part paid {Number(pendingField(p, "paidAmount")).toFixed(2)}</span>
+                                )}
+                              </>
+                            ) : <span className="text-slate-400">Pay later</span>}</TableCell>
                             <TableCell><PendingStatusBadge row={p} /></TableCell>
                             <TableCell className="text-right">
                               <div className="flex justify-end">
@@ -881,45 +894,101 @@ function WaterSalesPageInner() {
               </div>
             </div>
 
-            {/* Issue 6 (sub-fix 1): point-of-sale payment status. The common
-                case (walk-in cash) was forcing operators through the Details →
-                Record payment sub-flow. With this toggle the sale lands as
-                Paid in one click. */}
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
-              <Label className="mb-2 block text-sm">Payment status</Label>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="paid-now"
-                    checked={!draftPaidNow}
-                    onChange={() => setDraftPaidNow(false)}
-                  />
-                  Pay later (pending)
-                </label>
-                <label className="inline-flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="paid-now"
-                    checked={draftPaidNow}
-                    onChange={() => setDraftPaidNow(true)}
-                  />
-                  Paid now
-                </label>
-                {draftPaidNow && (
-                  <div className="ml-2 min-w-[12rem]">
-                    <Select value={draftPaidMethod} onValueChange={setDraftPaidMethod}>
-                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Cash">Cash</SelectItem>
-                        <SelectItem value="Mobile Money">Mobile Money</SelectItem>
-                        <SelectItem value="Bank">Bank transfer</SelectItem>
-                        <SelectItem value="Cheque">Cheque</SelectItem>
-                      </SelectContent>
-                    </Select>
+            {/* Payment status — copied from the poultry New sale form: three
+                equal choices, Part payment records what was paid now and leaves
+                the rest owed, so the daily closing counts it as credit sales. */}
+            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+              <div>
+                <Label className="mb-2 block text-sm">Payment status</Label>
+                {/* Two big choices rather than small radios: the colour says
+                    which one is on (green = cash in now, amber = owed). */}
+                <div className="grid grid-cols-3 gap-2 sm:max-w-lg">
+                  <label className={cn(
+                    "relative flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition-colors",
+                    draftPaidNow && !draftPartPaid ? "border-green-600 bg-green-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-green-300")}>
+                    <input
+                      type="radio"
+                      name="water-payment-status"
+                      className="sr-only"
+                      checked={draftPaidNow && !draftPartPaid}
+                      onChange={() => { setDraftPartPaid(false); setDraftPaidNow(true) }}
+                    />
+                    Paid now
+                  </label>
+                  <label className={cn(
+                    "relative flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition-colors",
+                    draftPartPaid ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-blue-300")}>
+                    <input
+                      type="radio"
+                      name="water-payment-status"
+                      className="sr-only"
+                      checked={draftPartPaid}
+                      onChange={() => { setDraftPartPaid(true); setDraftPaidNow(true) }}
+                    />
+                    Part payment
+                  </label>
+                  <label className={cn(
+                    "relative flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition-colors",
+                    !draftPaidNow ? "border-amber-500 bg-amber-500 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-amber-300")}>
+                    <input
+                      type="radio"
+                      name="water-payment-status"
+                      className="sr-only"
+                      checked={!draftPaidNow}
+                      onChange={() => { setDraftPartPaid(false); setDraftPaidNow(false) }}
+                    />
+                    Pay later
+                  </label>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-600">
+                  {draftPartPaid
+                    ? "Records what the customer paid now as a payment; the rest stays owed on Customer Balances."
+                    : !draftPaidNow
+                      ? "Records the full amount as owed — record payments later."
+                      : "Records the sale as fully paid."}
+                </p>
+                {draftPartPaid && (
+                  <div className="mt-3 flex flex-wrap items-end gap-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="waterPartPaidAmount" className="text-xs font-medium text-blue-800">Amount paid now *</Label>
+                      <NumberInput
+                        id="waterPartPaidAmount"
+                        className="h-9 w-40 bg-white text-right tabular-nums"
+                        step="0.01"
+                        value={draftPaidAmount ?? ""}
+                        onChange={(e) => setDraftPaidAmount(e.target.value ? Number(e.target.value) : undefined)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div className="text-sm text-blue-900">
+                      Still owed:{" "}
+                      <b className="tabular-nums">{Math.max(0, draftTotal - (Number(draftPaidAmount) || 0)).toFixed(2)}</b>
+                      {(Number(draftPaidAmount) || 0) >= draftTotal && draftTotal > 0 && (
+                        <span className="ml-2 text-xs text-red-600">covers the whole sale — choose Paid now</span>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
+              {!draftPaidNow ? (
+                <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                  No money is received now, so there is no payment method to choose.
+                  {" "}When the customer pays, record it from Customer Balances or Payments.
+                </p>
+              ) : (
+                <div className="space-y-1.5 sm:max-w-xs">
+                  <Label>Payment method *</Label>
+                  <Select value={draftPaidMethod} onValueChange={setDraftPaidMethod}>
+                    <SelectTrigger className="bg-white"><SelectValue placeholder="Select payment method" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="Mobile Money">Mobile Money</SelectItem>
+                      <SelectItem value="Bank">Bank transfer</SelectItem>
+                      <SelectItem value="Cheque">Cheque</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
 
             <div><Label>Notes</Label>

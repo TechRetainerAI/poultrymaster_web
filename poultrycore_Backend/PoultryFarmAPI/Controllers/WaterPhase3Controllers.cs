@@ -293,6 +293,15 @@ namespace PoultryFarmAPIWeb.Controllers
             return m is null ? NotFound() : Ok(m);
         }
 
+        // Migration 553: the records behind the closing's owed figures --
+        // customers still owing from the day, bills taken on credit, and
+        // supplier payments made that day on earlier bills.
+        [HttpGet("{id:int}/details")] public async Task<ActionResult<IEnumerable<WaterDailyClosingDetailRow>>> GetDetails(int id, [FromQuery] string farmId)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
+            return Ok(await _svc.GetDetailsAsync(id, farmId));
+        }
+
         [HttpPost] public async Task<ActionResult<WaterDailyClosingModel>> Create([FromBody] WaterDailyClosingModel m)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
