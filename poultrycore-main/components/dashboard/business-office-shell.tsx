@@ -55,14 +55,25 @@ export function BusinessOfficeShell({ active, children }: { active: ActiveKey; c
 
   // Companies listed directly in the sidebar, under Business Office. Refreshed
   // when the home page creates one (it fires bo:companies-changed after create).
-  const [companies, setCompanies] = useState<Company[]>([])
-  const [companiesLoading, setCompaniesLoading] = useState(true)
+  // Start from the list already held since sign-in, so the sidebar shows the
+  // companies at once; the request below only refreshes it.
+  const [companies, setCompanies] = useState<Company[]>(() => useAuthStore.getState().companies ?? [])
+  const [companiesLoading, setCompaniesLoading] = useState(() => !(useAuthStore.getState().companies?.length))
   const [openingId, setOpeningId] = useState<string | null>(null)
+  // The saved list arrives a moment after the first render (deferred
+  // rehydration): adopt it if the request has not answered yet.
+  const storedCompanies = useAuthStore((s) => s.companies)
+  useEffect(() => {
+    if (storedCompanies?.length) {
+      setCompanies((cur) => (cur.length ? cur : storedCompanies))
+      setCompaniesLoading(false)
+    }
+  }, [storedCompanies])
   useEffect(() => {
     let cancelled = false
     const load = () => {
       getMyCompanies()
-        .then((list) => { if (!cancelled) setCompanies(list) })
+        .then((list) => { if (!cancelled) { setCompanies(list); useAuthStore.setState({ companies: list }) } })
         .catch(() => {})
         .finally(() => { if (!cancelled) setCompaniesLoading(false) })
     }

@@ -146,7 +146,6 @@ export default function BusinessOfficePage() {
   const router = useRouter()
   const { toast } = useToast()
   const permissions = usePermissions()
-  const setCompanies = useAuthStore((s) => s.setCompanies)
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
   const user = useAuthStore((s) => s.user)
@@ -222,7 +221,9 @@ export default function BusinessOfficePage() {
 
   async function load() {
     setLoading(true)
-    try { const list = await getMyCompanies(); setLocal(list); setCompanies(list) }
+    // Only refresh the stored list: setCompanies() would also make the first
+    // company active, and the Business Office is company-neutral.
+    try { const list = await getMyCompanies(); setLocal(list); useAuthStore.setState({ companies: list }) }
     catch (e: any) { toast({ title: "Could not load your Business Office", description: e?.message ?? String(e), variant: "destructive" }) }
     finally { setLoading(false) }
   }

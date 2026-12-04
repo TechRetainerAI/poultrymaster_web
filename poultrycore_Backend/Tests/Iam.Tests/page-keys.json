@@ -78,6 +78,8 @@
  "generic.internal-use.delete",
  "generic.internal-use.edit",
  "generic.internal-use.view",
+ "generic.inventory-costing.edit",
+ "generic.inventory-costing.view",
  "generic.inventory.create",
  "generic.inventory.delete",
  "generic.inventory.edit",

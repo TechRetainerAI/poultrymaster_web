@@ -683,6 +683,7 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/supplier-credits"] = "generic.supplier-credits",
             ["generic-company/supplier-payments"] = "generic.supplier-payments",
             ["generic-company/deferred-costs"] = "generic.deferred-costs",
+            ["generic-company/costing"] = "generic.inventory-costing",   // 555: cost layers + costing method
             ["generic-company/deliveries"] = "generic.deliveries",
             ["generic-company/drivers"] = "~generic.drivers",
             ["generic-company/routes"] = "~generic.drivers",
