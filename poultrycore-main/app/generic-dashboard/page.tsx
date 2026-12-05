@@ -13,6 +13,7 @@ import {
   AlertTriangle, Loader2, ShoppingBag, FileText, Plus, ArrowLeft,
   Smartphone, Wrench, Shield, CreditCard,
   Cake, BookOpen, Factory, Package, Tag, Repeat, Timer,
+  Pill, Car, Shirt, CheckCircle2, FileCheck,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -23,6 +24,9 @@ import { getElectronicsDashboard, type ElectronicsDashboard } from "@/lib/api/ge
 import { getBakeryDashboard, type BakeryDashboard } from "@/lib/api/generic-bakery"
 import { getWholesalerDashboard, type WholesalerDashboard } from "@/lib/api/generic-wholesaler"
 import { getGroceryDashboard, type GroceryDashboard } from "@/lib/api/generic-grocery"
+import { getPharmacyDashboard, type PharmacyDashboard } from "@/lib/api/generic-pharmacy"
+import { getCarDashboard, type CarDashboard } from "@/lib/api/generic-cars"
+import { getClothingDashboard, type ClothingDashboard } from "@/lib/api/generic-clothing"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
@@ -44,6 +48,9 @@ export default function GenericDashboardPage() {
   const [bakeryDash, setBakeryDash] = useState<BakeryDashboard | null>(null)
   const [wholesalerDash, setWholesalerDash] = useState<WholesalerDashboard | null>(null)
   const [groceryDash, setGroceryDash] = useState<GroceryDashboard | null>(null)
+  const [pharmacyDash, setPharmacyDash] = useState<PharmacyDashboard | null>(null)
+  const [carDash, setCarDash] = useState<CarDashboard | null>(null)
+  const [clothingDash, setClothingDash] = useState<ClothingDashboard | null>(null)
   const [loading, setLoading] = useState(true)
 
   // A subscription business gets a different dashboard, not the same one with
@@ -93,14 +100,20 @@ export default function GenericDashboardPage() {
     ;(async () => {
       try {
         const ind = modules.industry
-        const [d, ed, bd, wd, gd] = await Promise.all([
+        const [d, ed, bd, wd, gd, pd, cd, cld] = await Promise.all([
           getDashboard(),
           ind === "ElectronicsShop" ? getElectronicsDashboard().catch(() => null) : Promise.resolve(null),
           ind === "Bakery" ? getBakeryDashboard().catch(() => null) : Promise.resolve(null),
           ind === "Wholesaler" ? getWholesalerDashboard().catch(() => null) : Promise.resolve(null),
           ind === "Grocery" ? getGroceryDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "Pharmacy" ? getPharmacyDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "CarDealership" ? getCarDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "Clothing" ? getClothingDashboard().catch(() => null) : Promise.resolve(null),
         ])
-        if (!cancelled) { setData(d); setElecDash(ed); setBakeryDash(bd); setWholesalerDash(wd); setGroceryDash(gd) }
+        if (!cancelled) {
+          setData(d); setElecDash(ed); setBakeryDash(bd); setWholesalerDash(wd); setGroceryDash(gd)
+          setPharmacyDash(pd); setCarDash(cd); setClothingDash(cld)
+        }
       } catch (e: any) {
         if (!cancelled) {
           toast({ title: "Could not load dashboard", description: e?.message ?? String(e), variant: "destructive" })
@@ -333,6 +346,68 @@ export default function GenericDashboardPage() {
                 </div>
               )}
 
+              {/* Pharmacy widgets */}
+              {pharmacyDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Pill className="h-4 w-4" /> Pharmacy Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Medicines" value={String(pharmacyDash.totalMedicines)} icon={Pill} accent="sky"
+                      hint={`${pharmacyDash.controlledCount} controlled`} />
+                    <MetricCard title="Stock units" value={String(pharmacyDash.totalStock)} icon={Boxes} accent="emerald"
+                      hint={showMoney ? `Value: ${fmtMoney(pharmacyDash.stockValue)}` : undefined} />
+                    <MetricCard title="Expired batches" value={String(pharmacyDash.expiredBatches)} icon={AlertTriangle}
+                      accent={pharmacyDash.expiredBatches > 0 ? "rose" : "emerald"}
+                      hint={`${pharmacyDash.expiringIn30Days} expiring in 30 days`} />
+                    <MetricCard title="Prescriptions today" value={String(pharmacyDash.prescriptionsToday)} icon={FileCheck} accent="amber"
+                      hint={`${pharmacyDash.prescriptionsWeek} this week`} />
+                  </div>
+                </div>
+              )}
+
+              {/* Car Dealership widgets */}
+              {carDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Car className="h-4 w-4" /> Car Dealership Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="In stock" value={String(carDash.vehiclesInStock)} icon={Car} accent="sky"
+                      hint={`${carDash.totalVehicles} total vehicles`} />
+                    <MetricCard title="In transit / clearing" value={String(carDash.vehiclesInTransit)} icon={Truck} accent="amber"
+                      hint={`Avg ${carDash.avgDaysInStock} days in stock`} />
+                    <MetricCard title="Sold" value={String(carDash.vehiclesSold)} icon={CheckCircle2} accent="emerald"
+                      hint={carDash.pendingDvla > 0 ? `${carDash.pendingDvla} pending DVLA` : "All DVLA complete"} />
+                    <MetricCard title="Pending cheques" value={String(carDash.pendingCheques)} icon={CreditCard}
+                      accent={carDash.pendingCheques > 0 ? "orange" : "emerald"}
+                      hint={showMoney ? `Value: ${fmtMoney(carDash.chequesValue)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Clothing widgets */}
+              {clothingDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Shirt className="h-4 w-4" /> Clothing & Shoes Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Styles" value={String(clothingDash.totalStyles)} icon={Shirt} accent="sky"
+                      hint={`${clothingDash.totalItems} items in catalog`} />
+                    <MetricCard title="Stock units" value={String(clothingDash.totalStock)} icon={Boxes} accent="emerald"
+                      hint={showMoney ? `Value: ${fmtMoney(clothingDash.stockValue)}` : undefined} />
+                    <MetricCard title="Open bales" value={String(clothingDash.openBales)} icon={Package} accent="amber"
+                      hint={showMoney && clothingDash.balesCost > 0
+                        ? `Recovered: ${fmtMoney(clothingDash.balesRecovered)} / ${fmtMoney(clothingDash.balesCost)}`
+                        : undefined} />
+                    <MetricCard title="Low stock" value={String(clothingDash.lowStockCount)} icon={AlertTriangle}
+                      accent={clothingDash.lowStockCount > 0 ? "rose" : "emerald"}
+                      hint="Items at/below minimum" />
+                  </div>
+                </div>
+              )}
+
               {/* Quick links */}
               <div className="flex flex-wrap gap-2">
                 {/* Electronics quick links */}
@@ -406,6 +481,44 @@ export default function GenericDashboardPage() {
                   <Button asChild size="sm" variant="outline">
                     <Link href="/generic-grocery-expiry?status=Expired">
                       <AlertTriangle className="h-3.5 w-3.5 mr-1" /> {groceryDash.expiredBatches} expired batch(es) →
+                    </Link>
+                  </Button>
+                )}
+                {/* Pharmacy quick links */}
+                {pharmacyDash && pharmacyDash.expiredBatches > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-batches?expired=true">
+                      <Pill className="h-3.5 w-3.5 mr-1" /> {pharmacyDash.expiredBatches} expired batch(es) →
+                    </Link>
+                  </Button>
+                )}
+                {pharmacyDash && pharmacyDash.lowStockCount > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-medicines">
+                      <AlertTriangle className="h-3.5 w-3.5 mr-1" /> {pharmacyDash.lowStockCount} low-stock medicine(s) →
+                    </Link>
+                  </Button>
+                )}
+                {/* Car quick links */}
+                {carDash && carDash.pendingDvla > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-cars?status=SoldPendingDvla">
+                      <Car className="h-3.5 w-3.5 mr-1" /> {carDash.pendingDvla} pending DVLA →
+                    </Link>
+                  </Button>
+                )}
+                {carDash && carDash.pendingCheques > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-cars">
+                      <CreditCard className="h-3.5 w-3.5 mr-1" /> {carDash.pendingCheques} pending cheque(s) →
+                    </Link>
+                  </Button>
+                )}
+                {/* Clothing quick links */}
+                {clothingDash && clothingDash.lowStockCount > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-clothing-styles">
+                      <Shirt className="h-3.5 w-3.5 mr-1" /> {clothingDash.lowStockCount} low-stock item(s) →
                     </Link>
                   </Button>
                 )}

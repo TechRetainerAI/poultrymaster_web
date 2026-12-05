@@ -229,5 +229,10 @@ namespace PoultryFarmAPIWeb.Controllers
             var a = (from ?? new DateTime(z.Year, z.Month, 1)).Date;
             return Json(await _svc.GetReportAsync(farmId, a, z, await IsAdminAsync()));
         }
+
+        // ---- Dashboard -------------------------------------------------------
+        [HttpGet("dashboard")]
+        public async Task<ActionResult> GetDashboard(string farmId)
+            => await Guard(farmId) ?? Json(await _svc.GetDashboardAsync(farmId));
     }
 }

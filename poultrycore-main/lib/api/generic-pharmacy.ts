@@ -229,3 +229,10 @@ export const createPrescription = (input: PrescriptionInput) =>
 
 export const getPharmacyReport = (from: string, to: string, expiryDays = 90) =>
   send<PharmacyReportRow[]>("GET", `/report${qs({ from, to, expiryDays })}`)
+
+export interface PharmacyDashboard {
+  totalMedicines: number; controlledCount: number; totalStock: number
+  stockValue: number; expiredBatches: number; expiringIn30Days: number
+  lowStockCount: number; prescriptionsToday: number; prescriptionsWeek: number
+}
+export const getPharmacyDashboard = () => send<PharmacyDashboard>("GET", "/dashboard")
