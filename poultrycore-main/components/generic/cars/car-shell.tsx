@@ -14,6 +14,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { cn } from "@/lib/utils"
+import { ModuleShortcuts } from "@/components/generic/module-shortcuts"
 import { STATUSES } from "@/lib/generic/cars"
 import type { CarStatus } from "@/lib/api/generic-cars"
 import { useCarSettings } from "./use-car-settings"
@@ -77,6 +78,9 @@ export function CarShell({ title, subtitle, actions, children }: {
                 )
               })}
             </nav>
+
+            {/* Shortcuts to the everyday Generic pages (Sales, Purchases, Reports ...), only those this user may open. */}
+            <ModuleShortcuts set="cars" />
 
             {industry && industry !== "CarDealership" && (
               <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

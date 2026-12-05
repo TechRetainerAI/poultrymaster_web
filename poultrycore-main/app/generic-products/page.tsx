@@ -560,9 +560,9 @@ export default function GenericProductsPage() {
                 <ArrowLeft className="w-5 h-5 text-slate-600" />
               </button>
               <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                <Package className="h-6 w-6 text-blue-600" /> Products & Services
+                <Package className="h-6 w-6 text-blue-600" /> {isCar ? "Products" : "Products & Services"}
               </h1>
-              <p className="text-sm text-slate-500">Manage the products, materials, supplies, and services your business sells or uses.</p>
+              <p className="text-sm text-slate-500">{isCar ? "Manage the cars, parts and accessories your dealership sells or uses." : "Manage the products, materials, supplies, and services your business sells or uses."}</p>
             </div>
             {/* Both "new" buttons sit together and show on either tab: a service
                 can be added without switching to Services first. */}
@@ -584,10 +584,13 @@ export default function GenericProductsPage() {
                   <Plus className="h-4 w-4 mr-1" /> New style (sizes × colours)
                 </Button>
               )}
-              <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
-                className="flex-1 sm:flex-none h-11 sm:h-10">
-                <Wrench className="h-4 w-4 mr-1" /> New service
-              </Button>
+              {/* A car dealership sells cars, not services: no Services here. */}
+              {!isCar && (
+                <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
+                  className="flex-1 sm:flex-none h-11 sm:h-10">
+                  <Wrench className="h-4 w-4 mr-1" /> New service
+                </Button>
+              )}
             </div>
           </div>
 
@@ -606,8 +609,8 @@ export default function GenericProductsPage() {
             </div>
           )}
 
-          {/* Top-level tabs: Physical Items | Services */}
-          <div className="flex gap-2 mb-4">
+          {/* Top-level tabs: Physical Items | Services (not for a car dealership) */}
+          {!isCar && <div className="flex gap-2 mb-4">
             <button
               onClick={() => setTopTab("physical")}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
@@ -628,9 +631,9 @@ export default function GenericProductsPage() {
             >
               <Wrench className="h-4 w-4" /> Services
             </button>
-          </div>
+          </div>}
 
-          {topTab === "services" ? (
+          {topTab === "services" && !isCar ? (
             <GenericServicesTab hideNewButton newRequest={serviceRequest} onNewHandled={() => setServiceRequest(0)} />
           ) : (
           <>
