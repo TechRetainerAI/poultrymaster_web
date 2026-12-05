@@ -1169,8 +1169,12 @@ namespace PoultryFarmAPIWeb.Business
 
         private async Task<(bool Ok, string Message)> SettleAsync(
             string? externalPaymentId, string reference, long amountMinor, string currency,
-            DateTime paidAtUtc, string? methodSummary)
+            DateTime paidAtUtc, string? methodSummary, string? providerOverride = null)
         {
+            // providerOverride lets an admin post an OUT-OF-BAND payment (e.g. MoMo
+            // received directly) as provider 'manual' while the account's own
+            // configured provider is left untouched (553_James).
+            var paymentProvider = providerOverride ?? _provider.Name;
             using var conn = new NpgsqlConnection(_cs);
             await conn.OpenAsync();
             using var tx = await conn.BeginTransactionAsync();
@@ -1211,7 +1215,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 ins.Parameters.AddWithValue("@A", accountId);
                 ins.Parameters.AddWithValue("@I", invoiceId);
-                ins.Parameters.AddWithValue("@Prov", _provider.Name);
+                ins.Parameters.AddWithValue("@Prov", paymentProvider);
                 ins.Parameters.AddWithValue("@EP", (object?)externalPaymentId ?? DBNull.Value);
                 ins.Parameters.AddWithValue("@R", reference);
                 ins.Parameters.AddWithValue("@Amt", amount);

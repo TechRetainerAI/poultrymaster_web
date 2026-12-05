@@ -162,6 +162,17 @@ namespace PoultryFarmAPIWeb.Controllers
             return r.Ok ? Ok(new { ok = true, message = r.Message }) : BadRequest(new { ok = false, message = r.Message });
         }
 
+        /// <summary>Record a payment received outside the system (MoMo/cash): generates the
+        /// invoice if needed and marks it paid through the normal settlement path.</summary>
+        [HttpPost("record-payment")]
+        public async Task<IActionResult> RecordOfflinePayment([FromBody] AdminOfflinePaymentBody b)
+        {
+            if (await Gate(b.UserId, "BillingAdmin.ManageAccount") is { } denied) return denied;
+            var r = await _admin.AdminRecordOfflinePaymentAsync(b.OwnerUserId, b.Amount, b.Method, b.Reference, b.Note, b.UserId);
+            return r.Ok ? Ok(new { ok = true, message = r.Message, invoiceNumber = r.InvoiceNumber })
+                        : BadRequest(new { ok = false, message = r.Message, invoiceNumber = r.InvoiceNumber });
+        }
+
         // ---------------- Tier rules (spec 4/5/6/39) ----------------
 
         [HttpGet("tier-rules")]
@@ -252,6 +263,18 @@ namespace PoultryFarmAPIWeb.Controllers
         public string OwnerUserId { get; set; } = string.Empty; // the organization owner
         public bool Free { get; set; }
         public string? Reason { get; set; }
+    }
+    public class AdminOfflinePaymentBody
+    {
+        public string UserId { get; set; } = string.Empty;      // the admin acting
+        public string OwnerUserId { get; set; } = string.Empty; // the organization owner
+        /// <summary>Null = pay the full outstanding balance.</summary>
+        public decimal? Amount { get; set; }
+        /// <summary>MoMo | Cash | Bank | … (free text label).</summary>
+        public string? Method { get; set; }
+        /// <summary>The customer's payment reference (MoMo transaction id), optional.</summary>
+        public string? Reference { get; set; }
+        public string? Note { get; set; }
     }
 
     /// <summary>

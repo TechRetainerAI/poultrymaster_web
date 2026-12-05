@@ -552,6 +552,7 @@ function Organizations({ act }: { act: any }) {
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
   const [trialDate, setTrialDate] = useState("")
   const [freeReason, setFreeReason] = useState("")
+  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "" })
 
   const find = async () => setOrgs(await aget<any[]>(`organizations?search=${encodeURIComponent(search)}`))
   const open = async (ownerUserId: string) => {
@@ -783,6 +784,40 @@ function Organizations({ act }: { act: any }) {
                       }}>Grant free access</Button>
                     </div>
                   )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="py-3"><CardTitle className="text-sm">Record offline payment (553) — MoMo / cash paid outside the system</CardTitle></CardHeader>
+              <CardContent className="space-y-2 pb-4">
+                <div className="flex flex-wrap items-end gap-2">
+                  <div>
+                    <p className="mb-1 text-xs text-slate-500">Amount ({cur}) — empty = full balance</p>
+                    <Input className="h-8 w-32" placeholder="full" value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} />
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs text-slate-500">Method</p>
+                    <select className="h-8 rounded-md border border-slate-200 px-2 text-sm" value={offline.method} onChange={(e) => setOffline({ ...offline, method: e.target.value })}>
+                      <option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option>
+                    </select>
+                  </div>
+                  <div className="flex-1">
+                    <p className="mb-1 text-xs text-slate-500">Reference (MoMo txn id, optional)</p>
+                    <Input className="h-8" placeholder="e.g. MoMo transaction id" value={offline.reference} onChange={(e) => setOffline({ ...offline, reference: e.target.value })} />
+                  </div>
+                </div>
+                <Input className="h-8" placeholder="Note (optional — audited)" value={offline.note} onChange={(e) => setOffline({ ...offline, note: e.target.value })} />
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={async () => {
+                    const amt = offline.amount.trim() === "" ? null : Number(offline.amount)
+                    if (amt != null && (!isFinite(amt) || amt <= 0)) { window.alert("Enter a valid amount, or leave it empty to pay the full balance."); return }
+                    if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"} for this organization? This generates the invoice if needed and marks it paid.`)) return
+                    if (await act(asend("POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null }), false)) {
+                      setOffline({ amount: "", method: "MoMo", reference: "", note: "" }); refresh()
+                    }
+                  }}>Record payment & mark paid</Button>
+                  <span className="text-xs text-slate-500">Posts as a real payment (provider “manual”), not a discount.</span>
                 </div>
               </CardContent>
             </Card>

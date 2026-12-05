@@ -37,6 +37,8 @@ namespace PoultryFarmAPIWeb.Business
         // Trial + free access (553_James)
         Task<(bool Ok, string Message)> AdminSetTrialAsync(string ownerUserId, DateTime? trialEndUtc, bool endNow, string actorId);
         Task<(bool Ok, string Message)> AdminSetFreeAccessAsync(string ownerUserId, bool free, string? reason, string actorId);
+        Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId);
 
         Task<List<AdminTierRuleModel>> AdminGetTierRulesAsync(string? profileCode);
         Task<(bool Ok, List<string> Problems)> AdminPutTierRulesAsync(AdminTierRulesBody body, string actorId);
@@ -169,6 +171,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 u.Parameters.AddWithValue("@U", ownerUserId);
                 using var r = await u.ExecuteReaderAsync();
+                
                 if (await r.ReadAsync())
                 {
                     model.OwnerEmail = r.IsDBNull(0) ? null : r.GetString(0);
@@ -716,6 +719,59 @@ namespace PoultryFarmAPIWeb.Business
             _log.LogInformation("Free access {State} for account {Account} by {Actor}",
                 free ? "granted" : "removed", acct.Id, actorId);
             return (true, free ? "Free access granted — this organization will not be billed." : "Free access removed.");
+        }
+
+        /// <summary>
+        /// Record a payment received OUTSIDE the system (e.g. the customer paid by
+        /// MoMo or cash directly). Generates this period's invoice if needed, posts
+        /// a 'manual' payment through the same settlement path the webhook uses —
+        /// so the invoice is marked Paid, the account goes Active (in good standing
+        /// for the period) and the invoice can be downloaded. amount defaults to the
+        /// full outstanding balance; a smaller amount posts a partial payment.
+        /// </summary>
+        public async Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "ownerUserId is required.", null);
+
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            var acct = await EnsureAccountAsync(conn, ownerUserId);
+            if (acct.BillingExempt) return (false, "This account has free access — there is nothing to pay.", null);
+            var cfg = await LoadConfigAsync(conn, acct.MarketCode);
+
+            (long Id, string Number, decimal Balance, string Status) invoice;
+            try { invoice = await EnsureCurrentInvoiceAsync(conn, acct, cfg); }
+            catch (InvalidOperationException ex) { return (false, ex.Message, null); }
+
+            if (invoice.Status == "Paid" || invoice.Balance <= 0m)
+                return (false, $"Invoice {invoice.Number} is already fully paid.", invoice.Number);
+
+            var pay = amount is > 0m ? Math.Min(amount.Value, invoice.Balance) : invoice.Balance;
+            var amountMinor = (long)Math.Round(pay * 100m, MidpointRounding.AwayFromZero);
+            var methodLabel = string.IsNullOrWhiteSpace(method) ? "Manual" : method.Trim();
+            // Reference must be "<invoicenumber>-<token-without-hyphens>" so the
+            // settlement path recovers the invoice number (InvoiceNumberFromReference
+            // strips after the LAST hyphen). The customer's MoMo ref rides along as
+            // the external payment id + note, not in this parseable reference.
+            var settleRef = $"{invoice.Number}-{Guid.NewGuid():N}";
+            var summary = $"Manual ({methodLabel})"
+                        + (string.IsNullOrWhiteSpace(reference) ? "" : $" ref {reference.Trim()}")
+                        + (string.IsNullOrWhiteSpace(note) ? "" : $": {note.Trim()}")
+                        + " — recorded by admin";
+
+            var (ok, msg) = await SettleAsync(
+                externalPaymentId: string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(),
+                reference: settleRef, amountMinor: amountMinor, currency: acct.CurrencyCode,
+                paidAtUtc: DateTime.UtcNow, methodSummary: summary, providerOverride: "manual");
+
+            if (!ok) return (false, msg, invoice.Number);
+
+            await LogEventAsync(conn, acct.Id, null, "OfflinePaymentRecorded", null,
+                $"{invoice.Number} {acct.CurrencyCode} {pay:0.00} via {methodLabel}", actorId, note);
+            _log.LogInformation("Offline payment {Amount} {Currency} recorded on {Invoice} by {Actor}",
+                pay, acct.CurrencyCode, invoice.Number, actorId);
+            return (true, $"Recorded {acct.CurrencyCode} {pay:N2} against {invoice.Number} — marked paid.", invoice.Number);
         }
 
         // ------------------------------------------------------------------
