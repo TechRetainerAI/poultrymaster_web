@@ -225,14 +225,14 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_tier_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.sortorder, r.tiername)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.sortorder, r.tiername)
         FROM (
             SELECT t.*,
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(tp) ORDER BY tp.genericproductid, tp.minquantity)
+                       SELECT jsonb_agg(to_jsonb(tp) ORDER BY tp.genericproductid, tp.minquantity)
                        FROM genericwholesalertierprices tp
                        WHERE tp.genericwholesalerpricetierId = t.genericwholesalerpricetierId AND tp.isdeleted = FALSE
                    ), '[]'::jsonb) AS prices
@@ -297,7 +297,7 @@ END $fn$;
 
 -- Get price for a product+tier+qty (used at sale time)
 CREATE OR REPLACE FUNCTION spwholesaler_get_price(p_farmid TEXT, p_tierid INT, p_productid INT, p_qty INT DEFAULT 1)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 DECLARE v_price NUMERIC; v_tier RECORD; v_product RECORD;
 BEGIN
     SELECT * INTO v_tier FROM genericwholesalerpricetiers
@@ -332,17 +332,17 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_return_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status WHEN 'Pending' THEN 1 WHEN 'Approved' THEN 2 ELSE 3 END,
             r.returndate DESC)
         FROM (
             SELECT rt.*,
                    c.customername AS "customerNameLinked",
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(ri) ORDER BY ri.createdat)
+                       SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.createdat)
                        FROM genericwholesalerreturnitems ri
                        WHERE ri.genericwholesalerreturnid = rt.genericwholesalerreturnid AND ri.isdeleted = FALSE
                    ), '[]'::jsonb) AS items
@@ -420,10 +420,10 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_rep_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.repname)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.repname)
         FROM (
             SELECT rp.*,
                    t.territoryname AS "territoryName"
@@ -468,10 +468,10 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spwholesaler_territory_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.territoryname)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.territoryname)
         FROM (
             SELECT t.*,
                    rp.repname AS "assignedRepName"
@@ -516,16 +516,16 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_loadout_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status WHEN 'Loading' THEN 1 WHEN 'Dispatched' THEN 2 WHEN 'InProgress' THEN 3 ELSE 4 END,
             r.loadoutdate DESC)
         FROM (
             SELECT lo.*,
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(li) ORDER BY li.productname)
+                       SELECT jsonb_agg(to_jsonb(li) ORDER BY li.productname)
                        FROM genericwholesalerloadoutitems li
                        WHERE li.genericwholesalerloadoutid = lo.genericwholesalerloadoutid AND li.isdeleted = FALSE
                    ), '[]'::jsonb) AS items
@@ -612,13 +612,13 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_reorder_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.needsreorder DESC, r.productname)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.needsreorder DESC, r.productname)
         FROM (
             SELECT rr.*,
-                   p.productname, p.currentstock, p.sellingprice, p.costprice,
+                   p.currentstock, p.sellingprice, p.costprice,
                    s.suppliername AS "supplierName",
                    (p.currentstock <= rr.reorderpoint) AS needsreorder
             FROM genericwholesalerreorderrules rr
@@ -669,7 +669,7 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spwholesaler_dashboard(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'totalCustomers', (SELECT COUNT(*) FROM genericcustomers WHERE farmid = p_farmid AND isdeleted = FALSE),
@@ -686,23 +686,23 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spwholesaler_report(p_farmid TEXT, p_from DATE, p_to DATE)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'returnsByReason', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT reason, COUNT(*) AS count, COALESCE(SUM(totalvalue),0) AS value
                   FROM genericwholesalerreturns WHERE farmid = p_farmid AND isdeleted = FALSE AND returndate BETWEEN p_from AND p_to
                   GROUP BY reason ORDER BY value DESC) r
         ), '[]'::jsonb),
         'loadoutSummary', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT loadoutnumber, loadoutdate, repname, totalloaded, totalsold, totalreturned, totalrevenue, status
                   FROM genericwholesalerloadouts WHERE farmid = p_farmid AND isdeleted = FALSE AND loadoutdate BETWEEN p_from AND p_to
                   ORDER BY loadoutdate DESC) r
         ), '[]'::jsonb),
         'topProducts', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT li.productname, SUM(li.qtysold) AS totalsold, SUM(li.totalrevenue) AS revenue
                   FROM genericwholesalerloadoutitems li
                   JOIN genericwholesalerloadouts lo ON lo.genericwholesalerloadoutid = li.genericwholesalerloadoutid
@@ -718,12 +718,12 @@ END $fn$;
 
 -- Customer history for wholesaler
 CREATE OR REPLACE FUNCTION spwholesaler_customer_history(p_farmid TEXT, p_customerid INT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'returns', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.returndate DESC)
-            FROM (SELECT rt.*, COALESCE((SELECT jsonb_agg(row_to_jsonb(ri)) FROM genericwholesalerreturnitems ri WHERE ri.genericwholesalerreturnid = rt.genericwholesalerreturnid AND ri.isdeleted = FALSE), '[]'::jsonb) AS items
+            SELECT jsonb_agg(to_jsonb(r) ORDER BY r.returndate DESC)
+            FROM (SELECT rt.*, COALESCE((SELECT jsonb_agg(to_jsonb(ri)) FROM genericwholesalerreturnitems ri WHERE ri.genericwholesalerreturnid = rt.genericwholesalerreturnid AND ri.isdeleted = FALSE), '[]'::jsonb) AS items
                   FROM genericwholesalerreturns rt WHERE rt.farmid = p_farmid AND rt.customerid = p_customerid AND rt.isdeleted = FALSE) r
         ), '[]'::jsonb),
         'totalReturnsValue', COALESCE((SELECT SUM(totalvalue) FROM genericwholesalerreturns WHERE farmid = p_farmid AND customerid = p_customerid AND isdeleted = FALSE), 0),

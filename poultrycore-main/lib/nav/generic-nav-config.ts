@@ -16,7 +16,8 @@ import {
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
   Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus, Handshake,
   Smartphone, Wrench, Shield, ArrowLeftRight,
-  BookOpen, Cake,
+  BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
+  Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -194,6 +195,107 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-grocery-shrinkage",  "Shrinkage log",      AlertTriangle),
         item("/generic-grocery-reorder",    "Quick reorder",      Repeat),
         item("/generic-grocery-reports",    "Grocery reports",    BarChart3),
+      ],
+    })
+  }
+  // ---- Barbershop (561) ----
+  if (industry === "Barbershop") {
+    catalog.push({
+      key: "catalog-barbershop",
+      label: "Barbershop",
+      items: [
+        item("/generic-barbershop-services",     "Services & Pricing",  Scissors),
+        item("/generic-barbershop-appointments",  "Appointments",       CalendarCheck),
+        item("/generic-barbershop-walkins",       "Walk-in Queue",      Armchair),
+        item("/generic-barbershop-reports",       "Barbershop reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Salon (561) ----
+  if (industry === "Salon") {
+    catalog.push({
+      key: "catalog-salon",
+      label: "Salon & beauty",
+      items: [
+        item("/generic-salon-treatments",   "Treatments & Pricing", Sparkles),
+        item("/generic-salon-appointments",  "Appointments",        CalendarCheck),
+        item("/generic-salon-stylists",      "Stylists",            Users2),
+        item("/generic-salon-reports",       "Salon reports",       BarChart3),
+      ],
+    })
+  }
+  // ---- Auto repair (562) ----
+  if (industry === "AutoRepair") {
+    catalog.push({
+      key: "catalog-autorepair",
+      label: "Auto repair",
+      items: [
+        item("/generic-autorepair-jobs",     "Job Cards",           Wrench),
+        item("/generic-autorepair-parts",    "Parts Tracker",       Cog),
+        item("/generic-autorepair-reports",  "Repair reports",      BarChart3),
+      ],
+    })
+  }
+  // ---- Tailor (562) ----
+  if (industry === "Tailor") {
+    catalog.push({
+      key: "catalog-tailor",
+      label: "Tailoring",
+      items: [
+        item("/generic-tailor-orders",        "Custom Orders",      Ruler),
+        item("/generic-tailor-measurements",  "Measurements",       ClipboardList),
+        item("/generic-tailor-reports",       "Tailor reports",     BarChart3),
+      ],
+    })
+  }
+  // ---- Laundry (563) ----
+  if (industry === "Laundry") {
+    catalog.push({
+      key: "catalog-laundry",
+      label: "Laundry",
+      items: [
+        item("/generic-laundry-tickets",  "Tickets",           WashingMachine),
+        item("/generic-laundry-pricing",  "Service Pricing",   Tag),
+        item("/generic-laundry-reports",  "Laundry reports",   BarChart3),
+      ],
+    })
+  }
+  // ---- Freelancer (563) ----
+  if (industry === "Freelancer") {
+    catalog.push({
+      key: "catalog-freelancer",
+      label: "Freelance work",
+      items: [
+        item("/generic-freelancer-projects",    "Projects",       Laptop),
+        item("/generic-freelancer-timelog",      "Time Tracking",  Clock),
+        item("/generic-freelancer-milestones",   "Milestones",    Milestone),
+        item("/generic-freelancer-reports",      "Freelance reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Hardware shop (564) ----
+  if (industry === "HardwareShop") {
+    catalog.push({
+      key: "catalog-hardware",
+      label: "Hardware shop",
+      items: [
+        item("/generic-hardware-quotes",         "Project Quotes",    FileSearch),
+        item("/generic-hardware-rentals",        "Tool Rental",       HardHat),
+        item("/generic-hardware-specialorders",  "Special Orders",    Package),
+        item("/generic-hardware-reports",        "Hardware reports",  BarChart3),
+      ],
+    })
+  }
+  // ---- Produce seller (564) ----
+  if (industry === "ProduceSeller") {
+    catalog.push({
+      key: "catalog-produce",
+      label: "Produce & farm",
+      items: [
+        item("/generic-produce-harvest",       "Harvest Log",        Sprout),
+        item("/generic-produce-marketprices",   "Market Pricing",    TrendingUp),
+        item("/generic-produce-spoilage",       "Spoilage Tracker",  AlertTriangle),
+        item("/generic-produce-reports",        "Produce reports",   BarChart3),
       ],
     })
   }

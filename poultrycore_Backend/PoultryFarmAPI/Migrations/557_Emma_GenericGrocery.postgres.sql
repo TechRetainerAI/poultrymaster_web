@@ -163,7 +163,7 @@ END $fn$;
 
 -- EXPIRY BATCHES
 CREATE OR REPLACE FUNCTION spgrocery_expiry_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     -- Auto-update statuses
     UPDATE genericgroceryexpirybatches SET status = 'Expired', updatedat = NOW()
@@ -172,7 +172,7 @@ BEGIN
     WHERE farmid = p_farmid AND status = 'Active' AND expirydate BETWEEN CURRENT_DATE AND CURRENT_DATE + 14 AND isdeleted = FALSE;
 
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.expirydate ASC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.expirydate ASC)
         FROM (
             SELECT b.*, p.productname AS "productNameLinked", s.suppliername AS "supplierName"
             FROM genericgroceryexpirybatches b
@@ -217,10 +217,10 @@ BEGIN UPDATE genericgroceryexpirybatches SET isdeleted = TRUE, updatedat = NOW()
 
 -- PROMOTIONS
 CREATE OR REPLACE FUNCTION spgrocery_promo_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.isactive DESC, r.startdate DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.isactive DESC, r.startdate DESC)
         FROM (
             SELECT pr.*, p.productname AS "productNameLinked",
                    (pr.isactive AND pr.startdate <= CURRENT_DATE AND (pr.enddate IS NULL OR pr.enddate >= CURRENT_DATE)) AS "isCurrentlyActive"
@@ -269,13 +269,13 @@ BEGIN UPDATE genericgrocerypromotions SET isdeleted = TRUE, updatedat = NOW() WH
 
 -- STOCK TAKES
 CREATE OR REPLACE FUNCTION spgrocery_stocktake_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.takedate DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.takedate DESC)
         FROM (
             SELECT st.*,
-                   COALESCE((SELECT jsonb_agg(row_to_jsonb(si) ORDER BY si.productname)
+                   COALESCE((SELECT jsonb_agg(to_jsonb(si) ORDER BY si.productname)
                        FROM genericgrocerystocktakeitems si
                        WHERE si.genericgrocerystocktakeid = st.genericgrocerystocktakeid AND si.isdeleted = FALSE
                    ), '[]'::jsonb) AS items
@@ -338,9 +338,9 @@ BEGIN UPDATE genericgrocerystocktakes SET isdeleted = TRUE, updatedat = NOW() WH
 
 -- SHRINKAGE
 CREATE OR REPLACE FUNCTION spgrocery_shrinkage_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
-    RETURN COALESCE((SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.shrinkagedate DESC, r.createdat DESC) FROM genericgroceryshrinkage r WHERE r.farmid = p_farmid AND r.isdeleted = FALSE), '[]'::jsonb);
+    RETURN COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.shrinkagedate DESC, r.createdat DESC) FROM genericgroceryshrinkage r WHERE r.farmid = p_farmid AND r.isdeleted = FALSE), '[]'::jsonb);
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spgrocery_shrinkage_save(p_farmid TEXT, p_id INT, p_data JSONB, p_by TEXT DEFAULT NULL)
@@ -364,13 +364,13 @@ BEGIN UPDATE genericgroceryshrinkage SET isdeleted = TRUE WHERE genericgrocerysh
 
 -- REORDER TEMPLATES
 CREATE OR REPLACE FUNCTION spgrocery_reorder_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.templatename)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.templatename)
         FROM (
             SELECT rt.*,
-                   COALESCE((SELECT jsonb_agg(row_to_jsonb(ri) ORDER BY ri.productname) FROM genericgroceryreordertemplateitems ri WHERE ri.genericgroceryreordertemplateid = rt.genericgroceryreordertemplateid AND ri.isdeleted = FALSE), '[]'::jsonb) AS items
+                   COALESCE((SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.productname) FROM genericgroceryreordertemplateitems ri WHERE ri.genericgroceryreordertemplateid = rt.genericgroceryreordertemplateid AND ri.isdeleted = FALSE), '[]'::jsonb) AS items
             FROM genericgroceryreordertemplates rt
             WHERE rt.farmid = p_farmid AND rt.isdeleted = FALSE
         ) r
@@ -409,7 +409,7 @@ BEGIN UPDATE genericgroceryreordertemplates SET isdeleted = TRUE, updatedat = NO
 
 -- DASHBOARD & REPORTS
 CREATE OR REPLACE FUNCTION spgrocery_dashboard(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'totalProducts', (SELECT COUNT(*) FROM genericproducts WHERE farmid = p_farmid AND isdeleted = FALSE AND isactive = TRUE),
@@ -425,12 +425,12 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spgrocery_report(p_farmid TEXT, p_from DATE, p_to DATE)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
-        'shrinkageByReason', COALESCE((SELECT jsonb_agg(row_to_jsonb(r)) FROM (SELECT reason, SUM(quantity) AS qty, SUM(totalcost) AS cost FROM genericgroceryshrinkage WHERE farmid = p_farmid AND isdeleted = FALSE AND shrinkagedate BETWEEN p_from AND p_to GROUP BY reason ORDER BY cost DESC) r), '[]'::jsonb),
-        'expiryByMonth', COALESCE((SELECT jsonb_agg(row_to_jsonb(r)) FROM (SELECT TO_CHAR(expirydate, 'YYYY-MM') AS month, COUNT(*) AS batches, SUM(quantity) AS qty FROM genericgroceryexpirybatches WHERE farmid = p_farmid AND isdeleted = FALSE AND expirydate BETWEEN p_from AND p_to + 90 GROUP BY TO_CHAR(expirydate, 'YYYY-MM') ORDER BY month) r), '[]'::jsonb),
-        'stockTakeSummary', COALESCE((SELECT jsonb_agg(row_to_jsonb(r)) FROM (SELECT takenumber, takedate, totalitems, totalvariance, variancevalue, status FROM genericgrocerystocktakes WHERE farmid = p_farmid AND isdeleted = FALSE AND takedate BETWEEN p_from AND p_to ORDER BY takedate DESC) r), '[]'::jsonb),
+        'shrinkageByReason', COALESCE((SELECT jsonb_agg(to_jsonb(r)) FROM (SELECT reason, SUM(quantity) AS qty, SUM(totalcost) AS cost FROM genericgroceryshrinkage WHERE farmid = p_farmid AND isdeleted = FALSE AND shrinkagedate BETWEEN p_from AND p_to GROUP BY reason ORDER BY cost DESC) r), '[]'::jsonb),
+        'expiryByMonth', COALESCE((SELECT jsonb_agg(to_jsonb(r)) FROM (SELECT TO_CHAR(expirydate, 'YYYY-MM') AS month, COUNT(*) AS batches, SUM(quantity) AS qty FROM genericgroceryexpirybatches WHERE farmid = p_farmid AND isdeleted = FALSE AND expirydate BETWEEN p_from AND p_to + 90 GROUP BY TO_CHAR(expirydate, 'YYYY-MM') ORDER BY month) r), '[]'::jsonb),
+        'stockTakeSummary', COALESCE((SELECT jsonb_agg(to_jsonb(r)) FROM (SELECT takenumber, takedate, totalitems, totalvariance, variancevalue, status FROM genericgrocerystocktakes WHERE farmid = p_farmid AND isdeleted = FALSE AND takedate BETWEEN p_from AND p_to ORDER BY takedate DESC) r), '[]'::jsonb),
         'totalShrinkageCost', COALESCE((SELECT SUM(totalcost) FROM genericgroceryshrinkage WHERE farmid = p_farmid AND isdeleted = FALSE AND shrinkagedate BETWEEN p_from AND p_to), 0),
         'totalShrinkageQty', COALESCE((SELECT SUM(quantity) FROM genericgroceryshrinkage WHERE farmid = p_farmid AND isdeleted = FALSE AND shrinkagedate BETWEEN p_from AND p_to), 0)
     );

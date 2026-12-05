@@ -161,14 +161,14 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spbakery_recipe_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.category, r.recipename)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.category, r.recipename)
         FROM (
             SELECT rc.*,
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(ri) ORDER BY ri.ingredientname)
+                       SELECT jsonb_agg(to_jsonb(ri) ORDER BY ri.ingredientname)
                        FROM genericbakeryrecipeingredients ri
                        WHERE ri.genericbakeryrecipeid = rc.genericbakeryrecipeid AND ri.isdeleted = FALSE
                    ), '[]'::jsonb) AS ingredients
@@ -259,10 +259,10 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spbakery_production_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status WHEN 'InProgress' THEN 1 WHEN 'Planned' THEN 2 ELSE 3 END,
             r.productiondate DESC)
         FROM (
@@ -331,10 +331,10 @@ BEGIN UPDATE genericbakeryproduction SET isdeleted = TRUE, updatedat = NOW() WHE
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spbakery_order_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status WHEN 'Pending' THEN 1 WHEN 'Confirmed' THEN 2 WHEN 'InProduction' THEN 3 WHEN 'Ready' THEN 4 ELSE 5 END,
             r.deliverydate ASC NULLS LAST)
         FROM (
@@ -400,10 +400,10 @@ BEGIN UPDATE genericbakerycustomorders SET isdeleted = TRUE, updatedat = NOW() W
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spbakery_waste_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.wastedate DESC, r.createdat DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.wastedate DESC, r.createdat DESC)
         FROM genericbakerywaste r
         WHERE r.farmid = p_farmid AND r.isdeleted = FALSE
     ), '[]'::jsonb);
@@ -444,7 +444,7 @@ BEGIN UPDATE genericbakerywaste SET isdeleted = TRUE WHERE genericbakerywasteid 
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spbakery_dashboard(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'totalRecipes', (SELECT COUNT(*) FROM genericbakeryrecipes WHERE farmid = p_farmid AND isdeleted = FALSE AND isactive = TRUE),
@@ -462,23 +462,23 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spbakery_report(p_farmid TEXT, p_from DATE, p_to DATE)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'productionByRecipe', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT recipename, SUM(actualqty) AS produced, SUM(wasteqty) AS wasted, SUM(totalcost) AS cost
                   FROM genericbakeryproduction WHERE farmid = p_farmid AND isdeleted = FALSE AND productiondate BETWEEN p_from AND p_to
                   GROUP BY recipename ORDER BY produced DESC) r
         ), '[]'::jsonb),
         'wasteByReason', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT reason, SUM(quantity) AS qty, SUM(totalcost) AS cost
                   FROM genericbakerywaste WHERE farmid = p_farmid AND isdeleted = FALSE AND wastedate BETWEEN p_from AND p_to
                   GROUP BY reason ORDER BY cost DESC) r
         ), '[]'::jsonb),
         'ordersByStatus', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r))
+            SELECT jsonb_agg(to_jsonb(r))
             FROM (SELECT status, COUNT(*) AS count, COALESCE(SUM(totalprice),0) AS revenue
                   FROM genericbakerycustomorders WHERE farmid = p_farmid AND isdeleted = FALSE AND orderdate BETWEEN p_from AND p_to
                   GROUP BY status ORDER BY count DESC) r

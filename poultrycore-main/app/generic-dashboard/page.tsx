@@ -14,6 +14,8 @@ import {
   Smartphone, Wrench, Shield, CreditCard,
   Cake, BookOpen, Factory, Package, Tag, Repeat, Timer,
   Pill, Car, Shirt, CheckCircle2, FileCheck,
+  Scissors, Sparkles, Ruler, WashingMachine, Laptop, Hammer, Sprout,
+  Clock, CalendarCheck, Cog,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -27,6 +29,14 @@ import { getGroceryDashboard, type GroceryDashboard } from "@/lib/api/generic-gr
 import { getPharmacyDashboard, type PharmacyDashboard } from "@/lib/api/generic-pharmacy"
 import { getCarDashboard, type CarDashboard } from "@/lib/api/generic-cars"
 import { getClothingDashboard, type ClothingDashboard } from "@/lib/api/generic-clothing"
+import { getBarbershopDashboard, type BarbershopDashboard } from "@/lib/api/generic-barbershop"
+import { getSalonDashboard, type SalonDashboard } from "@/lib/api/generic-salon"
+import { getAutoRepairDashboard, type AutoRepairDashboard } from "@/lib/api/generic-autorepair"
+import { getTailorDashboard, type TailorDashboard } from "@/lib/api/generic-tailor"
+import { getLaundryDashboard, type LaundryDashboard } from "@/lib/api/generic-laundry"
+import { getFreelancerDashboard, type FreelancerDashboard } from "@/lib/api/generic-freelancer"
+import { getHardwareDashboard, type HardwareDashboard } from "@/lib/api/generic-hardware"
+import { getProduceDashboard, type ProduceDashboard } from "@/lib/api/generic-produce"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
@@ -51,6 +61,14 @@ export default function GenericDashboardPage() {
   const [pharmacyDash, setPharmacyDash] = useState<PharmacyDashboard | null>(null)
   const [carDash, setCarDash] = useState<CarDashboard | null>(null)
   const [clothingDash, setClothingDash] = useState<ClothingDashboard | null>(null)
+  const [barbershopDash, setBarbershopDash] = useState<BarbershopDashboard | null>(null)
+  const [salonDash, setSalonDash] = useState<SalonDashboard | null>(null)
+  const [autorepairDash, setAutorepairDash] = useState<AutoRepairDashboard | null>(null)
+  const [tailorDash, setTailorDash] = useState<TailorDashboard | null>(null)
+  const [laundryDash, setLaundryDash] = useState<LaundryDashboard | null>(null)
+  const [freelancerDash, setFreelancerDash] = useState<FreelancerDashboard | null>(null)
+  const [hardwareDash, setHardwareDash] = useState<HardwareDashboard | null>(null)
+  const [produceDash, setProduceDash] = useState<ProduceDashboard | null>(null)
   const [loading, setLoading] = useState(true)
 
   // A subscription business gets a different dashboard, not the same one with
@@ -100,19 +118,41 @@ export default function GenericDashboardPage() {
     ;(async () => {
       try {
         const ind = modules.industry
-        const [d, ed, bd, wd, gd, pd, cd, cld] = await Promise.all([
-          getDashboard(),
-          ind === "ElectronicsShop" ? getElectronicsDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "Bakery" ? getBakeryDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "Wholesaler" ? getWholesalerDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "Grocery" ? getGroceryDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "Pharmacy" ? getPharmacyDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "CarDealership" ? getCarDashboard().catch(() => null) : Promise.resolve(null),
-          ind === "Clothing" ? getClothingDashboard().catch(() => null) : Promise.resolve(null),
-        ])
+        const fetchers: Record<string, () => Promise<any>> = {
+          ElectronicsShop: getElectronicsDashboard, Bakery: getBakeryDashboard,
+          Wholesaler: getWholesalerDashboard, Grocery: getGroceryDashboard,
+          Pharmacy: getPharmacyDashboard, CarDealership: getCarDashboard,
+          Clothing: getClothingDashboard, Barbershop: getBarbershopDashboard,
+          Salon: getSalonDashboard, AutoRepair: getAutoRepairDashboard,
+          Tailor: getTailorDashboard, Laundry: getLaundryDashboard,
+          Freelancer: getFreelancerDashboard, HardwareShop: getHardwareDashboard,
+          ProduceSeller: getProduceDashboard,
+        }
+        const fetchIndustry = ind && fetchers[ind] ? fetchers[ind]().catch(() => null) : Promise.resolve(null)
+        const [d, indDash] = await Promise.all([getDashboard(), fetchIndustry])
         if (!cancelled) {
-          setData(d); setElecDash(ed); setBakeryDash(bd); setWholesalerDash(wd); setGroceryDash(gd)
-          setPharmacyDash(pd); setCarDash(cd); setClothingDash(cld)
+          setData(d)
+          // Reset all, set the active one
+          setElecDash(null); setBakeryDash(null); setWholesalerDash(null); setGroceryDash(null)
+          setPharmacyDash(null); setCarDash(null); setClothingDash(null)
+          setBarbershopDash(null); setSalonDash(null); setAutorepairDash(null)
+          setTailorDash(null); setLaundryDash(null); setFreelancerDash(null)
+          setHardwareDash(null); setProduceDash(null)
+          if (ind === "ElectronicsShop") setElecDash(indDash)
+          else if (ind === "Bakery") setBakeryDash(indDash)
+          else if (ind === "Wholesaler") setWholesalerDash(indDash)
+          else if (ind === "Grocery") setGroceryDash(indDash)
+          else if (ind === "Pharmacy") setPharmacyDash(indDash)
+          else if (ind === "CarDealership") setCarDash(indDash)
+          else if (ind === "Clothing") setClothingDash(indDash)
+          else if (ind === "Barbershop") setBarbershopDash(indDash)
+          else if (ind === "Salon") setSalonDash(indDash)
+          else if (ind === "AutoRepair") setAutorepairDash(indDash)
+          else if (ind === "Tailor") setTailorDash(indDash)
+          else if (ind === "Laundry") setLaundryDash(indDash)
+          else if (ind === "Freelancer") setFreelancerDash(indDash)
+          else if (ind === "HardwareShop") setHardwareDash(indDash)
+          else if (ind === "ProduceSeller") setProduceDash(indDash)
         }
       } catch (e: any) {
         if (!cancelled) {
@@ -404,6 +444,126 @@ export default function GenericDashboardPage() {
                     <MetricCard title="Low stock" value={String(clothingDash.lowStockCount)} icon={AlertTriangle}
                       accent={clothingDash.lowStockCount > 0 ? "rose" : "emerald"}
                       hint="Items at/below minimum" />
+                  </div>
+                </div>
+              )}
+
+              {/* Barbershop widgets */}
+              {barbershopDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Scissors className="h-4 w-4" /> Barbershop Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Today's appointments" value={String(barbershopDash.todayAppointments)} icon={CalendarCheck} accent="sky" hint={`${barbershopDash.completedToday} completed`} />
+                    <MetricCard title="Walk-ins today" value={String(barbershopDash.todayWalkins)} icon={Users} accent="amber" hint={`${barbershopDash.cancelledToday} cancelled`} />
+                    <MetricCard title="Today's revenue" value={showMoney ? fmtMoney(barbershopDash.todayRevenue) : "—"} icon={Wallet} accent="emerald" hint={showMoney ? `Tips: ${fmtMoney(barbershopDash.todayTips)}` : undefined} />
+                    <MetricCard title="Active services" value={String(barbershopDash.activeServices)} icon={Scissors} accent="slate" hint={`Avg ${barbershopDash.avgServiceDuration} min`} />
+                  </div>
+                </div>
+              )}
+
+              {/* Salon widgets */}
+              {salonDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4" /> Salon Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Today's appointments" value={String(salonDash.todayAppointments)} icon={CalendarCheck} accent="sky" hint={`${salonDash.completedToday} completed`} />
+                    <MetricCard title="Today's revenue" value={showMoney ? fmtMoney(salonDash.todayRevenue) : "—"} icon={Wallet} accent="emerald" hint={`${salonDash.upcomingThisWeek} upcoming this week`} />
+                    <MetricCard title="Active treatments" value={String(salonDash.activeTreatments)} icon={Sparkles} accent="amber" hint={salonDash.topTreatment ? `Top: ${salonDash.topTreatment}` : undefined} />
+                    <MetricCard title="Stylists" value={String(salonDash.activeStylists)} icon={Users} accent="slate" hint={`${salonDash.cancelledToday} cancelled today`} />
+                  </div>
+                </div>
+              )}
+
+              {/* Auto Repair widgets */}
+              {autorepairDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Wrench className="h-4 w-4" /> Auto Repair Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Active jobs" value={String(autorepairDash.activeJobs)} icon={Wrench} accent="orange" hint={`${autorepairDash.todayReceived} received today`} />
+                    <MetricCard title="Waiting parts" value={String(autorepairDash.waitingParts)} icon={Cog} accent={autorepairDash.waitingParts > 0 ? "amber" : "emerald"} hint={`${autorepairDash.completedThisMonth} completed this month`} />
+                    <MetricCard title="Monthly revenue" value={showMoney ? fmtMoney(autorepairDash.monthlyRevenue) : "—"} icon={Wallet} accent="emerald" hint={showMoney ? `Parts: ${fmtMoney(autorepairDash.monthlyPartsCost)}` : undefined} />
+                    <MetricCard title="Avg completion" value={`${autorepairDash.avgCompletionDays}d`} icon={Clock} accent="sky" hint={showMoney ? `Labor: ${fmtMoney(autorepairDash.monthlyLaborRevenue)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Tailor widgets */}
+              {tailorDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Ruler className="h-4 w-4" /> Tailoring Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Active orders" value={String(tailorDash.activeOrders)} icon={Ruler} accent="sky" hint={`${tailorDash.monthlyOrders} this month`} />
+                    <MetricCard title="Ready for pickup" value={String(tailorDash.readyForPickup)} icon={CheckCircle2} accent="emerald" hint={tailorDash.overdueOrders > 0 ? `${tailorDash.overdueOrders} overdue` : "None overdue"} />
+                    <MetricCard title="Monthly revenue" value={showMoney ? fmtMoney(tailorDash.monthlyRevenue) : "—"} icon={Wallet} accent="amber" hint={showMoney ? `Pending: ${fmtMoney(tailorDash.pendingDeposits)}` : undefined} />
+                    <MetricCard title="Avg turnaround" value={`${tailorDash.avgTurnaroundDays}d`} icon={Clock} accent="slate" hint={tailorDash.topGarmentType ? `Top: ${tailorDash.topGarmentType}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Laundry widgets */}
+              {laundryDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <WashingMachine className="h-4 w-4" /> Laundry Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Received today" value={String(laundryDash.todayReceived)} icon={WashingMachine} accent="sky" hint={`${laundryDash.inProgress} in progress`} />
+                    <MetricCard title="Ready for pickup" value={String(laundryDash.readyForPickup)} icon={CheckCircle2} accent="emerald" hint={`${laundryDash.deliveredToday} delivered today`} />
+                    <MetricCard title="Today's revenue" value={showMoney ? fmtMoney(laundryDash.todayRevenue) : "—"} icon={Wallet} accent="amber" hint={showMoney ? `Pending: ${fmtMoney(laundryDash.pendingBalance)}` : undefined} />
+                    <MetricCard title="Overdue" value={String(laundryDash.overdueTickets)} icon={AlertTriangle} accent={laundryDash.overdueTickets > 0 ? "rose" : "emerald"} hint={`Avg ${laundryDash.avgTurnaroundDays}d turnaround`} />
+                  </div>
+                </div>
+              )}
+
+              {/* Freelancer widgets */}
+              {freelancerDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Laptop className="h-4 w-4" /> Freelance Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Active projects" value={String(freelancerDash.activeProjects)} icon={Laptop} accent="sky" hint={`${freelancerDash.totalClients} clients`} />
+                    <MetricCard title="Hours this month" value={String(freelancerDash.thisMonthHours)} icon={Clock} accent="amber" hint={`${freelancerDash.completedThisMonth} completed`} />
+                    <MetricCard title="Monthly revenue" value={showMoney ? fmtMoney(freelancerDash.thisMonthRevenue) : "—"} icon={Wallet} accent="emerald" hint={showMoney ? `Pending: ${fmtMoney(freelancerDash.pendingPayments)}` : undefined} />
+                    <MetricCard title="Overdue" value={String(freelancerDash.overdueProjects)} icon={AlertTriangle} accent={freelancerDash.overdueProjects > 0 ? "rose" : "emerald"} hint={showMoney ? `Avg value: ${fmtMoney(freelancerDash.avgProjectValue)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Hardware shop widgets */}
+              {hardwareDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Hammer className="h-4 w-4" /> Hardware Shop Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Active quotes" value={String(hardwareDash.activeQuotes)} icon={FileCheck} accent="sky" hint={showMoney ? `Value: ${fmtMoney(hardwareDash.quotesValue)}` : undefined} />
+                    <MetricCard title="Active rentals" value={String(hardwareDash.activeRentals)} icon={Hammer} accent="amber" hint={hardwareDash.overdueRentals > 0 ? `${hardwareDash.overdueRentals} overdue` : "None overdue"} />
+                    <MetricCard title="Pending orders" value={String(hardwareDash.pendingSpecialOrders)} icon={Package} accent="orange" hint={showMoney ? `Revenue: ${fmtMoney(hardwareDash.specialOrderRevenue)}` : undefined} />
+                    <MetricCard title="Rental revenue" value={showMoney ? fmtMoney(hardwareDash.rentalRevenue) : "—"} icon={Wallet} accent="emerald" hint={showMoney ? `Quotes: ${fmtMoney(hardwareDash.monthlyQuoteRevenue)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Produce seller widgets */}
+              {produceDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Sprout className="h-4 w-4" /> Produce & Farm Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Month's harvest" value={String(produceDash.thisMonthHarvest)} icon={Sprout} accent="emerald" hint={showMoney ? `Value: ${fmtMoney(produceDash.harvestValue)}` : `${produceDash.activeProduce} produce types`} />
+                    <MetricCard title="Spoilage this month" value={String(produceDash.spoilageThisMonth)} icon={AlertTriangle} accent={produceDash.spoilageThisMonth > 0 ? "rose" : "emerald"} hint={showMoney ? `Loss: ${fmtMoney(produceDash.spoilageLoss)}` : undefined} />
+                    <MetricCard title="Market prices" value={String(produceDash.latestMarketPrices)} icon={TrendingUp} accent="sky" hint={produceDash.topProduce ? `Top: ${produceDash.topProduce}` : undefined} />
+                    <MetricCard title="Avg price/kg" value={showMoney ? fmtMoney(produceDash.avgPricePerKg) : "—"} icon={Wallet} accent="amber" />
                   </div>
                 </div>
               )}
