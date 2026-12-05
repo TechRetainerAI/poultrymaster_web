@@ -15,7 +15,7 @@ import {
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
   Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus, Handshake,
-  Smartphone, Wrench, Shield, ArrowLeftRight,
+  Smartphone, Wrench, Shield, ArrowLeftRight, UserPlus, ArrowDownCircle, ArrowUpCircle, FileSignature,
   BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
 } from "lucide-react"
@@ -386,12 +386,30 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-daily-closings", "Daily Closing",                       FileText, canSee("/generic-daily-closings")),
       item("/generic-owner-money",    isSub ? "Owner funds" : "Owner money", Wallet, canSee("/generic-owner-money")),
       item("/generic-loans",          "Loans (Financing)",                   Landmark, canSee("/generic-loans")),
-      // 545: Partnership & Capital -- a NEW item, so showNew (hidden while
-      // settings load and for every company that has not chosen it).
-      ...(showNew("enablePartnerships")
-        ? [item("/generic-partners", "Partners & Capital", Handshake, canSee("/generic-partners"))] : []),
     ]),
   }]
+  // 545 + Phase 5: Partnership & Capital gets its own group (like Projects &
+  // Contracts) -- a NEW module, so showNew (hidden while settings load and for
+  // every company that has not chosen it). Every row opens the one Partners &
+  // Capital page on a tab, or one of its existing dialogs: no duplicate pages.
+  if (showNew("enablePartnerships")) {
+    const p = canSee("/generic-partners")
+    const partnerItems = gated([
+      item("/generic-partners",                         "Partners & Capital",      Handshake, p),
+      item("/generic-partners?tab=accounts",            "Partner accounts",        Users, p),
+      item("/generic-partners?tab=partners&action=register", "Register partner",   UserPlus, p),
+      item("/generic-partners?action=contribution",     "Record contribution",     ArrowDownCircle, p),
+      item("/generic-partners?action=withdrawal",       "Record withdrawal",       ArrowUpCircle, p),
+      item("/generic-partners?tab=agreements",          "Profit agreements",       FileSignature, p),
+      item("/generic-partners?tab=sharing",             "Profit sharing",          PieChart, p),
+      item("/generic-partners?tab=allocations",         "Profit allocations",      ClipboardCheck, p),
+      item("/generic-partners?tab=distributions",       "Profit distributions",    Banknote, p),
+      item("/generic-partners/compare",                 "Compare partners",        Columns3, p),
+      item("/generic-partners?tab=statements",          "Partner statements",      FileText, p),
+      item("/generic-partners/link",                    "Link older transactions", Link2, p),
+    ])
+    if (partnerItems.length > 0) money.push({ key: "money-partners", label: "Partnership & Capital", items: partnerItems })
+  }
 
   // ---- People / Staff ----
   // Only show when staff payments are explicitly enabled in module settings.

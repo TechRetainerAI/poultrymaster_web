@@ -245,6 +245,17 @@ namespace PoultryFarmAPIWeb.Controllers
                     Int("p_projectid", pid), Date("p_from", from), Date("p_to", to)));
             });
 
+        // 567: the one profit-sharing calculation (estimated / approved / retained /
+        // distributed / eligible) for the company or a project. Non-posting.
+        [HttpGet("partner-balances/sharing")]
+        public Task<IActionResult> Sharing(string farmId, [FromQuery] string? project, [FromQuery] DateTime? asOf)
+            => Run(farmId, false, async _ =>
+            {
+                var (scope, pid) = Scope(project);
+                return JsonText(await _db.JsonAsync("spgenericpartner_sharing", Text("p_farmid", farmId), Text("p_scope", scope),
+                    Int("p_projectid", pid), Date("p_asof", asOf), Text("p_mode", null)));
+            });
+
         [HttpGet("partner-balances/transactions")]
         public Task<IActionResult> Transactions(string farmId, [FromQuery] string? project, [FromQuery] DateTime? from,
             [FromQuery] DateTime? to, [FromQuery] int? partnerId, [FromQuery] string? kinds)
@@ -758,6 +769,27 @@ namespace PoultryFarmAPIWeb.Controllers
                 Text("p_farmid", farmId), Int("p_projectid", projectId), Num("p_revenue", revenue), Num("p_cost", cost))));
 
         // ============================================================ settings
+
+        // 567: profit-sharing mode (Automatic / Formal) -- read, preview a switch, switch.
+        [HttpGet("partnership-settings/sharing-mode")]
+        public Task<IActionResult> SharingMode(string farmId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_sharingmodes", Text("p_farmid", farmId))));
+
+        [HttpGet("partnership-settings/sharing-mode/preview")]
+        public Task<IActionResult> SharingModePreview(string farmId, [FromQuery] string? mode)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_sharingmodepreview",
+                Text("p_farmid", farmId), Text("p_mode", (mode ?? "").ToUpperInvariant()))));
+
+        [HttpPut("partnership-settings/sharing-mode")]
+        public Task<IActionResult> SetSharingMode(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                var mode = (Str(body, "mode") ?? "").ToUpperInvariant();
+                if (mode is not ("AUTOMATIC" or "FORMAL"))
+                    return BadRequest(new { message = "Choose Automatic profit sharing or Formal profit allocation." });
+                return JsonText(await _db.JsonAsync("spgenericpartner_setsharingmode", Text("p_farmid", farmId), Text("p_mode", mode),
+                    Text("p_reason", Str(body, "reason")), Text("p_by", by)));
+            });
 
         [HttpGet("partnership-settings")]
         public Task<IActionResult> Settings(string farmId)

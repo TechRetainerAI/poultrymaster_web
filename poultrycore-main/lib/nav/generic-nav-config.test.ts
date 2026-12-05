@@ -76,13 +76,20 @@ describe("generic nav — Partners & Capital (545)", () => {
     expect(partnerHrefs(buildGenericNavConfig(modules(null)))).toEqual([])
   })
 
-  it("appears under Money and Reports when switched on, linking to pages that exist", () => {
+  it("appears under Money (its own Partnership & Capital group) and Reports when switched on, linking to pages that exist", () => {
     const nav = buildGenericNavConfig(modules({ ...BASE, enablePartnerships: true }))
-    expect(nav.money.flatMap((g) => g.items.map((i) => i.href))).toContain("/generic-partners")
+    const group = nav.money.find((g) => g.key === "money-partners")
+    expect(group?.label).toBe("Partnership & Capital")
+    expect(group?.items.map((i) => i.href)).toEqual(expect.arrayContaining([
+      "/generic-partners", "/generic-partners?tab=accounts", "/generic-partners?tab=agreements", "/generic-partners?tab=sharing",
+      "/generic-partners?tab=distributions", "/generic-partners/compare", "/generic-partners/link",
+    ]))
     const links = partnerHrefs(nav)
-    expect(links.sort()).toEqual(["/generic-partners", "/generic-reports/partnership"])
+    expect(links).toContain("/generic-reports/partnership")
+    // every row opens a real page (a tab or an action on it is a query string)
     for (const h of links) {
-      expect(existsSync(join(process.cwd(), "app", ...h.slice(1).split("/"), "page.tsx")), h).toBe(true)
+      const path = h.split("?")[0]
+      expect(existsSync(join(process.cwd(), "app", ...path.slice(1).split("/"), "page.tsx")), h).toBe(true)
     }
   })
 
@@ -90,6 +97,6 @@ describe("generic nav — Partners & Capital (545)", () => {
     const on = modules({ ...BASE, enablePartnerships: true })
     const staff = perms(false, { canViewCashLedger: true, canViewFinancial: true, canViewReports: true })
     expect(partnerHrefs(buildGenericNavConfig(on, staff))).toEqual([])
-    expect(partnerHrefs(buildGenericNavConfig(on, perms(true))).length).toBe(2)
+    expect(partnerHrefs(buildGenericNavConfig(on, perms(true))).length).toBe(13)   // 12 in the group + Partnership Reports
   })
 })
