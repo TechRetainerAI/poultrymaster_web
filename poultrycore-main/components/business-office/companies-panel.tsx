@@ -105,7 +105,6 @@ export function CompaniesPanel({ showHeading = true }: { showHeading?: boolean }
   // Account owner only: creating a company makes the caller its owner.
   // Admin-flagged staff keep Edit.
   const canCreateCompany = useCanCreateCompany()
-  const setCompanies = useAuthStore((s) => s.setCompanies)
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
   const userEmail = useAuthStore((s) => s.user?.email)
@@ -153,7 +152,11 @@ export function CompaniesPanel({ showHeading = true }: { showHeading?: boolean }
 
   async function load() {
     setLoading(true)
-    try { const list = await getMyCompanies(); setLocal(list); setCompanies(list); void loadGenericKinds(list) }
+    // Only refresh the stored list. setCompanies() also makes the first company
+    // active when none is, and the Business Office shell clears the active
+    // company on mount: the two fought (company switch -> permissions reload ->
+    // page remount -> clear -> select ...) and the page flickered non-stop.
+    try { const list = await getMyCompanies(); setLocal(list); useAuthStore.setState({ companies: list }); void loadGenericKinds(list) }
     catch (e: any) { toast({ title: "Could not load companies", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }

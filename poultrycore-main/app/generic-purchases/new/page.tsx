@@ -30,6 +30,10 @@ import { baseUnitOf, sameUnit, unitOptionsFor } from "@/lib/generic/unit-options
 import { getBatches, getPurchaseBatches, setPurchaseBatches, type ProductBatch } from "@/lib/api/generic-pharmacy"
 import { batchKey, purchaseBatchProblem, shelfBatches } from "@/lib/generic/pharmacy"
 import { SizeRunDialog } from "@/components/generic/clothing/size-run-dialog"
+import { usePermissions } from "@/hooks/use-permissions"
+import {
+  RECOGNITION_POLICIES, getCostingSettings, getProductCostingMethods, setPurchaseLineRecognition, type RecognitionPolicy,
+} from "@/lib/api/generic-costing"
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit", "Mixed"]
 
@@ -54,6 +58,8 @@ type Row = {
   expiryDate: string
   /** 538: which batch this line adds to: a shelfBatches key, "__new__" (typed), or unset (not chosen yet). */
   batchPick?: string
+  /** 557: this line's own cost recognition. undefined = not touched (keep what is saved), "" = the item's setting. */
+  recognition?: RecognitionPolicy | ""
 }
 
 const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "" })
@@ -112,6 +118,20 @@ export default function NewGenericPurchasePage() {
   })
 
   const [rows, setRows] = useState<Row[]>([blankRow()])
+  // 557: cost recognition -- the item's policy shows on each line; a line may
+  // override it only when the company allows it and the user may manage costing.
+  const permissions = usePermissions()
+  const canOverrideRecognition = permissions.isAdmin || permissions.can("generic.inventory-costing.edit")
+  const [rec, setRec] = useState<{ company: RecognitionPolicy; allow: boolean; byProduct: Record<number, RecognitionPolicy> } | null>(null)
+  useEffect(() => {
+    Promise.all([getCostingSettings(), getProductCostingMethods()])
+      .then(([st, ms]) => setRec({
+        company: st.recognitionPolicy ?? "EXPENSE_AT_PURCHASE",
+        allow: !!st.allowPurchaseOverride,
+        byProduct: Object.fromEntries(ms.map((m) => [m.genericProductId, m.effectiveRecognition])),
+      }))
+      .catch(() => setRec(null))   // costing not available: lines show nothing extra
+  }, [])
   // 483: Projects & Contracts. Opened from a project ("Record purchase") = preselected.
   const { enabled: projectsEnabled } = useProjectsEnabled()
   const [projectId, setProjectId] = useState<number | null>(null)
@@ -297,6 +317,43 @@ export default function NewGenericPurchasePage() {
     )
   }
 
+  /** 557: the policy a line will be stamped with. */
+  const lineRecognition = (r: Row): RecognitionPolicy | null => {
+    const p = productOf(r)
+    if (!rec || !p || p.trackInventory === false) return null
+    return r.recognition || rec.byProduct[p.genericProductId] || rec.company
+  }
+  /** 557: same share the P&L uses -- deferred lines' cost over all lines' cost. */
+  const recognitionPreview = (() => {
+    if (!rec) return null
+    const all = rows.reduce((a, r) => a + r.quantity * r.unitCost, 0)
+    const deferred = rows.reduce((a, r) => a + (lineRecognition(r) === "DEFERRED" ? r.quantity * r.unitCost : 0), 0)
+    if (deferred <= 0 || all <= 0) return null
+    const def = Math.round(totals.total * deferred / all * 100) / 100
+    return { expensed: totals.total - def, deferred: def }
+  })()
+  const recognitionCell = (r: Row, idx: number) => {
+    const policy = lineRecognition(r)
+    if (!policy) return null
+    const label = (v: RecognitionPolicy) => v === "DEFERRED" ? "Deferred until sold or used" : "Expensed at purchase"
+    if (rec?.allow && canOverrideRecognition) {
+      const itemPolicy = rec.byProduct[r.genericProductId!] || rec.company
+      return (
+        <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+          <span>P&amp;L:</span>
+          <Select value={r.recognition || "ITEM"} onValueChange={(v) => updateRow(idx, { recognition: v === "ITEM" ? "" : (v as RecognitionPolicy) })}>
+            <SelectTrigger className="h-7 w-auto text-[11px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ITEM">Item setting ({label(itemPolicy)})</SelectItem>
+              {RECOGNITION_POLICIES.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )
+    }
+    return <div className="text-[11px] text-slate-500 mt-0.5">P&amp;L: {label(policy)}</div>
+  }
+
   /** "10 bag x GHS 100 per bag -> 500 kg into stock" under a line. */
   const lineHint = (r: Row) => {
     const p = productOf(r)
@@ -474,6 +531,22 @@ export default function NewGenericPurchasePage() {
           return
         }
       }
+      // 557: a line's own cost recognition, set on the Draft before approval
+      // stamps it on the cost layer (only lines the user changed).
+      const recRows = keptRows.filter((r) => r.recognition !== undefined)
+      if (savedId && recRows.length > 0) {
+        try {
+          for (const r of recRows) await setPurchaseLineRecognition(savedId, r.genericProductId!, r.recognition || null)
+        } catch (e: any) {
+          toast({ title: `Purchase #${savedId} saved as Draft, but its cost recognition was not`, description: e?.message ?? String(e), variant: "destructive" })
+          setSaving(false)
+          if (!editId) {
+            setEditId(savedId)
+            window.history.replaceState(null, "", `/generic-purchases/new?edit=${savedId}`)
+          }
+          return
+        }
+      }
     } catch (e: any) {
       toast({ title: editId ? "Could not save purchase" : "Could not create purchase", description: e?.message ?? String(e), variant: "destructive" })
       setSaving(false)
@@ -640,6 +713,7 @@ export default function NewGenericPurchasePage() {
                                 </Select>
                                 {lineHint(r)}
                                 {batchCell(r, idx)}
+                                {recognitionCell(r, idx)}
                                 <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                   headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}
                                   wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitCost - r.discountAmount}
@@ -677,6 +751,7 @@ export default function NewGenericPurchasePage() {
                               </Select>
                               {lineHint(r)}
                               {batchCell(r, idx)}
+                              {recognitionCell(r, idx)}
                               <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                 headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}
                                 wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitCost - r.discountAmount}
@@ -766,7 +841,17 @@ export default function NewGenericPurchasePage() {
                       <Row label="Total" value={fmt(totals.total)} bold />
                       <Row label="Paid now" value={fmt(totals.paid)} valueClass="text-emerald-700" />
                       <Row label="Balance owed to supplier" value={fmt(totals.balance)} valueClass={totals.balance > 0 ? "text-rose-700 font-bold" : ""} />
+                      {/* 557: financial impact preview */}
+                      {recognitionPreview && <>
+                        <Row label="Expensed on approval (P&L)" value={fmt(recognitionPreview.expensed)} />
+                        <Row label="Deferred until sold or used" value={fmt(recognitionPreview.deferred)} valueClass="text-teal-700" />
+                      </>}
                     </dl>
+                    {recognitionPreview && (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Cash and the supplier balance follow what is paid, whatever the cost recognition.
+                      </p>
+                    )}
                     <div className="flex justify-end gap-2 mt-4">
                       <Button variant="outline" onClick={() => router.push("/generic-purchases")}>Cancel</Button>
                       <Button variant="outline" onClick={() => onSave(false)} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}{editId ? "Save Draft" : "Save as Draft"}</Button>

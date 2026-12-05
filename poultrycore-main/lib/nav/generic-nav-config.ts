@@ -11,10 +11,13 @@
 
 import {
   Activity, AlertTriangle, ArrowUpDown, Banknote, BarChart3, Boxes, Building2, CalendarClock, CalendarDays,
-  CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
+  CheckCircle2, ClipboardCheck, Coins, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
   Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus, Handshake,
+  Smartphone, Wrench, Shield, ArrowLeftRight, UserPlus, ArrowDownCircle, ArrowUpCircle, FileSignature,
+  BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
+  Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -122,7 +125,6 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     })
   }
   // ---- Car dealership (553) ----
-  // Only for a business whose industry template is CarDealership, first in Operations.
   if (industry === "CarDealership") {
     catalog.push({
       key: "catalog-cars",
@@ -133,6 +135,167 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-cars/buy",      "Buy / receive a car", PackagePlus),
         item("/generic-cars/reports",  "Car reports",         BarChart3),
         item("/generic-cars/settings", "Dealership settings", Cog),
+      ],
+    })
+  }
+  // ---- Phone & electronics shop (553) ----
+  if (industry === "ElectronicsShop") {
+    catalog.push({
+      key: "catalog-electronics",
+      label: "Phone & electronics",
+      items: [
+        item("/generic-electronics-devices",      "Device inventory",   Smartphone),
+        item("/generic-electronics-repairs",      "Repairs",            Wrench),
+        item("/generic-electronics-warranty",     "Warranty tracker",   Shield),
+        item("/generic-electronics-trade-ins",    "Trade-ins",          ArrowLeftRight),
+        item("/generic-electronics-installments", "Installments",       CreditCard),
+        item("/generic-electronics-history",      "Customer history",   Users2),
+        item("/generic-electronics-reports",      "Electronics reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Wholesaler / distributor (555) ----
+  if (industry === "Wholesaler") {
+    catalog.push({
+      key: "catalog-wholesaler",
+      label: "Wholesale & distribution",
+      items: [
+        item("/generic-wholesaler-pricing",   "Price tiers",         Tag),
+        item("/generic-wholesaler-returns",   "Goods returns",       Repeat),
+        item("/generic-wholesaler-reps",      "Reps & territories",  Users2),
+        item("/generic-wholesaler-loadouts",  "Van sales / load-outs", Truck),
+        item("/generic-wholesaler-reorder",   "Reorder suggestions", Boxes),
+        item("/generic-wholesaler-reports",   "Wholesaler reports",  BarChart3),
+      ],
+    })
+  }
+  // ---- Bakery (556) ----
+  if (industry === "Bakery") {
+    catalog.push({
+      key: "catalog-bakery",
+      label: "Bakery operations",
+      items: [
+        item("/generic-bakery-recipes",    "Recipes & costing",  BookOpen),
+        item("/generic-bakery-production", "Daily production",   Factory),
+        item("/generic-bakery-orders",     "Custom orders",      Cake),
+        item("/generic-bakery-waste",      "Waste log",          AlertTriangle),
+        item("/generic-bakery-reports",    "Bakery reports",     BarChart3),
+      ],
+    })
+  }
+  // ---- Grocery / mini-mart (557) ----
+  if (industry === "Grocery") {
+    catalog.push({
+      key: "catalog-grocery",
+      label: "Grocery operations",
+      items: [
+        item("/generic-grocery-expiry",     "Expiry tracker",     Timer),
+        item("/generic-grocery-promotions", "Promotions & deals", Tag),
+        item("/generic-grocery-stocktake",  "Stock take",         ClipboardCheck),
+        item("/generic-grocery-shrinkage",  "Shrinkage log",      AlertTriangle),
+        item("/generic-grocery-reorder",    "Quick reorder",      Repeat),
+        item("/generic-grocery-reports",    "Grocery reports",    BarChart3),
+      ],
+    })
+  }
+  // ---- Barbershop (561) ----
+  if (industry === "Barbershop") {
+    catalog.push({
+      key: "catalog-barbershop",
+      label: "Barbershop",
+      items: [
+        item("/generic-barbershop-services",     "Services & Pricing",  Scissors),
+        item("/generic-barbershop-appointments",  "Appointments",       CalendarCheck),
+        item("/generic-barbershop-walkins",       "Walk-in Queue",      Armchair),
+        item("/generic-barbershop-reports",       "Barbershop reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Salon (561) ----
+  if (industry === "Salon") {
+    catalog.push({
+      key: "catalog-salon",
+      label: "Salon & beauty",
+      items: [
+        item("/generic-salon-treatments",   "Treatments & Pricing", Sparkles),
+        item("/generic-salon-appointments",  "Appointments",        CalendarCheck),
+        item("/generic-salon-stylists",      "Stylists",            Users2),
+        item("/generic-salon-reports",       "Salon reports",       BarChart3),
+      ],
+    })
+  }
+  // ---- Auto repair (562) ----
+  if (industry === "AutoRepair") {
+    catalog.push({
+      key: "catalog-autorepair",
+      label: "Auto repair",
+      items: [
+        item("/generic-autorepair-jobs",     "Job Cards",           Wrench),
+        item("/generic-autorepair-parts",    "Parts Tracker",       Cog),
+        item("/generic-autorepair-reports",  "Repair reports",      BarChart3),
+      ],
+    })
+  }
+  // ---- Tailor (562) ----
+  if (industry === "Tailor") {
+    catalog.push({
+      key: "catalog-tailor",
+      label: "Tailoring",
+      items: [
+        item("/generic-tailor-orders",        "Custom Orders",      Ruler),
+        item("/generic-tailor-measurements",  "Measurements",       ClipboardList),
+        item("/generic-tailor-reports",       "Tailor reports",     BarChart3),
+      ],
+    })
+  }
+  // ---- Laundry (563) ----
+  if (industry === "Laundry") {
+    catalog.push({
+      key: "catalog-laundry",
+      label: "Laundry",
+      items: [
+        item("/generic-laundry-tickets",  "Tickets",           WashingMachine),
+        item("/generic-laundry-pricing",  "Service Pricing",   Tag),
+        item("/generic-laundry-reports",  "Laundry reports",   BarChart3),
+      ],
+    })
+  }
+  // ---- Freelancer (563) ----
+  if (industry === "Freelancer") {
+    catalog.push({
+      key: "catalog-freelancer",
+      label: "Freelance work",
+      items: [
+        item("/generic-freelancer-projects",    "Projects",       Laptop),
+        item("/generic-freelancer-timelog",      "Time Tracking",  Clock),
+        item("/generic-freelancer-milestones",   "Milestones",    Milestone),
+        item("/generic-freelancer-reports",      "Freelance reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Hardware shop (564) ----
+  if (industry === "HardwareShop") {
+    catalog.push({
+      key: "catalog-hardware",
+      label: "Hardware shop",
+      items: [
+        item("/generic-hardware-quotes",         "Project Quotes",    FileSearch),
+        item("/generic-hardware-rentals",        "Tool Rental",       HardHat),
+        item("/generic-hardware-specialorders",  "Special Orders",    Package),
+        item("/generic-hardware-reports",        "Hardware reports",  BarChart3),
+      ],
+    })
+  }
+  // ---- Produce seller (564) ----
+  if (industry === "ProduceSeller") {
+    catalog.push({
+      key: "catalog-produce",
+      label: "Produce & farm",
+      items: [
+        item("/generic-produce-harvest",       "Harvest Log",        Sprout),
+        item("/generic-produce-marketprices",   "Market Pricing",    TrendingUp),
+        item("/generic-produce-spoilage",       "Spoilage Tracker",  AlertTriangle),
+        item("/generic-produce-reports",        "Produce reports",   BarChart3),
       ],
     })
   }
@@ -223,12 +386,30 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-daily-closings", "Daily Closing",                       FileText, canSee("/generic-daily-closings")),
       item("/generic-owner-money",    isSub ? "Owner funds" : "Owner money", Wallet, canSee("/generic-owner-money")),
       item("/generic-loans",          "Loans (Financing)",                   Landmark, canSee("/generic-loans")),
-      // 545: Partnership & Capital -- a NEW item, so showNew (hidden while
-      // settings load and for every company that has not chosen it).
-      ...(showNew("enablePartnerships")
-        ? [item("/generic-partners", "Partners & Capital", Handshake, canSee("/generic-partners"))] : []),
     ]),
   }]
+  // 545 + Phase 5: Partnership & Capital gets its own group (like Projects &
+  // Contracts) -- a NEW module, so showNew (hidden while settings load and for
+  // every company that has not chosen it). Every row opens the one Partners &
+  // Capital page on a tab, or one of its existing dialogs: no duplicate pages.
+  if (showNew("enablePartnerships")) {
+    const p = canSee("/generic-partners")
+    const partnerItems = gated([
+      item("/generic-partners",                         "Partners & Capital",      Handshake, p),
+      item("/generic-partners?tab=accounts",            "Partner accounts",        Users, p),
+      item("/generic-partners?tab=partners&action=register", "Register partner",   UserPlus, p),
+      item("/generic-partners?action=contribution",     "Record contribution",     ArrowDownCircle, p),
+      item("/generic-partners?action=withdrawal",       "Record withdrawal",       ArrowUpCircle, p),
+      item("/generic-partners?tab=agreements",          "Profit agreements",       FileSignature, p),
+      item("/generic-partners?tab=sharing",             "Profit sharing",          PieChart, p),
+      item("/generic-partners?tab=allocations",         "Profit allocations",      ClipboardCheck, p),
+      item("/generic-partners?tab=distributions",       "Profit distributions",    Banknote, p),
+      item("/generic-partners/compare",                 "Compare partners",        Columns3, p),
+      item("/generic-partners?tab=statements",          "Partner statements",      FileText, p),
+      item("/generic-partners/link",                    "Link older transactions", Link2, p),
+    ])
+    if (partnerItems.length > 0) money.push({ key: "money-partners", label: "Partnership & Capital", items: partnerItems })
+  }
 
   // ---- People / Staff ----
   // Only show when staff payments are explicitly enabled in module settings.
@@ -347,6 +528,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       items: gated([
         item("/generic-customers",  labels.customerPlural, Users, canSee("/generic-customers")),
         item("/generic-suppliers",  isSub ? "Vendors" : "Suppliers", Truck, canSee("/generic-suppliers")),
+        item("/generic-financial-settings", "Financial Settings", Coins, canSee("/generic-financial-settings")),
         ...(showExisting("enableCashAccounts") ? [
           item("/generic-cash",     "Cash Accounts", Wallet, canSee("/generic-cash")),
         ] : []),

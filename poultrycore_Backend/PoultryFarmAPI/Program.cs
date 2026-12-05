@@ -317,6 +317,7 @@ builder.Services.AddScoped<IPoultryEmployeeCreditService>(sp => new PoultryEmplo
 builder.Services.AddScoped<IGenericEmployeeCreditService>(sp => new GenericEmployeeCreditService(connectionString));   // 450
 builder.Services.AddScoped<IWaterEmployeeCreditService>(sp => new WaterEmployeeCreditService(connectionString));   // 460
 builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new GenericDeferredInventoryCostService(connectionString));   // 452
+builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
 builder.Services.AddScoped<IGenericPayRunService>(sp => new GenericPayRunService(connectionString));                     // 451
 builder.Services.AddScoped<IGenericPayrollTemplateService>(sp => new GenericPayrollTemplateService(connectionString));   // 451
@@ -499,7 +500,19 @@ builder.Services.AddScoped<IGenericSubscriptionReportService>(sp => new GenericS
 builder.Services.AddScoped<IGenericSchoolService>(sp => new GenericSchoolService(connectionString));
 builder.Services.AddScoped<IGenericPharmacyService>(sp => new GenericPharmacyService(connectionString));   // 515
 builder.Services.AddScoped<IGenericClothingService>(sp => new GenericClothingService(connectionString));   // 528
-builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));   // 553
+builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));               // 553
+builder.Services.AddScoped<IGenericElectronicsService>(sp => new GenericElectronicsService(connectionString)); // 553
+builder.Services.AddScoped<IGenericWholesalerService>(sp => new GenericWholesalerService(connectionString));   // 555
+builder.Services.AddScoped<IGenericBakeryService>(sp => new GenericBakeryService(connectionString));           // 556
+builder.Services.AddScoped<IGenericGroceryService>(sp => new GenericGroceryService(connectionString));         // 557
+builder.Services.AddScoped<IGenericBarbershopService>(sp => new GenericBarbershopService(connectionString)); // 561
+builder.Services.AddScoped<IGenericSalonService>(sp => new GenericSalonService(connectionString));           // 561
+builder.Services.AddScoped<IGenericAutoRepairService>(sp => new GenericAutoRepairService(connectionString)); // 562
+builder.Services.AddScoped<IGenericTailorService>(sp => new GenericTailorService(connectionString));         // 562
+builder.Services.AddScoped<IGenericLaundryService>(sp => new GenericLaundryService(connectionString));       // 563
+builder.Services.AddScoped<IGenericFreelancerService>(sp => new GenericFreelancerService(connectionString)); // 563
+builder.Services.AddScoped<IGenericHardwareShopService>(sp => new GenericHardwareShopService(connectionString)); // 564
+builder.Services.AddScoped<IGenericProduceSellerService>(sp => new GenericProduceSellerService(connectionString)); // 564
 
 // Phase 4: Suppliers + Purchases + Expenses + Cash Transfers (the money-out
 // side). Purchase_Approve mirrors Sale_Approve; Expense_Approve branches on
@@ -730,6 +743,16 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    // Two controllers can each nest a request class with the same name (e.g.
+    // PoultryEggCostController.ReasonBody and PoultryAdvancedCostingController.
+    // ReasonBody); Swagger's default schema id is the bare class name, so they
+    // collide and /swagger/v1/swagger.json returns 500. Nested types get their
+    // declaring type as a prefix; everything else keeps its default id.
+    var defaultSchemaId = c.SchemaGeneratorOptions.SchemaIdSelector;
+    c.CustomSchemaIds(t => t.IsNested && !t.IsGenericType && t.DeclaringType is not null
+        ? t.DeclaringType.Name + t.Name
+        : defaultSchemaId(t));
+
     // Adds the "Authorize" button to Swagger UI so [Authorize] endpoints (e.g.
     // EmailController) can be tested. Paste the raw JWT from the Login API — the
     // Bearer scheme prefixes "Bearer " for you, so don't include it.

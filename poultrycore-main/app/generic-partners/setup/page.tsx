@@ -27,6 +27,7 @@ import { OpeningDialog, ReasonDialog } from "@/components/generic/partners/dialo
 import { AgreementsTab, PartnersTab, ProjectParticipationTab } from "@/components/generic/partners/tabs-other"
 import { HistoricalLinkView } from "@/components/generic/partners/historical-link"
 import { StatusBadge, usePartnerAccess, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { SharingModeSection } from "@/components/generic/partners/sharing-mode"
 
 const STEPS = ["Switch on", "Partners", "Agreements", "Opening balances", "Link older Owner Money", "Projects", "Review", "Done"]
 
@@ -119,6 +120,8 @@ export default function PartnershipSetupPage() {
               </CardContent>
             </Card>
           )}
+          {/* 567: how profit is shared (Automatic / Formal) */}
+          {step === 0 && enabled === true && <div className="mt-4"><SharingModeSection canEdit={access.settings} /></div>}
           {step === 1 && <PartnersTab partners={partners} onChanged={load} />}
           {step === 2 && <AgreementsTab partners={partners} onChanged={load} />}
           {step === 3 && (

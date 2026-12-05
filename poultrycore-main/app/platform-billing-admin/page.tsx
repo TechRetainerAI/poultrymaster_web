@@ -550,6 +550,9 @@ function Organizations({ act }: { act: any }) {
   const [disc, setDisc] = useState({ name: "", discountType: "Percentage", value: "", scope: "Organization", farmId: "", durationPeriods: "", stackable: true, reason: "" })
   const [preview, setPreview] = useState<any | null>(null)
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
+  const [trialDate, setTrialDate] = useState("")
+  const [freeReason, setFreeReason] = useState("")
+  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "" })
 
   const find = async () => setOrgs(await aget<any[]>(`organizations?search=${encodeURIComponent(search)}`))
   const open = async (ownerUserId: string) => {
@@ -741,6 +744,83 @@ function Organizations({ act }: { act: any }) {
                 </CardContent>
               </Card>
             </div>
+
+            <Card>
+              <CardHeader className="py-3"><CardTitle className="text-sm">Trial & free access (553) — reason is audited</CardTitle></CardHeader>
+              <CardContent className="grid gap-4 pb-4 lg:grid-cols-2">
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">
+                    Trial ends: <span className="font-medium text-slate-700">{insp.account.trialEndUtc ? String(insp.account.trialEndUtc).slice(0, 10) : "—"}</span>
+                    {insp.account.status === "Trial" ? " · on trial" : ` · ${insp.account.status}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" className="text-amber-700" onClick={async () => {
+                      if (!window.confirm("End this organization's free trial now? They will owe for the current period (no one is blocked unless enforcement is on).")) return
+                      if (await act(asend("POST", "set-trial", { ownerUserId: owner, endNow: true }), false)) refresh()
+                    }}>End trial now</Button>
+                    <Input className="h-8 w-40" type="date" value={trialDate} onChange={(e) => setTrialDate(e.target.value)} title="Extend trial to this date" />
+                    <Button size="sm" variant="outline" disabled={!trialDate} onClick={async () => {
+                      if (await act(asend("POST", "set-trial", { ownerUserId: owner, trialEndUtc: new Date(trialDate + "T00:00:00Z").toISOString() }), false)) { setTrialDate(""); refresh() }
+                    }}>Extend trial</Button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-500">
+                    Billing: {insp.account.billingExempt
+                      ? <span className="font-medium text-emerald-700">FREE ACCESS{insp.account.billingExemptReason ? ` — ${insp.account.billingExemptReason}` : ""}</span>
+                      : <span className="font-medium text-slate-700">billable</span>}
+                  </p>
+                  {insp.account.billingExempt ? (
+                    <Button size="sm" variant="outline" className="text-red-600" onClick={async () => {
+                      if (!window.confirm("Remove free access? This organization will be billed again from the next period.")) return
+                      if (await act(asend("POST", "free-access", { ownerUserId: owner, free: false }), false)) refresh()
+                    }}>Remove free access</Button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input className="h-8 flex-1" placeholder="Reason (required — e.g. test account)" value={freeReason} onChange={(e) => setFreeReason(e.target.value)} />
+                      <Button size="sm" disabled={!freeReason.trim()} onClick={async () => {
+                        if (!window.confirm("Grant FREE ACCESS? This organization will never be invoiced or blocked for billing until you remove it.")) return
+                        if (await act(asend("POST", "free-access", { ownerUserId: owner, free: true, reason: freeReason.trim() }), false)) { setFreeReason(""); refresh() }
+                      }}>Grant free access</Button>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="py-3"><CardTitle className="text-sm">Record offline payment (553) — MoMo / cash paid outside the system</CardTitle></CardHeader>
+              <CardContent className="space-y-2 pb-4">
+                <div className="flex flex-wrap items-end gap-2">
+                  <div>
+                    <p className="mb-1 text-xs text-slate-500">Amount ({cur}) — empty = full balance</p>
+                    <Input className="h-8 w-32" placeholder="full" value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} />
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs text-slate-500">Method</p>
+                    <select className="h-8 rounded-md border border-slate-200 px-2 text-sm" value={offline.method} onChange={(e) => setOffline({ ...offline, method: e.target.value })}>
+                      <option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option>
+                    </select>
+                  </div>
+                  <div className="flex-1">
+                    <p className="mb-1 text-xs text-slate-500">Reference (MoMo txn id, optional)</p>
+                    <Input className="h-8" placeholder="e.g. MoMo transaction id" value={offline.reference} onChange={(e) => setOffline({ ...offline, reference: e.target.value })} />
+                  </div>
+                </div>
+                <Input className="h-8" placeholder="Note (optional — audited)" value={offline.note} onChange={(e) => setOffline({ ...offline, note: e.target.value })} />
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={async () => {
+                    const amt = offline.amount.trim() === "" ? null : Number(offline.amount)
+                    if (amt != null && (!isFinite(amt) || amt <= 0)) { window.alert("Enter a valid amount, or leave it empty to pay the full balance."); return }
+                    if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"} for this organization? This generates the invoice if needed and marks it paid.`)) return
+                    if (await act(asend("POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null }), false)) {
+                      setOffline({ amount: "", method: "MoMo", reference: "", note: "" }); refresh()
+                    }
+                  }}>Record payment & mark paid</Button>
+                  <span className="text-xs text-slate-500">Posts as a real payment (provider “manual”), not a discount.</span>
+                </div>
+              </CardContent>
+            </Card>
 
             <Card>
               <CardHeader className="py-3"><CardTitle className="text-sm">Invoices & payments (spec 31)</CardTitle></CardHeader>

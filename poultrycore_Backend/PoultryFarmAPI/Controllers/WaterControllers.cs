@@ -226,6 +226,11 @@ namespace PoultryFarmAPIWeb.Controllers
             if (!ModelState.IsValid) return BadRequest(ModelState);
             if (string.IsNullOrWhiteSpace(req.FarmId)) return BadRequest("Company ID is required.");
             if (req.Items is null || req.Items.Count == 0) return BadRequest("At least one item is required.");
+            // Part payment (as poultry): checked before a sale can wait for
+            // approval too, so it is refused when entered, not when approved.
+            if (req.PaidNow == true && req.PaidAmount is > 0 && req.WaterCustomerId is null
+                && req.PaidAmount < req.Items.Sum(i => i.Quantity * i.UnitPrice))
+                return BadRequest(new { message = "A part payment needs a customer, so the rest can be owed by someone." });
 
             // 528: a sale by someone who may not approve water sales waits.
             var caller = CallerId ?? req.CreatedBy;

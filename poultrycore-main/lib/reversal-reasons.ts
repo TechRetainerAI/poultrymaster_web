@@ -24,6 +24,25 @@ export const REVERSAL_REASONS: readonly ReasonOption[] = [
   opt("Other"),
 ]
 
+/** 565: changing when an approved purchase's stock cost reaches the P&L. */
+export const COST_RECOGNITION_REASONS: readonly ReasonOption[] = [
+  opt("Stock is for resale: cost should match the sale"),
+  opt("Adopting deferred recognition company-wide"),
+  opt("Accountant's advice"),
+  opt("Wrong treatment chosen at purchase"),
+  opt("Stock will be used up now"),
+  opt("Other"),
+]
+
+/** 565: undoing a cost recognition adjustment. */
+export const COST_RECOGNITION_REVERSAL_REASONS: readonly ReasonOption[] = [
+  opt("Adjusted by mistake"),
+  opt("Wrong purchase or product"),
+  opt("Wrong date"),
+  opt("Decision changed"),
+  opt("Other"),
+]
+
 /** Stock movements, receipts and production postings. */
 export const STOCK_REVERSAL_REASONS: readonly ReasonOption[] = [
   opt("Duplicate entry"),

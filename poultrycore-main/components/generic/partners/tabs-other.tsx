@@ -4,6 +4,8 @@
 // participation, Statements and History.
 
 import { useEffect, useMemo, useState } from "react"
+import { ProfitSharingTab } from "./profit-sharing"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -32,10 +34,17 @@ const pct = (v?: number | null) => (v == null ? "—" : `${Number(v).toLocaleStr
 
 // ============================================================ partners register
 
-export function PartnersTab({ partners, onChanged }: { partners: Partner[]; onChanged: () => void }) {
+export function PartnersTab({ partners, onChanged, openRegister, onRegisterOpened }: {
+  partners: Partner[]; onChanged: () => void
+  /** Phase 5: open "Register partner" straight away (sidebar shortcut) */
+  openRegister?: boolean; onRegisterOpened?: () => void
+}) {
   const fmt = useFmt()
   const access = usePartnerAccess()
   const [edit, setEdit] = useState<Partner | null | undefined>(undefined)
+  useEffect(() => {
+    if (openRegister && access.managePartners) { setEdit(null); onRegisterOpened?.() }
+  }, [openRegister, access.managePartners]) // eslint-disable-line react-hooks/exhaustive-deps
   const [status, setStatus] = useState<Partner | null>(null)
   const [show, setShow] = useState("current")
   const rows = partners.filter((p) => show === "all" || (show === "current" ? p.status === "Active" || p.status === "Inactive" : p.status === "Retired" || p.status === "Exited"))
@@ -189,8 +198,8 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <Kpi label="Project result to date" value={fmt(d.resultToDate)} tone={d.resultToDate < 0 ? "bad" : "good"} hint="Revenue − cost of goods sold − project costs, from the project P&L (inventory purchases counted once, as COGS)." />
-        <Kpi label="Not yet shared" value={fmt(d.unshared)} tone={d.unshared ? "warn" : "muted"} />
+        <Kpi label="Project result to date" value={fmt(d.resultToDate)} tone={d.resultToDate < 0 ? "bad" : "good"} hint="The project’s net profit, the same figure as the project P&L." />
+        <Kpi label="Shared automatically" value={fmt(d.unshared)} tone="muted" hint="Profit not in an approved run is shared to partners automatically by the agreement ratios." />
         <Kpi label="Retained in project" value={fmt(d.retainedAvailable)} />
         <Kpi label="Capital committed" value={fmt(committed)} hint="A promise. It moves no cash and no capital until money is actually contributed." />
         <Kpi label="Capital contributed" value={fmt(contributed)} sub={committed > contributed ? `${fmt(committed - contributed)} still to come` : undefined} />
@@ -439,6 +448,8 @@ export function HistoryTab({ partnerId }: { partnerId?: number }) {
 
 /** The Partners tab on a project workspace: loads the partner list, then the project panel. */
 export function ProjectWorkspacePartnersTab({ projectId }: { projectId: number }) {
+  const router = useRouter()
+  const access = usePartnerAccess()
   const [partners, setPartners] = useState<Partner[]>([])
   const { enabled } = usePartnershipsEnabled()
   useEffect(() => { listPartners(String(projectId)).then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [projectId])
@@ -446,6 +457,13 @@ export function ProjectWorkspacePartnersTab({ projectId }: { projectId: number }
     <div className="space-y-2">
       {!enabled && <p className="text-sm text-amber-800">Partnership & Capital is switched off — this is read-only history.</p>}
       <ProjectPartnersPanel projectId={projectId} partners={partners} />
+      {/* Phase 5: this contract's result and each partner's share of it (the one calculation, project scope) */}
+      {access.viewBalances && (
+        <div className="pt-2">
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">Profit sharing for this project</h3>
+          <ProfitSharingTab scope={String(projectId)} onOpenPartner={(id) => router.push(`/generic-partners/${id}?project=${projectId}`)} />
+        </div>
+      )}
       <Link className="text-sm text-sky-700 hover:underline" href={`/generic-partners?project=${projectId}`}>Open Partners &amp; Capital for this project</Link>
     </div>
   )

@@ -24,7 +24,7 @@ import {
   type Agreement, type AgreementInput, type MovementCheck, type Partner, type PartnerMovement, type PartnerStatus,
 } from "@/lib/api/generic-partners"
 import { agreementProblems, parseRatio, unitsToPercents, type AgreementMethod } from "@/lib/generic/partner-math"
-import { PartnerSelect, todayIso, useCashAccounts, usePartnerAccess, usePartnershipsEnabled } from "./shared"
+import { PartnerSelect, suggestWithdrawalType, todayIso, useCashAccounts, usePartnerAccess, usePartnershipsEnabled } from "./shared"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
 const errText = (e: any) => e?.message ?? String(e)
@@ -186,6 +186,10 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
   const accounts = useCashAccounts()
   const [pid, setPid] = useState<number | null>(null)
   const [mv, setMv] = useState<PartnerMovement>("Contribution")
+  // Picked by hand (stop choosing it from the partner's balances), and why it
+  // was chosen automatically when it was.
+  const [mvTouched, setMvTouched] = useState(false)
+  const [mvAuto, setMvAuto] = useState<string | null>(null)
   const [amount, setAmount] = useState("")
   const [acct, setAcct] = useState("")
   const [date, setDate] = useState(todayIso())
@@ -201,10 +205,19 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
   useEffect(() => {
     if (!open) return
     setPid(partnerId ?? null); setMv(movement ?? "Contribution"); setAmount(""); setDate(todayIso()); setReference("")
-    setNotes(""); setExcess(""); setApprove(access.approveCapital); setCheck(null)
+    setNotes(""); setExcess(""); setApprove(access.approveCapital); setCheck(null); setMvTouched(false); setMvAuto(null)
     setProject({ ...EMPTY_SINGLE_PROJECT, projectId: projectId ?? null, costClass: "Financing" })
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && !acct && accounts[0]) setAcct(String(accounts[0].genericCashAccountId)) }, [open, accounts, acct])
+
+  // "Record withdrawal" opens on Capital withdrawal; once a partner is chosen,
+  // start on the type that matches what they hold (profit first).
+  useEffect(() => {
+    if (!open || !pid || mvTouched || movement !== "CapitalWithdrawal") return
+    let live = true
+    suggestWithdrawalType(pid).then((s) => { if (live && s) { setMv(s.movement); setMvAuto(s.reason) } })
+    return () => { live = false }
+  }, [open, pid, mvTouched, movement])
 
   const amt = Number(amount) || 0
   useEffect(() => {
@@ -232,7 +245,18 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
     } catch (e) { toast({ title: "Could not record", description: errText(e), variant: "destructive" }) } finally { setSaving(false) }
   }
   const help = MOVEMENTS.find((m) => m.value === mv)?.help
-  const needsReason = Boolean(check?.excess) && approve
+  // 567: a profit distribution above eligible profit is refused (no reason
+  // override); paying ahead is a Drawing (advance), which still takes a reason.
+  const distBlocked = mv === "ProfitDistribution" && Boolean(check?.excess)
+  const needsReason = Boolean(check?.excess) && approve && !distBlocked
+  // Too much for the chosen type, but another type covers it — e.g. capital is
+  // 0 while the money is undistributed profit. Point to the right type.
+  const better: { to: PartnerMovement; text: string } | null = !check?.excess ? null
+    : mv === "CapitalWithdrawal" && check.currentBalance >= amt
+      ? { to: "ProfitDistribution", text: `This partner's money is profit, not capital: ${fmt(check.currentBalance)} of undistributed profit is available. A capital withdrawal only takes back capital they put in (${fmt(check.capitalBalance)}). To pay the profit, use Profit distribution.` }
+      : (mv === "ProfitDistribution" || mv === "Drawing") && check.capitalBalance >= amt
+        ? { to: "CapitalWithdrawal", text: `This partner has ${fmt(check.capitalBalance)} of capital. To take capital back, use Capital withdrawal.` }
+        : null
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
@@ -243,8 +267,8 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="sm:col-span-2"><Field label="Partner *"><PartnerSelect partners={partners} value={pid} onChange={setPid} includeExited={mv === "Settlement"} /></Field></div>
           <div className="sm:col-span-2">
-            <Field label="Type" hint={help}>
-              <Select value={mv} onValueChange={(v) => setMv(v as PartnerMovement)}>
+            <Field label="Type" hint={mvAuto && !mvTouched ? `${help} ${mvAuto}` : help}>
+              <Select value={mv} onValueChange={(v) => { setMv(v as PartnerMovement); setMvTouched(true) }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{MOVEMENTS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
               </Select>
@@ -278,8 +302,26 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
             {check.warnings.map((w) => <div key={w.code} className="flex gap-1"><AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />{w.message}</div>)}
           </div>
         )}
+        {better && (
+          <div className="rounded border border-sky-300 bg-sky-50 p-2 text-xs space-y-2">
+            <div>{better.text}</div>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => { setMv(better.to); setMvTouched(true); setExcess("") }}>
+              Switch to {MOVEMENTS.find((m) => m.value === better.to)?.label}
+            </Button>
+          </div>
+        )}
         {check && mv !== "Contribution" && (
-          <div className="text-[11px] text-slate-500">Partner today: capital {fmt(check.capitalBalance)} · undistributed profit {fmt(check.currentBalance)} · account {fmt(check.balance)}</div>
+          <div className="text-[11px] text-slate-500">Partner today: capital {fmt(check.capitalBalance)} · undistributed profit {fmt(check.currentBalance)} · account {fmt(check.balance)}
+            {mv === "ProfitDistribution" && check.eligible != null && <> · <b>eligible to distribute {fmt(check.eligible)}</b></>}</div>
+        )}
+        {distBlocked && (
+          <div className="rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-900 space-y-1">
+            <div>This is more than the profit that can be distributed now{check?.mode === "FORMAL" ? " (only approved profit can be paid)" : ""}.</div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setMv("Drawing")}>Pay it as a Drawing (advance)</Button>
+              {check?.mode === "FORMAL" && <Button type="button" size="sm" variant="ghost" asChild><a href="/generic-partners?tab=allocations">Approve a profit allocation</a></Button>}
+            </div>
+          </div>
         )}
         {needsReason && <Field label="Reason for paying more than the entitlement *"><Input value={excess} onChange={(e) => setExcess(e.target.value)} /></Field>}
         <div className="flex items-center justify-between rounded border p-2">
@@ -288,7 +330,7 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          <Button onClick={save} disabled={saving || !pid || amt <= 0 || !acct || (needsReason && !excess.trim())}>
+          <Button onClick={save} disabled={saving || !pid || amt <= 0 || !acct || (needsReason && !excess.trim()) || (distBlocked && approve)}>
             {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{approve ? "Record & approve" : "Save draft"}
           </Button>
         </DialogFooter>

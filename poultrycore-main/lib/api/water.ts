@@ -181,6 +181,8 @@ export interface CreateWaterSaleInput {
    */
   paidNow?: boolean | null
   paidMethod?: string | null
+  /** Part payment: amount received now (null = the full total). The rest stays owed. */
+  paidAmount?: number | null
   items: WaterSaleItem[]
 }
 

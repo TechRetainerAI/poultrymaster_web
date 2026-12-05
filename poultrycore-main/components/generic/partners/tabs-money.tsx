@@ -22,12 +22,13 @@ import { useFmt } from "@/lib/currency"
 import {
   approveAllocation, approveDistribution, approveMovement, approvePartnerLoan, cancelAllocation, cancelMovement,
   createAllocation, createCorrection, createDistribution, createRelease, getAllocation, getDistributionCheck,
-  getDriftList, getLiquidity, getReconciliation, listAllocations, listDistributions, listPartnerLoans,
+  getDriftList, getLiquidity, getPartnerSharing, getReconciliation, listAllocations, listDistributions, listPartnerLoans,
   payDistribution, previewAllocation, recalculateAllocation, reverseAllocation, reverseMovement, reversePartnerLoan,
   voidDistribution,
   type Allocation, type AllocationCalc, type Distribution, type DistributionCheck, type Drift, type Liquidity,
-  type Movement, type Partner, type PartnerLoans, type Reconciliation,
+  type Movement, type Partner, type PartnerLoans, type PartnerSharing, type Reconciliation,
 } from "@/lib/api/generic-partners"
+import { sharingModeLabel } from "./sharing-mode"
 import { KIND_LABELS } from "@/lib/generic/partner-math"
 import { PartnerLoanDialog, ReasonDialog, RepayLoanDialog } from "./dialogs"
 import { ImpactDialog, Kpi, PartnerSelect, StatusBadge, todayIso, useCashAccounts, usePartnerAccess, usePartnershipsEnabled, useRequestKey, yearStartIso } from "./shared"
@@ -271,13 +272,11 @@ export function CalcView({ calc }: { calc: AllocationCalc }) {
   const fmt = useFmt()
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Kpi label="Unshared result" value={fmt(calc.recognised)} tone={calc.recognised < 0 ? "bad" : "good"} hint="Profit (or loss) of the days in this period not yet shared." />
         <Kpi label="Already shared" value={fmt(calc.alreadyAllocated)} tone="muted" hint="Days in this period already covered by earlier approved allocations. Left out so nothing is shared twice." />
         <Kpi label="Retained" value={fmt(calc.retained)} hint="Kept in the company; can be released to partners later." />
         <Kpi label="To partners" value={fmt(calc.allocated)} />
-        <Kpi label="Inventory purchases left out" value={fmt(calc.excludedInventoryPurchases)} tone="muted"
-             hint="The P&L counts stock when bought and again when sold (Cost of goods sold). Only Cost of goods sold is used here, so stock cost is shared once." />
       </div>
       {calc.warnings.length > 0 && (
         <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs space-y-1">
@@ -418,13 +417,12 @@ export function ReconciliationView({ from, to }: { from: string; to: string }) {
         <Kpi label="Company result" value={fmt(t.result)} sub={`Projects ${fmt(t.projectResult)} · General ${fmt(t.generalResult)}`} />
         <Kpi label="Shared in project runs" value={fmt(t.sharedInProjectRuns)} />
         <Kpi label="Shared in company runs" value={fmt(t.sharedInCompanyRuns)} />
-        <Kpi label="Not yet shared" value={fmt(t.unshared)} tone={t.unshared !== 0 ? "warn" : "muted"} />
+        <Kpi label="Shared automatically" value={fmt(t.unshared)} tone="muted" hint="Profit not in an approved run is shared to partners automatically by the agreement ratios." />
         <Kpi label="Allocated to partners" value={fmt(t.allocatedToPartners)} />
         <Kpi label="Retained" value={fmt(t.retained)} sub={`Released ${fmt(t.released)} · available ${fmt(t.retainedAvailable)}`} />
-        <Kpi label="Inventory purchases left out" value={fmt(t.excludedInventoryPurchases)} tone="muted" />
       </div>
       <Table>
-        <TableHeader><TableRow><TableHead>Slice</TableHead><TableHead className="text-right">Result</TableHead><TableHead className="text-right">Project runs</TableHead><TableHead className="text-right">Company runs</TableHead><TableHead className="text-right">Unshared</TableHead><TableHead className="text-right">To partners</TableHead><TableHead className="text-right">Retained</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Slice</TableHead><TableHead className="text-right">Result</TableHead><TableHead className="text-right">Project runs</TableHead><TableHead className="text-right">Company runs</TableHead><TableHead className="text-right">Shared automatically</TableHead><TableHead className="text-right">To partners</TableHead><TableHead className="text-right">Retained</TableHead></TableRow></TableHeader>
         <TableBody>{r.rows.map((x, i) => (
           <TableRow key={i}><TableCell>{x.label}</TableCell><TableCell className="text-right tabular-nums">{fmt(x.result)}</TableCell>
             <TableCell className="text-right tabular-nums">{fmt(x.sharedInProjectRuns)}</TableCell><TableCell className="text-right tabular-nums">{fmt(x.sharedInCompanyRuns)}</TableCell>
@@ -432,7 +430,7 @@ export function ReconciliationView({ from, to }: { from: string; to: string }) {
             <TableCell className="text-right tabular-nums">{fmt(x.retained)}</TableCell></TableRow>
         ))}</TableBody>
       </Table>
-      <p className="text-xs text-slate-500">Result = shared in project runs + shared in company runs + unshared. To partners + retained = what was shared (corrections included).</p>
+      <p className="text-xs text-slate-500">Result = shared in project runs + shared in company runs + shared automatically. To partners + retained = what was shared (corrections included).</p>
     </div>
   )
 }
@@ -460,15 +458,27 @@ export function DistributionsTab({ scope, partners, onChanged }: { scope: string
   const [rows, setRows] = useState<Distribution[]>([])
   const [create, setCreate] = useState(false)
   const [open, setOpen] = useState<Distribution | null>(null)
-  const load = () => listDistributions(scope).then(setRows).catch((e) => toast({ title: "Could not load distributions", description: errText(e), variant: "destructive" }))
+  // 567: distributions are checked company-wide against each partner's ELIGIBLE profit
+  const [sharing, setSharing] = useState<PartnerSharing | null>(null)
+  const load = () => {
+    listDistributions(scope).then(setRows).catch((e) => toast({ title: "Could not load distributions", description: errText(e), variant: "destructive" }))
+    getPartnerSharing({ project: "all" }).then(setSharing).catch(() => setSharing(null))
+  }
   useEffect(() => { load() }, [scope]) // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => { load(); onChanged() }
+  const formal = sharing?.mode === "FORMAL"
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2">
-        <p className="text-sm text-slate-600 max-w-2xl">Allocation decides what belongs to each partner; a distribution actually pays it. Approving declares it; paying moves the cash — once per partner.</p>
+        <p className="text-sm text-slate-600 max-w-2xl">
+          {formal
+            ? "Formal profit allocation is on: only APPROVED profit can be distributed. Allocate profit first, then pay it here."
+            : "Automatic profit sharing is on: partners can be paid their share of the profit as the P&L earns it — no allocation run is needed."}
+          {" "}Approving declares a distribution; paying moves the cash — once per partner. To pay ahead of profit, record a Drawing (advance) on Withdrawals.
+        </p>
         {access.prepareDistributions && <Button onClick={() => setCreate(true)}><Plus className="h-4 w-4 mr-1" />Prepare distribution</Button>}
       </div>
+      {sharing && <EligibilityTable sharing={sharing} />}
       <div className="rounded border bg-white overflow-x-auto">
         <Table>
           <TableHeader><TableRow><TableHead>Number</TableHead><TableHead>Pay date</TableHead><TableHead>Partners</TableHead><TableHead>From allocation</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Paid</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
@@ -486,11 +496,61 @@ export function DistributionsTab({ scope, partners, onChanged }: { scope: string
           </TableBody>
         </Table>
       </div>
-      <DistributionCreate open={create} onOpenChange={setCreate} partners={partners} onSaved={(d) => { refresh(); setOpen(d) }} />
+      <DistributionCreate open={create} onOpenChange={setCreate} partners={partners} sharing={sharing} onSaved={(d) => { refresh(); setOpen(d) }} />
       <DistributionDetail distribution={open} onOpenChange={(o) => !o && setOpen(null)} onChanged={async () => {
         refresh(); if (open) { const all = await listDistributions(scope).catch(() => []); setOpen(all.find((x) => x.distributionId === open.distributionId) ?? null) }
       }} />
     </div>
+  )
+}
+
+/** 567: who can be paid what now (company-wide, the server's own figures). */
+function EligibilityTable({ sharing }: { sharing: PartnerSharing }) {
+  const fmt = useFmt()
+  const formal = sharing.mode === "FORMAL"
+  const rows = sharing.partners.filter((p) => p.estimated !== 0 || p.approved !== 0 || p.distributed !== 0 || p.committed !== 0)
+  if (rows.length === 0) return null
+  return (
+    <Card>
+      <CardHeader className="pb-2"><CardTitle className="text-base">Eligible profit · {sharingModeLabel(sharing.mode)}</CardTitle></CardHeader>
+      <CardContent className="overflow-x-auto p-0">
+        <Table className="text-sm">
+          <TableHeader><TableRow>
+            <TableHead>Partner</TableHead><TableHead className="text-right">Estimated share</TableHead>
+            {formal && <TableHead className="text-right">Approved</TableHead>}
+            <TableHead className="text-right">Already paid</TableHead><TableHead className="text-right">Approved, awaiting payment</TableHead>
+            <TableHead className="text-right">Remaining eligible</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>{rows.map((r) => (
+            <TableRow key={r.partnerId}>
+              <TableCell>{r.name}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(r.estimated)}</TableCell>
+              {formal && <TableCell className="text-right tabular-nums">{fmt(r.approved)}</TableCell>}
+              <TableCell className="text-right tabular-nums">{fmt(r.distributed)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(r.committed)}</TableCell>
+              <TableCell className={`text-right font-semibold tabular-nums ${r.eligible < 0 ? "text-rose-700" : "text-emerald-700"}`}>{fmt(r.eligible)}</TableCell>
+            </TableRow>
+          ))}</TableBody>
+          <TableFooter><TableRow className="font-semibold">
+            <TableCell>Total</TableCell><TableCell className="text-right tabular-nums">{fmt(sharing.totals.estimated)}</TableCell>
+            {formal && <TableCell className="text-right tabular-nums">{fmt(sharing.totals.approved)}</TableCell>}
+            <TableCell className="text-right tabular-nums">{fmt(sharing.totals.distributed)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmt(sharing.totals.committed)}</TableCell>
+            <TableCell className="text-right tabular-nums">{fmt(sharing.totals.eligible)}</TableCell>
+          </TableRow></TableFooter>
+        </Table>
+        {formal && sharing.totals.eligible <= 0 && (
+          <div className="border-t px-4 py-2 text-xs text-indigo-900">
+            Nothing approved is waiting to be paid. <Link className="underline" href="/generic-partners?tab=allocations">Approve a profit allocation</Link> to make profit distributable.
+          </div>
+        )}
+        {sharing.totals.drift < 0 && (
+          <div className="border-t px-4 py-2 text-xs text-amber-900">
+            Approved allocations are {fmt(-sharing.totals.drift)} above the current P&amp;L{formal ? "; that part is held back until it is corrected on Profit Allocations." : "."}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -510,7 +570,7 @@ function LiquidityBox({ l, total }: { l: Liquidity; total: number }) {
   )
 }
 
-function DistributionCreate({ open, onOpenChange, partners, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; partners: Partner[]; onSaved: (d: Distribution) => void }) {
+function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; partners: Partner[]; sharing: PartnerSharing | null; onSaved: (d: Distribution) => void }) {
   const fmt = useFmt()
   const { toast } = useToast()
   const { projectsEnabled } = usePartnershipsEnabled()
@@ -537,12 +597,16 @@ function DistributionCreate({ open, onOpenChange, partners, onSaved }: { open: b
   const fillFromAllocation = () => {
     if (!alloc) return
     const next: Record<number, string> = {}
-    for (const p of alloc.partners) if (p.amount > 0) next[p.partnerId] = String(Math.min(p.amount, partners.find((x) => x.partnerId === p.partnerId)?.undistributedProfit ?? p.amount))
+    for (const p of alloc.partners) if (p.amount > 0) next[p.partnerId] = String(Math.max(Math.min(p.amount, eligibleOf(p.partnerId)), 0))
     setAmounts(next)
     if (alloc.scope === "Project") setProject(alloc.projectId ?? null)
   }
   const lines = Object.entries(amounts).map(([pid, a]) => ({ partnerId: Number(pid), amount: Number(a) || 0 })).filter((l) => l.amount > 0)
   const total = lines.reduce((s, l) => s + l.amount, 0)
+  const eligibleOf = (pid: number) => sharing?.partners.find((x) => x.partnerId === pid)?.eligible ?? 0
+  const overAny = lines.some((l) => l.amount > Math.max(eligibleOf(l.partnerId), 0) + 0.004)
+  const account = accounts.find((a) => String(a.genericCashAccountId) === acct)
+  const cashShort = !!account && account.currentBalance != null && account.currentBalance < total
   const save = async () => {
     setBusy(true)
     try {
@@ -552,11 +616,11 @@ function DistributionCreate({ open, onOpenChange, partners, onSaved }: { open: b
       onOpenChange(false); const d = all.find((x) => x.distributionId === r.distributionId); if (d) onSaved(d)
     } catch (e) { toast({ title: "Could not save", description: errText(e), variant: "destructive" }) } finally { setBusy(false) }
   }
-  const active = partners.filter((p) => p.status !== "Exited" || (p.undistributedProfit ?? 0) > 0)
+  const active = partners.filter((p) => p.status !== "Exited" || eligibleOf(p.partnerId) > 0)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Prepare a profit distribution</DialogTitle><DialogDescription>Pay some or all of each partner's undistributed profit. Each partner's payment becomes one Owner Money record.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Prepare a profit distribution</DialogTitle><DialogDescription>Pay some or all of each partner's eligible profit ({sharingModeLabel(sharing?.mode)}). Each partner's payment becomes one Owner Money record.</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1 sm:col-span-2">
             <Label className="text-xs">From an approved allocation (optional)</Label>
@@ -590,24 +654,37 @@ function DistributionCreate({ open, onOpenChange, partners, onSaved }: { open: b
           {projectsEnabled && <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Project the payment belongs to (optional)</Label><ProjectPicker value={project} onChange={setProject} includeClosed /></div>}
         </div>
         <Table>
-          <TableHeader><TableRow><TableHead>Partner</TableHead><TableHead className="text-right">Undistributed profit</TableHead><TableHead className="w-40">Pay now</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Partner</TableHead><TableHead className="text-right">Eligible now</TableHead><TableHead className="w-40">Pay now</TableHead></TableRow></TableHeader>
           <TableBody>{active.map((p) => {
-            const v = Number(amounts[p.partnerId] || 0), over = v > Math.max(p.undistributedProfit ?? 0, 0)
+            const el = eligibleOf(p.partnerId)
+            const v = Number(amounts[p.partnerId] || 0), over = v > Math.max(el, 0) + 0.004
             return (
               <TableRow key={p.partnerId}>
                 <TableCell>{p.name}</TableCell>
-                <TableCell className="text-right tabular-nums">{fmt(p.undistributedProfit ?? 0)}</TableCell>
+                <TableCell className={`text-right tabular-nums ${el < 0 ? "text-rose-700" : ""}`}>{fmt(el)}</TableCell>
                 <TableCell>
-                  <Input inputMode="decimal" value={amounts[p.partnerId] ?? ""} onChange={(e) => setAmounts((a) => ({ ...a, [p.partnerId]: e.target.value }))} className={over ? "border-amber-400" : ""} />
-                  {over && <div className="text-[11px] text-amber-700">More than undistributed profit — needs a reason when approved.</div>}
+                  <Input inputMode="decimal" value={amounts[p.partnerId] ?? ""} onChange={(e) => setAmounts((a) => ({ ...a, [p.partnerId]: e.target.value }))} className={over ? "border-rose-400" : ""} />
+                  {over && <div className="text-[11px] text-rose-700">Above eligible profit — it cannot be distributed. Pay the rest as a Drawing (advance).</div>}
                 </TableCell>
               </TableRow>
             )
           })}</TableBody>
           <TableFooter><TableRow><TableCell>Total</TableCell><TableCell /><TableCell className="tabular-nums">{fmt(total)}</TableCell></TableRow></TableFooter>
         </Table>
+        {account && total > 0 && (
+          <div className={`rounded border p-2 text-xs ${cashShort ? "border-amber-300 bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-700"}`}>
+            {account.accountName} holds <b>{fmt(account.currentBalance ?? 0)}</b>; this payout is <b>{fmt(total)}</b>.
+            {cashShort && (account.allowNegativeBalance ? " The account will go below zero (allowed for this account)." : " Paying will be refused unless more cash is put in this account first.")}
+            {" "}Eligible profit is not cash.
+          </div>
+        )}
+        {sharing?.mode === "FORMAL" && (sharing.totals.eligible ?? 0) <= 0 && (
+          <div className="rounded border border-indigo-200 bg-indigo-50 p-2 text-xs text-indigo-900">
+            No approved profit is waiting to be paid. <Link className="underline" href="/generic-partners?tab=allocations">Approve a profit allocation</Link> first.
+          </div>
+        )}
         {liq && <LiquidityBox l={liq} total={total} />}
-        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button><Button onClick={save} disabled={busy || total <= 0 || !acct}>Save draft</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button><Button onClick={save} disabled={busy || total <= 0 || !acct || overAny}>Save draft</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -641,7 +718,10 @@ function DistributionDetail({ distribution: d, onOpenChange, onChanged }: { dist
           <TableHeader><TableRow><TableHead>Partner</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{d.lines.map((l) => (
             <TableRow key={l.lineId}>
-              <TableCell>{l.partnerName}{l.excessReason && <div className="text-[11px] text-amber-700">Paid ahead: {l.excessReason}</div>}</TableCell>
+              <TableCell>{l.partnerName}{l.excessReason && <div className="text-[11px] text-amber-700">Paid ahead: {l.excessReason}</div>}
+                {check?.lines.find((c) => c.lineId === l.lineId)?.eligible != null && d.status === "Draft" && (
+                  <div className="text-[11px] text-slate-500">Eligible now {fmt(check!.lines.find((c) => c.lineId === l.lineId)!.eligible!)}</div>
+                )}</TableCell>
               <TableCell className="text-right tabular-nums">{fmt(l.amount)}</TableCell>
               <TableCell><StatusBadge status={l.status} /></TableCell>
               <TableCell className="text-right">{l.ownerEntryId && <Button variant="ghost" size="sm" onClick={() => setImpact({ type: "OwnerEntry", id: l.ownerEntryId! })}><Eye className="h-4 w-4" /></Button>}</TableCell>
@@ -650,13 +730,15 @@ function DistributionDetail({ distribution: d, onOpenChange, onChanged }: { dist
         </Table>
         {check && <LiquidityBox l={check.liquidity} total={check.total ?? 0} />}
         {d.status === "Draft" && over.length > 0 && (
-          <div className="space-y-2">
+          <div className="space-y-1 rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-900">
             {over.map((l) => (
-              <div key={l.partnerId} className="space-y-1">
-                <Label className="text-xs">{l.partnerName} would be paid {fmt(l.excess)} more than their undistributed profit. Reason *</Label>
-                <Input value={reasons[l.partnerId] ?? l.excessReason ?? ""} onChange={(e) => setReasons((r) => ({ ...r, [l.partnerId]: e.target.value }))} />
-              </div>
+              <div key={l.partnerId}>{l.partnerName}: {fmt(l.excess)} more than the profit eligible for distribution ({fmt(l.eligible ?? 0)}).</div>
             ))}
+            <div>
+              {over[0]?.mode === "FORMAL"
+                ? <>Approve a <Link className="underline" href="/generic-partners?tab=allocations">profit allocation</Link> first, lower the amounts, or pay ahead as a Drawing (advance) on Withdrawals.</>
+                : "Lower the amounts, or pay ahead as a Drawing (advance) on Withdrawals."}
+            </div>
           </div>
         )}
         <DialogFooter className="flex-wrap gap-2">
@@ -666,7 +748,7 @@ function DistributionDetail({ distribution: d, onOpenChange, onChanged }: { dist
           {d.status === "Draft" && access.approveDistributions && (
             <>
               <label className="flex items-center gap-2 text-sm"><Switch checked={payNow} onCheckedChange={setPayNow} />Pay now</label>
-              <Button disabled={busy || over.some((l) => !(reasons[l.partnerId] ?? l.excessReason)?.trim())}
+              <Button disabled={busy || over.length > 0}
                 onClick={() => run(() => approveDistribution(d.distributionId, { excessReasons: reasons, payNow }), payNow ? "Approved and paid" : "Approved — awaiting payment")}>
                 {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{payNow ? "Approve & pay" : "Approve"}
               </Button>

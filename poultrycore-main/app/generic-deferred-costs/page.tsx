@@ -1,10 +1,11 @@
 "use client"
 
 // Generic Deferred inventory cost (Expenses -> Deferred inventory cost; Report 40
-// Part 6). The Poultry/Water page, read-only, on migration 452: every purchase
-// (and opening stock, production output, adjustment in) is a lot; sales,
-// internal use, deliveries, losses and production use draw on the oldest stock
-// first (FIFO), and that is when its cost reaches Profit & Loss. Nothing here
+// Part 6). The Poultry/Water page, read-only. Since 558 it reads the STORED
+// cost layers (555/557): every stock-in is a layer with its own recognition
+// policy; sales, internal use, deliveries and losses draw on the layers by the
+// item's costing method, and a DEFERRED layer's cost reaches Profit & Loss as
+// it is drawn. Layers expensed at purchase are listed as such. Nothing here
 // changes a figure.
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react"
@@ -32,6 +33,7 @@ import { useFmt } from "@/lib/currency"
 import { explainLoadFailure } from "@/lib/api/http-error"
 import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
+import { DeferredReconciliationCard, RecognitionAdjustmentHistoryDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
 import {
   RECOGNITION_TONE_CLASS, deferredStatusTone,
   REMAINING_DEFERRED_TOOLTIP, RECOGNIZED_COST_TOOLTIP, OPERATIONAL_COST_TOOLTIP,
@@ -92,6 +94,8 @@ function GenericDeferredCostsInner() {
   const router = useRouter()
   const params = useSearchParams()
   const { toast } = useToast()
+  const recAccess = useCostRecognitionAccess()
+  const [recHistoryOpen, setRecHistoryOpen] = useState(false)
   const gh = useFmt()
   const { featureAccess, isAdmin } = usePermissions()
 
@@ -271,6 +275,11 @@ function GenericDeferredCostsInner() {
               </p>
             </div>
             <div className="sm:ml-auto flex gap-2">
+              {recAccess.view && (
+                <Button variant="outline" size="sm" onClick={() => setRecHistoryOpen(true)}>
+                  Recognition adjustments
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={exportCsv} disabled={rows.length === 0}>
                 <Download className="w-4 h-4 mr-1" /> Export CSV
               </Button>
@@ -282,6 +291,10 @@ function GenericDeferredCostsInner() {
           <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
             {DEFERRED_PAGE_INTRO}
           </div>
+
+          {/* 565: how the deferred total moved, including recognition changes */}
+          <DeferredReconciliationCard />
+          <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
 
 
           {/* Filters */}

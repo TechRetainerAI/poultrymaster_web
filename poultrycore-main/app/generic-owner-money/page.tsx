@@ -52,8 +52,8 @@ import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 // 546 Partners & Capital: a partner's money is recorded here too, through the same posting.
-import { listPartners, recordMovement, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
-import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { linkOwnerEntries, listPartners, recordMovement, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
+import { PartnerSelect, suggestWithdrawalType, usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import { KIND_LABELS } from "@/lib/generic/partner-math"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
@@ -99,6 +99,15 @@ export default function GenericOwnerMoneyPage() {
   const [partners, setPartners] = useState<Partner[]>([])
   const [partnerId, setPartnerId] = useState<number | null>(null)
   const [drawMovement, setDrawMovement] = useState<PartnerMovement>("CapitalWithdrawal")
+  const [drawTouched, setDrawTouched] = useState(false)
+  // Start on the type that matches what the partner holds (profit first),
+  // until the type is picked by hand.
+  useEffect(() => {
+    if (!partnershipsOn || recording !== "Draw" || !partnerId || drawTouched) return
+    let live = true
+    suggestWithdrawalType(partnerId).then((s) => { if (live && s) setDrawMovement(s.movement) })
+    return () => { live = false }
+  }, [partnershipsOn, recording, partnerId, drawTouched])
   useEffect(() => { if (partnershipsOn) listPartners().then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [partnershipsOn])
 
   const [reversing, setReversing] = useState<GenericOwnerEntry | null>(null)
@@ -107,6 +116,11 @@ export default function GenericOwnerMoneyPage() {
   // 498: edit non-financial fields on a posted entry
   const [editing, setEditing] = useState<GenericOwnerEntry | null>(null)
   const [editForm, setEditForm] = useState({ ownerName: "", paymentMethod: "", reference: "", notes: "" })
+  // Flip the owner: move the entry to another partner (or unlink). Uses the
+  // same logged link as Partners & Capital; no cash is reposted.
+  const [editPartnerId, setEditPartnerId] = useState<number | null>(null)
+  const [editDrawMovement, setEditDrawMovement] = useState<PartnerMovement>("CapitalWithdrawal")
+  const [editPartnerReason, setEditPartnerReason] = useState("")
 
   const load = async () => {
     setLoading(true)
@@ -187,6 +201,7 @@ export default function GenericOwnerMoneyPage() {
     setRecording(t)
     setPartnerId(null)
     setDrawMovement("CapitalWithdrawal")
+    setDrawTouched(false)
     setProject({ ...EMPTY_SINGLE_PROJECT, projectId, costClass: "Financing" })
     setForm({
       amount: "0", cashAccountId: "", entryDate: today(),
@@ -281,14 +296,28 @@ export default function GenericOwnerMoneyPage() {
       reference: entry.referenceNo ?? "",
       notes: entry.notes ?? "",
     })
+    setEditPartnerId(entry.partnerId ?? null)
+    setEditDrawMovement(entry.entryType === "Draw" && entry.partnerMovement ? entry.partnerMovement as PartnerMovement : "CapitalWithdrawal")
+    setEditPartnerReason("")
   }
 
   const onEdit = async () => {
     if (!editing) return
+    const partnerChanged = partnershipsOn && canFlipPartner(editing) &&
+      ((editing.partnerId ?? null) !== editPartnerId ||
+       (editPartnerId != null && editing.entryType === "Draw" && editing.partnerMovement !== editDrawMovement))
+    if (partnerChanged && editing.partnerId != null && !editPartnerReason.trim()) {
+      toast({ title: "Give a reason", description: "This entry already belongs to a partner. Say why it is moving.", variant: "destructive" })
+      return
+    }
     setSaving(true)
     try {
+      if (partnerChanged) {
+        await linkOwnerEntries({ entryIds: [editing.genericOwnerEntryId], partnerId: editPartnerId,
+          drawMovement: editDrawMovement, reason: editPartnerReason.trim() || undefined })
+      }
       await updateOwnerEntry(editing.genericOwnerEntryId, {
-        ownerName: editForm.ownerName.trim() || null,
+        ownerName: partnerChanged && editPartnerId != null ? null : (editForm.ownerName.trim() || null),
         paymentMethod: editForm.paymentMethod || null,
         reference: editForm.reference.trim() || null,
         notes: editForm.notes.trim() || null,
@@ -589,7 +618,7 @@ export default function GenericOwnerMoneyPage() {
               )}
               {partnershipsOn && partnerId && recording === "Draw" && (
                 <FormField label="Partner withdrawal type">
-                  <Select value={drawMovement} onValueChange={(v) => setDrawMovement(v as PartnerMovement)}>
+                  <Select value={drawMovement} onValueChange={(v) => { setDrawMovement(v as PartnerMovement); setDrawTouched(true) }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"] as const).map((m) => <SelectItem key={m} value={m}>{KIND_LABELS[m]}</SelectItem>)}
@@ -732,10 +761,34 @@ export default function GenericOwnerMoneyPage() {
               </FormSection>
 
               <FormSection title="Editable" color="blue">
-                <FormField label="Owner">
-                  <Input value={editForm.ownerName} placeholder="Whose money is this?"
-                         onChange={(e) => setEditForm((f) => ({ ...f, ownerName: e.target.value }))} />
-                </FormField>
+                {partnershipsOn && canFlipPartner(editing) && (
+                  <FormField label="Partner">
+                    <PartnerSelect partners={partners} value={editPartnerId} onChange={setEditPartnerId} allowAll="Not a partner's money" includeExited />
+                  </FormField>
+                )}
+                {partnershipsOn && canFlipPartner(editing) && editPartnerId != null && editing.entryType === "Draw" && (
+                  <FormField label="Partner withdrawal type">
+                    <Select value={editDrawMovement} onValueChange={(v) => setEditDrawMovement(v as PartnerMovement)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {(["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"] as const).map((m) =>
+                          <SelectItem key={m} value={m}>{KIND_LABELS[m]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                )}
+                {partnershipsOn && canFlipPartner(editing) && editing.partnerId != null && editPartnerId !== editing.partnerId && (
+                  <FormField label="Reason for moving *" full>
+                    <Input value={editPartnerReason} placeholder="e.g. Entered under the wrong partner"
+                           onChange={(e) => setEditPartnerReason(e.target.value)} />
+                  </FormField>
+                )}
+                {!(partnershipsOn && editPartnerId != null) && (
+                  <FormField label="Owner">
+                    <Input value={editForm.ownerName} placeholder="Whose money is this?"
+                           onChange={(e) => setEditForm((f) => ({ ...f, ownerName: e.target.value }))} />
+                  </FormField>
+                )}
                 <FormField label="Reference">
                   <Input value={editForm.reference} placeholder="Bank or MoMo reference"
                          onChange={(e) => setEditForm((f) => ({ ...f, reference: e.target.value }))} />
@@ -770,6 +823,12 @@ export default function GenericOwnerMoneyPage() {
       </Dialog>
     </div>
   )
+}
+
+// A distribution payment or a partner-loan row stays with its partner.
+function canFlipPartner(e: GenericOwnerEntry) {
+  return e.status === "Posted" && e.distributionLineId == null &&
+    !["LoanToPartner", "LoanRepayment"].includes(e.partnerMovement ?? "")
 }
 
 function Stat({

@@ -11,6 +11,7 @@ import { HotelAccessGuard } from '@/components/auth/hotel-access-guard'
 import { SetupAccessGuard } from '@/components/auth/setup-access-guard'
 import { CompanyTypeGuard } from '@/components/auth/company-type-guard'
 import { PageAccessGuard } from '@/components/auth/page-access-guard'
+import { PartnershipSetupGuard } from '@/components/auth/partnership-setup-guard'
 import { Toaster } from '@/components/ui/toaster'
 import './globals.css'
 
@@ -37,6 +38,7 @@ export default function RootLayout({
           <HotelAccessGuard />
           <SetupAccessGuard />
           <CompanyTypeGuard />
+          <PartnershipSetupGuard />
           <PageAccessGuard>{children}</PageAccessGuard>
           <FloatingChatWidget />
           <Toaster />

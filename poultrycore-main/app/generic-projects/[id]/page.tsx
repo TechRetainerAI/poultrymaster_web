@@ -50,7 +50,7 @@ const TABS = [
   ["inventory", "Purchases & Inventory", Package], ["sales", "Sales & Receivables", ShoppingCart],
   ["costs", "Expenses & Costs", Receipt], ["cash", "Cash Flow & Funding", Wallet],
   ["pnl", "Profit & Loss", TrendingUp], ["budget", "Budget", PiggyBank],
-  ["milestones", "Milestones", Flag], ["team", "Team", Users], ["partners", "Partners", Handshake],
+  ["milestones", "Milestones", Flag], ["team", "Team", Users], ["partners", "Partners & Profit Sharing", Handshake],
 ] as const
 
 function Workspace() {
