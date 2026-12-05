@@ -216,6 +216,8 @@ export function expenseSourceLabel(sourceType?: string | null): string | null {
   if (sourceType in COST_ROW_LABELS) return `${COST_ROW_LABELS[sourceType]} (non-cash; changes with the document)`
   if (sourceType === "Purchase") return "Made by a purchase (only the part expensed at purchase)"
   if (sourceType === "GenericInternalUsage") return "Made by Internal Use"
+  if (sourceType === "GenericCostRecognitionAdjustment") return "Cost recognition adjustment of a purchase (non-cash; no stock, cash or supplier change)"
+  if (sourceType === "GenericCostRecognitionAdjustmentReversal") return "Reversal of a cost recognition adjustment (non-cash)"
   return `Made by ${sourceType}`
 }
 
@@ -239,3 +241,162 @@ export const COSTING_METHODS: { value: CostingMethod; label: string; description
     standard: "Not a recognised accounting method under IFRS or US GAAP — internal management reporting only.",
   },
 ]
+
+// ------------------------------------------------------------------ 565 ---
+// Cost recognition adjustments: change an approved purchase's REMAINING stock
+// between Expense at purchase and Deferred, without reversing the purchase.
+
+export const isRecognitionAdjustmentRow = (sourceType?: string | null) =>
+  sourceType === "GenericCostRecognitionAdjustment" || sourceType === "GenericCostRecognitionAdjustmentReversal"
+
+export type RecognitionLineStatus =
+  | "Eligible" | "NoRemaining" | "AlreadyConverted" | "ReconciliationRequired" | "Unsupported" | "PurchaseNotApproved"
+
+export interface RecognitionPreviewLine {
+  layerId: number
+  productId: number
+  productName: string
+  unit: string | null
+  originalQuantity: number
+  remainingQuantity: number
+  consumedQuantity: number
+  totalCost: number
+  remainingCost: number
+  consumedCost: number
+  recognizedCost: number
+  deferredRemainingCost: number
+  originalPolicy: RecognitionPolicy
+  currentPolicy: RecognitionPolicy
+  eligibleAmount: number
+  status: RecognitionLineStatus
+  message: string | null
+  earliestDate: string
+}
+
+export interface RecognitionPreview {
+  purchaseId: number
+  purchaseRef: string
+  purchaseDate: string
+  supplierName: string | null
+  status: string
+  purchaseTotal: number
+  originalExpenseId: number | null
+  originalExpenseAmount: number | null
+  today: string
+  toPolicy: RecognitionPolicy
+  activeAdjustments: number
+  partnershipCoveredTo: string | null
+  lines: RecognitionPreviewLine[]
+}
+
+export interface RecognitionAdjustmentLine {
+  layerId: number
+  productId: number
+  productName: string
+  fromPolicy: string
+  toPolicy: string
+  originalQuantity: number
+  remainingQuantity: number
+  totalCost: number
+  remainingCost: number
+  deferredBefore: number
+  deferredAfter: number
+  amount: number
+}
+
+export interface RecognitionAdjustment {
+  adjustmentId: number
+  reference: string
+  batchId: number | null
+  purchaseId: number
+  purchaseRef: string
+  purchaseDate?: string
+  supplierName: string | null
+  products?: string | null
+  approach: "REMAINING" | "HISTORICAL"
+  fromPolicy: string
+  toPolicy: RecognitionPolicy
+  effectiveDate: string
+  reason: string
+  /** expense impact: negative = expense reduced */
+  amount: number
+  deferredChange: number
+  originalExpenseId: number | null
+  originalExpenseAmount?: number | null
+  originalExpenseDate?: string | null
+  expenseId: number | null
+  reversalExpenseId: number | null
+  status: "Posted" | "Reversed"
+  productDefaultsUpdated?: boolean
+  createdBy: string | null
+  createdAt: string
+  reversedBy: string | null
+  reversalDate: string | null
+  reversalReason: string | null
+  lines?: RecognitionAdjustmentLine[]
+  duplicate?: boolean
+}
+
+export interface DeferredReconciliation {
+  from: string
+  to: string
+  opening: number
+  newDeferredPurchases: number
+  convertedToDeferred: number
+  convertedToExpense: number
+  adjustmentsReversed: number
+  recognised: number
+  returned: number
+  otherAdjustments: number
+  closing: number
+  currentOnLayers: number
+}
+
+async function jpost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(farmApiUrl(path), {
+    method: "POST",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    if (res.status === 401) forceReauth()
+    const t = await res.text().catch(() => "")
+    let msg: string | null = null
+    try { msg = JSON.parse(t)?.message ?? null } catch { /* not JSON */ }
+    throw new Error(msg ?? explainHttpError("POST", path, res.status, t))
+  }
+  return (await res.json()) as T
+}
+
+const adjBase = `${base}/recognition-adjustments`
+
+export const getRecognitionPreview = (purchaseId: number, toPolicy: RecognitionPolicy) =>
+  jget<RecognitionPreview>(`${adjBase}/preview?farmId=${farm()}&purchaseId=${purchaseId}&toPolicy=${toPolicy}`)
+
+export const postRecognitionAdjustment = (req: {
+  purchaseId: number; layerIds: number[] | null; toPolicy: RecognitionPolicy; effectiveDate: string; reason: string
+  requestKey: string; expectedAmount: number; updateProductDefault: boolean
+}) => jpost<RecognitionAdjustment>(`${adjBase}?farmId=${farm()}`, { ...req, approach: "REMAINING" })
+
+export const reverseRecognitionAdjustment = (adjustmentId: number, reason: string) =>
+  jpost<RecognitionAdjustment>(`${adjBase}/${adjustmentId}/reverse?farmId=${farm()}`, { reason })
+
+export const getRecognitionAdjustment = (adjustmentId: number) =>
+  jget<RecognitionAdjustment>(`${adjBase}/${adjustmentId}?farmId=${farm()}`)
+
+export const listRecognitionAdjustments = (f: { purchaseId?: number; from?: string; to?: string; productId?: number; status?: string } = {}) => {
+  const q = new URLSearchParams()
+  if (f.purchaseId != null) q.set("purchaseId", String(f.purchaseId))
+  if (f.from) q.set("from", f.from)
+  if (f.to) q.set("to", f.to)
+  if (f.productId != null) q.set("productId", String(f.productId))
+  if (f.status && f.status !== "All") q.set("status", f.status)
+  const extra = q.toString()
+  return jget<RecognitionAdjustment[]>(`${adjBase}?farmId=${farm()}${extra ? `&${extra}` : ""}`)
+}
+
+export const getDeferredReconciliation = (from: string, to: string) =>
+  jget<DeferredReconciliation>(`${base}/deferred-reconciliation?farmId=${farm()}&from=${from}&to=${to}`)
+
+export const policyShortLabel = (p?: string | null) =>
+  p === "DEFERRED" ? "Deferred" : p === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : p === "MIXED" ? "Mixed" : (p ?? "")

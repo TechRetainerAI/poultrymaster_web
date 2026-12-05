@@ -158,6 +158,13 @@ namespace PoultryFarmAPIWeb.Business
 
     public interface IGenericCostingService
     {
+        // 565: cost recognition adjustments (JSON straight from the functions).
+        Task<string> GetRecognitionPreviewAsync(string farmId, int purchaseId, string toPolicy);
+        Task<string> PostRecognitionAdjustmentAsync(string farmId, GenericRecognitionAdjustmentRequest req, string? by);
+        Task<string> ReverseRecognitionAdjustmentAsync(string farmId, int adjustmentId, string reason, string? by);
+        Task<string> GetRecognitionAdjustmentAsync(string farmId, int adjustmentId);
+        Task<string> ListRecognitionAdjustmentsAsync(string farmId, int? purchaseId, DateTime? from, DateTime? to, int? productId, string? status);
+        Task<string> GetDeferredReconciliationAsync(string farmId, DateTime from, DateTime to);
         Task<GenericCostingSettings> GetSettingsAsync(string farmId);
         Task SaveSettingsAsync(string farmId, string costingMethod, string? by, string? reason);
         Task<List<GenericProductCostingMethod>> GetProductMethodsAsync(string farmId);
@@ -416,5 +423,89 @@ namespace PoultryFarmAPIWeb.Business
                     RecognizedCost = D(r, "recognizedcost"),
                     CostingMethod = S(r, "costingmethod"),
                 });
+
+        // ------------------------------------------------ 565: recognition adjustments
+
+        private async Task<string> JsonAsync(string sql, Action<NpgsqlParameterCollection> bind)
+        {
+            await using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, conn);
+            bind(cmd.Parameters);
+            try { return (await cmd.ExecuteScalarAsync())?.ToString() ?? "null"; }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public Task<string> GetRecognitionPreviewAsync(string farmId, int purchaseId, string toPolicy)
+            => JsonAsync("SELECT spgenericcost_recognitionpreview(@F, @P, @T)::text", p =>
+            {
+                p.AddWithValue("F", farmId); p.AddWithValue("P", purchaseId); p.AddWithValue("T", toPolicy);
+            });
+
+        public Task<string> PostRecognitionAdjustmentAsync(string farmId, GenericRecognitionAdjustmentRequest req, string? by)
+            => JsonAsync(@"SELECT spgenericcost_recognitionadjust(@F, @P, @L, @T, @A, @D, @R, @K, @E, @U, @B)::text", p =>
+            {
+                p.AddWithValue("F", farmId);
+                p.AddWithValue("P", req.PurchaseId);
+                p.Add(new NpgsqlParameter("L", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Integer)
+                      { Value = req.LayerIds is { Length: > 0 } ? req.LayerIds : DBNull.Value });
+                p.AddWithValue("T", req.ToPolicy.ToUpperInvariant());
+                p.AddWithValue("A", string.IsNullOrWhiteSpace(req.Approach) ? "REMAINING" : req.Approach.ToUpperInvariant());
+                p.Add(new NpgsqlParameter("D", NpgsqlTypes.NpgsqlDbType.Date) { Value = req.EffectiveDate.Date });
+                p.AddWithValue("R", req.Reason ?? "");
+                p.Add(new NpgsqlParameter("K", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)req.RequestKey ?? DBNull.Value });
+                p.Add(new NpgsqlParameter("E", NpgsqlTypes.NpgsqlDbType.Numeric) { Value = (object?)req.ExpectedAmount ?? DBNull.Value });
+                p.AddWithValue("U", req.UpdateProductDefault);
+                p.Add(new NpgsqlParameter("B", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)by ?? DBNull.Value });
+            });
+
+        public Task<string> ReverseRecognitionAdjustmentAsync(string farmId, int adjustmentId, string reason, string? by)
+            => JsonAsync("SELECT spgenericcost_recognitionadjustment_reverse(@F, @I, @R, @B)::text", p =>
+            {
+                p.AddWithValue("F", farmId); p.AddWithValue("I", adjustmentId); p.AddWithValue("R", reason);
+                p.Add(new NpgsqlParameter("B", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)by ?? DBNull.Value });
+            });
+
+        public Task<string> GetRecognitionAdjustmentAsync(string farmId, int adjustmentId)
+            => JsonAsync("SELECT spgenericcost_recognitionadjustment_get(@F, @I)::text", p =>
+            {
+                p.AddWithValue("F", farmId); p.AddWithValue("I", adjustmentId);
+            });
+
+        public Task<string> ListRecognitionAdjustmentsAsync(string farmId, int? purchaseId, DateTime? from, DateTime? to, int? productId, string? status)
+            => JsonAsync("SELECT spgenericcost_recognitionadjustments_list(@F, @P, @FR, @TO, @PR, @S)::text", p =>
+            {
+                p.AddWithValue("F", farmId);
+                p.Add(new NpgsqlParameter("P", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)purchaseId ?? DBNull.Value });
+                p.Add(new NpgsqlParameter("FR", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)from?.Date ?? DBNull.Value });
+                p.Add(new NpgsqlParameter("TO", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)to?.Date ?? DBNull.Value });
+                p.Add(new NpgsqlParameter("PR", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)productId ?? DBNull.Value });
+                p.Add(new NpgsqlParameter("S", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)status ?? DBNull.Value });
+            });
+
+        public Task<string> GetDeferredReconciliationAsync(string farmId, DateTime from, DateTime to)
+            => JsonAsync("SELECT spgenericcost_deferredreconciliation(@F, @FR, @TO)::text", p =>
+            {
+                p.AddWithValue("F", farmId);
+                p.Add(new NpgsqlParameter("FR", NpgsqlTypes.NpgsqlDbType.Date) { Value = from.Date });
+                p.Add(new NpgsqlParameter("TO", NpgsqlTypes.NpgsqlDbType.Date) { Value = to.Date });
+            });
+    }
+}
+
+namespace PoultryFarmAPIWeb.Business
+{
+    // 565: POST body for a cost recognition adjustment.
+    public class GenericRecognitionAdjustmentRequest
+    {
+        public int PurchaseId { get; set; }
+        public int[]? LayerIds { get; set; }
+        public string ToPolicy { get; set; } = "";
+        public string? Approach { get; set; }
+        public DateTime EffectiveDate { get; set; }
+        public string? Reason { get; set; }
+        public string? RequestKey { get; set; }
+        public decimal? ExpectedAmount { get; set; }
+        public bool UpdateProductDefault { get; set; }
     }
 }

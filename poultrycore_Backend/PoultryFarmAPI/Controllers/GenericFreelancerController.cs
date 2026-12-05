@@ -4,8 +4,8 @@ namespace PoultryFarmAPIWeb.Controllers
     [ApiController, Route("api/generic-company/{farmId}/freelancer"), RequireCompanyType("Generic")]
     public class GenericFreelancerController : ControllerBase
     {
-        private readonly IGenericFreelancerService _svc; private readonly ICompanyService _co;
-        public GenericFreelancerController(IGenericFreelancerService s, ICompanyService c) { _svc=s; _co=c; }
+        private readonly IGenericFreelancerService _svc; private readonly IGenericCompanyService _co;
+        public GenericFreelancerController(IGenericFreelancerService s, IGenericCompanyService c) { _svc=s; _co=c; }
         private string? Caller() => User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         private ContentResult Json(string j) => Content(j,"application/json");
         private Task<ActionResult?> Guard(string f) => GenericFarmGuard.EnsureAsync(_co,f,this);

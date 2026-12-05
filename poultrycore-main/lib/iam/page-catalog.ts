@@ -421,6 +421,9 @@ const GENERIC: PageDef[] = [
   // reconciliation (view); the company / product costing method (edit). It has
   // no page of its own: it appears on Products & Services. Cost is sensitive.
   pg("generic", "inventory-costing", "Inventory Costing", "Expenses", "Costing", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.products", description: "See where each product's stock cost came from: cost layers, what used them, and the costing reconciliation (view). Change the company or product costing method (edit)." }),
+  // 565: changing how an approved purchase's stock cost is recognised moves reported profit, so it is
+  // its own sensitive page (owners/admins by default), not part of entering purchases.
+  pg("generic", "cost-recognition", "Cost Recognition Adjustments", "Expenses", "Costing", [], "admin", { actions: ["create", "reverse"], sensitive: true, dependsOn: "generic.inventory-costing", description: "See the cost recognition adjustment history (view). Change an approved purchase's remaining stock between Expense at purchase and Deferred (create). Reverse an adjustment (reverse)." }),
   pg("generic", "reports-partnership", "Partnership Reports", "Reports", "Reports", ["/generic-reports/partnership"], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.reports" }),
   ...finance("generic", {
     "sales": "/generic-sales", "payments": "/generic-customer-payments", "customer-balances": "/generic-customer-balances",
