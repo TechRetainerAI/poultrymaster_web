@@ -280,37 +280,37 @@ export default function WaterMaintenancePage() {
           <div className="space-y-4">
             <FormSection title="Asset" color="indigo">
               <FormField label="Asset type">
-                <Select value={form.assetType} onValueChange={(v) => setForm({ ...form, assetType: v })}>
+                <Select value={form.assetType} onValueChange={(v) => setForm((f) => ({ ...f, assetType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{ASSET_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               <FormField label="Asset label / name">
-                <Input value={form.assetLabel ?? ""} onChange={(e) => setForm({ ...form, assetLabel: e.target.value })} placeholder="e.g. Truck 1, Genset" />
+                <Input value={form.assetLabel ?? ""} onChange={(e) => setForm((f) => ({ ...f, assetLabel: e.target.value }))} placeholder="e.g. Truck 1, Genset" />
               </FormField>
               <FormField label="Issue description *" full>
-                <Textarea value={form.issueDescription} onChange={(e) => setForm({ ...form, issueDescription: e.target.value })} />
+                <Textarea value={form.issueDescription} onChange={(e) => setForm((f) => ({ ...f, issueDescription: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Repair details" color="blue">
               <FormField label="Technician">
-                <Input value={form.technicianName ?? ""} onChange={(e) => setForm({ ...form, technicianName: e.target.value })} />
+                <Input value={form.technicianName ?? ""} onChange={(e) => setForm((f) => ({ ...f, technicianName: e.target.value }))} />
               </FormField>
               <FormField label={`Repair cost${cur}`}>
-                <NumberInput min={0} step="0.01" value={form.repairCost ?? 0} onChange={(e) => setForm({ ...form, repairCost: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.repairCost ?? 0} onChange={(e) => setForm((f) => ({ ...f, repairCost: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Downtime hours">
-                <NumberInput min={0} step="0.1" value={form.downtimeHours ?? ""} onChange={(e) => setForm({ ...form, downtimeHours: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} step="0.1" value={form.downtimeHours ?? ""} onChange={(e) => setForm((f) => ({ ...f, downtimeHours: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Parts replaced">
-                <Input value={form.partsReplaced ?? ""} onChange={(e) => setForm({ ...form, partsReplaced: e.target.value })} />
+                <Input value={form.partsReplaced ?? ""} onChange={(e) => setForm((f) => ({ ...f, partsReplaced: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Textarea value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

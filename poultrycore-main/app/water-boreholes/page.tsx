@@ -223,40 +223,40 @@ export default function WaterBoreholesPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Borehole name *" full>
-                <Input value={form.boreholeName} onChange={(e) => setForm({ ...form, boreholeName: e.target.value })} />
+                <Input value={form.boreholeName} onChange={(e) => setForm((f) => ({ ...f, boreholeName: e.target.value }))} />
               </FormField>
               <FormField label="Location" full>
-                <Input value={form.location ?? ""} onChange={(e) => setForm({ ...form, location: e.target.value || null })} />
+                <Input value={form.location ?? ""} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Pump & Tank" color="blue">
               <FormField label="Pump type">
-                <Input value={form.pumpType ?? ""} onChange={(e) => setForm({ ...form, pumpType: e.target.value || null })} />
+                <Input value={form.pumpType ?? ""} onChange={(e) => setForm((f) => ({ ...f, pumpType: e.target.value || null }))} />
               </FormField>
               <FormField label="Pump capacity">
-                <Input placeholder="e.g. 5000 L/hr" value={form.pumpCapacity ?? ""} onChange={(e) => setForm({ ...form, pumpCapacity: e.target.value || null })} />
+                <Input placeholder="e.g. 5000 L/hr" value={form.pumpCapacity ?? ""} onChange={(e) => setForm((f) => ({ ...f, pumpCapacity: e.target.value || null }))} />
               </FormField>
               <FormField label="Tank capacity" full>
-                <Input placeholder="e.g. 10000 L" value={form.tankCapacity ?? ""} onChange={(e) => setForm({ ...form, tankCapacity: e.target.value || null })} />
+                <Input placeholder="e.g. 10000 L" value={form.tankCapacity ?? ""} onChange={(e) => setForm((f) => ({ ...f, tankCapacity: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Treatment" color="sky">
               <FormField label="Treatment method">
-                <Input value={form.waterTreatmentMethod ?? ""} onChange={(e) => setForm({ ...form, waterTreatmentMethod: e.target.value || null })} />
+                <Input value={form.waterTreatmentMethod ?? ""} onChange={(e) => setForm((f) => ({ ...f, waterTreatmentMethod: e.target.value || null }))} />
               </FormField>
               <FormField label="Filtration">
-                <Input value={form.filtrationSystem ?? ""} onChange={(e) => setForm({ ...form, filtrationSystem: e.target.value || null })} />
+                <Input value={form.filtrationSystem ?? ""} onChange={(e) => setForm((f) => ({ ...f, filtrationSystem: e.target.value || null }))} />
               </FormField>
               <FormField label="UV sterilization" full>
                 <div className="flex items-center justify-between rounded border p-2">
                   <span className="text-sm text-slate-700">UV sterilization available</span>
-                  <Switch checked={form.uvSterilizationAvailable ?? false} onCheckedChange={(v) => setForm({ ...form, uvSterilizationAvailable: v })} />
+                  <Switch checked={form.uvSterilizationAvailable ?? false} onCheckedChange={(v) => setForm((f) => ({ ...f, uvSterilizationAvailable: v }))} />
                 </div>
               </FormField>
               <FormField label="Status" full>
-                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
@@ -265,22 +265,22 @@ export default function WaterBoreholesPage() {
 
             <FormSection title="Maintenance" color="amber">
               <FormField label="Maint. frequency (days)" full>
-                <NumberInput min={0} value={form.maintenanceFrequencyDays ?? ""} onChange={(e) => setForm({ ...form, maintenanceFrequencyDays: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.maintenanceFrequencyDays ?? ""} onChange={(e) => setForm((f) => ({ ...f, maintenanceFrequencyDays: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Last maintenance">
-                <Input type="date" max={today} value={form.lastMaintenanceDate ?? ""} onChange={(e) => setForm({ ...form, lastMaintenanceDate: e.target.value || null })} />
+                <Input type="date" max={today} value={form.lastMaintenanceDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, lastMaintenanceDate: e.target.value || null }))} />
               </FormField>
               <FormField label="Next maintenance">
-                <Input type="date" min={today} value={form.nextMaintenanceDate ?? ""} onChange={(e) => setForm({ ...form, nextMaintenanceDate: e.target.value || null })} />
+                <Input type="date" min={today} value={form.nextMaintenanceDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, nextMaintenanceDate: e.target.value || null }))} />
               </FormField>
               <FormField label="Water quality test due date" full>
-                <Input type="date" min={today} value={form.waterQualityTestDueDate ?? ""} onChange={(e) => setForm({ ...form, waterQualityTestDueDate: e.target.value || null })} />
+                <Input type="date" min={today} value={form.waterQualityTestDueDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, waterQualityTestDueDate: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value || null })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value || null }))} />
               </FormField>
             </FormSection>
 

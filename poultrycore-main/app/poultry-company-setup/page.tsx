@@ -175,13 +175,13 @@ export default function PoultryCompanySetupPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2"><Label>Farm / brand name</Label>
-                    <Input value={form.brandName ?? ""} onChange={(e) => setForm({ ...form, brandName: e.target.value })} placeholder="e.g. Gyimah Farm" /></div>
+                    <Input value={form.brandName ?? ""} onChange={(e) => setForm((f) => ({ ...f, brandName: e.target.value }))} placeholder="e.g. Gyimah Farm" /></div>
 
                   <div><Label>Business type *</Label>
                     {(() => {
                       const match = POULTRY_BUSINESS_TYPES.find(o => o.toLowerCase() === (form.businessType ?? "").toLowerCase())
                       return (
-                        <Select value={match ?? "Layers"} onValueChange={(v) => setForm({ ...form, businessType: v })}>
+                        <Select value={match ?? "Layers"} onValueChange={(v) => setForm((f) => ({ ...f, businessType: v }))}>
                           <SelectTrigger><SelectValue placeholder="Pick business type" /></SelectTrigger>
                           <SelectContent>
                             {POULTRY_BUSINESS_TYPES.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
@@ -195,7 +195,7 @@ export default function PoultryCompanySetupPage() {
                     {(() => {
                       const match = POULTRY_HOUSING_SYSTEMS.find(o => o.toLowerCase() === (form.housingSystem ?? "").toLowerCase())
                       return (
-                        <Select value={match ?? "DeepLitter"} onValueChange={(v) => setForm({ ...form, housingSystem: v })}>
+                        <Select value={match ?? "DeepLitter"} onValueChange={(v) => setForm((f) => ({ ...f, housingSystem: v }))}>
                           <SelectTrigger><SelectValue placeholder="Pick housing system" /></SelectTrigger>
                           <SelectContent>
                             {POULTRY_HOUSING_SYSTEMS.map(o => <SelectItem key={o} value={o}>{POULTRY_HOUSING_LABELS[o]}</SelectItem>)}
@@ -206,40 +206,40 @@ export default function PoultryCompanySetupPage() {
                   </div>
 
                   <div className="md:col-span-2"><Label>Farm site address</Label>
-                    <Input value={form.farmSiteAddress ?? ""} onChange={(e) => setForm({ ...form, farmSiteAddress: e.target.value })} /></div>
+                    <Input value={form.farmSiteAddress ?? ""} onChange={(e) => setForm((f) => ({ ...f, farmSiteAddress: e.target.value }))} /></div>
 
                   <div><Label>Main location / town</Label>
-                    <Input value={form.mainLocation ?? ""} onChange={(e) => setForm({ ...form, mainLocation: e.target.value })} /></div>
+                    <Input value={form.mainLocation ?? ""} onChange={(e) => setForm((f) => ({ ...f, mainLocation: e.target.value }))} /></div>
 
                   <div><Label>Owner name</Label>
-                    <Input value={form.ownerName ?? ""} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} /></div>
+                    <Input value={form.ownerName ?? ""} onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))} /></div>
 
                   <div><Label>Phone</Label>
-                    <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} placeholder="+233..." /></div>
+                    <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} placeholder="+233..." /></div>
 
                   <div><Label>Email</Label>
-                    <Input type="email" value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                    <Input type="email" value={form.email ?? ""} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
 
                   <div><Label htmlFor="default-currency">Default currency</Label>
                     <CurrencySelect id="default-currency" value={form.defaultCurrency ?? "GHC"}
-                      onChange={(o) => setForm({ ...form, defaultCurrency: o.code })} /></div>
+                      onChange={(o) => setForm((f) => ({ ...f, defaultCurrency: o.code }))} /></div>
                   <CompanyTimeZoneField />
 
                   <div><Label>Eggs per crate</Label>
                     <NumberInput min={1} value={form.defaultCrateEggCount ?? 30}
-                      onChange={(e) => setForm({ ...form, defaultCrateEggCount: Number(e.target.value) || 30 })} />
+                      onChange={(e) => setForm((f) => ({ ...f, defaultCrateEggCount: Number(e.target.value) || 30 }))} />
                     <p className="mt-1 text-xs text-slate-500">Used to convert crates to eggs when a vehicle is loaded and a driver return is reconciled.</p>
                   </div>
 
                   <div><Label>Total capacity (birds)</Label>
                     <NumberInput min={0} value={form.totalCapacity ?? ""}
-                      onChange={(e) => setForm({ ...form, totalCapacity: e.target.value === "" ? null : Number(e.target.value) })} /></div>
+                      onChange={(e) => setForm((f) => ({ ...f, totalCapacity: e.target.value === "" ? null : Number(e.target.value) }))} /></div>
 
                   <div><Label>Operating hours</Label>
-                    <Input value={form.operatingHours ?? ""} onChange={(e) => setForm({ ...form, operatingHours: e.target.value })} placeholder="e.g. 6:00 AM – 6:00 PM" /></div>
+                    <Input value={form.operatingHours ?? ""} onChange={(e) => setForm((f) => ({ ...f, operatingHours: e.target.value }))} placeholder="e.g. 6:00 AM – 6:00 PM" /></div>
 
                   <div className="md:col-span-2"><Label>Notes</Label>
-                    <Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+                    <Textarea value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></div>
 
                   <div className="md:col-span-2 flex justify-end">
                     <Button onClick={save} disabled={saving}>

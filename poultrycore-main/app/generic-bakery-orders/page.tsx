@@ -105,19 +105,19 @@ function Orders() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit Order" : "New Custom Order"}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-3">
-          <div><Label>Customer Name *</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} /></div>
-          <div><Label>Phone</Label><Input value={form.customerphone} onChange={(e) => setForm({ ...form, customerphone: e.target.value })} /></div>
-          <div className="col-span-2"><Label>Product Description *</Label><Input value={form.productdescription} onChange={(e) => setForm({ ...form, productdescription: e.target.value })} placeholder="e.g. 3-tier wedding cake, red velvet with cream cheese frosting" /></div>
-          <div><Label>Category</Label><Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ORDER_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></div>
-          <div><Label>Unit Price</Label><Input type="number" step="0.01" value={form.unitprice} onChange={(e) => setForm({ ...form, unitprice: e.target.value })} /></div>
-          <div><Label>Deposit</Label><Input type="number" step="0.01" value={form.deposit} onChange={(e) => setForm({ ...form, deposit: e.target.value })} /></div>
-          <div><Label>Delivery Date</Label><Input type="date" value={form.deliverydate} onChange={(e) => setForm({ ...form, deliverydate: e.target.value })} /></div>
-          <div><Label>Delivery Time</Label><Input value={form.deliverytime} onChange={(e) => setForm({ ...form, deliverytime: e.target.value })} placeholder="e.g. 10:00 AM" /></div>
-          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
-          <div className="col-span-2"><Label>Special Instructions</Label><Textarea value={form.specialinstructions} onChange={(e) => setForm({ ...form, specialinstructions: e.target.value })} rows={2} placeholder="Flavours, decorations, allergies..." /></div>
-          <div className="col-span-2"><Label>Delivery Address</Label><Input value={form.deliveryaddress} onChange={(e) => setForm({ ...form, deliveryaddress: e.target.value })} /></div>
-          <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Customer Name *</Label><Input value={form.customername} onChange={(e) => setForm((f) => ({ ...f, customername: e.target.value }))} /></div>
+          <div><Label>Phone</Label><Input value={form.customerphone} onChange={(e) => setForm((f) => ({ ...f, customerphone: e.target.value }))} /></div>
+          <div className="col-span-2"><Label>Product Description *</Label><Input value={form.productdescription} onChange={(e) => setForm((f) => ({ ...f, productdescription: e.target.value }))} placeholder="e.g. 3-tier wedding cake, red velvet with cream cheese frosting" /></div>
+          <div><Label>Category</Label><Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ORDER_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} /></div>
+          <div><Label>Unit Price</Label><Input type="number" step="0.01" value={form.unitprice} onChange={(e) => setForm((f) => ({ ...f, unitprice: e.target.value }))} /></div>
+          <div><Label>Deposit</Label><Input type="number" step="0.01" value={form.deposit} onChange={(e) => setForm((f) => ({ ...f, deposit: e.target.value }))} /></div>
+          <div><Label>Delivery Date</Label><Input type="date" value={form.deliverydate} onChange={(e) => setForm((f) => ({ ...f, deliverydate: e.target.value }))} /></div>
+          <div><Label>Delivery Time</Label><Input value={form.deliverytime} onChange={(e) => setForm((f) => ({ ...f, deliverytime: e.target.value }))} placeholder="e.g. 10:00 AM" /></div>
+          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ORDER_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
+          <div className="col-span-2"><Label>Special Instructions</Label><Textarea value={form.specialinstructions} onChange={(e) => setForm((f) => ({ ...f, specialinstructions: e.target.value }))} rows={2} placeholder="Flavours, decorations, allergies..." /></div>
+          <div className="col-span-2"><Label>Delivery Address</Label><Input value={form.deliveryaddress} onChange={(e) => setForm((f) => ({ ...f, deliveryaddress: e.target.value }))} /></div>
+          <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-amber-600 hover:bg-amber-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create Order"}</Button></DialogFooter>
       </DialogContent></Dialog>

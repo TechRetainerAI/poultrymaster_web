@@ -247,7 +247,7 @@ export default function GenericLossRecordsPage() {
           <DialogHeader><DialogTitle>Record Loss / Damage</DialogTitle></DialogHeader>
           <FormSection title="Loss details" color="red">
             <FormField label="Product *">
-              <Select value={form.genericProductId} onValueChange={(v) => setForm({ ...form, genericProductId: v })}>
+              <Select value={form.genericProductId} onValueChange={(v) => setForm((f) => ({ ...f, genericProductId: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
                 <SelectContent>
                   {products.map((p) => (
@@ -259,7 +259,7 @@ export default function GenericLossRecordsPage() {
               </Select>
             </FormField>
             <FormField label="Loss type *">
-              <Select value={form.lossType} onValueChange={(v) => setForm({ ...form, lossType: v })}>
+              <Select value={form.lossType} onValueChange={(v) => setForm((f) => ({ ...f, lossType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {LOSS_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
@@ -267,16 +267,16 @@ export default function GenericLossRecordsPage() {
               </Select>
             </FormField>
             <FormField label="Quantity lost *">
-              <NumberInput min={0} step="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
+              <NumberInput min={0} step="1" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} />
             </FormField>
             <FormField label="Reason *">
-              <ReasonSelect options={STOCK_ADJUSTMENT_REASONS} value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} placeholder="Select or type a reason" />
+              <ReasonSelect options={STOCK_ADJUSTMENT_REASONS} value={form.reason} onChange={(v) => setForm((f) => ({ ...f, reason: v }))} placeholder="Select or type a reason" />
             </FormField>
             <FormField label="Date">
-              <Input type="date" value={form.lossDate} onChange={(e) => setForm({ ...form, lossDate: e.target.value })} />
+              <Input type="date" value={form.lossDate} onChange={(e) => setForm((f) => ({ ...f, lossDate: e.target.value }))} />
             </FormField>
             <FormField label="Notes">
-              <Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" />
+              <Textarea rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Optional notes" />
             </FormField>
           </FormSection>
           <div className="flex justify-end gap-2">

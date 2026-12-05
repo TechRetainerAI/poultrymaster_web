@@ -377,20 +377,20 @@ export default function HotelGuestsPage() {
               <DialogHeader><DialogTitle>{editing ? "Edit Guest" : "Add Guest"}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Label>First Name *</Label><Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} /></div>
-                  <div><Label>Last Name *</Label><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></div>
+                  <div><Label>First Name *</Label><Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} /></div>
+                  <div><Label>Last Name *</Label><Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} /></div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Label>Phone</Label><Input value={form.phone ?? ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-                  <div><Label>Email</Label><Input value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                  <div><Label>Phone</Label><Input value={form.phone ?? ""} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
+                  <div><Label>Email</Label><Input value={form.email ?? ""} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div><Label>ID Type</Label>
                     <Select value={idTypeSelection || "__none__"} onValueChange={(v) => {
                       const sel = v === "__none__" ? "" : v
                       setIdTypeSelection(sel)
-                      if (sel !== "Other") { setCustomIdType(""); setForm({ ...form, idType: sel }) }
-                      else { setForm({ ...form, idType: customIdType || "" }) }
+                      if (sel !== "Other") { setCustomIdType(""); setForm((f) => ({ ...f, idType: sel })) }
+                      else { setForm((f) => ({ ...f, idType: customIdType || "" })) }
                     }}>
                       <SelectTrigger><SelectValue placeholder="Select ID type" /></SelectTrigger>
                       <SelectContent>
@@ -399,16 +399,16 @@ export default function HotelGuestsPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div><Label>ID Number</Label><Input value={form.idNumber ?? ""} onChange={(e) => setForm({ ...form, idNumber: e.target.value })} /></div>
+                  <div><Label>ID Number</Label><Input value={form.idNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, idNumber: e.target.value }))} /></div>
                 </div>
                 {idTypeSelection === "Other" && (
-                  <div><Label>Specify ID Type *</Label><Input value={customIdType} onChange={(e) => { setCustomIdType(e.target.value); setForm({ ...form, idType: e.target.value }) }} placeholder="e.g. Company Badge, Travel Document" /></div>
+                  <div><Label>Specify ID Type *</Label><Input value={customIdType} onChange={(e) => { setCustomIdType(e.target.value); setForm((f) => ({ ...f, idType: e.target.value })) }} placeholder="e.g. Company Badge, Travel Document" /></div>
                 )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Label>Nationality</Label><Input value={form.nationality ?? ""} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></div>
-                  <div className="flex items-end gap-2"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.isVIP ?? false} onChange={(e) => setForm({ ...form, isVIP: e.target.checked })} className="rounded" /><Star className="h-4 w-4 text-amber-500" /><span className="text-sm">VIP Guest</span></label></div>
+                  <div><Label>Nationality</Label><Input value={form.nationality ?? ""} onChange={(e) => setForm((f) => ({ ...f, nationality: e.target.value }))} /></div>
+                  <div className="flex items-end gap-2"><label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.isVIP ?? false} onChange={(e) => setForm((f) => ({ ...f, isVIP: e.target.checked }))} className="rounded" /><Star className="h-4 w-4 text-amber-500" /><span className="text-sm">VIP Guest</span></label></div>
                 </div>
-                <div><Label>Address</Label><Input value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+                <div><Label>Address</Label><Input value={form.address ?? ""} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} /></div>
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

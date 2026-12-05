@@ -754,7 +754,7 @@ function GenericExpensesPageInner() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
-            <Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} required disabled={saving} />
+            <Input type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} required disabled={saving} />
           </div>
         </div>
       </div>
@@ -763,7 +763,7 @@ function GenericExpensesPageInner() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Category *</Label>
-            <Select value={form.genericExpenseCategoryId} onValueChange={(v) => setForm({ ...form, genericExpenseCategoryId: v })}>
+            <Select value={form.genericExpenseCategoryId} onValueChange={(v) => setForm((f) => ({ ...f, genericExpenseCategoryId: v }))}>
               <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
               <SelectContent>
                 {activeCategories.length === 0 && <SelectItem value="none" disabled>No categories yet (Setup → Expense categories)</SelectItem>}
@@ -773,7 +773,7 @@ function GenericExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={createUnconfirmed.includes("amount")} /></Label>
-            <NumberInput step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            <NumberInput step="0.01" min="0" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
               placeholder="0.00" required disabled={saving || moneyLocked} className="max-w-[200px]" />
             {exceedsThreshold && (
               <div className="text-xs text-amber-700">Exceeds approval threshold of {approvalThreshold!.toFixed(2)} — will require manager approval.</div>
@@ -781,7 +781,7 @@ function GenericExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
-            <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })} disabled={saving || unpaid || moneyLocked}>
+            <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))} disabled={saving || unpaid || moneyLocked}>
               <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
               <SelectContent>
                 {PAY_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
@@ -791,7 +791,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Pay from cash account{unpaid ? "" : " *"}<ReviewMark show={createUnconfirmed.includes("genericCashAccountId")} /></Label>
             <Select value={unpaid ? "none" : (form.genericCashAccountId || "none")} disabled={saving || unpaid || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, genericCashAccountId: v === "none" ? "" : v })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, genericCashAccountId: v === "none" ? "" : v }))}>
               <SelectTrigger><SelectValue placeholder="Select cash account" /></SelectTrigger>
               <SelectContent>
                 {unpaid && <SelectItem value="none">None (no cash movement)</SelectItem>}
@@ -815,7 +815,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Supplier / Paid To</Label>
             <Select value={form.genericSupplierId || "none"} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, genericSupplierId: v === "none" ? "" : v })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, genericSupplierId: v === "none" ? "" : v }))}>
               <SelectTrigger><SelectValue placeholder="Not linked to a supplier" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not linked to a supplier</SelectItem>
@@ -826,7 +826,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Status *<ReviewMark show={createUnconfirmed.includes("paymentStatus")} /></Label>
             <Select value={form.paymentStatus} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, paymentStatus: v as PayStatus })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, paymentStatus: v as PayStatus }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {SELECTABLE_PAYMENT_STATUSES.map((st) => <SelectItem key={st} value={st}>{PAYMENT_STATUS_LABELS[st]}</SelectItem>)}
@@ -837,13 +837,13 @@ function GenericExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Amount Paid {form.paymentStatus === "PartiallyPaid" ? "*" : ""}</Label>
             <NumberInput step="0.01" min="0"
               value={form.paymentStatus === "PartiallyPaid" ? form.amountPaid : (form.paymentStatus === "Paid" ? form.amount : "0")}
-              onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
+              onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
               placeholder="0.00" disabled={saving || moneyLocked || form.paymentStatus !== "PartiallyPaid"} className="max-w-[200px]" />
             <div className="text-xs text-slate-500">Balance: {formatCurrency(Math.max(amountNum - amountPaidNow, 0))}</div>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Due Date</Label>
-            <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
               disabled={saving || form.paymentStatus === "Paid"} />
             <div className="text-xs text-slate-500">Overrides the supplier&apos;s payment terms.</div>
           </div>
@@ -882,9 +882,9 @@ function GenericExpensesPageInner() {
         <div className="p-4 bg-white space-y-4">
           {!editing ? (
             <AddExpenseDescription value={form.description} options={usedDescriptions} disabled={saving}
-              onChange={(description) => setForm({ ...form, description })} />
+              onChange={(description) => setForm((f) => ({ ...f, description }))} />
           ) : (
-            <Textarea value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })}
+            <Textarea value={form.description} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Enter expense description..." rows={3} required disabled={saving} />
           )}
           <ExpenseReceiptField

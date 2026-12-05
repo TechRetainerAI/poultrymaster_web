@@ -79,24 +79,24 @@ export default function HotelCommunicationsPage() {
 
         <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Log Guest Communication</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div><Label>Guest *</Label><Select value={form.hotelGuestId ? String(form.hotelGuestId) : undefined} onValueChange={(v) => setForm({ ...form, hotelGuestId: Number(v) })}><SelectTrigger><SelectValue placeholder="Select guest" /></SelectTrigger><SelectContent>{guests.map((g: any) => <SelectItem key={g.hotelGuestId} value={String(g.hotelGuestId)}>{g.firstName} {g.lastName}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><Label>Type</Label><Select value={form.commType} onValueChange={(v) => setForm({ ...form, commType: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{COMM_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Priority</Label><Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PRIORITIES.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select></div></div>
+            <div><Label>Guest *</Label><Select value={form.hotelGuestId ? String(form.hotelGuestId) : undefined} onValueChange={(v) => setForm((f) => ({ ...f, hotelGuestId: Number(v) }))}><SelectTrigger><SelectValue placeholder="Select guest" /></SelectTrigger><SelectContent>{guests.map((g: any) => <SelectItem key={g.hotelGuestId} value={String(g.hotelGuestId)}>{g.firstName} {g.lastName}</SelectItem>)}</SelectContent></Select></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><Label>Type</Label><Select value={form.commType} onValueChange={(v) => setForm((f) => ({ ...f, commType: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{COMM_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label>Priority</Label><Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PRIORITIES.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select></div></div>
             <div><Label>Subject</Label>
               <HotelOtherSelect
                 ref={commSubjectOther}
                 listKey="CommSubject"
                 baseOptions={commSubjects.map((s) => s.description)}
                 value={form.subject}
-                onChange={(v) => setForm({ ...form, subject: v ?? "" })}
+                onChange={(v) => setForm((f) => ({ ...f, subject: v ?? "" }))}
                 placeholder="Select subject"
                 includeNone
                 otherLabel="Other (type subject)"
               />
             </div>
-            <div><Label>Message *</Label><Textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} rows={3} /></div>
+            <div><Label>Message *</Label><Textarea value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} rows={3} /></div>
             <div><Label>Assigned To</Label>
-              <Select value={form.assignedTo || "__none__"} onValueChange={(v) => setForm({ ...form, assignedTo: v === "__none__" ? "" : v })}>
+              <Select value={form.assignedTo || "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, assignedTo: v === "__none__" ? "" : v }))}>
                 <SelectTrigger><SelectValue placeholder="Select staff" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">Unassigned</SelectItem>

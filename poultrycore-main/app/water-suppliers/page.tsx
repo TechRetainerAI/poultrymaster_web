@@ -240,10 +240,10 @@ export default function WaterSuppliersPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Supplier name *" full>
-                <Input value={form.supplierName} onChange={(e) => setForm({ ...form, supplierName: e.target.value })} />
+                <Input value={form.supplierName} onChange={(e) => setForm((f) => ({ ...f, supplierName: e.target.value }))} />
               </FormField>
               <FormField label="Supplier type">
-                <Select value={form.supplierType ?? "Other"} onValueChange={(v) => setForm({ ...form, supplierType: v })}>
+                <Select value={form.supplierType ?? "Other"} onValueChange={(v) => setForm((f) => ({ ...f, supplierType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {WATER_SUPPLIER_TYPES.map((t) => (<SelectItem key={t} value={t}>{t}</SelectItem>))}
@@ -251,7 +251,7 @@ export default function WaterSuppliersPage() {
                 </Select>
               </FormField>
               <FormField label="Active">
-                <Select value={form.isActive ? "yes" : "no"} onValueChange={(v) => setForm({ ...form, isActive: v === "yes" })}>
+                <Select value={form.isActive ? "yes" : "no"} onValueChange={(v) => setForm((f) => ({ ...f, isActive: v === "yes" }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="yes">Active</SelectItem>
@@ -263,22 +263,22 @@ export default function WaterSuppliersPage() {
 
             <FormSection title="Contact" color="green">
               <FormField label="Contact person">
-                <Input value={form.contactPerson ?? ""} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} />
+                <Input value={form.contactPerson ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))} />
               </FormField>
               <FormField label="Phone">
-                <Input value={form.phone ?? ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <Input value={form.phone ?? ""} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
               </FormField>
               <FormField label="Email">
-                <Input type="email" value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                <Input type="email" value={form.email ?? ""} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
               </FormField>
               <FormField label="Address" full>
-                <Input value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                <Input value={form.address ?? ""} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

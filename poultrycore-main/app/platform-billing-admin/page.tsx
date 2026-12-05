@@ -343,16 +343,16 @@ function PriceBooks({ cfg, act }: { cfg: Record<string, any[]>; act: any }) {
           {(["marketCode", "tierCode", "profileCode"] as const).map((k) => (
             <div key={k}>
               <p className="mb-1 text-xs text-slate-500">{k === "profileCode" ? "profile (empty = any)" : k}</p>
-              <Input className="h-8 w-36" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              <Input className="h-8 w-36" value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
             </div>
           ))}
           <div>
             <p className="mb-1 text-xs text-slate-500">monthly</p>
-            <Input className="h-8 w-28" value={form.monthlyPrice} onChange={(e) => setForm({ ...form, monthlyPrice: e.target.value })} />
+            <Input className="h-8 w-28" value={form.monthlyPrice} onChange={(e) => setForm((f) => ({ ...f, monthlyPrice: e.target.value }))} />
           </div>
           <div>
             <p className="mb-1 text-xs text-slate-500">annual (explicit, spec 9{suggested ? ` — suggestion: ${suggested}` : ""})</p>
-            <Input className="h-8 w-28" placeholder="never auto ×12" value={form.annualPrice} onChange={(e) => setForm({ ...form, annualPrice: e.target.value })} />
+            <Input className="h-8 w-28" placeholder="never auto ×12" value={form.annualPrice} onChange={(e) => setForm((f) => ({ ...f, annualPrice: e.target.value }))} />
           </div>
           <Button size="sm" onClick={async () => {
             const r = await adminPostPrice({

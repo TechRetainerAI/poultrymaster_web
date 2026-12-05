@@ -86,15 +86,15 @@ function Promos() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Promotion" : "New Promotion"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Name *</Label><Input value={form.promotionname} onChange={(e) => setForm({ ...form, promotionname: e.target.value })} placeholder="e.g. Weekend Special, Buy 2 Get 1" /></div>
-          <div><Label>Type</Label><Select value={form.promotiontype} onValueChange={(v) => setForm({ ...form, promotiontype: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROMO_TYPES.map((t) => <SelectItem key={t} value={t}>{PROMO_LABELS[t]}</SelectItem>)}</SelectContent></Select></div>
-          {(form.promotiontype === "PercentOff") && <div><Label>Discount %</Label><Input type="number" step="0.01" value={form.discountpercent} onChange={(e) => setForm({ ...form, discountpercent: e.target.value })} /></div>}
-          {(form.promotiontype === "FixedDiscount" || form.promotiontype === "BundleDeal") && <div><Label>Discount Amount</Label><Input type="number" step="0.01" value={form.discountamount} onChange={(e) => setForm({ ...form, discountamount: e.target.value })} /></div>}
-          {form.promotiontype === "BuyXGetY" && <><div><Label>Buy Quantity</Label><Input type="number" value={form.buyquantity} onChange={(e) => setForm({ ...form, buyquantity: e.target.value })} /></div><div><Label>Get Free</Label><Input type="number" value={form.getquantity} onChange={(e) => setForm({ ...form, getquantity: e.target.value })} /></div></>}
-          <div><Label>Category (optional)</Label><Input value={form.categoryname} onChange={(e) => setForm({ ...form, categoryname: e.target.value })} placeholder="e.g. Beverages, Dairy" /></div>
-          <div><Label>Start Date</Label><Input type="date" value={form.startdate} onChange={(e) => setForm({ ...form, startdate: e.target.value })} /></div>
-          <div><Label>End Date</Label><Input type="date" value={form.enddate} onChange={(e) => setForm({ ...form, enddate: e.target.value })} /></div>
-          <div className="flex items-center gap-2"><input type="checkbox" checked={form.isactive} onChange={(e) => setForm({ ...form, isactive: e.target.checked })} id="isactive" /><Label htmlFor="isactive">Active</Label></div>
+          <div><Label>Name *</Label><Input value={form.promotionname} onChange={(e) => setForm((f) => ({ ...f, promotionname: e.target.value }))} placeholder="e.g. Weekend Special, Buy 2 Get 1" /></div>
+          <div><Label>Type</Label><Select value={form.promotiontype} onValueChange={(v) => setForm((f) => ({ ...f, promotiontype: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PROMO_TYPES.map((t) => <SelectItem key={t} value={t}>{PROMO_LABELS[t]}</SelectItem>)}</SelectContent></Select></div>
+          {(form.promotiontype === "PercentOff") && <div><Label>Discount %</Label><Input type="number" step="0.01" value={form.discountpercent} onChange={(e) => setForm((f) => ({ ...f, discountpercent: e.target.value }))} /></div>}
+          {(form.promotiontype === "FixedDiscount" || form.promotiontype === "BundleDeal") && <div><Label>Discount Amount</Label><Input type="number" step="0.01" value={form.discountamount} onChange={(e) => setForm((f) => ({ ...f, discountamount: e.target.value }))} /></div>}
+          {form.promotiontype === "BuyXGetY" && <><div><Label>Buy Quantity</Label><Input type="number" value={form.buyquantity} onChange={(e) => setForm((f) => ({ ...f, buyquantity: e.target.value }))} /></div><div><Label>Get Free</Label><Input type="number" value={form.getquantity} onChange={(e) => setForm((f) => ({ ...f, getquantity: e.target.value }))} /></div></>}
+          <div><Label>Category (optional)</Label><Input value={form.categoryname} onChange={(e) => setForm((f) => ({ ...f, categoryname: e.target.value }))} placeholder="e.g. Beverages, Dairy" /></div>
+          <div><Label>Start Date</Label><Input type="date" value={form.startdate} onChange={(e) => setForm((f) => ({ ...f, startdate: e.target.value }))} /></div>
+          <div><Label>End Date</Label><Input type="date" value={form.enddate} onChange={(e) => setForm((f) => ({ ...f, enddate: e.target.value }))} /></div>
+          <div className="flex items-center gap-2"><input type="checkbox" checked={form.isactive} onChange={(e) => setForm((f) => ({ ...f, isactive: e.target.checked }))} id="isactive" /><Label htmlFor="isactive">Active</Label></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-green-600 hover:bg-green-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create"}</Button></DialogFooter>
       </DialogContent></Dialog>

@@ -204,10 +204,10 @@ export default function HotelCustomersPage() {
               <div className="space-y-4">
                 <FormSection title="Basic Info">
                   <FormField label="Customer Name *">
-                    <Input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} />
+                    <Input value={form.customerName} onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value }))} />
                   </FormField>
                   <FormField label="Customer Type">
-                    <Select value={form.customerType} onValueChange={(v) => setForm({ ...form, customerType: v })}>
+                    <Select value={form.customerType} onValueChange={(v) => setForm((f) => ({ ...f, customerType: v }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {CUSTOMER_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
@@ -215,38 +215,38 @@ export default function HotelCustomersPage() {
                     </Select>
                   </FormField>
                   <FormField label="Phone">
-                    <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                    <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
                   </FormField>
                   <FormField label="Email">
-                    <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                    <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
                   </FormField>
                 </FormSection>
 
                 <FormSection title="Address">
                   <FormField label="Address">
-                    <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                    <Input value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
                   </FormField>
                   <FormField label="City">
-                    <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                    <Input value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
                   </FormField>
                 </FormSection>
 
                 <FormSection title="Terms">
                   <FormField label="Payment Terms (Days)">
-                    <Input type="number" value={form.paymentTermDays} onChange={(e) => setForm({ ...form, paymentTermDays: Number(e.target.value) })} />
+                    <Input type="number" value={form.paymentTermDays} onChange={(e) => setForm((f) => ({ ...f, paymentTermDays: Number(e.target.value) }))} />
                   </FormField>
                   <FormField label="Credit Limit">
-                    <Input type="number" step="0.01" value={form.creditLimit} onChange={(e) => setForm({ ...form, creditLimit: Number(e.target.value) })} />
+                    <Input type="number" step="0.01" value={form.creditLimit} onChange={(e) => setForm((f) => ({ ...f, creditLimit: Number(e.target.value) }))} />
                   </FormField>
                   {!editing && (
                     <FormField label="Opening Balance">
-                      <Input type="number" step="0.01" value={form.openingBalance} onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) })} />
+                      <Input type="number" step="0.01" value={form.openingBalance} onChange={(e) => setForm((f) => ({ ...f, openingBalance: Number(e.target.value) }))} />
                     </FormField>
                   )}
                 </FormSection>
 
                 <FormField label="Notes">
-                  <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                  <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                 </FormField>
               </div>
               <DialogFooter>

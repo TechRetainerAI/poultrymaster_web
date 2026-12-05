@@ -323,11 +323,11 @@ export default function RestaurantEventsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Event Name <span className="text-rose-500">*</span></Label>
-                <Input className="h-10" placeholder="e.g. Smith Wedding Reception" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <Input className="h-10" placeholder="e.g. Smith Wedding Reception" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Type</Label>
-                <Select value={form.eventType} onValueChange={(v) => setForm({ ...form, eventType: v })}>
+                <Select value={form.eventType} onValueChange={(v) => setForm((f) => ({ ...f, eventType: v }))}>
                   <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {EVENT_TYPES.map((t) => (
@@ -338,43 +338,43 @@ export default function RestaurantEventsPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Date <span className="text-rose-500">*</span></Label>
-                <Input type="date" className="h-10" value={form.eventDate} onChange={(e) => setForm({ ...form, eventDate: e.target.value })} />
+                <Input type="date" className="h-10" value={form.eventDate} onChange={(e) => setForm((f) => ({ ...f, eventDate: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Guest Count</Label>
-                <Input type="number" min={1} className="h-10" value={form.guestCount} onChange={(e) => setForm({ ...form, guestCount: parseInt(e.target.value) || 0 })} />
+                <Input type="number" min={1} className="h-10" value={form.guestCount} onChange={(e) => setForm((f) => ({ ...f, guestCount: parseInt(e.target.value) || 0 }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Start Time</Label>
-                <Input type="time" className="h-10" value={form.startTime ?? ""} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+                <Input type="time" className="h-10" value={form.startTime ?? ""} onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>End Time</Label>
-                <Input type="time" className="h-10" value={form.endTime ?? ""} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+                <Input type="time" className="h-10" value={form.endTime ?? ""} onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Contact Name</Label>
-                <Input className="h-10" value={form.contactName ?? ""} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
+                <Input className="h-10" value={form.contactName ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Contact Phone</Label>
-                <Input className="h-10" value={form.contactPhone ?? ""} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} />
+                <Input className="h-10" value={form.contactPhone ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))} />
               </div>
               <div className="col-span-1 sm:col-span-2 space-y-1.5">
                 <Label>Contact Email</Label>
-                <Input type="email" className="h-10" placeholder="email@example.com" value={form.contactEmail ?? ""} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+                <Input type="email" className="h-10" placeholder="email@example.com" value={form.contactEmail ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
                 <Label>Price per Head ($)</Label>
-                <Input type="number" step="0.01" min={0} className="h-10" value={form.pricePerHead ?? ""} onChange={(e) => { const v = parseFloat(e.target.value); setForm({ ...form, pricePerHead: Number.isNaN(v) ? undefined : v }) }} />
+                <Input type="number" step="0.01" min={0} className="h-10" value={form.pricePerHead ?? ""} onChange={(e) => { const v = parseFloat(e.target.value); setForm((f) => ({ ...f, pricePerHead: Number.isNaN(v) ? undefined : v })) }} />
               </div>
               <div className="space-y-1.5">
                 <Label>Deposit Amount ($)</Label>
-                <Input type="number" step="0.01" min={0} className="h-10" value={form.depositAmount ?? ""} onChange={(e) => { const v = parseFloat(e.target.value); setForm({ ...form, depositAmount: Number.isNaN(v) ? undefined : v }) }} />
+                <Input type="number" step="0.01" min={0} className="h-10" value={form.depositAmount ?? ""} onChange={(e) => { const v = parseFloat(e.target.value); setForm((f) => ({ ...f, depositAmount: Number.isNaN(v) ? undefined : v })) }} />
               </div>
               <div className="col-span-1 sm:col-span-2 space-y-1.5">
                 <Label>Venue</Label>
-                <Select value={form.venue ?? "InHouse"} onValueChange={(v) => setForm({ ...form, venue: v })}>
+                <Select value={form.venue ?? "InHouse"} onValueChange={(v) => setForm((f) => ({ ...f, venue: v }))}>
                   <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="InHouse">In-House</SelectItem>
@@ -385,11 +385,11 @@ export default function RestaurantEventsPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Special Requests</Label>
-              <Textarea placeholder="Menu preferences, decorations, AV needs..." className="min-h-[60px]" value={form.specialRequests ?? ""} onChange={(e) => setForm({ ...form, specialRequests: e.target.value })} />
+              <Textarea placeholder="Menu preferences, decorations, AV needs..." className="min-h-[60px]" value={form.specialRequests ?? ""} onChange={(e) => setForm((f) => ({ ...f, specialRequests: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <Label>Dietary Notes</Label>
-              <Textarea placeholder="Allergies, vegetarian count, halal requirements..." className="min-h-[60px]" value={form.dietaryNotes ?? ""} onChange={(e) => setForm({ ...form, dietaryNotes: e.target.value })} />
+              <Textarea placeholder="Allergies, vegetarian count, halal requirements..." className="min-h-[60px]" value={form.dietaryNotes ?? ""} onChange={(e) => setForm((f) => ({ ...f, dietaryNotes: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>

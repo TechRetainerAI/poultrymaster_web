@@ -455,17 +455,17 @@ export default function GenericCashPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Name *" full>
-                <Input value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} />
+                <Input value={form.accountName} onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value }))} />
               </FormField>
               <FormField label="Type" full={!!editId}>
-                <Select value={form.accountType} onValueChange={(v) => setForm({ ...form, accountType: v })}>
+                <Select value={form.accountType} onValueChange={(v) => setForm((f) => ({ ...f, accountType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{ACCOUNT_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               {!editId && (
                 <FormField label="Opening balance">
-                  <NumberInput step="0.01" value={form.openingBalance} onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) || 0 })} />
+                  <NumberInput step="0.01" value={form.openingBalance} onChange={(e) => setForm((f) => ({ ...f, openingBalance: Number(e.target.value) || 0 }))} />
                 </FormField>
               )}
             </FormSection>
@@ -474,14 +474,14 @@ export default function GenericCashPage() {
               <FormField label="Allow negative balance">
                 <div className="flex items-center justify-between rounded border p-2">
                   <span className="text-sm text-slate-700">Allow this account to go below zero</span>
-                  <Switch checked={form.allowNegativeBalance} onCheckedChange={(v) => setForm({ ...form, allowNegativeBalance: v })} />
+                  <Switch checked={form.allowNegativeBalance} onCheckedChange={(v) => setForm((f) => ({ ...f, allowNegativeBalance: v }))} />
                 </div>
               </FormField>
               {editId && (
                 <FormField label="Active">
                   <div className="flex items-center justify-between rounded border p-2">
                     <span className="text-sm text-slate-700">Active</span>
-                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
                   </div>
                 </FormField>
               )}
@@ -489,7 +489,7 @@ export default function GenericCashPage() {
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

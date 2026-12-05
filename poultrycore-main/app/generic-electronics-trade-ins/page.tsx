@@ -227,32 +227,32 @@ function TradeIns() {
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? "Edit Trade-in" : "New Trade-in"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2"><Label>Device Name *</Label><Input value={form.devicename} onChange={(e) => setForm({ ...form, devicename: e.target.value })} placeholder="e.g. iPhone 13 Pro" /></div>
-            <div><Label>Brand</Label><Input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></div>
-            <div><Label>Model</Label><Input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div>
-            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm({ ...form, imei: e.target.value })} maxLength={20} /></div>
-            <div><Label>Serial Number</Label><Input value={form.serialnumber} onChange={(e) => setForm({ ...form, serialnumber: e.target.value })} /></div>
-            <div><Label>Storage</Label><Input value={form.storage} onChange={(e) => setForm({ ...form, storage: e.target.value })} placeholder="e.g. 128GB" /></div>
+            <div className="col-span-2"><Label>Device Name *</Label><Input value={form.devicename} onChange={(e) => setForm((f) => ({ ...f, devicename: e.target.value }))} placeholder="e.g. iPhone 13 Pro" /></div>
+            <div><Label>Brand</Label><Input value={form.brand} onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))} /></div>
+            <div><Label>Model</Label><Input value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} /></div>
+            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm((f) => ({ ...f, imei: e.target.value }))} maxLength={20} /></div>
+            <div><Label>Serial Number</Label><Input value={form.serialnumber} onChange={(e) => setForm((f) => ({ ...f, serialnumber: e.target.value }))} /></div>
+            <div><Label>Storage</Label><Input value={form.storage} onChange={(e) => setForm((f) => ({ ...f, storage: e.target.value }))} placeholder="e.g. 128GB" /></div>
             <div>
               <Label>Condition Grade</Label>
-              <Select value={form.conditiongrade} onValueChange={(v) => setForm({ ...form, conditiongrade: v as TradeInGrade })}>
+              <Select value={form.conditiongrade} onValueChange={(v) => setForm((f) => ({ ...f, conditiongrade: v as TradeInGrade }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{GRADES.map((g) => <SelectItem key={g} value={g}>{GRADE_LABELS[g]}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="col-span-2"><Label>Condition Notes</Label><Textarea value={form.conditionnotes} onChange={(e) => setForm({ ...form, conditionnotes: e.target.value })} placeholder="Screen scratches, battery health, etc." rows={2} /></div>
-            <div><Label>Customer Name</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} /></div>
-            <div><Label>Customer Phone</Label><Input value={form.customerphone} onChange={(e) => setForm({ ...form, customerphone: e.target.value })} /></div>
-            <div><Label>Offered Price</Label><Input type="number" step="0.01" value={form.offeredprice} onChange={(e) => setForm({ ...form, offeredprice: e.target.value })} /></div>
-            <div><Label>Resale Price</Label><Input type="number" step="0.01" value={form.resaleprice} onChange={(e) => setForm({ ...form, resaleprice: e.target.value })} /></div>
+            <div className="col-span-2"><Label>Condition Notes</Label><Textarea value={form.conditionnotes} onChange={(e) => setForm((f) => ({ ...f, conditionnotes: e.target.value }))} placeholder="Screen scratches, battery health, etc." rows={2} /></div>
+            <div><Label>Customer Name</Label><Input value={form.customername} onChange={(e) => setForm((f) => ({ ...f, customername: e.target.value }))} /></div>
+            <div><Label>Customer Phone</Label><Input value={form.customerphone} onChange={(e) => setForm((f) => ({ ...f, customerphone: e.target.value }))} /></div>
+            <div><Label>Offered Price</Label><Input type="number" step="0.01" value={form.offeredprice} onChange={(e) => setForm((f) => ({ ...f, offeredprice: e.target.value }))} /></div>
+            <div><Label>Resale Price</Label><Input type="number" step="0.01" value={form.resaleprice} onChange={(e) => setForm((f) => ({ ...f, resaleprice: e.target.value }))} /></div>
             <div>
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as TradeInStatus })}>
+              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as TradeInStatus }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+            <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

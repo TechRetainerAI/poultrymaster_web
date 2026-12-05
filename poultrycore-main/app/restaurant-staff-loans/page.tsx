@@ -470,40 +470,40 @@ function StaffLoansInner() {
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1 sm:col-span-2"><Label>Staff member *</Label>
-            <Select value={form.restaurantStaffId} onValueChange={(v) => setForm({ ...form, restaurantStaffId: v })} disabled={!!editing}>
+            <Select value={form.restaurantStaffId} onValueChange={(v) => setForm((f) => ({ ...f, restaurantStaffId: v }))} disabled={!!editing}>
               <SelectTrigger><SelectValue placeholder="Choose staff" /></SelectTrigger>
               <SelectContent>{(editing ? staff : activeStaff).map((s) => <SelectItem key={s.restaurantStaffId} value={String(s.restaurantStaffId)}>{staffName(s)} — {s.role}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="space-y-1"><Label>Type</Label>
-            <Select value={form.loanType} onValueChange={(v) => setForm({ ...form, loanType: v })} disabled={locked}>
+            <Select value={form.loanType} onValueChange={(v) => setForm((f) => ({ ...f, loanType: v }))} disabled={locked}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{STAFF_LOAN_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><Label>Amount given *</Label><Input type="number" min="0" step="0.01" value={form.principal} disabled={locked} onChange={(e) => setForm({ ...form, principal: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Interest (flat amount)</Label><Input type="number" min="0" step="0.01" value={form.interest} disabled={locked} onChange={(e) => setForm({ ...form, interest: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Amount given *</Label><Input type="number" min="0" step="0.01" value={form.principal} disabled={locked} onChange={(e) => setForm((f) => ({ ...f, principal: e.target.value }))} /></div>
+          <div className="space-y-1"><Label>Interest (flat amount)</Label><Input type="number" min="0" step="0.01" value={form.interest} disabled={locked} onChange={(e) => setForm((f) => ({ ...f, interest: e.target.value }))} /></div>
           <div className="space-y-1"><Label>Total to repay</Label><div className="h-10 flex items-center font-semibold tabular-nums">{fmt(total)}</div></div>
           <div className="space-y-1"><Label>Repayment method</Label>
-            <Select value={form.method} onValueChange={(v) => setForm({ ...form, method: v })}>
+            <Select value={form.method} onValueChange={(v) => setForm((f) => ({ ...f, method: v }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{STAFF_LOAN_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><Label>Deduct per payroll{byPayroll ? " *" : ""}</Label><Input type="number" min="0" step="0.01" value={form.perPayroll} onChange={(e) => setForm({ ...form, perPayroll: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Expected to finish</Label><Input type="date" value={form.expectedEnd} onChange={(e) => setForm({ ...form, expectedEnd: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Reference</Label><Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></div>
+          <div className="space-y-1"><Label>Deduct per payroll{byPayroll ? " *" : ""}</Label><Input type="number" min="0" step="0.01" value={form.perPayroll} onChange={(e) => setForm((f) => ({ ...f, perPayroll: e.target.value }))} /></div>
+          <div className="space-y-1"><Label>Expected to finish</Label><Input type="date" value={form.expectedEnd} onChange={(e) => setForm((f) => ({ ...f, expectedEnd: e.target.value }))} /></div>
+          <div className="space-y-1"><Label>Reference</Label><Input value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} /></div>
           {periods > 0 && <p className="text-xs text-gray-500 sm:col-span-2">Cleared in about {periods} payroll run{periods === 1 ? "" : "s"}. Payroll will suggest this deduction automatically.</p>}
-          <div className="space-y-1 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+          <div className="space-y-1 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></div>
           {!editing && (
             <div className="sm:col-span-2 rounded-lg border p-3 space-y-3">
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={form.disburseNow} onChange={(e) => setForm({ ...form, disburseNow: e.target.checked })} /> Pay the money out now
+                <input type="checkbox" checked={form.disburseNow} onChange={(e) => setForm((f) => ({ ...f, disburseNow: e.target.checked }))} /> Pay the money out now
               </label>
               {form.disburseNow ? (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1"><Label>Paid from</Label>{accountSelect(form.cashAccountId, (v) => setForm({ ...form, cashAccountId: v }), "Main Cash Box (default)")}</div>
-                  <div className="space-y-1"><Label>Date paid</Label><Input type="date" max={todayIso()} value={form.disbursementDate} onChange={(e) => setForm({ ...form, disbursementDate: e.target.value })} /></div>
+                  <div className="space-y-1"><Label>Paid from</Label>{accountSelect(form.cashAccountId, (v) => setForm((f) => ({ ...f, cashAccountId: v })), "Main Cash Box (default)")}</div>
+                  <div className="space-y-1"><Label>Date paid</Label><Input type="date" max={todayIso()} value={form.disbursementDate} onChange={(e) => setForm((f) => ({ ...f, disbursementDate: e.target.value }))} /></div>
                 </div>
               ) : <p className="text-xs text-gray-500">Saved as a draft; nothing moves until you pay it out.</p>}
             </div>

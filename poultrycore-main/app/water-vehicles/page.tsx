@@ -209,28 +209,28 @@ export default function WaterVehiclesPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Vehicle name *" full>
-                <Input value={form.vehicleName} onChange={(e) => setForm({ ...form, vehicleName: e.target.value })} placeholder="e.g. Truck 1" />
+                <Input value={form.vehicleName} onChange={(e) => setForm((f) => ({ ...f, vehicleName: e.target.value }))} placeholder="e.g. Truck 1" />
               </FormField>
               <FormField label="Type">
-                <Select value={form.vehicleType} onValueChange={(v) => setForm({ ...form, vehicleType: v })}>
+                <Select value={form.vehicleType} onValueChange={(v) => setForm((f) => ({ ...f, vehicleType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               <FormField label="Registration #">
-                <Input value={form.registrationNumber ?? ""} onChange={(e) => setForm({ ...form, registrationNumber: e.target.value || null })} />
+                <Input value={form.registrationNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, registrationNumber: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Details" color="blue">
               <FormField label="Capacity (bags)">
-                <NumberInput min={0} value={form.capacityBags ?? ""} onChange={(e) => setForm({ ...form, capacityBags: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.capacityBags ?? ""} onChange={(e) => setForm((f) => ({ ...f, capacityBags: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Fuel type">
-                <Input value={form.fuelType ?? ""} onChange={(e) => setForm({ ...form, fuelType: e.target.value || null })} placeholder="Petrol / Diesel" />
+                <Input value={form.fuelType ?? ""} onChange={(e) => setForm((f) => ({ ...f, fuelType: e.target.value || null }))} placeholder="Petrol / Diesel" />
               </FormField>
               <FormField label="Status" full>
-                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
@@ -239,7 +239,7 @@ export default function WaterVehiclesPage() {
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value || null })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value || null }))} />
               </FormField>
             </FormSection>
 

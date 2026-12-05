@@ -173,7 +173,7 @@ export default function WaterCompanySetupPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2"><Label>Brand name</Label>
-                    <Input value={form.brandName ?? ""} onChange={(e) => setForm({ ...form, brandName: e.target.value })} placeholder="e.g. ProfOwusu Pure Water" /></div>
+                    <Input value={form.brandName ?? ""} onChange={(e) => setForm((f) => ({ ...f, brandName: e.target.value }))} placeholder="e.g. ProfOwusu Pure Water" /></div>
 
                   {/* James (2026-05-30): "Business type Sachet or Bottle or Both
                       but in dropdown isn't part". Likely cause: when the loaded
@@ -189,7 +189,7 @@ export default function WaterCompanySetupPage() {
                       const match = allowed.find(o => o.toLowerCase() === (form.businessType ?? "").toLowerCase())
                       const value = match ?? "Sachet"
                       return (
-                        <Select value={value} onValueChange={(v) => setForm({ ...form, businessType: v })}>
+                        <Select value={value} onValueChange={(v) => setForm((f) => ({ ...f, businessType: v }))}>
                           <SelectTrigger><SelectValue placeholder="Pick business type" /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="Sachet">Sachet</SelectItem>
@@ -207,7 +207,7 @@ export default function WaterCompanySetupPage() {
                       const match = allowed.find(o => o.toLowerCase() === (form.waterSourceType ?? "").toLowerCase())
                       const value = match ?? "Borehole"
                       return (
-                        <Select value={value} onValueChange={(v) => setForm({ ...form, waterSourceType: v })}>
+                        <Select value={value} onValueChange={(v) => setForm((f) => ({ ...f, waterSourceType: v }))}>
                           <SelectTrigger><SelectValue placeholder="Pick water source" /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="Borehole">Borehole</SelectItem>
@@ -221,27 +221,27 @@ export default function WaterCompanySetupPage() {
                   </div>
 
                   <div className="md:col-span-2"><Label>Production site address</Label>
-                    <Input value={form.productionSiteAddress ?? ""} onChange={(e) => setForm({ ...form, productionSiteAddress: e.target.value })} /></div>
+                    <Input value={form.productionSiteAddress ?? ""} onChange={(e) => setForm((f) => ({ ...f, productionSiteAddress: e.target.value }))} /></div>
 
                   <div><Label>Main location / town</Label>
-                    <Input value={form.mainLocation ?? ""} onChange={(e) => setForm({ ...form, mainLocation: e.target.value })} /></div>
+                    <Input value={form.mainLocation ?? ""} onChange={(e) => setForm((f) => ({ ...f, mainLocation: e.target.value }))} /></div>
 
                   <div><Label>Owner name</Label>
-                    <Input value={form.ownerName ?? ""} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} /></div>
+                    <Input value={form.ownerName ?? ""} onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))} /></div>
 
                   <div><Label>Phone</Label>
-                    <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} placeholder="+233..." /></div>
+                    <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} placeholder="+233..." /></div>
 
                   <div><Label htmlFor="default-currency">Default currency</Label>
                     <CurrencySelect id="default-currency" value={form.defaultCurrency ?? "GHC"}
-                      onChange={(o) => setForm({ ...form, defaultCurrency: o.code })} /></div>
+                      onChange={(o) => setForm((f) => ({ ...f, defaultCurrency: o.code }))} /></div>
                   <CompanyTimeZoneField />
 
                   <div><Label>Sachets per bag</Label>
-                    <NumberInput min={1} value={form.defaultBagSachetCount ?? 30} onChange={(e) => setForm({ ...form, defaultBagSachetCount: Number(e.target.value) || 30 })} /></div>
+                    <NumberInput min={1} value={form.defaultBagSachetCount ?? 30} onChange={(e) => setForm((f) => ({ ...f, defaultBagSachetCount: Number(e.target.value) || 30 }))} /></div>
 
                   <div className="md:col-span-2"><Label>Notes</Label>
-                    <Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+                    <Textarea value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></div>
 
                   <div className="md:col-span-2 flex justify-end">
                     <Button onClick={save} disabled={saving}>

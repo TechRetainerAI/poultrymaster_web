@@ -310,7 +310,7 @@ export default function CompaniesPage() {
             <div className="min-w-0"><Label>Business type *</Label>
               <BusinessTypeSelector
                 value={form.businessTypeId}
-                onSelect={(id) => setForm({ ...form, businessTypeId: id })}
+                onSelect={(id) => setForm((f) => ({ ...f, businessTypeId: id }))}
               />
               {needsTemplate(chosen) && (
                 <p className="text-xs text-slate-500 mt-1">
@@ -320,11 +320,11 @@ export default function CompaniesPage() {
               {needsTemplate(chosen) && <SetupProjectsCheckbox checked={withProjects} onChange={setWithProjects} />}
             </div>
             <div><Label>Company name *</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Cool Spring Water Co." /></div>
+              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. Cool Spring Water Co." /></div>
             <div><Label>Contact email</Label>
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
             <div><Label>Phone</Label>
-              <Input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} /></div>
+              <Input value={form.phoneNumber} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} /></div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
               <Button onClick={create} disabled={saving}>{saving ? "Creating…" : "Create"}</Button>

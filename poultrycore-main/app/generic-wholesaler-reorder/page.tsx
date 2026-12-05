@@ -109,11 +109,11 @@ function Reorder() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Reorder Rule" : "Add Reorder Rule"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Product ID *</Label><Input type="number" value={form.genericproductid} onChange={(e) => setForm({ ...form, genericproductid: e.target.value })} placeholder="Product ID from catalog" /></div>
-          <div><Label>Product Name *</Label><Input value={form.productname} onChange={(e) => setForm({ ...form, productname: e.target.value })} /></div>
-          <div><Label>Reorder Point (min stock)</Label><Input type="number" value={form.reorderpoint} onChange={(e) => setForm({ ...form, reorderpoint: e.target.value })} /></div>
-          <div><Label>Reorder Quantity</Label><Input type="number" value={form.reorderquantity} onChange={(e) => setForm({ ...form, reorderquantity: e.target.value })} /></div>
-          <div><Label>Lead Time (days)</Label><Input type="number" value={form.leadtimedays} onChange={(e) => setForm({ ...form, leadtimedays: e.target.value })} /></div>
+          <div><Label>Product ID *</Label><Input type="number" value={form.genericproductid} onChange={(e) => setForm((f) => ({ ...f, genericproductid: e.target.value }))} placeholder="Product ID from catalog" /></div>
+          <div><Label>Product Name *</Label><Input value={form.productname} onChange={(e) => setForm((f) => ({ ...f, productname: e.target.value }))} /></div>
+          <div><Label>Reorder Point (min stock)</Label><Input type="number" value={form.reorderpoint} onChange={(e) => setForm((f) => ({ ...f, reorderpoint: e.target.value }))} /></div>
+          <div><Label>Reorder Quantity</Label><Input type="number" value={form.reorderquantity} onChange={(e) => setForm((f) => ({ ...f, reorderquantity: e.target.value }))} /></div>
+          <div><Label>Lead Time (days)</Label><Input type="number" value={form.leadtimedays} onChange={(e) => setForm((f) => ({ ...f, leadtimedays: e.target.value }))} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-indigo-600 hover:bg-indigo-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Add Rule"}</Button></DialogFooter>
       </DialogContent></Dialog>

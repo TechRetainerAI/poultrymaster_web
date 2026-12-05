@@ -552,7 +552,7 @@ function HotelEmployeeLoansInner() {
               <div className="space-y-4">
                 <FormSection title="Staff and amount" color="purple" stackOnMobile>
                   <FormField label="Staff member *">
-                    <Select value={form.hotelStaffId ? String(form.hotelStaffId) : ""} onValueChange={(v) => setForm({ ...form, hotelStaffId: Number(v) })} disabled={!!editing}>
+                    <Select value={form.hotelStaffId ? String(form.hotelStaffId) : ""} onValueChange={(v) => setForm((f) => ({ ...f, hotelStaffId: Number(v) }))} disabled={!!editing}>
                       <SelectTrigger><SelectValue placeholder="Choose staff" /></SelectTrigger>
                       <SelectContent>
                         {(editing ? staff : activeStaff).map((s) => (
@@ -562,38 +562,38 @@ function HotelEmployeeLoansInner() {
                     </Select>
                   </FormField>
                   <FormField label="Type">
-                    <Select value={form.loanType} onValueChange={(v) => setForm({ ...form, loanType: v })} disabled={moneyLocked}>
+                    <Select value={form.loanType} onValueChange={(v) => setForm((f) => ({ ...f, loanType: v }))} disabled={moneyLocked}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>{HOTEL_LOAN_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </FormField>
                   <FormField label="Amount given *">
                     <NumberInput step="0.01" min={0} value={form.principalAmount || ""} disabled={moneyLocked}
-                      onChange={(e) => setForm({ ...form, principalAmount: Number(e.target.value) || 0 })} />
+                      onChange={(e) => setForm((f) => ({ ...f, principalAmount: Number(e.target.value) || 0 }))} />
                   </FormField>
                   <FormField label="Interest (flat amount)">
                     <NumberInput step="0.01" min={0} value={form.interestAmount || ""} disabled={moneyLocked}
-                      onChange={(e) => setForm({ ...form, interestAmount: Number(e.target.value) || 0 })} />
+                      onChange={(e) => setForm((f) => ({ ...f, interestAmount: Number(e.target.value) || 0 }))} />
                   </FormField>
                 </FormSection>
                 <p className="text-sm text-slate-600">Total to repay: <strong className="tabular-nums">{fmt(formTotal)}</strong></p>
 
                 <FormSection title="How it is paid back" color="indigo" stackOnMobile>
                   <FormField label="Repayment method">
-                    <Select value={form.repaymentMethod} onValueChange={(v) => setForm({ ...form, repaymentMethod: v })}>
+                    <Select value={form.repaymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, repaymentMethod: v }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>{HOTEL_LOAN_REPAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </FormField>
                   <FormField label={byPayroll ? "Deduct per payroll *" : "Deduct per payroll"}>
                     <NumberInput step="0.01" min={0} value={form.defaultPayrollDeduction || ""}
-                      onChange={(e) => setForm({ ...form, defaultPayrollDeduction: Number(e.target.value) || 0 })} />
+                      onChange={(e) => setForm((f) => ({ ...f, defaultPayrollDeduction: Number(e.target.value) || 0 }))} />
                   </FormField>
                   <FormField label="Expected to finish">
-                    <Input type="date" value={form.expectedEndDate} onChange={(e) => setForm({ ...form, expectedEndDate: e.target.value })} />
+                    <Input type="date" value={form.expectedEndDate} onChange={(e) => setForm((f) => ({ ...f, expectedEndDate: e.target.value }))} />
                   </FormField>
                   <FormField label="Reference">
-                    <Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Voucher / note no." />
+                    <Input value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} placeholder="Voucher / note no." />
                   </FormField>
                 </FormSection>
                 {byPayroll && payrollsToClear > 0 && (
@@ -604,19 +604,19 @@ function HotelEmployeeLoansInner() {
                 )}
 
                 <FormField label="Notes">
-                  <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} />
+                  <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} />
                 </FormField>
 
                 {!editing && (
                   <div className="rounded-lg border p-3 space-y-3">
                     <label className="flex items-center gap-2 text-sm font-medium">
-                      <input type="checkbox" checked={form.disburseNow} onChange={(e) => setForm({ ...form, disburseNow: e.target.checked })} />
+                      <input type="checkbox" checked={form.disburseNow} onChange={(e) => setForm((f) => ({ ...f, disburseNow: e.target.checked }))} />
                       Pay the money out now
                     </label>
                     {form.disburseNow ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <FormField label="Paid from *">
-                          <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : ""} onValueChange={(v) => setForm({ ...form, hotelCashAccountId: Number(v) })}>
+                          <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : ""} onValueChange={(v) => setForm((f) => ({ ...f, hotelCashAccountId: Number(v) }))}>
                             <SelectTrigger><SelectValue placeholder="Choose cash account" /></SelectTrigger>
                             <SelectContent>
                               {activeAccounts.map((a) => <SelectItem key={a.hotelCashAccountId} value={String(a.hotelCashAccountId)}>{a.accountName} ({fmt(a.currentBalance)})</SelectItem>)}
@@ -624,7 +624,7 @@ function HotelEmployeeLoansInner() {
                           </Select>
                         </FormField>
                         <FormField label="Date paid">
-                          <Input type="date" value={form.disbursementDate} onChange={(e) => setForm({ ...form, disbursementDate: e.target.value })} />
+                          <Input type="date" value={form.disbursementDate} onChange={(e) => setForm((f) => ({ ...f, disbursementDate: e.target.value }))} />
                         </FormField>
                       </div>
                     ) : (

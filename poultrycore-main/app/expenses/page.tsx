@@ -929,7 +929,7 @@ function ExpensesPageInner() {
               // If the form's currently-selected flock isn't in the new batch's flocks,
               // clear it so the user doesn't save against a now-hidden flock.
               if (v !== BATCH_ALL && form.flockId && form.flockId !== ALL_FLOCKS && !flocksForSelect.some((f) => f.value === form.flockId)) {
-                setForm({ ...form, flockId: "" })
+                setForm((f) => ({ ...f, flockId: "" }))
               }
             }}>
               <SelectTrigger><SelectValue placeholder="All batches" /></SelectTrigger>
@@ -943,7 +943,7 @@ function ExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Flock <span className="font-normal text-slate-500">(optional)</span></Label>
-            <Select value={form.flockId} onValueChange={(v) => setForm({ ...form, flockId: v })}>
+            <Select value={form.flockId} onValueChange={(v) => setForm((f) => ({ ...f, flockId: v }))}>
               <SelectTrigger><SelectValue placeholder="No flock (farm-wide)" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_FLOCKS}>All flocks (farm-wide)</SelectItem>
@@ -961,7 +961,7 @@ function ExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
-            <Input name="expenseDate" type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} required disabled={isLoading} />
+            <Input name="expenseDate" type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} required disabled={isLoading} />
           </div>
         </div>
       </div>
@@ -970,7 +970,7 @@ function ExpensesPageInner() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Category *</Label>
-            <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
+            <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
               <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
               <SelectContent>
                 {expenseCategories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -980,11 +980,11 @@ function ExpensesPageInner() {
           {isFeedCategory(form.category) && !(form === editForm && isFeedCategory(editOriginalCategory)) && <FeedPurchaseNotice className="md:col-span-3" />}
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={form === createForm && createUnconfirmed.includes("amount")} /></Label>
-            <NumberInput name="amount"  step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" required disabled={isLoading} className={cn("max-w-[200px]", reviewRing(form === createForm && createUnconfirmed.includes("amount")))} />
+            <NumberInput name="amount"  step="0.01" min="0" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="0.00" required disabled={isLoading} className={cn("max-w-[200px]", reviewRing(form === createForm && createUnconfirmed.includes("amount")))} />
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
-            <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })}>
+            <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))}>
               <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
               <SelectContent>
                 {paymentMethods.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
@@ -993,7 +993,7 @@ function ExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Pay from cash account<ReviewMark show={form === createForm && createUnconfirmed.includes("poultryCashAccountId")} /></Label>
-            <Select value={form.poultryCashAccountId || "none"} onValueChange={(v) => setForm({ ...form, poultryCashAccountId: v === "none" ? "" : v })} disabled={isLoading}>
+            <Select value={form.poultryCashAccountId || "none"} onValueChange={(v) => setForm((f) => ({ ...f, poultryCashAccountId: v === "none" ? "" : v }))} disabled={isLoading}>
               <SelectTrigger><SelectValue placeholder="None (no cash movement)" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None (no cash movement)</SelectItem>
@@ -1019,7 +1019,7 @@ function ExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Supplier / Paid To</Label>
             <Select
               value={form.supplierId || "none"}
-              onValueChange={(v) => setForm({ ...form, supplierId: v === "none" ? "" : v })}
+              onValueChange={(v) => setForm((f) => ({ ...f, supplierId: v === "none" ? "" : v }))}
               disabled={isLoading}
             >
               <SelectTrigger><SelectValue placeholder="Not linked to a supplier" /></SelectTrigger>
@@ -1035,7 +1035,7 @@ function ExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Payment Status *</Label>
             <Select
               value={form.paymentStatus}
-              onValueChange={(v) => setForm({ ...form, paymentStatus: v as SelectablePaymentStatus })}
+              onValueChange={(v) => setForm((f) => ({ ...f, paymentStatus: v as SelectablePaymentStatus }))}
               disabled={isLoading}
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -1053,7 +1053,7 @@ function ExpensesPageInner() {
             <NumberInput
               step="0.01" min="0"
               value={form.paymentStatus === "PartiallyPaid" ? form.amountPaid : (form.paymentStatus === "Paid" ? form.amount : "0")}
-              onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
+              onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
               placeholder="0.00"
               // Only meaningful for a part payment. For Paid and Unpaid the
               // number is decided by the status, and letting it be typed would
@@ -1077,7 +1077,7 @@ function ExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Due Date</Label>
             <Input
               type="date" value={form.dueDate}
-              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+              onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
               disabled={isLoading || form.paymentStatus === "Paid"}
             />
             <div className="text-xs text-slate-500">Overrides the supplier&apos;s payment terms.</div>
@@ -1101,10 +1101,10 @@ function ExpensesPageInner() {
               value={form.description}
               options={descriptionOptions}
               disabled={isLoading}
-              onChange={(description) => setForm({ ...form, description })}
+              onChange={(description) => setForm((f) => ({ ...f, description }))}
             />
           ) : (
-            <Textarea name="description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter expense description..." rows={3} required disabled={isLoading} />
+            <Textarea name="description" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Enter expense description..." rows={3} required disabled={isLoading} />
           )}
           {receiptSlot}
         </div>

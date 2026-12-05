@@ -162,18 +162,18 @@ export default function GenericDriversPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editing ? "Edit Driver" : "Add Driver"}</DialogTitle></DialogHeader>
           <FormSection title="Driver details" color="indigo">
-            <FormField label="Name *"><Input value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} /></FormField>
-            <FormField label="Phone"><Input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} /></FormField>
-            <FormField label="License number"><Input value={form.licenseNumber} onChange={(e) => setForm({ ...form, licenseNumber: e.target.value })} /></FormField>
-            <FormField label="Vehicle"><Input value={form.vehicleName} onChange={(e) => setForm({ ...form, vehicleName: e.target.value })} /></FormField>
-            <FormField label="Vehicle registration"><Input value={form.vehicleRegistration} onChange={(e) => setForm({ ...form, vehicleRegistration: e.target.value })} /></FormField>
+            <FormField label="Name *"><Input value={form.driverName} onChange={(e) => setForm((f) => ({ ...f, driverName: e.target.value }))} /></FormField>
+            <FormField label="Phone"><Input value={form.phoneNumber} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} /></FormField>
+            <FormField label="License number"><Input value={form.licenseNumber} onChange={(e) => setForm((f) => ({ ...f, licenseNumber: e.target.value }))} /></FormField>
+            <FormField label="Vehicle"><Input value={form.vehicleName} onChange={(e) => setForm((f) => ({ ...f, vehicleName: e.target.value }))} /></FormField>
+            <FormField label="Vehicle registration"><Input value={form.vehicleRegistration} onChange={(e) => setForm((f) => ({ ...f, vehicleRegistration: e.target.value }))} /></FormField>
             <FormField label="Transport mode">
-              <Select value={form.transportMode} onValueChange={(v) => setForm({ ...form, transportMode: v })}>
+              <Select value={form.transportMode} onValueChange={(v) => setForm((f) => ({ ...f, transportMode: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{TRANSPORT_MODES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
-            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
+            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
           </FormSection>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

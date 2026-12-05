@@ -437,10 +437,10 @@ function ProductDialog({
         <div className="space-y-4">
           <FormSection title="Basics" color="indigo">
             <FormField label="Name *" full>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
             </FormField>
             <FormField label="Product type" full>
-              <Select value={form.productType ?? "FinishedGood"} onValueChange={(v) => setForm({ ...form, productType: v as WaterProductType })}>
+              <Select value={form.productType ?? "FinishedGood"} onValueChange={(v) => setForm((f) => ({ ...f, productType: v as WaterProductType }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{PRODUCT_TYPES.map(t => (
                   <SelectItem key={t.value} value={t.value}>{t.label}{t.hint ? ` — ${t.hint}` : ""}</SelectItem>
@@ -448,10 +448,10 @@ function ProductDialog({
               </Select>
             </FormField>
             <FormField label="SKU">
-              <Input value={form.sku ?? ""} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
+              <Input value={form.sku ?? ""} onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value }))} />
             </FormField>
             <FormField label="Product category">
-              <Select value={form.productCategory ?? ""} onValueChange={(v) => setForm({ ...form, productCategory: v })}>
+              <Select value={form.productCategory ?? ""} onValueChange={(v) => setForm((f) => ({ ...f, productCategory: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>{PRODUCT_CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
               </Select>
@@ -461,30 +461,30 @@ function ProductDialog({
           <FormSection title="Packaging & Pricing" color="blue">
             <FormField label="Size per unit">
               <div className="flex gap-2">
-                <NumberInput className="flex-1" value={form.sizeMl ?? ""} onChange={(e) => setForm({ ...form, sizeMl: e.target.value === "" ? undefined : parseInt(e.target.value, 10) })} />
-                <Select value={form.sizeUnit ?? "ml"} onValueChange={(v) => setForm({ ...form, sizeUnit: v })}>
+                <NumberInput className="flex-1" value={form.sizeMl ?? ""} onChange={(e) => setForm((f) => ({ ...f, sizeMl: e.target.value === "" ? undefined : parseInt(e.target.value, 10) }))} />
+                <Select value={form.sizeUnit ?? "ml"} onValueChange={(v) => setForm((f) => ({ ...f, sizeUnit: v }))}>
                   <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
                   <SelectContent>{SIZE_UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             </FormField>
             <FormField label="Inventory unit *">
-              <Select value={form.unit ?? ""} onValueChange={(v) => setForm({ ...form, unit: v, defaultSalesUnit: form.defaultSalesUnit || v })}>
+              <Select value={form.unit ?? ""} onValueChange={(v) => setForm((f) => ({ ...f, unit: v, defaultSalesUnit: form.defaultSalesUnit || v }))}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>{INVENTORY_UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
             <FormField label="Packaging unit *">
-              <Select value={form.packagingUnit ?? ""} onValueChange={(v) => setForm({ ...form, packagingUnit: v, defaultSalesUnit: form.defaultSalesUnit || v })}>
+              <Select value={form.packagingUnit ?? ""} onValueChange={(v) => setForm((f) => ({ ...f, packagingUnit: v, defaultSalesUnit: form.defaultSalesUnit || v }))}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>{PACKAGING_UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
             <FormField label={`Units per ${pkg} *`}>
-              <NumberInput min={0} value={form.sachetsPerBag ?? ""} onChange={(e) => setForm({ ...form, sachetsPerBag: e.target.value === "" ? null : parseInt(e.target.value, 10) })} />
+              <NumberInput min={0} value={form.sachetsPerBag ?? ""} onChange={(e) => setForm((f) => ({ ...f, sachetsPerBag: e.target.value === "" ? null : parseInt(e.target.value, 10) }))} />
             </FormField>
             <FormField label="Default sales unit *">
-              <Select value={form.defaultSalesUnit ?? ""} onValueChange={(v) => setForm({ ...form, defaultSalesUnit: v })}>
+              <Select value={form.defaultSalesUnit ?? ""} onValueChange={(v) => setForm((f) => ({ ...f, defaultSalesUnit: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>
                   {salesUnitOptions.length === 0
@@ -494,14 +494,14 @@ function ProductDialog({
               </Select>
             </FormField>
             <FormField label={`Selling price per ${pkg} *`}>
-              <NumberInput min={0} step="0.01" value={form.bagPrice ?? ""} onChange={(e) => setForm({ ...form, bagPrice: e.target.value === "" ? null : parseFloat(e.target.value) })} />
+              <NumberInput min={0} step="0.01" value={form.bagPrice ?? ""} onChange={(e) => setForm((f) => ({ ...f, bagPrice: e.target.value === "" ? null : parseFloat(e.target.value) }))} />
             </FormField>
             <FormField label={`Selling price per ${inv}`}>
-              <NumberInput min={0} step="0.01" value={form.sachetPrice ?? ""} onChange={(e) => setForm({ ...form, sachetPrice: e.target.value === "" ? null : parseFloat(e.target.value) })} />
+              <NumberInput min={0} step="0.01" value={form.sachetPrice ?? ""} onChange={(e) => setForm((f) => ({ ...f, sachetPrice: e.target.value === "" ? null : parseFloat(e.target.value) }))} />
             </FormField>
             <FormField label="Active" full>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={form.isActive ?? true} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
+                <input type="checkbox" checked={form.isActive ?? true} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
                 Active (visible in sales)
               </label>
             </FormField>
@@ -509,7 +509,7 @@ function ProductDialog({
 
           <FormSection title="Notes" color="green" columns={1}>
             <FormField label="Notes">
-              <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+              <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
             </FormField>
           </FormSection>
 

@@ -344,17 +344,17 @@ export default function RestaurantStaffPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label>First Name <span className="text-rose-500">*</span></Label><Input value={form.firstName} onChange={e => setForm({ ...form, firstName: e.target.value })} className="h-10" /></div>
-              <div className="space-y-1.5"><Label>Last Name</Label><Input value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} className="h-10" /></div>
-              <div className="space-y-1.5"><Label>Phone <span className="text-rose-500">*</span></Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="h-10" /></div>
-              <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={form.email || ""} onChange={e => setForm({ ...form, email: e.target.value })} className="h-10" /></div>
+              <div className="space-y-1.5"><Label>First Name <span className="text-rose-500">*</span></Label><Input value={form.firstName} onChange={e => setForm((f) => ({ ...f, firstName: e.target.value }))} className="h-10" /></div>
+              <div className="space-y-1.5"><Label>Last Name</Label><Input value={form.lastName} onChange={e => setForm((f) => ({ ...f, lastName: e.target.value }))} className="h-10" /></div>
+              <div className="space-y-1.5"><Label>Phone <span className="text-rose-500">*</span></Label><Input value={form.phone} onChange={e => setForm((f) => ({ ...f, phone: e.target.value }))} className="h-10" /></div>
+              <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={form.email || ""} onChange={e => setForm((f) => ({ ...f, email: e.target.value }))} className="h-10" /></div>
             </div>
 
             <div className="space-y-1.5">
               <Label>Role</Label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {RESTAURANT_ROLES.map(r => (
-                  <button key={r.value} type="button" onClick={() => setForm({ ...form, role: r.value })}
+                  <button key={r.value} type="button" onClick={() => setForm((f) => ({ ...f, role: r.value }))}
                     className={`flex items-center gap-2 p-2.5 rounded-lg border-2 text-left transition-all ${
                       form.role === r.value ? "border-rose-500 bg-rose-50 shadow-sm" : "border-gray-200 hover:border-gray-300"
                     }`}>
@@ -371,18 +371,18 @@ export default function RestaurantStaffPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
               <div className="space-y-1.5">
                 <Label>Pay Type</Label>
-                <Select value={form.salaryType || "Monthly"} onValueChange={v => setForm({ ...form, salaryType: v })}>
+                <Select value={form.salaryType || "Monthly"} onValueChange={v => setForm((f) => ({ ...f, salaryType: v }))}>
                   <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                   <SelectContent>{SALARY_TYPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>Base Pay</Label>
-                <Input type="number" step="0.01" value={form.basePay || 0} onChange={e => setForm({ ...form, basePay: parseFloat(e.target.value) || 0 })} className="h-10" />
+                <Input type="number" step="0.01" value={form.basePay || 0} onChange={e => setForm((f) => ({ ...f, basePay: parseFloat(e.target.value) || 0 }))} className="h-10" />
               </div>
             </div>
 
-            <div className="space-y-1.5"><Label>Notes</Label><Input value={form.notes || ""} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes" className="h-10" /></div>
+            <div className="space-y-1.5"><Label>Notes</Label><Input value={form.notes || ""} onChange={e => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Optional notes" className="h-10" /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

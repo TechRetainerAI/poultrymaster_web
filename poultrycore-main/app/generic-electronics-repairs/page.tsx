@@ -386,27 +386,27 @@ function Repairs() {
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <Label>Device Name *</Label>
-              <Input value={form.devicename} onChange={(e) => setForm({ ...form, devicename: e.target.value })} placeholder="e.g. Samsung Galaxy S24" />
+              <Input value={form.devicename} onChange={(e) => setForm((f) => ({ ...f, devicename: e.target.value }))} placeholder="e.g. Samsung Galaxy S24" />
             </div>
-            <div><Label>Brand</Label><Input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></div>
-            <div><Label>Model</Label><Input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} /></div>
-            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm({ ...form, imei: e.target.value })} maxLength={20} /></div>
-            <div><Label>Customer Name</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} /></div>
-            <div><Label>Customer Phone</Label><Input value={form.customerphone} onChange={(e) => setForm({ ...form, customerphone: e.target.value })} /></div>
-            <div><Label>Technician</Label><Input value={form.technicianname} onChange={(e) => setForm({ ...form, technicianname: e.target.value })} /></div>
+            <div><Label>Brand</Label><Input value={form.brand} onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))} /></div>
+            <div><Label>Model</Label><Input value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} /></div>
+            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm((f) => ({ ...f, imei: e.target.value }))} maxLength={20} /></div>
+            <div><Label>Customer Name</Label><Input value={form.customername} onChange={(e) => setForm((f) => ({ ...f, customername: e.target.value }))} /></div>
+            <div><Label>Customer Phone</Label><Input value={form.customerphone} onChange={(e) => setForm((f) => ({ ...f, customerphone: e.target.value }))} /></div>
+            <div><Label>Technician</Label><Input value={form.technicianname} onChange={(e) => setForm((f) => ({ ...f, technicianname: e.target.value }))} /></div>
             <div className="col-span-2">
               <Label>Fault Description *</Label>
-              <Textarea value={form.faultdescription} onChange={(e) => setForm({ ...form, faultdescription: e.target.value })}
+              <Textarea value={form.faultdescription} onChange={(e) => setForm((f) => ({ ...f, faultdescription: e.target.value }))}
                 placeholder="Describe the problem" rows={2} />
             </div>
             <div className="col-span-2">
               <Label>Diagnosis</Label>
-              <Textarea value={form.diagnosis} onChange={(e) => setForm({ ...form, diagnosis: e.target.value })}
+              <Textarea value={form.diagnosis} onChange={(e) => setForm((f) => ({ ...f, diagnosis: e.target.value }))}
                 placeholder="What you found after inspection" rows={2} />
             </div>
             <div>
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as RepairStatus })}>
+              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as RepairStatus }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {REPAIR_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -415,18 +415,18 @@ function Repairs() {
             </div>
             <div>
               <Label>Priority</Label>
-              <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v as RepairPriority })}>
+              <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v as RepairPriority }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {PRIORITIES.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
-            <div><Label>Estimated Completion</Label><Input type="date" value={form.estimateddate} onChange={(e) => setForm({ ...form, estimateddate: e.target.value })} /></div>
-            <div><Label>Labour Cost</Label><Input type="number" step="0.01" value={form.labourcost} onChange={(e) => setForm({ ...form, labourcost: e.target.value })} /></div>
-            <div><Label>Total Charge</Label><Input type="number" step="0.01" value={form.totalcharge} onChange={(e) => setForm({ ...form, totalcharge: e.target.value })} /></div>
-            <div><Label>Amount Paid</Label><Input type="number" step="0.01" value={form.amountpaid} onChange={(e) => setForm({ ...form, amountpaid: e.target.value })} /></div>
-            <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+            <div><Label>Estimated Completion</Label><Input type="date" value={form.estimateddate} onChange={(e) => setForm((f) => ({ ...f, estimateddate: e.target.value }))} /></div>
+            <div><Label>Labour Cost</Label><Input type="number" step="0.01" value={form.labourcost} onChange={(e) => setForm((f) => ({ ...f, labourcost: e.target.value }))} /></div>
+            <div><Label>Total Charge</Label><Input type="number" step="0.01" value={form.totalcharge} onChange={(e) => setForm((f) => ({ ...f, totalcharge: e.target.value }))} /></div>
+            <div><Label>Amount Paid</Label><Input type="number" step="0.01" value={form.amountpaid} onChange={(e) => setForm((f) => ({ ...f, amountpaid: e.target.value }))} /></div>
+            <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

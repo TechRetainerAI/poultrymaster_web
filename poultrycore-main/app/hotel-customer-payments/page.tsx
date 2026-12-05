@@ -183,7 +183,7 @@ export default function HotelCustomerPaymentsPage() {
               </DialogHeader>
               <div className="space-y-4">
                 <FormField label="Customer *">
-                  <Select value={form.hotelCustomerId ? String(form.hotelCustomerId) : ""} onValueChange={(v) => setForm({ ...form, hotelCustomerId: Number(v) })}>
+                  <Select value={form.hotelCustomerId ? String(form.hotelCustomerId) : ""} onValueChange={(v) => setForm((f) => ({ ...f, hotelCustomerId: Number(v) }))}>
                     <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
                     <SelectContent>
                       {customers.filter(c => c.isActive).map(c => (
@@ -198,13 +198,13 @@ export default function HotelCustomerPaymentsPage() {
                   <p className="text-sm text-amber-600">Current balance owed: {fmt(selectedCustomer.currentBalance)}</p>
                 )}
                 <FormField label="Amount *">
-                  <Input type="number" step="0.01" value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
+                  <Input type="number" step="0.01" value={form.amount || ""} onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) }))} />
                 </FormField>
                 <FormField label="Payment Date">
-                  <Input type="date" value={form.paymentDate} onChange={(e) => setForm({ ...form, paymentDate: e.target.value })} />
+                  <Input type="date" value={form.paymentDate} onChange={(e) => setForm((f) => ({ ...f, paymentDate: e.target.value }))} />
                 </FormField>
                 <FormField label="Payment Method">
-                  <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })}>
+                  <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {METHODS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
@@ -212,7 +212,7 @@ export default function HotelCustomerPaymentsPage() {
                   </Select>
                 </FormField>
                 <FormField label="Cash Account">
-                  <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : "none"} onValueChange={(v) => setForm({ ...form, hotelCashAccountId: v === "none" ? null : Number(v) })}>
+                  <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : "none"} onValueChange={(v) => setForm((f) => ({ ...f, hotelCashAccountId: v === "none" ? null : Number(v) }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">No account</SelectItem>
@@ -221,10 +221,10 @@ export default function HotelCustomerPaymentsPage() {
                   </Select>
                 </FormField>
                 <FormField label="Reference">
-                  <Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+                  <Input value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} />
                 </FormField>
                 <FormField label="Notes">
-                  <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                  <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                 </FormField>
               </div>
               <DialogFooter>

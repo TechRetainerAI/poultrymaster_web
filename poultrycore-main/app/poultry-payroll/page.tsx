@@ -639,11 +639,11 @@ export default function PoultryPayrollPage() {
               )}
             </FormSection>
             <FormSection title="Period" color="indigo">
-              <FormField label="Period start *"><Input type="date" value={form.periodStart} onChange={(e) => setForm({ ...form, periodStart: e.target.value })} /></FormField>
-              <FormField label="Period end *"><Input type="date" value={form.periodEnd} onChange={(e) => setForm({ ...form, periodEnd: e.target.value })} /></FormField>
-              <FormField label="Pay date"><Input type="date" value={form.payDate} onChange={(e) => setForm({ ...form, payDate: e.target.value })} /></FormField>
+              <FormField label="Period start *"><Input type="date" value={form.periodStart} onChange={(e) => setForm((f) => ({ ...f, periodStart: e.target.value }))} /></FormField>
+              <FormField label="Period end *"><Input type="date" value={form.periodEnd} onChange={(e) => setForm((f) => ({ ...f, periodEnd: e.target.value }))} /></FormField>
+              <FormField label="Pay date"><Input type="date" value={form.payDate} onChange={(e) => setForm((f) => ({ ...f, payDate: e.target.value }))} /></FormField>
               <FormField label="Cash account (paid from)">
-                <Select value={String(form.poultryCashAccountId)} onValueChange={(v) => setForm({ ...form, poultryCashAccountId: Number(v) })}>
+                <Select value={String(form.poultryCashAccountId)} onValueChange={(v) => setForm((f) => ({ ...f, poultryCashAccountId: Number(v) }))}>
                   <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="0">— None —</SelectItem>
@@ -653,7 +653,7 @@ export default function PoultryPayrollPage() {
               </FormField>
             </FormSection>
             <FormSection title="Notes" color="slate" columns={1}>
-              <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
+              <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
             </FormSection>
             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end sm:gap-3">
               <Button type="button" onClick={() => setOpen(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>

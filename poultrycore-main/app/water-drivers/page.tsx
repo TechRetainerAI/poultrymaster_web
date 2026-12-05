@@ -298,18 +298,18 @@ export default function WaterDriversPage() {
           <div className="space-y-4">
             <FormSection title="Driver details" color="indigo">
               <FormField label="Driver name *" full>
-                <Input value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} />
+                <Input value={form.driverName} onChange={(e) => setForm((f) => ({ ...f, driverName: e.target.value }))} />
               </FormField>
               <FormField label="Phone">
-                <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value || null })} />
+                <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value || null }))} />
               </FormField>
               <FormField label="License number">
-                <Input value={form.licenseNumber ?? ""} onChange={(e) => setForm({ ...form, licenseNumber: e.target.value || null })} />
+                <Input value={form.licenseNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, licenseNumber: e.target.value || null }))} />
               </FormField>
               <FormField label="Assigned vehicle" full>
                 <Select
                   value={String(form.assignedWaterVehicleId ?? "")}
-                  onValueChange={(v) => setForm({ ...form, assignedWaterVehicleId: v ? Number(v) : null })}
+                  onValueChange={(v) => setForm((f) => ({ ...f, assignedWaterVehicleId: v ? Number(v) : null }))}
                 >
                   <SelectTrigger><SelectValue placeholder="(none)" /></SelectTrigger>
                   <SelectContent>
@@ -327,14 +327,14 @@ export default function WaterDriversPage() {
               <FormField label="Active" full>
                 <div className="flex items-center justify-between rounded border p-2">
                   <span className="text-sm text-slate-700">Active</span>
-                  <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                  <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
                 </div>
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value || null })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value || null }))} />
               </FormField>
             </FormSection>
 

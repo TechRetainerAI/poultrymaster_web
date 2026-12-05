@@ -467,10 +467,10 @@ export default function HotelCashAccountsPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="purple">
               <FormField label="Name *" full>
-                <Input value={form.accountName} placeholder="e.g. Front Desk Cash" onChange={(e) => setForm({ ...form, accountName: e.target.value })} />
+                <Input value={form.accountName} placeholder="e.g. Front Desk Cash" onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value }))} />
               </FormField>
               <FormField label="Type" full={!!editId}>
-                <Select value={form.accountType} onValueChange={(v) => setForm({ ...form, accountType: v })}>
+                <Select value={form.accountType} onValueChange={(v) => setForm((f) => ({ ...f, accountType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {HOTEL_CASH_ACCOUNT_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
@@ -482,11 +482,11 @@ export default function HotelCashAccountsPage() {
               </FormField>
               {!editId && (
                 <FormField label="Opening balance">
-                  <NumberInput step="0.01" value={form.openingBalance} onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) || 0 })} />
+                  <NumberInput step="0.01" value={form.openingBalance} onChange={(e) => setForm((f) => ({ ...f, openingBalance: Number(e.target.value) || 0 }))} />
                 </FormField>
               )}
               <FormField label="Used for" full hint="Linking an account auto-routes money in/out when transactions happen">
-                <Select value={form.purpose} onValueChange={(v) => setForm({ ...form, purpose: v })}>
+                <Select value={form.purpose} onValueChange={(v) => setForm((f) => ({ ...f, purpose: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NO_PURPOSE}>No link (General)</SelectItem>
@@ -500,14 +500,14 @@ export default function HotelCashAccountsPage() {
               <FormField label="Allow negative balance">
                 <div className="flex items-center justify-between rounded border p-2">
                   <span className="text-sm text-slate-700">Allow this account to go below zero</span>
-                  <Switch checked={form.allowNegativeBalance} onCheckedChange={(v) => setForm({ ...form, allowNegativeBalance: v })} />
+                  <Switch checked={form.allowNegativeBalance} onCheckedChange={(v) => setForm((f) => ({ ...f, allowNegativeBalance: v }))} />
                 </div>
               </FormField>
               {editId && (
                 <FormField label="Active">
                   <div className="flex items-center justify-between rounded border p-2">
                     <span className="text-sm text-slate-700">Active</span>
-                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
                   </div>
                 </FormField>
               )}
@@ -515,7 +515,7 @@ export default function HotelCashAccountsPage() {
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

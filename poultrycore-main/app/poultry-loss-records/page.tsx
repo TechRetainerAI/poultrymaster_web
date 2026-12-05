@@ -377,22 +377,22 @@ export default function PoultryLossRecordsPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{editId ? "Edit loss record" : "New loss record"}</DialogTitle></DialogHeader>
           <FormSection title="Loss details" color="amber">
-            <FormField label="Date"><Input type="date" value={form.lossDate} onChange={(e) => setForm({ ...form, lossDate: e.target.value })} /></FormField>
+            <FormField label="Date"><Input type="date" value={form.lossDate} onChange={(e) => setForm((f) => ({ ...f, lossDate: e.target.value }))} /></FormField>
             <FormField label="Type">
-              <Select value={form.lossType} onValueChange={(v) => setForm({ ...form, lossType: v })}>
+              <Select value={form.lossType} onValueChange={(v) => setForm((f) => ({ ...f, lossType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{LOSS_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
             <FormField label="Product (optional)">
-              <Select value={form.poultryProductId ? String(form.poultryProductId) : "0"} onValueChange={(v) => setForm({ ...form, poultryProductId: Number(v) })}>
+              <Select value={form.poultryProductId ? String(form.poultryProductId) : "0"} onValueChange={(v) => setForm((f) => ({ ...f, poultryProductId: Number(v) }))}>
                 <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
                 <SelectContent><SelectItem value="0">—</SelectItem>{products.map((p) => <SelectItem key={p.poultryProductId} value={String(p.poultryProductId)}>{p.name}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
-            <FormField label="Quantity"><NumberInput min={0} step="0.001" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} /></FormField>
-            <FormField label="Estimated value"><NumberInput min={0} step="0.01" value={form.estimatedValue} onChange={(e) => setForm({ ...form, estimatedValue: Number(e.target.value) || 0 })} /></FormField>
-            <FormField label="Reason" full><ReasonSelect options={LOSS_REASONS} value={form.reason} onChange={(v: string) => setForm({ ...form, reason: v })} /></FormField>
+            <FormField label="Quantity"><NumberInput min={0} step="0.001" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: Number(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Estimated value"><NumberInput min={0} step="0.01" value={form.estimatedValue} onChange={(e) => setForm((f) => ({ ...f, estimatedValue: Number(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Reason" full><ReasonSelect options={LOSS_REASONS} value={form.reason} onChange={(v: string) => setForm((f) => ({ ...f, reason: v }))} /></FormField>
           </FormSection>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

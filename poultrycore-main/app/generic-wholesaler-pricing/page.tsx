@@ -160,12 +160,12 @@ function Pricing() {
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{editing ? "Edit Tier" : "New Price Tier"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div><Label>Tier Name *</Label><Input value={form.tiername} onChange={(e) => setForm({ ...form, tiername: e.target.value })} placeholder="e.g. Tier 1 - Premium Retailers" /></div>
-            <div><Label>Default Discount %</Label><Input type="number" step="0.01" value={form.discountpercent} onChange={(e) => setForm({ ...form, discountpercent: e.target.value })} /></div>
-            <div><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} /></div>
-            <div><Label>Sort Order</Label><Input type="number" value={form.sortorder} onChange={(e) => setForm({ ...form, sortorder: e.target.value })} /></div>
+            <div><Label>Tier Name *</Label><Input value={form.tiername} onChange={(e) => setForm((f) => ({ ...f, tiername: e.target.value }))} placeholder="e.g. Tier 1 - Premium Retailers" /></div>
+            <div><Label>Default Discount %</Label><Input type="number" step="0.01" value={form.discountpercent} onChange={(e) => setForm((f) => ({ ...f, discountpercent: e.target.value }))} /></div>
+            <div><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={2} /></div>
+            <div><Label>Sort Order</Label><Input type="number" value={form.sortorder} onChange={(e) => setForm((f) => ({ ...f, sortorder: e.target.value }))} /></div>
             <div className="flex items-center gap-2">
-              <input type="checkbox" checked={form.isdefault} onChange={(e) => setForm({ ...form, isdefault: e.target.checked })} id="isdefault" />
+              <input type="checkbox" checked={form.isdefault} onChange={(e) => setForm((f) => ({ ...f, isdefault: e.target.checked }))} id="isdefault" />
               <Label htmlFor="isdefault">Default tier for new customers</Label>
             </div>
           </div>

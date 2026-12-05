@@ -184,22 +184,22 @@ function Expiry() {
           </div>
           <div>
             <Label>Product Name {form.genericproductid ? "(auto-filled)" : "*"}</Label>
-            <Input value={form.productname} onChange={(e) => setForm({ ...form, productname: e.target.value })}
+            <Input value={form.productname} onChange={(e) => setForm((f) => ({ ...f, productname: e.target.value }))}
               placeholder="e.g. Peak Milk, Milo 400g"
               disabled={!!form.genericproductid && form.genericproductid !== "__none__"}
               className={form.genericproductid && form.genericproductid !== "__none__" ? "bg-slate-50" : ""}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Batch Number</Label><Input value={form.batchnumber} onChange={(e) => setForm({ ...form, batchnumber: e.target.value })} /></div>
-            <div><Label>Expiry Date *</Label><Input type="date" value={form.expirydate} onChange={(e) => setForm({ ...form, expirydate: e.target.value })} /></div>
+            <div><Label>Batch Number</Label><Input value={form.batchnumber} onChange={(e) => setForm((f) => ({ ...f, batchnumber: e.target.value }))} /></div>
+            <div><Label>Expiry Date *</Label><Input type="date" value={form.expirydate} onChange={(e) => setForm((f) => ({ ...f, expirydate: e.target.value }))} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></div>
-            <div><Label>Cost Price</Label><Input type="number" step="0.01" value={form.costprice} onChange={(e) => setForm({ ...form, costprice: e.target.value })} /></div>
+            <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))} /></div>
+            <div><Label>Cost Price</Label><Input type="number" step="0.01" value={form.costprice} onChange={(e) => setForm((f) => ({ ...f, costprice: e.target.value }))} /></div>
           </div>
-          <div><Label>Received Date</Label><Input type="date" value={form.receiveddate} onChange={(e) => setForm({ ...form, receiveddate: e.target.value })} /></div>
-          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Received Date</Label><Input type="date" value={form.receiveddate} onChange={(e) => setForm((f) => ({ ...f, receiveddate: e.target.value }))} /></div>
+          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-green-600 hover:bg-green-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Add Batch"}</Button></DialogFooter>
       </DialogContent></Dialog>

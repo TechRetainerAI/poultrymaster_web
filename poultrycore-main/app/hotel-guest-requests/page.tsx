@@ -282,9 +282,9 @@ export default function HotelGuestRequestsPage() {
                       const bookingId = v === "__none__" ? null : Number(v)
                       if (bookingId) {
                         const booking = bookings.find(b => b.hotelBookingId === bookingId)
-                        setForm({ ...form, hotelBookingId: bookingId, hotelRoomId: booking?.hotelRoomId ?? null })
+                        setForm((f) => ({ ...f, hotelBookingId: bookingId, hotelRoomId: booking?.hotelRoomId ?? null }))
                       } else {
-                        setForm({ ...form, hotelBookingId: null, hotelRoomId: null })
+                        setForm((f) => ({ ...f, hotelBookingId: null, hotelRoomId: null }))
                       }
                     }}>
                       <SelectTrigger><SelectValue placeholder="Select booking" /></SelectTrigger>
@@ -297,7 +297,7 @@ export default function HotelGuestRequestsPage() {
                   {!form.hotelBookingId && (
                     <div>
                       <Label>Room</Label>
-                      <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__none__"} onValueChange={(v) => setForm({ ...form, hotelRoomId: v === "__none__" ? null : Number(v) })}>
+                      <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, hotelRoomId: v === "__none__" ? null : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select room" /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="__none__">None</SelectItem>
@@ -325,7 +325,7 @@ export default function HotelGuestRequestsPage() {
                       listKey="RequestType"
                       baseOptions={requestTypes.map((t) => t.description)}
                       value={form.requestType}
-                      onChange={(v) => setForm({ ...form, requestType: v ?? "" })}
+                      onChange={(v) => setForm((f) => ({ ...f, requestType: v ?? "" }))}
                       placeholder="Select type"
                       includeNone
                       noneLabel="Select type"
@@ -334,13 +334,13 @@ export default function HotelGuestRequestsPage() {
                   </div>
                   <div>
                     <Label>Scheduled Time</Label>
-                    <Input type="datetime-local" value={form.scheduledTime} onChange={(e) => setForm({ ...form, scheduledTime: e.target.value })} />
+                    <Input type="datetime-local" value={form.scheduledTime} onChange={(e) => setForm((f) => ({ ...f, scheduledTime: e.target.value }))} />
                   </div>
                 </div>
 
                 <div>
                   <Label>Description</Label>
-                  <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
+                  <Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={3} />
                 </div>
 
                 <div>
@@ -348,8 +348,8 @@ export default function HotelGuestRequestsPage() {
                   <Select value={assignedSelection || "__none__"} onValueChange={(v) => {
                     const sel = v === "__none__" ? "" : v
                     setAssignedSelection(sel)
-                    if (sel !== "__other__") { setCustomAssigned(""); setForm({ ...form, assignedTo: sel }) }
-                    else { setForm({ ...form, assignedTo: customAssigned || "" }) }
+                    if (sel !== "__other__") { setCustomAssigned(""); setForm((f) => ({ ...f, assignedTo: sel })) }
+                    else { setForm((f) => ({ ...f, assignedTo: customAssigned || "" })) }
                   }}>
                     <SelectTrigger><SelectValue placeholder="Select staff" /></SelectTrigger>
                     <SelectContent>
@@ -369,13 +369,13 @@ export default function HotelGuestRequestsPage() {
                 {assignedSelection === "__other__" && (
                   <div>
                     <Label>Staff Name</Label>
-                    <Input value={customAssigned} onChange={(e) => { setCustomAssigned(e.target.value); setForm({ ...form, assignedTo: e.target.value }) }} placeholder="Type staff name" />
+                    <Input value={customAssigned} onChange={(e) => { setCustomAssigned(e.target.value); setForm((f) => ({ ...f, assignedTo: e.target.value })) }} placeholder="Type staff name" />
                   </div>
                 )}
 
                 <div>
                   <Label>Notes</Label>
-                  <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Internal notes" />
+                  <Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Internal notes" />
                 </div>
               </div>
               <DialogFooter>

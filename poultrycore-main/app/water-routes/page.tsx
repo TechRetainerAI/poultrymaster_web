@@ -198,16 +198,16 @@ export default function WaterRoutesPage() {
           <div className="space-y-4">
             <FormSection title="Basics" color="indigo">
               <FormField label="Route name *" full>
-                <Input value={form.routeName} onChange={(e) => setForm({ ...form, routeName: e.target.value })} placeholder="e.g. Kumasi East" />
+                <Input value={form.routeName} onChange={(e) => setForm((f) => ({ ...f, routeName: e.target.value }))} placeholder="e.g. Kumasi East" />
               </FormField>
               <FormField label="Area covered" full>
-                <Input value={form.areaCovered ?? ""} onChange={(e) => setForm({ ...form, areaCovered: e.target.value || null })} />
+                <Input value={form.areaCovered ?? ""} onChange={(e) => setForm((f) => ({ ...f, areaCovered: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Assignment" color="blue">
               <FormField label="Default vehicle" full>
-                <Select value={String(form.defaultVehicleId ?? "")} onValueChange={(v) => setForm({ ...form, defaultVehicleId: v ? Number(v) : null })}>
+                <Select value={String(form.defaultVehicleId ?? "")} onValueChange={(v) => setForm((f) => ({ ...f, defaultVehicleId: v ? Number(v) : null }))}>
                   <SelectTrigger><SelectValue placeholder="(none)" /></SelectTrigger>
                   <SelectContent>
                     {vehicles.length === 0 && (
@@ -222,16 +222,16 @@ export default function WaterRoutesPage() {
                 </Select>
               </FormField>
               <FormField label="Expected customers">
-                <NumberInput min={0} value={form.expectedCustomers ?? ""} onChange={(e) => setForm({ ...form, expectedCustomers: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.expectedCustomers ?? ""} onChange={(e) => setForm((f) => ({ ...f, expectedCustomers: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Expected bags/day">
-                <NumberInput min={0} value={form.expectedBagsSold ?? ""} onChange={(e) => setForm({ ...form, expectedBagsSold: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.expectedBagsSold ?? ""} onChange={(e) => setForm((f) => ({ ...f, expectedBagsSold: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value || null })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value || null }))} />
               </FormField>
             </FormSection>
 

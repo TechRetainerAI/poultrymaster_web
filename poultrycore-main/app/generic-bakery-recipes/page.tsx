@@ -136,13 +136,13 @@ function Recipes() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit Recipe" : "New Recipe"}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2"><Label>Recipe Name *</Label><Input value={form.recipename} onChange={(e) => setForm({ ...form, recipename: e.target.value })} placeholder="e.g. White Bread, Chocolate Cake" /></div>
-          <div><Label>Category</Label><Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label>Yields</Label><div className="flex gap-1"><Input type="number" value={form.yieldsquantity} onChange={(e) => setForm({ ...form, yieldsquantity: e.target.value })} className="w-20" /><Input value={form.yieldsunit} onChange={(e) => setForm({ ...form, yieldsunit: e.target.value })} placeholder="loaves" /></div></div>
-          <div><Label>Prep (min)</Label><Input type="number" value={form.prepminutes} onChange={(e) => setForm({ ...form, prepminutes: e.target.value })} /></div>
-          <div><Label>Bake (min)</Label><Input type="number" value={form.bakeminutes} onChange={(e) => setForm({ ...form, bakeminutes: e.target.value })} /></div>
-          <div className="col-span-2"><Label>Selling Price (per unit)</Label><Input type="number" step="0.01" value={form.sellingprice} onChange={(e) => setForm({ ...form, sellingprice: e.target.value })} /></div>
-          <div className="col-span-2"><Label>Instructions</Label><Textarea value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} rows={3} placeholder="Baking steps..." /></div>
+          <div className="col-span-2"><Label>Recipe Name *</Label><Input value={form.recipename} onChange={(e) => setForm((f) => ({ ...f, recipename: e.target.value }))} placeholder="e.g. White Bread, Chocolate Cake" /></div>
+          <div><Label>Category</Label><Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Yields</Label><div className="flex gap-1"><Input type="number" value={form.yieldsquantity} onChange={(e) => setForm((f) => ({ ...f, yieldsquantity: e.target.value }))} className="w-20" /><Input value={form.yieldsunit} onChange={(e) => setForm((f) => ({ ...f, yieldsunit: e.target.value }))} placeholder="loaves" /></div></div>
+          <div><Label>Prep (min)</Label><Input type="number" value={form.prepminutes} onChange={(e) => setForm((f) => ({ ...f, prepminutes: e.target.value }))} /></div>
+          <div><Label>Bake (min)</Label><Input type="number" value={form.bakeminutes} onChange={(e) => setForm((f) => ({ ...f, bakeminutes: e.target.value }))} /></div>
+          <div className="col-span-2"><Label>Selling Price (per unit)</Label><Input type="number" step="0.01" value={form.sellingprice} onChange={(e) => setForm((f) => ({ ...f, sellingprice: e.target.value }))} /></div>
+          <div className="col-span-2"><Label>Instructions</Label><Textarea value={form.instructions} onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))} rows={3} placeholder="Baking steps..." /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-amber-600 hover:bg-amber-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create"}</Button></DialogFooter>
       </DialogContent></Dialog>
