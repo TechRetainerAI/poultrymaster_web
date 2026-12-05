@@ -140,6 +140,6 @@ namespace PoultryFarmAPIWeb.Business
                 P("f", farmId), ("a", from.Date, null), ("z", to.Date, null), P("c", seeCost));
 
         public Task<string> GetDashboardAsync(string farmId) =>
-            JsonAsync("SELECT spgenericcar_dashboard(@f::text)", P("f", farmId));
+            JsonAsync("SELECT spgenericcar_dashboard(@f::text)", "{}", P("f", farmId));
     }
 }

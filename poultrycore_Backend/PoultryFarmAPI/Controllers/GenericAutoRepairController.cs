@@ -4,8 +4,8 @@ namespace PoultryFarmAPIWeb.Controllers
     [ApiController, Route("api/generic-company/{farmId}/autorepair"), RequireCompanyType("Generic")]
     public class GenericAutoRepairController : ControllerBase
     {
-        private readonly IGenericAutoRepairService _svc; private readonly ICompanyService _co;
-        public GenericAutoRepairController(IGenericAutoRepairService s, ICompanyService c) { _svc=s; _co=c; }
+        private readonly IGenericAutoRepairService _svc; private readonly IGenericCompanyService _co;
+        public GenericAutoRepairController(IGenericAutoRepairService s, IGenericCompanyService c) { _svc=s; _co=c; }
         private string? Caller() => User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         private ContentResult Json(string j) => Content(j,"application/json");
         private Task<ActionResult?> Guard(string f) => GenericFarmGuard.EnsureAsync(_co,f,this);

@@ -10,8 +10,8 @@ namespace PoultryFarmAPIWeb.Controllers
     public class GenericSalonController : ControllerBase
     {
         private readonly IGenericSalonService _svc;
-        private readonly ICompanyService _companies;
-        public GenericSalonController(IGenericSalonService svc, ICompanyService companies) { _svc = svc; _companies = companies; }
+        private readonly IGenericCompanyService _companies;
+        public GenericSalonController(IGenericSalonService svc, IGenericCompanyService companies) { _svc = svc; _companies = companies; }
         private string? CallerId() => User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         private ContentResult Json(string json) => Content(json, "application/json");
         private Task<ActionResult?> Guard(string farmId) => GenericFarmGuard.EnsureAsync(_companies, farmId, this);
