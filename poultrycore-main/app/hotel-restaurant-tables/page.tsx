@@ -68,16 +68,16 @@ export default function HotelTablesPage() {
         )}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent><DialogHeader><DialogTitle>Add Table</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div><Label>Table Number *</Label><Input value={form.tableNumber} onChange={(e) => setForm({...form, tableNumber: e.target.value})} placeholder="e.g. T1, A1" /></div>
+            <div><Label>Table Number *</Label><Input value={form.tableNumber} onChange={(e) => setForm((f)=>({...f, tableNumber: e.target.value}))} placeholder="e.g. T1, A1" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><Label>Capacity</Label><Input type="number" min={1} value={form.capacity} onChange={(e) => setForm({...form, capacity: Number(e.target.value)})} /></div>
+              <div><Label>Capacity</Label><Input type="number" min={1} value={form.capacity} onChange={(e) => setForm((f)=>({...f, capacity: Number(e.target.value)}))} /></div>
               <div><Label>Location</Label>
                 <HotelOtherSelect
                   ref={locationOther}
                   listKey="TableLocation"
                   baseOptions={locations.map(l => l.description)}
                   value={form.location}
-                  onChange={(v) => setForm({...form, location: v ?? ""})}
+                  onChange={(v) => setForm((f)=>({...f, location: v ?? ""}))}
                   placeholder="Select location"
                   includeNone
                   otherLabel="Other (type location)"

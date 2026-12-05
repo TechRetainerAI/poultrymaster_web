@@ -227,7 +227,7 @@ export default function HotelInventoryPage() {
                 /* Changing category must clear the name: the item list below is
                    filtered by it, so a name from the previous category would be
                    left selected but no longer offered. */
-                onChange={(v) => setForm({...form, category: v ?? "", name: ""})}
+                onChange={(v) => setForm((f)=>({...f, category: v ?? "", name: ""}))}
                 placeholder="Select category"
                 includeNone
                 noneLabel="Select category"
@@ -241,18 +241,18 @@ export default function HotelInventoryPage() {
                 listKey="SupplyItemName"
                 baseOptions={filteredSupplyItems.map(si => si.description)}
                 value={form.name}
-                onChange={(v) => setForm({...form, name: v ?? ""})}
+                onChange={(v) => setForm((f)=>({...f, name: v ?? ""}))}
                 placeholder="Select item"
                 includeNone
                 noneLabel="Select item"
                 otherLabel="Other (type name)"
               />
             </div>
-            <div><Label>Unit</Label><Input value={form.unit} onChange={(e) => setForm({...form, unit: e.target.value})} placeholder="pcs, kg, litres" /></div>
+            <div><Label>Unit</Label><Input value={form.unit} onChange={(e) => setForm((f)=>({...f, unit: e.target.value}))} placeholder="pcs, kg, litres" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div><Label>Stock</Label><Input type="number" value={form.stockOnHand} onChange={(e) => setForm({...form, stockOnHand: Number(e.target.value)})} /></div>
-              <div><Label>Reorder Level</Label><Input type="number" value={form.reorderLevel} onChange={(e) => setForm({...form, reorderLevel: Number(e.target.value)})} /></div>
-              <div><Label>Unit Cost</Label><Input type="number" step="0.01" value={form.unitCost} onChange={(e) => setForm({...form, unitCost: Number(e.target.value)})} /></div>
+              <div><Label>Stock</Label><Input type="number" value={form.stockOnHand} onChange={(e) => setForm((f)=>({...f, stockOnHand: Number(e.target.value)}))} /></div>
+              <div><Label>Reorder Level</Label><Input type="number" value={form.reorderLevel} onChange={(e) => setForm((f)=>({...f, reorderLevel: Number(e.target.value)}))} /></div>
+              <div><Label>Unit Cost</Label><Input type="number" step="0.01" value={form.unitCost} onChange={(e) => setForm((f)=>({...f, unitCost: Number(e.target.value)}))} /></div>
             </div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button onClick={handleSave} disabled={saving} className="bg-violet-600 hover:bg-violet-700">{saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Add</Button></DialogFooter>

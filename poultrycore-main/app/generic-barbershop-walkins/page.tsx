@@ -56,7 +56,7 @@ function Content() {
       : <div className="space-y-2">{data.map((w) => (
         <div key={w.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2"><span className="font-medium">{w.customerNameLinked ?? w.customername || "Customer"}</span>{w.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}<Badge className={statusColor[w.status] ?? ""}>{w.status}</Badge>{w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}</div>
+            <div className="flex items-center gap-2"><span className="font-medium">{(w.customerNameLinked ?? w.customername) || "Customer"}</span>{w.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}<Badge className={statusColor[w.status] ?? ""}>{w.status}</Badge>{w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}</div>
             <p className="text-xs text-slate-500">{w.servicename ?? "Service"} · {new Date(w.starttime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
           </div>
           <div className="text-right text-sm"><p className="font-medium">{fmt(w.amountcharged)}</p>{w.tip > 0 && <p className="text-xs text-green-600">+{fmt(w.tip)} tip</p>}</div>

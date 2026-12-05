@@ -73,9 +73,9 @@ export default function HotelMenuPage() {
         )}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent><DialogHeader><DialogTitle>{editing ? "Edit Item" : "Add Menu Item"}</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} placeholder="e.g. Jollof Rice" /></div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><Label>Category</Label><HotelOtherSelect ref={categoryOther} listKey="MenuCategory" baseOptions={CATEGORIES} value={form.category} onChange={(v) => setForm({...form, category: v ?? ""})} placeholder="Select category" otherLabel="Other (type category)" /></div><div><Label>Price</Label><Input type="number" step="0.01" value={form.price} onChange={(e) => setForm({...form, price: Number(e.target.value)})} /></div></div>
-            <div><Label>Description</Label><Input value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} /></div>
+            <div><Label>Name *</Label><Input value={form.name} onChange={(e) => setForm((f)=>({...f, name: e.target.value}))} placeholder="e.g. Jollof Rice" /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4"><div><Label>Category</Label><HotelOtherSelect ref={categoryOther} listKey="MenuCategory" baseOptions={CATEGORIES} value={form.category} onChange={(v) => setForm((f)=>({...f, category: v ?? ""}))} placeholder="Select category" otherLabel="Other (type category)" /></div><div><Label>Price</Label><Input type="number" step="0.01" value={form.price} onChange={(e) => setForm((f)=>({...f, price: Number(e.target.value)}))} /></div></div>
+            <div><Label>Description</Label><Input value={form.description} onChange={(e) => setForm((f)=>({...f, description: e.target.value}))} /></div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button onClick={handleSave} disabled={saving} className="bg-violet-600 hover:bg-violet-700">{saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{editing ? "Update" : "Add"}</Button></DialogFooter>
         </DialogContent></Dialog>

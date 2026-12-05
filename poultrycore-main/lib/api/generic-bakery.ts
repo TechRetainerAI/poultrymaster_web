@@ -41,7 +41,7 @@ export interface CustomOrder {
   unitprice: number; totalprice: number; deposit: number; balancedue: number
   status: string; specialinstructions?: string | null
   deliveryaddress?: string | null; notes?: string | null; createdat: string
-  customerNameLinked?: string | null
+  genericsaleid?: number | null; customerNameLinked?: string | null
 }
 
 export interface WasteEntry {
