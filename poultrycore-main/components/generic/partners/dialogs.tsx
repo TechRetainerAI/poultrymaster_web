@@ -245,7 +245,10 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
     } catch (e) { toast({ title: "Could not record", description: errText(e), variant: "destructive" }) } finally { setSaving(false) }
   }
   const help = MOVEMENTS.find((m) => m.value === mv)?.help
-  const needsReason = Boolean(check?.excess) && approve
+  // 567: a profit distribution above eligible profit is refused (no reason
+  // override); paying ahead is a Drawing (advance), which still takes a reason.
+  const distBlocked = mv === "ProfitDistribution" && Boolean(check?.excess)
+  const needsReason = Boolean(check?.excess) && approve && !distBlocked
   // Too much for the chosen type, but another type covers it — e.g. capital is
   // 0 while the money is undistributed profit. Point to the right type.
   const better: { to: PartnerMovement; text: string } | null = !check?.excess ? null
@@ -308,7 +311,17 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
           </div>
         )}
         {check && mv !== "Contribution" && (
-          <div className="text-[11px] text-slate-500">Partner today: capital {fmt(check.capitalBalance)} · undistributed profit {fmt(check.currentBalance)} · account {fmt(check.balance)}</div>
+          <div className="text-[11px] text-slate-500">Partner today: capital {fmt(check.capitalBalance)} · undistributed profit {fmt(check.currentBalance)} · account {fmt(check.balance)}
+            {mv === "ProfitDistribution" && check.eligible != null && <> · <b>eligible to distribute {fmt(check.eligible)}</b></>}</div>
+        )}
+        {distBlocked && (
+          <div className="rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-900 space-y-1">
+            <div>This is more than the profit that can be distributed now{check?.mode === "FORMAL" ? " (only approved profit can be paid)" : ""}.</div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setMv("Drawing")}>Pay it as a Drawing (advance)</Button>
+              {check?.mode === "FORMAL" && <Button type="button" size="sm" variant="ghost" asChild><a href="/generic-partners?tab=allocations">Approve a profit allocation</a></Button>}
+            </div>
+          </div>
         )}
         {needsReason && <Field label="Reason for paying more than the entitlement *"><Input value={excess} onChange={(e) => setExcess(e.target.value)} /></Field>}
         <div className="flex items-center justify-between rounded border p-2">
@@ -317,7 +330,7 @@ export function MovementDialog({ open, onOpenChange, partners, partnerId, moveme
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-          <Button onClick={save} disabled={saving || !pid || amt <= 0 || !acct || (needsReason && !excess.trim())}>
+          <Button onClick={save} disabled={saving || !pid || amt <= 0 || !acct || (needsReason && !excess.trim()) || (distBlocked && approve)}>
             {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{approve ? "Record & approve" : "Save draft"}
           </Button>
         </DialogFooter>

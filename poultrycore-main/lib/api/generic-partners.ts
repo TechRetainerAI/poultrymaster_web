@@ -181,6 +181,9 @@ export interface MovementCheck {
   currentBalance: number
   balance: number
   warnings: { code: string; message: string }[]
+  /** 567: profit-sharing mode and, for a profit distribution, the eligible profit */
+  mode?: "AUTOMATIC" | "FORMAL"
+  eligible?: number | null
 }
 
 export interface AllocationLine { partnerId: number; partnerName: string; partnerCode: string; share: number; amount: number }
@@ -304,7 +307,9 @@ export interface DistributionCheck {
   total: number
   liquidity: Liquidity
   cashAccountBalance?: number | null
-  lines: { lineId: number; partnerId: number; partnerName: string; amount: number; undistributed: number; otherUnpaid: number; excess: number; excessReason?: string | null }[]
+  lines: { lineId: number; partnerId: number; partnerName: string; amount: number; undistributed: number; otherUnpaid: number; excess: number; excessReason?: string | null
+           /** 567: profit this partner may still be paid (mode-aware) and the mode */
+           eligible?: number; mode?: "AUTOMATIC" | "FORMAL" }[]
 }
 
 export interface Dashboard {
@@ -636,6 +641,61 @@ export const getPartnershipSettings = () =>
   call<{ enabled: boolean; disableCheck: DisableCheck }>("GET", `${base()}/partnership-settings`)
 export const setPartnershipEnabled = (enabled: boolean, reason?: string) =>
   call<void>("PUT", `${base()}/partnership-settings`, { enabled, reason })
+
+// ------------------------------------------------- 567: profit-sharing mode
+
+export type SharingMode = "AUTOMATIC" | "FORMAL"
+
+export interface SharingModeState {
+  mode: SharingMode
+  /** false = nobody has chosen yet (behaves as AUTOMATIC) */
+  confirmed: boolean
+  history: { mode: SharingMode; effectiveFrom: string; reason: string | null; setBy: string | null; setAt: string }[]
+}
+
+export interface SharingModePreview {
+  currentMode: SharingMode
+  newMode: SharingMode
+  effectiveFrom: string
+  partners: { partnerId: number; name: string; eligibleNow: number; eligibleAfter: number; estimated: number; approved: number; distributed: number }[]
+  note: string
+}
+
+export interface PartnerSharingRow {
+  partnerId: number; partnerCode: string; name: string; status: string
+  /** 568: null when several agreements shared the profit in scope (varies) */
+  profitPct?: number | null; lossPct?: number | null
+  estimated: number; approved: number; retained: number; autoPosted: number
+  openingCurrent: number; currentAdjust: number; distributed: number; committed: number
+  drift: number; unallocated: number; estimatedUndistributed: number; formalUndistributed: number; eligible: number
+  byProject: { projectId: number | null; project: string; estimated: number }[]
+}
+
+export interface PartnerSharing {
+  mode: SharingMode
+  modeConfirmed: boolean
+  scope: string
+  projectId: number | null
+  asOf: string | null
+  netResult: number
+  unassigned: number
+  /** 568: several agreements in scope -> no single percentage */
+  percentagesVary?: boolean
+  agreements?: { agreementId: number; number: string; name: string; scope: string; days: number; result: number }[]
+  byProjectNet?: { projectId: number | null; project: string; result: number }[]
+  monthly?: { month: string; partnerId: number; estimated: number }[]
+  totals: Record<"estimated" | "approved" | "retained" | "autoPosted" | "distributed" | "committed" | "drift" | "unallocated"
+                | "estimatedUndistributed" | "formalUndistributed" | "eligible", number>
+  partners: PartnerSharingRow[]
+}
+
+export const getSharingMode = () => call<SharingModeState>("GET", `${base()}/partnership-settings/sharing-mode`)
+export const previewSharingMode = (mode: SharingMode) =>
+  call<SharingModePreview>("GET", `${base()}/partnership-settings/sharing-mode/preview${qs({ mode })}`)
+export const setSharingMode = (mode: SharingMode, reason?: string) =>
+  call<{ mode: SharingMode; changed: boolean; effectiveFrom?: string }>("PUT", `${base()}/partnership-settings/sharing-mode`, { mode, reason })
+export const getPartnerSharing = (f: { project?: string; asOf?: string } = {}) =>
+  call<PartnerSharing>("GET", `${base()}/partner-balances/sharing${qs(f)}`)
 
 // ---------------------------------------------------------------- reports
 
