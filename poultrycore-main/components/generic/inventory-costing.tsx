@@ -534,6 +534,7 @@ const label = (v: string | null | undefined) =>
 const EFFECT_LABEL: Record<string, string> = {
   NewLayer: "Added to stock", Draw: "Taken from stock", Retire: "Removed at source", Provisional: "Taken (no stock costed in)",
   Settle: "Covered an earlier provisional", Restore: "Put back into stock",
+  RecognitionAdjustment: "Cost recognition changed", RecognitionAdjustmentReversed: "Recognition change reversed",
 }
 
 /** What one purchase / sale / use did to stock cost and to the P&L (stored figures). */
@@ -563,6 +564,10 @@ export function TransactionEffectsDialog({
   const added = (rows ?? []).filter((r) => r.effect === "NewLayer")
   const taken = (rows ?? []).filter((r) => ["Draw", "Provisional", "Settle", "Retire"].includes(r.effect))
   const back = (rows ?? []).filter((r) => r.effect === "Restore")
+  // 565: recognition adjustments of a purchase (no stock, cash or supplier change)
+  const recAdj = (rows ?? []).filter((r) => r.effect === "RecognitionAdjustment" || r.effect === "RecognitionAdjustmentReversed")
+  const recExpense = recAdj.reduce((a, r) => a + r.recognizedCost, 0)
+  const recDeferred = recAdj.reduce((a, r) => a + r.deferredCost, 0)
   const addedCost = added.reduce((a, r) => a + r.cost, 0)
   const addedDeferred = added.reduce((a, r) => a + r.deferredCost, 0)
   const takenCost = taken.filter((r) => r.effect !== "Settle").reduce((a, r) => a + r.cost, 0) - back.reduce((a, r) => a + r.cost, 0)
@@ -591,6 +596,11 @@ export function TransactionEffectsDialog({
                   <Fig label="Already expensed at purchase" value={fmtMoney(Math.max(takenCost - recognised, 0))} />
                   {revenue != null && <Fig label="Analytical gross profit" value={fmtMoney(revenue - takenCost)} />}
                 </>}
+                {recAdj.length > 0 && <>
+                  <Fig label="Recognition adjustments (expense)" value={fmtMoney(recExpense)} />
+                  <Fig label="Deferred cost changed by" value={fmtMoney(recDeferred)} />
+                  <Fig label="Net expensed for this purchase" value={fmtMoney(addedCost - addedDeferred + recExpense)} />
+                </>}
               </div>
               <ul className="divide-y rounded border">
                 {rows.map((r, i) => (
@@ -601,7 +611,9 @@ export function TransactionEffectsDialog({
                         {r.costingMethod && <Badge variant="outline" className="ml-1 text-[10px]">{r.costingMethod}</Badge>}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {qty(r.quantity)} @ {fmtMoney(r.unitCost ?? 0)} · {r.layerSource}
+                        {r.effect.startsWith("RecognitionAdjustment")
+                          ? `${qty(r.quantity)} on hand · deferred ${fmtMoney(r.deferredCost)} · no stock, cash or supplier change · ${r.layerSource}`
+                          : `${qty(r.quantity)} @ ${fmtMoney(r.unitCost ?? 0)} · ${r.layerSource}`}
                         {r.layerPolicy ? ` · ${r.layerPolicy === "DEFERRED" ? "deferred layer" : "expensed at purchase"}` : ""}
                       </div>
                     </div>

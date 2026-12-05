@@ -31,8 +31,11 @@ import { ReasonSelect } from "@/components/ui/reason-select"
 import {
   Plus, Pencil, Loader2, Box, ShoppingCart, Trash2, Wallet, AlertTriangle,
   History, Check, Package, ArrowUpCircle, ArrowDownCircle,
-  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase,
+  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase, ArrowRightLeft,
 } from "lucide-react"
+import {
+  ChangeCostRecognitionDialog, RecognitionAdjustmentHistoryDialog, useCostRecognitionAccess,
+} from "@/components/generic/cost-recognition"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getUserContext } from "@/lib/api/config"
@@ -244,6 +247,10 @@ function GenericInventoryPageInner() {
   // ---- Dialogs ----
   const [deleteTarget, setDeleteTarget] = useState<GenericProduct | null>(null)
   const [reverseTarget, setReverseTarget] = useState<GenericPurchase | null>(null)
+  // 565: change an approved purchase's cost recognition without reversing it
+  const recAccess = useCostRecognitionAccess()
+  const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
+  const [recHistoryOpen, setRecHistoryOpen] = useState(false)
   const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
   // Change the project of an approved purchase without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
@@ -527,6 +534,11 @@ function GenericInventoryPageInner() {
                 <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setAdjOpen(true)}>
                   <ArrowUpCircle className="w-4 h-4 mr-1" /> Adjust Stock
                 </Button>
+                {recAccess.view && (
+                  <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setRecHistoryOpen(true)}>
+                    <History className="w-4 h-4 mr-1" /> Recognition adjustments
+                  </Button>
+                )}
                 <Button variant="outline" className="flex-1 sm:flex-none" asChild>
                   <Link href="/generic-products"><Package className="w-4 h-4 mr-1" /> Manage Products</Link>
                 </Button>
@@ -773,6 +785,11 @@ function GenericInventoryPageInner() {
                                   <Briefcase className="w-4 h-4 text-indigo-700" />
                                 </IconAction>
                               )}
+                              {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                                <IconAction label="Change cost recognition (no reversal needed)" onClick={() => setRecognitionFor(p)}>
+                                  <ArrowRightLeft className="w-4 h-4 text-teal-700" />
+                                </IconAction>
+                              )}
                               {p.status === "Approved" && (
                                 <IconAction label="Reverse purchase" onClick={() => setReverseTarget(p)}>
                                   <Undo2 className="w-4 h-4 text-red-500" />
@@ -828,6 +845,11 @@ function GenericInventoryPageInner() {
                                 <Button size="sm" variant="outline" className="text-indigo-700"
                                   onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
                                   <Briefcase className="h-4 w-4 mr-1" /> Project
+                                </Button>
+                              )}
+                              {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="sm" variant="outline" onClick={() => setRecognitionFor(p)}>
+                                  <ArrowRightLeft className="h-4 w-4 mr-1" /> Cost recognition
                                 </Button>
                               )}
                               {p.status === "Approved" && (
@@ -1002,6 +1024,12 @@ function GenericInventoryPageInner() {
         onOpenChange={(o) => { if (!o) { setProjectFor(null); void purchaseProjects.reload() } }} />
 
       {/* Reverse an approved purchase (500) */}
+      <ChangeCostRecognitionDialog
+        purchaseId={recognitionFor?.genericPurchaseId ?? null}
+        open={!!recognitionFor}
+        onOpenChange={(o) => { if (!o) setRecognitionFor(null) }}
+      />
+      <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
       <ReversePurchaseDialog
         open={!!reverseTarget}
         module="generic"
