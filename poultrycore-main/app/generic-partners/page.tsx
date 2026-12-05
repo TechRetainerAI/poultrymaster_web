@@ -28,11 +28,13 @@ import { MovementDialog } from "@/components/generic/partners/dialogs"
 import { OverviewTab } from "@/components/generic/partners/overview"
 import { AllocationsTab, DistributionsTab, LoansTab, MovementsTab } from "@/components/generic/partners/tabs-money"
 import { AgreementsTab, HistoryTab, PartnersTab, ProjectParticipationTab, StatementView } from "@/components/generic/partners/tabs-other"
+import { ProfitSharingTab } from "@/components/generic/partners/profit-sharing"
+import { PartnerAccountsTab } from "@/components/generic/partners/partner-accounts"
 import { PartnerScopeFilter, usePartnerAccess, usePartnershipsEnabled, yearStartIso, todayIso } from "@/components/generic/partners/shared"
 
 const TABS = [
-  ["overview", "Overview"], ["partners", "Partners"], ["contributions", "Contributions"], ["withdrawals", "Withdrawals"],
-  ["sharing", "Profit Sharing"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
+  ["overview", "Overview"], ["partners", "Partners"], ["accounts", "Partner Accounts"], ["contributions", "Contributions"], ["withdrawals", "Withdrawals"],
+  ["agreements", "Profit Agreements"], ["sharing", "Profit Sharing"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
   ["projects", "Project Participation"], ["loans", "Partner Loans"], ["statements", "Statements"], ["history", "History"],
 ] as const
 
@@ -54,6 +56,19 @@ function PartnersPage() {
   const [moves, setMoves] = useState<Movement[]>([])
   const [loading, setLoading] = useState(true)
   const [record, setRecord] = useState<PartnerMovement | null>(null)
+  const [registerNow, setRegisterNow] = useState(false)
+
+  // Phase 5: sidebar shortcuts open the existing dialogs (?action=...), then
+  // drop the action from the address so a refresh does not reopen them.
+  useEffect(() => {
+    const action = params.get("action")
+    if (!action || !enabled) return
+    if (action === "contribution") setRecord("Contribution")
+    else if (action === "withdrawal") setRecord("CapitalWithdrawal")
+    else if (action === "register") setRegisterNow(true)
+    const q = new URLSearchParams(params.toString()); q.delete("action")
+    router.replace(`/generic-partners${q.toString() ? `?${q}` : ""}`)
+  }, [params, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (activeFarmType && activeFarmType !== "Generic") router.replace("/dashboard") }, [activeFarmType, router])
 
@@ -120,10 +135,14 @@ function PartnersPage() {
               {tabs.map(([k, label]) => <TabsTrigger key={k} value={k}>{label}</TabsTrigger>)}
             </TabsList>
             <TabsContent value="overview"><OverviewTab dash={dash} partners={partners} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
-            <TabsContent value="partners"><PartnersTab partners={partners} onChanged={load} /></TabsContent>
+            <TabsContent value="partners"><PartnersTab partners={partners} onChanged={load} openRegister={registerNow} onRegisterOpened={() => setRegisterNow(false)} /></TabsContent>
+            {/* Phase 3: each partner's financial relationship (Partners = the person) */}
+            <TabsContent value="accounts"><PartnerAccountsTab scope={scope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
             <TabsContent value="contributions"><MovementsTab rows={inMoves} direction="in" onChanged={load} onRecord={() => setRecord("Contribution")} /></TabsContent>
             <TabsContent value="withdrawals"><MovementsTab rows={outMoves} direction="out" onChanged={load} onRecord={() => setRecord("CapitalWithdrawal")} /></TabsContent>
-            <TabsContent value="sharing"><AgreementsTab partners={partners} onChanged={load} /></TabsContent>
+            {/* 568: the rules (Profit Agreements) and their results (Profit Sharing) are separate tabs */}
+            <TabsContent value="agreements"><AgreementsTab partners={partners} onChanged={load} /></TabsContent>
+            <TabsContent value="sharing"><ProfitSharingTab scope={scope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
             <TabsContent value="allocations"><AllocationsTab scope={scope} onChanged={load} /></TabsContent>
             <TabsContent value="distributions"><DistributionsTab scope={scope} partners={partners} onChanged={load} /></TabsContent>
             {projectsEnabled && <TabsContent value="projects"><ProjectParticipationTab partners={partners} onChanged={load} /></TabsContent>}

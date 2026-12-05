@@ -16,9 +16,10 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import {
-  getPartner, getPartnerMovements, getPartnerTransactions, listAgreements, listAllocations, listDistributions, listPartners,
-  type Agreement, type Allocation, type Distribution, type LedgerRow, type Movement, type Partner, type PartnerMovement,
+  getPartner, getPartnerMovements, getPartnerSharing, getPartnerTransactions, listAgreements, listAllocations, listDistributions, listPartners,
+  type Agreement, type Allocation, type Distribution, type LedgerRow, type Movement, type Partner, type PartnerMovement, type PartnerSharing,
 } from "@/lib/api/generic-partners"
+import { sharingModeLabel } from "@/components/generic/partners/sharing-mode"
 import { BALANCE_NOT_CASH, GLOSSARY, KIND_LABELS } from "@/lib/generic/partner-math"
 import { MovementDialog, PartnerStatusDialog } from "@/components/generic/partners/dialogs"
 import { LoansTab, MovementsTab } from "@/components/generic/partners/tabs-money"
@@ -49,6 +50,7 @@ function PartnerProfile() {
   const [record, setRecord] = useState<PartnerMovement | null>(null)
   const [status, setStatus] = useState(false)
   const [impact, setImpact] = useState<{ type: string; id: number } | null>(null)
+  const [sharing, setSharing] = useState<PartnerSharing | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -62,6 +64,7 @@ function PartnerProfile() {
       setAllocs(a.filter((x) => x.partners.some((y) => y.partnerId === partnerId)))
       setDists(d.filter((x) => x.lines.some((y) => y.partnerId === partnerId)))
       setAgreements(ag.filter((x) => x.lines.some((y) => y.partnerId === partnerId)))
+      getPartnerSharing({ project: scope }).then(setSharing).catch(() => setSharing(null))
     } catch (e: any) { toast({ title: "Could not load partner", description: e?.message ?? String(e), variant: "destructive" }) }
   }, [partnerId, scope]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load])
@@ -83,8 +86,13 @@ function PartnerProfile() {
 
   if (!p) return <div className="p-6"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
   const can = enabled && p.status !== "Exited"
-  const tabs = [["overview", "Overview"], ["transactions", "Transactions"], ["capital", "Capital"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
-    ...(projectsEnabled ? [["projects", "Projects"]] : []), ["loans", "Loans"], ["statements", "Statements"], ["history", "Agreements & History"]] as [string, string][]
+  // Phase 3: the partner's account in sections; formal allocations stay reachable in either mode
+  const tabs = [["overview", "Summary"], ["transactions", "Transactions"], ["capital", "Contributions"], ["withdrawals", "Withdrawals"],
+    ["agreements", "Profit Agreements"], ["sharing", "Profit Sharing"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
+    ...(projectsEnabled ? [["projects", "Projects"]] : []), ["loans", "Loans"], ["statements", "Statement"], ["history", "History"]] as [string, string][]
+  const sh = sharing?.partners.find((x) => x.partnerId === partnerId)
+  const formal = sharing?.mode === "FORMAL"
+  const showApproved = formal || (sh?.approved ?? 0) !== 0
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -108,7 +116,7 @@ function PartnerProfile() {
               {can && access.recordCapital && <Button variant="outline" onClick={() => setRecord("ProfitDistribution")}><Banknote className="h-4 w-4 mr-1" />Distribute profit</Button>}
               {can && access.loans && <Button variant="outline" onClick={() => setTab("loans")}><Landmark className="h-4 w-4 mr-1" />Partner loan</Button>}
               <Button variant="outline" onClick={() => setTab("statements")}><FileText className="h-4 w-4 mr-1" />Statement</Button>
-              {access.agreements && <Button variant="outline" asChild><Link href="/generic-partners?tab=sharing">Manage agreement</Link></Button>}
+              {access.agreements && <Button variant="outline" asChild><Link href="/generic-partners?tab=agreements">Manage agreement</Link></Button>}
               {enabled && access.editPartners && <Button variant="outline" onClick={() => setStatus(true)}><Settings2 className="h-4 w-4 mr-1" />Status / exit</Button>}
             </div>
           </div>
@@ -134,6 +142,24 @@ function PartnerProfile() {
               <Kpi label="Partner owes company (loans)" value={fmt(p.loanToPartner ?? 0)} hint={GLOSSARY.loans} />
             </div>
           )}
+          {!p.balancesHidden && sh && (
+            <div className="rounded border bg-white p-3">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-semibold text-slate-800">Profit sharing</span>
+                <span className="text-xs text-slate-500">{sharingModeLabel(sharing?.mode)}{sharing && !sharing.modeConfirmed ? " (not chosen yet)" : ""}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+                <Kpi label="Estimated profit share" value={fmt(sh.estimated)} tone={sh.estimated < 0 ? "bad" : "good"} hint="Live from the P&L by the agreements; moves no money." />
+                {showApproved && <Kpi label="Approved profit share" value={fmt(sh.approved)} hint="From approved profit allocations." />}
+                <Kpi label="Undistributed (estimated)" value={fmt(sh.estimatedUndistributed)} />
+                {showApproved && <Kpi label="Undistributed (approved)" value={fmt(sh.formalUndistributed)} />}
+                <Kpi label="Eligible to distribute" value={fmt(sh.eligible)} tone={sh.eligible < 0 ? "bad" : "good"}
+                  hint={formal ? "Approved profit not yet paid (less any overstatement). Not cash." : "Estimated profit not yet paid, less retained profit. Not cash."} />
+                <Kpi label="Estimated financial interest" value={fmt((p.netCapital ?? 0) + sh.estimatedUndistributed)} hint="Net invested capital + estimated undistributed profit. Not market value, not cash." />
+                {showApproved && <Kpi label="Formal financial interest" value={fmt((p.netCapital ?? 0) + sh.formalUndistributed)} hint="Net invested capital + approved undistributed profit." />}
+              </div>
+            </div>
+          )}
           {p.agreedSettlement != null && <p className="text-sm">Agreed settlement {fmt(p.agreedSettlement)} · paid {fmt(p.settlements ?? 0)} · remaining {fmt(Math.max(p.agreedSettlement - (p.settlements ?? 0), 0))}</p>}
           <p className="text-xs text-slate-500">{BALANCE_NOT_CASH}</p>
 
@@ -144,7 +170,34 @@ function PartnerProfile() {
                 <CardContent><LedgerTable rows={ledger.slice(0, 12)} onImpact={setImpact} /></CardContent></Card>
             </TabsContent>
             <TabsContent value="transactions"><LedgerTable rows={ledger} onImpact={setImpact} /></TabsContent>
-            <TabsContent value="capital"><MovementsTab rows={moves} direction="in" onChanged={load} onRecord={() => setRecord("Contribution")} /></TabsContent>
+            <TabsContent value="capital"><MovementsTab rows={moves.filter((m) => m.entryType === "Contribution")} direction="in" onChanged={load} onRecord={() => setRecord("Contribution")} /></TabsContent>
+            <TabsContent value="withdrawals"><MovementsTab rows={moves.filter((m) => m.entryType === "Draw")} direction="out" onChanged={load} onRecord={() => setRecord(p.status === "Exited" ? "Settlement" : "CapitalWithdrawal")} /></TabsContent>
+            <TabsContent value="agreements"><AgreementsOfPartner agreements={agreements} partnerId={partnerId} /></TabsContent>
+            <TabsContent value="sharing">
+              {!sh ? <p className="text-sm text-slate-500">No profit has been shared to this partner in this scope.</p> : (
+                <Card><CardHeader className="pb-2"><CardTitle className="text-base">Estimated profit share by project</CardTitle></CardHeader>
+                  <CardContent><Table>
+                    <TableHeader><TableRow><TableHead>Project / contract</TableHead><TableHead className="text-right">Estimated share</TableHead></TableRow></TableHeader>
+                    <TableBody>
+                      {sh.byProject.map((x) => (
+                        <TableRow key={x.projectId ?? 0}><TableCell>{x.projectId ? <Link className="text-blue-700 hover:underline" href={`/generic-projects/${x.projectId}`}>{x.project}</Link> : x.project}</TableCell>
+                          <TableCell className="text-right tabular-nums">{fmt(x.estimated)}</TableCell></TableRow>
+                      ))}
+                      <TableRow className="font-semibold"><TableCell>Total</TableCell><TableCell className="text-right tabular-nums">{fmt(sh.estimated)}</TableCell></TableRow>
+                    </TableBody>
+                  </Table>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+                    {showApproved && <Kpi label="Approved" value={fmt(sh.approved)} />}
+                    {showApproved && <Kpi label="Unallocated" value={fmt(sh.unallocated)} tone={sh.unallocated < 0 ? "bad" : undefined} />}
+                    {sh.retained !== 0 && <Kpi label="Retained" value={fmt(sh.retained)} />}
+                    <Kpi label="Distributed" value={fmt(sh.distributed)} />
+                    {sh.committed !== 0 && <Kpi label="Approved, awaiting payment" value={fmt(sh.committed)} />}
+                    {sh.drift !== 0 && <Kpi label="Approved vs current P&L" value={fmt(sh.drift)} tone="warn" />}
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">A calculation from the P&amp;L, not a posted transaction. Full detail on the <Link className="underline" href="/generic-partners?tab=sharing">Profit Sharing</Link> tab.</p>
+                  </CardContent></Card>
+              )}
+            </TabsContent>
             <TabsContent value="allocations">
               <Table>
                 <TableHeader><TableRow><TableHead>Allocation</TableHead><TableHead>Scope</TableHead><TableHead>Period</TableHead><TableHead>Status</TableHead><TableHead className="text-right">This partner</TableHead></TableRow></TableHeader>
@@ -174,15 +227,6 @@ function PartnerProfile() {
             <TabsContent value="loans"><LoansTab partners={all} partnerId={partnerId} onChanged={load} /></TabsContent>
             <TabsContent value="statements"><StatementView partners={all} partnerId={partnerId} scope={scope} /></TabsContent>
             <TabsContent value="history">
-              <Card className="mb-3"><CardHeader className="pb-2"><CardTitle className="text-base">Agreements this partner is in</CardTitle></CardHeader>
-                <CardContent><Table>
-                  <TableHeader><TableRow><TableHead>Agreement</TableHead><TableHead>Scope</TableHead><TableHead>Effective</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Ownership</TableHead><TableHead className="text-right">Profit / loss</TableHead></TableRow></TableHeader>
-                  <TableBody>{agreements.map((a) => { const l = a.lines.find((x) => x.partnerId === partnerId)!; return (
-                    <TableRow key={a.agreementId}><TableCell>{a.agreementNumber} {a.name}</TableCell><TableCell>{a.scope === "Company" ? "Company" : a.projectLabel}</TableCell>
-                      <TableCell>{a.effectiveFrom} – {a.effectiveTo ?? "…"}</TableCell><TableCell><StatusBadge status={a.status} /></TableCell>
-                      <TableCell className="text-right tabular-nums">{pct(l.ownershipPct)}</TableCell><TableCell className="text-right tabular-nums">{pct(l.profitPct)} / {pct(l.lossPct)}</TableCell></TableRow>
-                  ) })}</TableBody>
-                </Table></CardContent></Card>
               <HistoryTab partnerId={partnerId} />
             </TabsContent>
           </Tabs>
@@ -193,6 +237,22 @@ function PartnerProfile() {
       <PartnerStatusDialog open={status} onOpenChange={setStatus} partner={p} onSaved={load} />
       <ImpactDialog source={impact} onOpenChange={(o) => !o && setImpact(null)} />
     </div>
+  )
+}
+
+/** The agreements this partner is in, with their shares (moved from History). */
+function AgreementsOfPartner({ agreements, partnerId }: { agreements: Agreement[]; partnerId: number }) {
+  if (agreements.length === 0) return <p className="text-sm text-slate-500">This partner is not in any agreement yet.</p>
+  return (
+              <Card className="mb-3"><CardHeader className="pb-2"><CardTitle className="text-base">Agreements this partner is in</CardTitle></CardHeader>
+                <CardContent><Table>
+                  <TableHeader><TableRow><TableHead>Agreement</TableHead><TableHead>Scope</TableHead><TableHead>Effective</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Ownership</TableHead><TableHead className="text-right">Profit / loss</TableHead></TableRow></TableHeader>
+                  <TableBody>{agreements.map((a) => { const l = a.lines.find((x) => x.partnerId === partnerId)!; return (
+                    <TableRow key={a.agreementId}><TableCell>{a.agreementNumber} {a.name}</TableCell><TableCell>{a.scope === "Company" ? "Company" : a.projectLabel}</TableCell>
+                      <TableCell>{a.effectiveFrom} – {a.effectiveTo ?? "…"}</TableCell><TableCell><StatusBadge status={a.status} /></TableCell>
+                      <TableCell className="text-right tabular-nums">{pct(l.ownershipPct)}</TableCell><TableCell className="text-right tabular-nums">{pct(l.profitPct)} / {pct(l.lossPct)}</TableCell></TableRow>
+                  ) })}</TableBody>
+                </Table></CardContent></Card>
   )
 }
 
