@@ -350,6 +350,26 @@ export async function adminCreditNote(invoiceNumber: string, amount: number, rea
   return { ok: res.ok, message: res.ok ? "Credit applied." : await res.text() }
 }
 
+/** End a customer's free trial now, or extend it to a date (553_James). */
+export async function adminSetTrial(ownerUserId: string, opts: { endNow?: boolean; trialEndUtc?: string }) {
+  const { userId } = getUserContext()
+  const res = await fetch(farmApiUrl(`/PlatformBillingAdmin/set-trial`), {
+    method: "POST", headers: getAuthHeaders(),
+    body: JSON.stringify({ userId, ownerUserId, endNow: !!opts.endNow, trialEndUtc: opts.trialEndUtc ?? null }),
+  })
+  return { ok: res.ok, message: res.ok ? (await res.json()).message ?? "Saved." : await res.text() }
+}
+
+/** Grant or remove FREE ACCESS (billing-exempt) for an organization (553_James). */
+export async function adminSetFreeAccess(ownerUserId: string, free: boolean, reason?: string) {
+  const { userId } = getUserContext()
+  const res = await fetch(farmApiUrl(`/PlatformBillingAdmin/free-access`), {
+    method: "POST", headers: getAuthHeaders(),
+    body: JSON.stringify({ userId, ownerUserId, free, reason: reason ?? null }),
+  })
+  return { ok: res.ok, message: res.ok ? (await res.json()).message ?? "Saved." : await res.text() }
+}
+
 export async function adminRunMaintenance(): Promise<{ report?: string }> {
   const { userId } = getUserContext()
   const res = await fetch(farmApiUrl(`/PlatformBillingAdmin/run-maintenance`), {

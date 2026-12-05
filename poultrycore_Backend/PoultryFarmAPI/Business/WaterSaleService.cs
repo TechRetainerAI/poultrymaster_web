@@ -58,6 +58,42 @@ namespace PoultryFarmAPIWeb.Business
                     await link.ExecuteNonQueryAsync();
                 }
 
+                // Paid now / Part payment, as poultry: the sale and the money
+                // received with it land together, or neither does.
+                if (req.PaidNow == true && req.PaidAmount is decimal paidNow && paidNow > 0)
+                {
+                    decimal total;
+                    await using (var t = new NpgsqlCommand(
+                        "SELECT totalamount FROM watersales WHERE watersaleid = @Id AND farmid = @FarmId", conn, tx))
+                    {
+                        t.Parameters.AddWithValue("@Id", newId);
+                        t.Parameters.AddWithValue("@FarmId", req.FarmId);
+                        total = Convert.ToDecimal(await t.ExecuteScalarAsync());
+                    }
+                    // "Paid now" sends the form's total: anything at or above the
+                    // items' total is paid in full, so a rounding difference with
+                    // the saved total never turns it into a part payment.
+                    var formTotal = req.Items.Sum(i => i.Quantity * i.UnitPrice);
+                    var amount = paidNow >= formTotal - 0.005m ? total : Math.Min(Math.Round(paidNow, 2), total);
+                    if (amount < total && req.WaterCustomerId is null)
+                        throw new SaleRuleException("A part payment needs a customer, so the rest can be owed by someone.");
+                    if (amount > 0)
+                    {
+                        await using var pay = new NpgsqlCommand(
+                            "SELECT spwaterpayment_record(p_farmid => @FarmId::text, p_watersaleid => @SaleId::int, p_amount => @Amount::numeric, " +
+                            "p_paymentmethod => @Method::text, p_paymentdate => @Date::timestamp, p_reference => NULL::text, " +
+                            "p_note => @Note::text, p_createdby => @By::text)", conn, tx);
+                        pay.Parameters.AddWithValue("@FarmId", req.FarmId);
+                        pay.Parameters.AddWithValue("@SaleId", newId);
+                        pay.Parameters.AddWithValue("@Amount", amount);
+                        pay.Parameters.AddWithValue("@Method", string.IsNullOrWhiteSpace(req.PaidMethod) ? "Cash" : req.PaidMethod!);
+                        pay.Parameters.AddWithValue("@Date", (object?)req.SaleDate ?? DBNull.Value);
+                        pay.Parameters.AddWithValue("@Note", amount < total ? "Part payment at point of sale" : "Paid at point of sale");
+                        pay.Parameters.AddWithValue("@By", (object?)req.CreatedBy ?? DBNull.Value);
+                        await pay.ExecuteNonQueryAsync();
+                    }
+                }
+
                 await tx.CommitAsync();
                 return newId;
             }

@@ -271,13 +271,11 @@ export function CalcView({ calc }: { calc: AllocationCalc }) {
   const fmt = useFmt()
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Kpi label="Unshared result" value={fmt(calc.recognised)} tone={calc.recognised < 0 ? "bad" : "good"} hint="Profit (or loss) of the days in this period not yet shared." />
         <Kpi label="Already shared" value={fmt(calc.alreadyAllocated)} tone="muted" hint="Days in this period already covered by earlier approved allocations. Left out so nothing is shared twice." />
         <Kpi label="Retained" value={fmt(calc.retained)} hint="Kept in the company; can be released to partners later." />
         <Kpi label="To partners" value={fmt(calc.allocated)} />
-        <Kpi label="Inventory purchases left out" value={fmt(calc.excludedInventoryPurchases)} tone="muted"
-             hint="The P&L counts stock when bought and again when sold (Cost of goods sold). Only Cost of goods sold is used here, so stock cost is shared once." />
       </div>
       {calc.warnings.length > 0 && (
         <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs space-y-1">
@@ -418,13 +416,12 @@ export function ReconciliationView({ from, to }: { from: string; to: string }) {
         <Kpi label="Company result" value={fmt(t.result)} sub={`Projects ${fmt(t.projectResult)} · General ${fmt(t.generalResult)}`} />
         <Kpi label="Shared in project runs" value={fmt(t.sharedInProjectRuns)} />
         <Kpi label="Shared in company runs" value={fmt(t.sharedInCompanyRuns)} />
-        <Kpi label="Not yet shared" value={fmt(t.unshared)} tone={t.unshared !== 0 ? "warn" : "muted"} />
+        <Kpi label="Shared automatically" value={fmt(t.unshared)} tone="muted" hint="Profit not in an approved run is shared to partners automatically by the agreement ratios." />
         <Kpi label="Allocated to partners" value={fmt(t.allocatedToPartners)} />
         <Kpi label="Retained" value={fmt(t.retained)} sub={`Released ${fmt(t.released)} · available ${fmt(t.retainedAvailable)}`} />
-        <Kpi label="Inventory purchases left out" value={fmt(t.excludedInventoryPurchases)} tone="muted" />
       </div>
       <Table>
-        <TableHeader><TableRow><TableHead>Slice</TableHead><TableHead className="text-right">Result</TableHead><TableHead className="text-right">Project runs</TableHead><TableHead className="text-right">Company runs</TableHead><TableHead className="text-right">Unshared</TableHead><TableHead className="text-right">To partners</TableHead><TableHead className="text-right">Retained</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Slice</TableHead><TableHead className="text-right">Result</TableHead><TableHead className="text-right">Project runs</TableHead><TableHead className="text-right">Company runs</TableHead><TableHead className="text-right">Shared automatically</TableHead><TableHead className="text-right">To partners</TableHead><TableHead className="text-right">Retained</TableHead></TableRow></TableHeader>
         <TableBody>{r.rows.map((x, i) => (
           <TableRow key={i}><TableCell>{x.label}</TableCell><TableCell className="text-right tabular-nums">{fmt(x.result)}</TableCell>
             <TableCell className="text-right tabular-nums">{fmt(x.sharedInProjectRuns)}</TableCell><TableCell className="text-right tabular-nums">{fmt(x.sharedInCompanyRuns)}</TableCell>
@@ -432,7 +429,7 @@ export function ReconciliationView({ from, to }: { from: string; to: string }) {
             <TableCell className="text-right tabular-nums">{fmt(x.retained)}</TableCell></TableRow>
         ))}</TableBody>
       </Table>
-      <p className="text-xs text-slate-500">Result = shared in project runs + shared in company runs + unshared. To partners + retained = what was shared (corrections included).</p>
+      <p className="text-xs text-slate-500">Result = shared in project runs + shared in company runs + shared automatically. To partners + retained = what was shared (corrections included).</p>
     </div>
   )
 }

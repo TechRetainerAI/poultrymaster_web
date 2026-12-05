@@ -181,7 +181,7 @@ export function isFinancialNavItemVisible(
   // staff get it only through an explicit Staff Page Access grant (IAM).
   if (href === "/generic-partners" || href === "/generic-partners/setup" || href === "/generic-partners/link"
       || href === "/generic-reports/partnership") return Boolean(isAdmin)
-  if (href === "/generic-setup" || href === "/generic-settings" || href === "/generic-business-features") return isAdmin
+  if (href === "/generic-setup" || href === "/generic-settings" || href === "/generic-business-features" || href === "/generic-financial-settings") return isAdmin
 
   return false
 }

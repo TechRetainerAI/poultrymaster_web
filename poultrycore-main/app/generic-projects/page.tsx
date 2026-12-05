@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Briefcase, Columns3, FileSignature, Link2, Loader2, Plus, Search, Trophy, Wallet, type LucideIcon } from "lucide-react"
+import { Briefcase, Columns3, FileSignature, Link2, Loader2, Plus, Search, TrendingUp, Trophy, Wallet, type LucideIcon } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +31,7 @@ const SCORE_TONES = {
   emerald: { card: "border-emerald-200 bg-emerald-50", icon: "bg-emerald-600 text-white", label: "text-emerald-800", value: "text-emerald-900", hint: "text-emerald-700/80" },
   indigo:  { card: "border-indigo-200 bg-indigo-50",   icon: "bg-indigo-600 text-white",  label: "text-indigo-800",  value: "text-indigo-900",  hint: "text-indigo-700/80" },
   amber:   { card: "border-amber-200 bg-amber-50",     icon: "bg-amber-500 text-white",   label: "text-amber-800",   value: "text-amber-900",   hint: "text-amber-700/80" },
+  sky:     { card: "border-sky-200 bg-sky-50",         icon: "bg-sky-600 text-white",     label: "text-sky-800",     value: "text-sky-900",     hint: "text-sky-700/80" },
 } as const
 
 /** A coloured score card for the top of the register. */
@@ -125,6 +126,7 @@ export default function GenericProjectsPage() {
     return {
       award: list.reduce((a, p) => a + Number(p.awardValue ?? 0), 0),
       budget: list.reduce((a, p) => a + Number(p.approvedBudget ?? 0), 0),
+      expectedProfit: list.reduce((a, p) => a + (expectedProfitOf(p) ?? 0), 0),
       count: list.length,
       contracts: list.filter((p) => p.kind === "Contract").length,
       projects: list.filter((p) => p.kind !== "Contract").length,
@@ -162,11 +164,12 @@ export default function GenericProjectsPage() {
           <Button asChild><Link href="/generic-projects/new"><Plus className="mr-1 h-4 w-4" />New project</Link></Button>
         )}
       </>}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <ScoreCard tone="emerald" icon={Trophy} label="Total award value" value={fmt(totals.award)} hint="Sum of the award values of the projects listed" />
         <ScoreCard tone="indigo" icon={FileSignature} label="Total number of contracts" value={totals.count.toLocaleString()}
           hint={`${totals.projects} project${totals.projects === 1 ? "" : "s"} · ${totals.contracts} contract${totals.contracts === 1 ? "" : "s"}`} />
         <ScoreCard tone="amber" icon={Wallet} label="Total budget" value={fmt(totals.budget)} hint="Sum of the approved budgets of the projects listed" />
+        <ScoreCard tone="sky" icon={TrendingUp} label="Total expected profit" value={fmt(totals.expectedProfit)} hint="Sum of the expected profit of the projects listed" />
       </div>
 
       <Card>

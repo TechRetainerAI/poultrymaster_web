@@ -11,10 +11,12 @@
 
 import {
   Activity, AlertTriangle, ArrowUpDown, Banknote, BarChart3, Boxes, Building2, CalendarClock, CalendarDays,
-  CheckCircle2, ClipboardCheck, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
+  CheckCircle2, ClipboardCheck, Coins, CreditCard, DollarSign, Factory, FileText, Gift, GraduationCap, HandCoins, History, Landmark,
   Hourglass, MapPin, PiggyBank, Package, PackageMinus, Receipt, Repeat, Scale, Settings, Timer, TrendingUp,
   PieChart, ShoppingBag, ShoppingCart, Truck, User, Users, Users2, Wallet, Zap, Cog,
-  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Handshake,
+  Briefcase, Columns3, Link2, FolderPlus, Tag, Pill, ClipboardList, Shirt, PackageOpen, Car, PackagePlus, Handshake,
+  Smartphone, Wrench, Shield, ArrowLeftRight,
+  BookOpen, Cake,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -118,6 +120,80 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-clothing-styles",  "Styles & sizes",   Shirt),
         item("/generic-clothing-bales",   "Bales (bills)",    PackageOpen),
         item("/generic-clothing-reports", "Clothing reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Car dealership (553) ----
+  if (industry === "CarDealership") {
+    catalog.push({
+      key: "catalog-cars",
+      label: "Cars",
+      items: [
+        item("/generic-cars/sell",     "Car sales counter",   ShoppingCart),
+        item("/generic-cars",          "Vehicle stock",       Car),
+        item("/generic-cars/buy",      "Buy / receive a car", PackagePlus),
+        item("/generic-cars/reports",  "Car reports",         BarChart3),
+        item("/generic-cars/settings", "Dealership settings", Cog),
+      ],
+    })
+  }
+  // ---- Phone & electronics shop (553) ----
+  if (industry === "ElectronicsShop") {
+    catalog.push({
+      key: "catalog-electronics",
+      label: "Phone & electronics",
+      items: [
+        item("/generic-electronics-devices",      "Device inventory",   Smartphone),
+        item("/generic-electronics-repairs",      "Repairs",            Wrench),
+        item("/generic-electronics-warranty",     "Warranty tracker",   Shield),
+        item("/generic-electronics-trade-ins",    "Trade-ins",          ArrowLeftRight),
+        item("/generic-electronics-installments", "Installments",       CreditCard),
+        item("/generic-electronics-history",      "Customer history",   Users2),
+        item("/generic-electronics-reports",      "Electronics reports", BarChart3),
+      ],
+    })
+  }
+  // ---- Wholesaler / distributor (555) ----
+  if (industry === "Wholesaler") {
+    catalog.push({
+      key: "catalog-wholesaler",
+      label: "Wholesale & distribution",
+      items: [
+        item("/generic-wholesaler-pricing",   "Price tiers",         Tag),
+        item("/generic-wholesaler-returns",   "Goods returns",       Repeat),
+        item("/generic-wholesaler-reps",      "Reps & territories",  Users2),
+        item("/generic-wholesaler-loadouts",  "Van sales / load-outs", Truck),
+        item("/generic-wholesaler-reorder",   "Reorder suggestions", Boxes),
+        item("/generic-wholesaler-reports",   "Wholesaler reports",  BarChart3),
+      ],
+    })
+  }
+  // ---- Bakery (556) ----
+  if (industry === "Bakery") {
+    catalog.push({
+      key: "catalog-bakery",
+      label: "Bakery operations",
+      items: [
+        item("/generic-bakery-recipes",    "Recipes & costing",  BookOpen),
+        item("/generic-bakery-production", "Daily production",   Factory),
+        item("/generic-bakery-orders",     "Custom orders",      Cake),
+        item("/generic-bakery-waste",      "Waste log",          AlertTriangle),
+        item("/generic-bakery-reports",    "Bakery reports",     BarChart3),
+      ],
+    })
+  }
+  // ---- Grocery / mini-mart (557) ----
+  if (industry === "Grocery") {
+    catalog.push({
+      key: "catalog-grocery",
+      label: "Grocery operations",
+      items: [
+        item("/generic-grocery-expiry",     "Expiry tracker",     Timer),
+        item("/generic-grocery-promotions", "Promotions & deals", Tag),
+        item("/generic-grocery-stocktake",  "Stock take",         ClipboardCheck),
+        item("/generic-grocery-shrinkage",  "Shrinkage log",      AlertTriangle),
+        item("/generic-grocery-reorder",    "Quick reorder",      Repeat),
+        item("/generic-grocery-reports",    "Grocery reports",    BarChart3),
       ],
     })
   }
@@ -321,6 +397,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-setup",              "Business Profile",  Settings, canSee("/generic-setup")),
         item("/generic-business-features",  "Business Features", Zap, canSee("/generic-business-features")),
         item("/generic-settings",           "Settings",          Cog, canSee("/generic-settings")),
+        // 554: a car dealership's own setup form.
+        ...(industry === "CarDealership"
+          ? [item("/generic-cars/settings", "Dealership settings", Car, canSee("/generic-cars/settings"))] : []),
       ]),
     },
     {
@@ -329,6 +408,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       items: gated([
         item("/generic-customers",  labels.customerPlural, Users, canSee("/generic-customers")),
         item("/generic-suppliers",  isSub ? "Vendors" : "Suppliers", Truck, canSee("/generic-suppliers")),
+        item("/generic-financial-settings", "Financial Settings", Coins, canSee("/generic-financial-settings")),
         ...(showExisting("enableCashAccounts") ? [
           item("/generic-cash",     "Cash Accounts", Wallet, canSee("/generic-cash")),
         ] : []),

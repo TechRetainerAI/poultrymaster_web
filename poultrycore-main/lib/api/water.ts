@@ -181,6 +181,8 @@ export interface CreateWaterSaleInput {
    */
   paidNow?: boolean | null
   paidMethod?: string | null
+  /** Part payment: amount received now (null = the full total). The rest stays owed. */
+  paidAmount?: number | null
   items: WaterSaleItem[]
 }
 
@@ -2447,6 +2449,7 @@ export interface WaterDailyClosing {
   actualCashCounted?: number
   cashDifference?: number
   managerNotes?: string | null
+  differenceReason?: string | null
   rejectionReason?: string | null
   status: "Draft" | "Submitted" | "Approved" | "Rejected" | string
   submittedBy?: string | null
@@ -2602,6 +2605,19 @@ export const listWaterDailyClosings = (opts?: { status?: string; fromDate?: stri
 }
 export const getWaterDailyClosing = (id: number) =>
   jget<WaterDailyClosing>(`/Water/daily-closings/${id}?farmId=${encodeURIComponent(activeFarmId())}`)
+/** Migration 553 — the records behind a closing's owed figures. */
+export interface WaterDailyClosingDetailRow {
+  section: "CustomerOwed" | "SupplierUnpaid" | "SupplierPaidToday" | string
+  reference?: string | null
+  party?: string | null
+  description?: string | null
+  docDate?: string | null
+  totalAmount: number
+  paidAmount: number
+  owedAmount: number
+}
+export const getWaterDailyClosingDetails = (id: number) =>
+  jget<WaterDailyClosingDetailRow[]>(`/Water/daily-closings/${id}/details?farmId=${encodeURIComponent(activeFarmId())}`)
 export const createWaterDailyClosing = (input: { closingDate: string; managerNotes?: string | null }) =>
   jsend<WaterDailyClosing>(`/Water/daily-closings`, "POST", { ...input, farmId: activeFarmId() })
 export const submitWaterDailyClosing = (id: number, body: WaterDailyClosingSubmit) =>

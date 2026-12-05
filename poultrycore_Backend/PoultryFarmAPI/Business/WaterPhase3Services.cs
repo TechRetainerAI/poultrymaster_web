@@ -54,6 +54,8 @@ namespace PoultryFarmAPIWeb.Business
     {
         Task<List<WaterDailyClosingModel>> GetAllAsync(string farmId, string? status, DateTime? fromDate, DateTime? toDate);
         Task<WaterDailyClosingModel?> GetByIdAsync(int id, string farmId);
+        /// <summary>Migration 553: who owes / is owed from the closing's day.</summary>
+        Task<List<WaterDailyClosingDetailRow>> GetDetailsAsync(int id, string farmId);
         Task<int> InsertAsync(WaterDailyClosingModel m);
         Task<WaterDailyClosingModel?> SubmitAsync(int id, string farmId, WaterDailyClosingSubmitRequest req, string? submittedBy);
         Task ApproveAsync(int id, string farmId, string? approvedBy);
@@ -696,6 +698,34 @@ namespace PoultryFarmAPIWeb.Business
             await conn.OpenAsync();
             using var r = await cmd.ExecuteReaderAsync();
             return await r.ReadAsync() ? Read(r) : null;
+        }
+
+        public async Task<List<WaterDailyClosingDetailRow>> GetDetailsAsync(int id, string farmId)
+        {
+            using var conn = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spwaterdailyclosing_details(p_waterdailyclosingid => @WaterDailyClosingId::int, p_farmid => @FarmId::text)", conn);
+            cmd.Parameters.AddWithValue("@WaterDailyClosingId", id);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            await conn.OpenAsync();
+            using var r = await cmd.ExecuteReaderAsync();
+            var list = new List<WaterDailyClosingDetailRow>();
+            string? S(string c) => r.IsDBNull(r.GetOrdinal(c)) ? null : r.GetString(r.GetOrdinal(c));
+            decimal D(string c) => r.IsDBNull(r.GetOrdinal(c)) ? 0m : r.GetDecimal(r.GetOrdinal(c));
+            while (await r.ReadAsync())
+            {
+                list.Add(new WaterDailyClosingDetailRow
+                {
+                    Section     = S("section") ?? string.Empty,
+                    Reference   = S("reference"),
+                    Party       = S("party"),
+                    Description = S("description"),
+                    DocDate     = r.IsDBNull(r.GetOrdinal("docdate")) ? null : r.GetDateTime(r.GetOrdinal("docdate")),
+                    TotalAmount = D("totalamount"),
+                    PaidAmount  = D("paidamount"),
+                    OwedAmount  = D("owedamount"),
+                });
+            }
+            return list;
         }
 
         public async Task<int> InsertAsync(WaterDailyClosingModel m)

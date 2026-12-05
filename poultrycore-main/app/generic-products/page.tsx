@@ -24,7 +24,7 @@ import {
   Loader2, Package, Plus, Pencil, Trash2, ArrowLeft, ShoppingCart,
   Factory, Users, Eye, ChevronDown, ChevronUp, X, ImageIcon, Upload,
   Wrench, Search,
-  Copy,
+  Copy, Layers,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -54,6 +54,14 @@ import {
 } from "@/components/generic/pharmacy/product-fields"
 import { getClothingItems, getClothingSettings, saveClothingDetails, type ClothingStockMode } from "@/lib/api/generic-clothing"
 import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
+import { CAR_PART_CATEGORIES, CAR_PART_UNITS, CarAddGuide } from "@/components/generic/cars/add-guide"
+import { getCars } from "@/lib/api/generic-cars"
+import { usePermissions } from "@/hooks/use-permissions"
+import { InventoryCostingSection, CostLayersDialog, CostingDefaultsDialog } from "@/components/generic/inventory-costing"
+import {
+  getCostingSettings, getProductCostingMethods, setProductCostingMethod, setProductRecognition,
+  type CostingMethod, type RecognitionPolicy,
+} from "@/lib/api/generic-costing"
 import {
   CLOTHING_CATEGORIES, CLOTHING_UNITS, ClothingProductFields, EMPTY_CLOTHING_FORM,
   clothingDetailsFrom, clothingFormFrom, clothingFormWords, newClothingForm, type ClothingForm,
@@ -189,6 +197,30 @@ export default function GenericProductsPage() {
   const [newCategoryName, setNewCategoryName] = useState("")
   const [showAdvanced, setShowAdvanced] = useState(false)
 
+  // 555: inventory costing (FIFO / LIFO / HIFO). Sensitive: its own permission.
+  const permissions = usePermissions()
+  const canViewCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.view")
+  const canEditCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.edit")
+  const [companyCostMethod, setCompanyCostMethod] = useState<CostingMethod>("FIFO")
+  const [productCostMethods, setProductCostMethods] = useState<Record<number, CostingMethod | null>>({})
+  const [formCostMethod, setFormCostMethod] = useState<CostingMethod | "">("")
+  // 557: when the item's cost reaches the P&L
+  const [companyRecognition, setCompanyRecognition] = useState<RecognitionPolicy>("EXPENSE_AT_PURCHASE")
+  const [productRecognitions, setProductRecognitions] = useState<Record<number, RecognitionPolicy | null>>({})
+  const [formRecognition, setFormRecognition] = useState<RecognitionPolicy | "">("")
+  const [costingOpen, setCostingOpen] = useState(false)
+  const [layersFor, setLayersFor] = useState<GenericProduct | null>(null)
+  const loadCosting = useCallback(async () => {
+    try {
+      const [settings, methods] = await Promise.all([getCostingSettings(), getProductCostingMethods()])
+      setCompanyCostMethod(settings.costingMethod)
+      setProductCostMethods(Object.fromEntries(methods.map((m) => [m.genericProductId, m.costingMethod])))
+      setCompanyRecognition(settings.recognitionPolicy ?? "EXPENSE_AT_PURCHASE")
+      setProductRecognitions(Object.fromEntries(methods.map((m) => [m.genericProductId, m.recognitionPolicy ?? null])))
+    } catch { /* costing not available (older API): the section simply shows the default */ }
+  }, [])
+  useEffect(() => { if (canViewCosting) void loadCosting() }, [canViewCosting, loadCosting])
+
   // Details panel
   const [detailItem, setDetailItem] = useState<GenericProduct | null>(null)
   const [detailMovements, setDetailMovements] = useState<GenericStockMovement[]>([])
@@ -240,7 +272,17 @@ export default function GenericProductsPage() {
       openNew()
     }
   }, [isClothing, newItemAsked]) // eslint-disable-line react-hooks/exhaustive-deps
-  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : isHardware ? HARDWARE_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
+  // 553/554 Car dealership: cars are added through the car form; this form is for parts and accessories.
+  // A car's own item opens its car page instead of this form.
+  const isCar = industry === "CarDealership"
+  const [carOfProduct, setCarOfProduct] = useState<Record<number, number>>({})
+  useEffect(() => {
+    if (!isCar) return
+    getCars()
+      .then((cs) => setCarOfProduct(Object.fromEntries(cs.filter((c) => c.genericProductId).map((c) => [c.genericProductId!, c.genericCarVehicleId]))))
+      .catch(() => {})
+  }, [isCar])
+  const categoryDefaults = isPharmacy ? PHARMACY_CATEGORIES : isClothing ? CLOTHING_CATEGORIES : isHardware ? HARDWARE_CATEGORIES : isCar ? CAR_PART_CATEGORIES : DEFAULT_PRODUCT_CATEGORIES
   // 528 Clothing: the form's words and examples for clothes, shoes, kids' wear, accessories and bales.
   const cw = isClothing ? clothingFormWords(clothForm, form.unitOfMeasure) : null
 
@@ -257,7 +299,7 @@ export default function GenericProductsPage() {
     setEditingId(null)
     // A pharmacy sells by the tablet and every medicine tracks expiry.
     setForm(isPharmacy ? { ...EMPTY_FORM, unitOfMeasure: "tablet", trackExpiry: true }
-      : isClothing ? { ...EMPTY_FORM, unitOfMeasure: "piece" }
+      : isClothing || isCar ? { ...EMPTY_FORM, unitOfMeasure: "piece" }
       : isHardware ? { ...EMPTY_FORM, unitOfMeasure: "Piece" } : EMPTY_FORM)
     setMedForm(EMPTY_MEDICINE_FORM)
     setClothForm(newClothingForm(clothMode))
@@ -265,6 +307,8 @@ export default function GenericProductsPage() {
     setConversions([])
     setShowAdvanced(false)
     setFormTab("details")
+    setFormCostMethod("")
+    setFormRecognition("")
     setOpen(true)
   }
 
@@ -275,6 +319,10 @@ export default function GenericProductsPage() {
    * the same item (that is a new batch on a purchase).
    */
   const openEdit = (p: GenericProduct, copy = false) => {
+    if (isCar && carOfProduct[p.genericProductId]) {
+      router.push(copy ? "/generic-cars/buy" : `/generic-cars/${carOfProduct[p.genericProductId]}`)
+      return
+    }
     setEditingId(copy ? null : p.genericProductId)
     setForm({
       productName: copy ? `${p.productName} (copy)` : p.productName,
@@ -301,6 +349,8 @@ export default function GenericProductsPage() {
       canUseInternally: p.canUseInternally ?? (p.itemType === "SupplyItem"),
       imageUrl: p.imageUrl ?? "",
     })
+    setFormCostMethod(productCostMethods[p.genericProductId] ?? "")
+    setFormRecognition(productRecognitions[p.genericProductId] ?? "")
     setShowAdvanced(false)
     setFormTab("details")
     if (copy) setConversions([])
@@ -519,6 +569,22 @@ export default function GenericProductsPage() {
           toast({ title: "Item saved, but its clothing details were not", description: `${e?.message ?? e}. Open it again to retry.`, variant: "destructive" })
         }
       }
+      // 555: the item's own costing method (only when it changed).
+      if (canEditCosting && canViewCosting && productId != null && form.trackInventory) {
+        const before = editingId != null ? (productCostMethods[editingId] ?? null) : null
+        const after = formCostMethod || null
+        const recBefore = editingId != null ? (productRecognitions[editingId] ?? null) : null
+        const recAfter = formRecognition || null
+        if (before !== after || recBefore !== recAfter) {
+          try {
+            if (before !== after) await setProductCostingMethod(productId, after)
+            if (recBefore !== recAfter) await setProductRecognition(productId, recAfter)
+            await loadCosting()
+          } catch (e: any) {
+            toast({ title: "Item saved, but its inventory & costing settings were not", description: e?.message ?? String(e), variant: "destructive" })
+          }
+        }
+      }
       setOpen(false)
       setForm(EMPTY_FORM)
       setEditingId(null)
@@ -552,8 +618,15 @@ export default function GenericProductsPage() {
                 can be added without switching to Services first. */}
             <div className="flex w-full gap-2 sm:w-auto">
               <Button onClick={() => { setTopTab("physical"); openNew() }} className="flex-1 sm:flex-none h-11 sm:h-10">
-                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isClothing ? "New single item" : "New item"}
+                <Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isClothing ? "New single item" : isCar ? "New part / accessory" : "New item"}
               </Button>
+              {/* 553 Car dealership: a car goes through the car form (chassis number, papers, purchase). */}
+              {isCar && (
+                <Button onClick={() => router.push("/generic-cars/buy")}
+                  className="flex-1 sm:flex-none h-11 sm:h-10 bg-indigo-600 hover:bg-indigo-700">
+                  <Plus className="h-4 w-4 mr-1" /> Add a car
+                </Button>
+              )}
               {/* 528 Clothing: one style in many sizes and colours at once. */}
               {isClothing && (
                 <Button variant="outline" onClick={() => router.push("/generic-clothing-styles?new=1")}
@@ -565,8 +638,20 @@ export default function GenericProductsPage() {
                 className="flex-1 sm:flex-none h-11 sm:h-10">
                 <Wrench className="h-4 w-4 mr-1" /> New service
               </Button>
+              {canViewCosting && (
+                <Button variant="outline" onClick={() => setCostingOpen(true)} className="flex-1 sm:flex-none h-11 sm:h-10">
+                  <Layers className="h-4 w-4 mr-1" /> Inventory costing
+                </Button>
+              )}
             </div>
           </div>
+
+          {/* 553 Car dealership: Add a car vs New part / accessory, explained once. */}
+          {isCar && (
+            <div className="mb-4">
+              <CarAddGuide onNewCar={() => router.push("/generic-cars/buy")} onNewPart={() => { setTopTab("physical"); openNew() }} />
+            </div>
+          )}
 
           {/* 528 Clothing: New style vs New item, explained once. */}
           {isClothing && (
@@ -667,7 +752,8 @@ export default function GenericProductsPage() {
               <Package className="h-12 w-12 mx-auto text-slate-300 mb-3" />
               <p className="font-medium text-slate-700">No items yet</p>
               <p className="text-sm mt-1">Create your first product, raw material, or supply item.</p>
-              <Button onClick={openNew} className="mt-4"><Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : "New item"}</Button>
+              {isCar && <Button onClick={() => router.push("/generic-cars/buy")} className="mt-4 mr-2 bg-indigo-600 hover:bg-indigo-700"><Plus className="h-4 w-4 mr-1" /> Add a car</Button>}
+              <Button onClick={openNew} className="mt-4" variant={isCar ? "outline" : "default"}><Plus className="h-4 w-4 mr-1" /> {isPharmacy ? "New medicine / product" : isCar ? "New part / accessory" : "New item"}</Button>
             </CardContent></Card>
           ) : visibleRows.length === 0 ? (
             <Card><CardContent className="py-8 text-center text-slate-500">
@@ -784,7 +870,7 @@ export default function GenericProductsPage() {
             <DialogTitle className="flex items-center gap-2">
               {editingId != null
                 ? <><Pencil className="w-5 h-5 text-blue-600" /> {isPharmacy ? "Edit medicine / product" : cw ? `Edit ${cw.title}` : "Edit item"}</>
-                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : cw ? `New ${cw.title}` : "New item"}</>}
+                : <><Package className="w-5 h-5 text-blue-600" /> {isPharmacy ? "New medicine / product" : cw ? `New ${cw.title}` : isCar ? "New part / accessory" : "New item"}</>}
             </DialogTitle>
             <DialogDescription>
               {isPharmacy
@@ -891,7 +977,7 @@ export default function GenericProductsPage() {
               <FormField label={isPharmacy ? "Medicine / product name (as on the pack) *" : cw ? cw.nameLabel : "Item name *"} full={true}
                 hint={isPharmacy ? "Brand name and strength, so staff pick the right one at the till" : cw ? cw.nameHint : undefined}>
                 <Input value={form.productName} onChange={(e) => setForm((f) => ({ ...f, productName: e.target.value }))} maxLength={200}
-                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : cw ? cw.namePlaceholder : "e.g. Maize, Packaging Bags, Rice"} />
+                  placeholder={isPharmacy ? "e.g. Panadol Extra 500mg Tablets, Amoksiklav 625mg, Coartem 20/120mg" : cw ? cw.namePlaceholder : isCar ? "e.g. Corolla front brake pads, Engine oil 5W-30 (4 L), Floor mats (set)" : "e.g. Maize, Packaging Bags, Rice"} />
               </FormField>
               <FormField label={isPharmacy ? "Item code (your own shelf code)" : cw ? cw.skuLabel : "SKU / Item code"}
                 hint={isPharmacy ? "Optional short code you use in the shop, e.g. PAN-500" : cw ? cw.skuHint : "Your own code for this item (optional)"}>
@@ -963,7 +1049,9 @@ export default function GenericProductsPage() {
                       ? [...PHARMACY_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !PHARMACY_UNITS.includes(u.toLowerCase()))]
                       : isClothing
                         ? [...CLOTHING_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CLOTHING_UNITS.includes(u.toLowerCase()))]
-                        : unitOptions(form.unitOfMeasure)
+                        : isCar
+                          ? [...CAR_PART_UNITS, ...unitOptions(form.unitOfMeasure).filter((u) => !CAR_PART_UNITS.includes(u.toLowerCase()))]
+                          : unitOptions(form.unitOfMeasure)
                     ).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -1081,6 +1169,21 @@ export default function GenericProductsPage() {
                 <NumberInput step="0.01" min="0" value={form.minimumStockAlert} onChange={(e) => setForm((f) => ({ ...f, minimumStockAlert: e.target.value }))} />
               </FormField>
             </FormSection>
+
+            {/* 555: costing method -- physical, stocked items only (services never). */}
+            {canViewCosting && form.trackInventory && (
+              <InventoryCostingSection
+                value={formCostMethod}
+                onChange={setFormCostMethod}
+                companyMethod={companyCostMethod}
+                canEdit={canEditCosting}
+                isNew={editingId == null}
+                recognition={formRecognition}
+                onRecognitionChange={setFormRecognition}
+                companyRecognition={companyRecognition}
+                purposes={{ canSell: form.canSell, canUseInternally: form.canUseInternally, canUseInProduction: form.canUseInProduction }}
+              />
+            )}
 
             {/* 515 Pharmacy: medicine details, packs and the opening stock's batch + expiry */}
             {isPharmacy && form.canSell && (
@@ -1413,6 +1516,11 @@ export default function GenericProductsPage() {
 
                 {/* Actions */}
                 <div className="flex gap-3 justify-end pt-2 border-t">
+                  {canViewCosting && detailItem.trackInventory && (
+                    <Button variant="outline" onClick={() => setLayersFor(detailItem)}>
+                      <Layers className="h-4 w-4 mr-1" /> Cost layers
+                    </Button>
+                  )}
                   <Button variant="outline" onClick={() => { setDetailItem(null); openEdit(detailItem) }}>
                     <Pencil className="h-4 w-4 mr-1" /> Edit
                   </Button>
@@ -1425,6 +1533,21 @@ export default function GenericProductsPage() {
       </Dialog>
 
       {/* Delete confirmation */}
+      {/* 555: inventory costing dialogs */}
+      <CostLayersDialog
+        productId={layersFor?.genericProductId ?? null}
+        productName={layersFor?.productName}
+        unit={layersFor?.unitOfMeasure}
+        open={!!layersFor}
+        onOpenChange={(v) => { if (!v) setLayersFor(null) }}
+      />
+      <CostingDefaultsDialog
+        open={costingOpen}
+        onOpenChange={setCostingOpen}
+        canEdit={canEditCosting}
+        onSaved={() => { void loadCosting() }}
+      />
+
       <ConfirmDeleteDialog
         open={!!deleteTarget}
         onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}

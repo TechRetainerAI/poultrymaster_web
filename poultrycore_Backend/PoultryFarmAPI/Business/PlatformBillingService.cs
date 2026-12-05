@@ -214,7 +214,7 @@ namespace PoultryFarmAPIWeb.Business
                 SELECT id, owneruserid, orgcode, billingmarketcode, currencycode, billingemail,
                        billingcontactname, status, billingcycle, trialstartutc, trialendutc,
                        verificationstatus, currentperiodstart, currentperiodend, cancelatperiodend, provider,
-                       pendingmarketcode, pendingmarketeffective
+                       pendingmarketcode, pendingmarketeffective, billingexempt, billingexemptreason
                   FROM organizationbillingaccounts WHERE owneruserid = @U", conn);
             cmd.Parameters.AddWithValue("@U", userId);
             using var r = await cmd.ExecuteReaderAsync();
@@ -239,6 +239,8 @@ namespace PoultryFarmAPIWeb.Business
                 Provider = r.IsDBNull(15) ? null : r.GetString(15),
                 PendingMarketCode = r.IsDBNull(16) ? null : r.GetString(16),
                 PendingMarketEffective = r.IsDBNull(17) ? null : r.GetDateTime(17),
+                BillingExempt = !r.IsDBNull(18) && r.GetBoolean(18),
+                BillingExemptReason = r.IsDBNull(19) ? null : r.GetString(19),
             };
             if (a.TrialEndUtc.HasValue)
                 a.TrialDaysLeft = Math.Max(0, (int)Math.Ceiling((a.TrialEndUtc.Value - DateTime.UtcNow).TotalDays));
@@ -491,8 +493,12 @@ namespace PoultryFarmAPIWeb.Business
             {
                 Account = acct,
                 Companies = companies,
-                EnforcementEnabled = cfg.BoolSetting("enforcementenabled"),
-                Preview = await BuildPreviewAsync(conn, cfg, acct, companies, ps, pe),
+                // A free (billing-exempt) account is never charged and never enforced,
+                // whatever the master switch says (553_James).
+                EnforcementEnabled = cfg.BoolSetting("enforcementenabled") && !acct.BillingExempt,
+                Preview = acct.BillingExempt
+                    ? FreeAccountPreview(acct, companies, ps, pe)
+                    : await BuildPreviewAsync(conn, cfg, acct, companies, ps, pe),
                 PendingTierChanges = await PendingTierChangesAsync(conn, cfg, acct, companies, ps),
             };
             summary.Savings = await CustomerSavingsAsync(conn, acct, summary.Preview);
@@ -525,6 +531,28 @@ namespace PoultryFarmAPIWeb.Business
                 EstimatedAmountDue = charges.Total - estCredit,
             };
         }
+
+        /// <summary>A free (billing-exempt) account owes nothing — a zero bill,
+        /// so the Business Office shows "Free access" instead of a price (553_James).</summary>
+        private static BillPreviewModel FreeAccountPreview(BillingAccountModel acct,
+            List<CompanyBillingRowModel> companies, DateTime ps, DateTime pe) => new()
+        {
+            Subtotal = 0m,
+            EligibleCompanyCount = companies.Count(x => x.PricingStatus is "Resolved" or "CustomPrice" or "Grandfathered"),
+            DiscountPercent = 0m,
+            DiscountAmount = 0m,
+            TaxRate = 0m,
+            TaxAmount = 0m,
+            Total = 0m,
+            CurrencyCode = acct.CurrencyCode,
+            HasUnpricedCompanies = false,
+            PeriodStart = ps,
+            PeriodEnd = pe,
+            DiscountBreakdown = new List<DiscountLineModel>(),
+            CreditsAvailable = 0m,
+            EstimatedCreditApplied = 0m,
+            EstimatedAmountDue = 0m,
+        };
 
         /// <summary>
         /// Customer-safe savings breakdown (customer-app spec 23-26): the auto
@@ -1079,6 +1107,11 @@ namespace PoultryFarmAPIWeb.Business
             using var conn = new NpgsqlConnection(_cs);
             await conn.OpenAsync();
             var acct = await EnsureAccountAsync(conn, req.UserId);
+
+            // Free (billing-exempt) accounts owe nothing — nothing to pay for (553_James).
+            if (acct.BillingExempt)
+                return new StartCheckoutResponse { Success = false, Message = "This account has free access — there is nothing to pay." };
+
             var cfg = await LoadConfigAsync(conn, acct.MarketCode);
 
             if (!cfg.Markets.TryGetValue(acct.MarketCode, out var market) || !market.Active)
@@ -1136,8 +1169,12 @@ namespace PoultryFarmAPIWeb.Business
 
         private async Task<(bool Ok, string Message)> SettleAsync(
             string? externalPaymentId, string reference, long amountMinor, string currency,
-            DateTime paidAtUtc, string? methodSummary)
+            DateTime paidAtUtc, string? methodSummary, string? providerOverride = null)
         {
+            // providerOverride lets an admin post an OUT-OF-BAND payment (e.g. MoMo
+            // received directly) as provider 'manual' while the account's own
+            // configured provider is left untouched (553_James).
+            var paymentProvider = providerOverride ?? _provider.Name;
             using var conn = new NpgsqlConnection(_cs);
             await conn.OpenAsync();
             using var tx = await conn.BeginTransactionAsync();
@@ -1178,7 +1215,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 ins.Parameters.AddWithValue("@A", accountId);
                 ins.Parameters.AddWithValue("@I", invoiceId);
-                ins.Parameters.AddWithValue("@Prov", _provider.Name);
+                ins.Parameters.AddWithValue("@Prov", paymentProvider);
                 ins.Parameters.AddWithValue("@EP", (object?)externalPaymentId ?? DBNull.Value);
                 ins.Parameters.AddWithValue("@R", reference);
                 ins.Parameters.AddWithValue("@Amt", amount);
