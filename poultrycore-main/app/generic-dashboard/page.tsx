@@ -12,6 +12,7 @@ import {
   TrendingUp, TrendingDown, ShoppingCart, Wallet, Boxes, Users, Truck,
   AlertTriangle, Loader2, ShoppingBag, FileText, Plus, ArrowLeft,
   Smartphone, Wrench, Shield, CreditCard,
+  Cake, BookOpen, Factory, Package, Tag, Repeat, Timer,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -19,6 +20,9 @@ import { useToast } from "@/hooks/use-toast"
 import { getDashboard, type GenericDashboard } from "@/lib/api/generic"
 import { getBusinessTemplateFor } from "@/lib/api/generic-subscriptions"
 import { getElectronicsDashboard, type ElectronicsDashboard } from "@/lib/api/generic-electronics"
+import { getBakeryDashboard, type BakeryDashboard } from "@/lib/api/generic-bakery"
+import { getWholesalerDashboard, type WholesalerDashboard } from "@/lib/api/generic-wholesaler"
+import { getGroceryDashboard, type GroceryDashboard } from "@/lib/api/generic-grocery"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
@@ -37,6 +41,9 @@ export default function GenericDashboardPage() {
   const showMoney = useDashboardMoney()
   const [data, setData] = useState<GenericDashboard | null>(null)
   const [elecDash, setElecDash] = useState<ElectronicsDashboard | null>(null)
+  const [bakeryDash, setBakeryDash] = useState<BakeryDashboard | null>(null)
+  const [wholesalerDash, setWholesalerDash] = useState<WholesalerDashboard | null>(null)
+  const [groceryDash, setGroceryDash] = useState<GroceryDashboard | null>(null)
   const [loading, setLoading] = useState(true)
 
   // A subscription business gets a different dashboard, not the same one with
@@ -85,11 +92,15 @@ export default function GenericDashboardPage() {
     let cancelled = false
     ;(async () => {
       try {
-        const [d, ed] = await Promise.all([
+        const ind = modules.industry
+        const [d, ed, bd, wd, gd] = await Promise.all([
           getDashboard(),
-          modules.industry === "ElectronicsShop" ? getElectronicsDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "ElectronicsShop" ? getElectronicsDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "Bakery" ? getBakeryDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "Wholesaler" ? getWholesalerDashboard().catch(() => null) : Promise.resolve(null),
+          ind === "Grocery" ? getGroceryDashboard().catch(() => null) : Promise.resolve(null),
         ])
-        if (!cancelled) { setData(d); setElecDash(ed) }
+        if (!cancelled) { setData(d); setElecDash(ed); setBakeryDash(bd); setWholesalerDash(wd); setGroceryDash(gd) }
       } catch (e: any) {
         if (!cancelled) {
           toast({ title: "Could not load dashboard", description: e?.message ?? String(e), variant: "destructive" })
@@ -261,6 +272,67 @@ export default function GenericDashboardPage() {
                 </div>
               )}
 
+              {/* Bakery widgets */}
+              {bakeryDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Cake className="h-4 w-4" /> Bakery Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Recipes" value={String(bakeryDash.totalRecipes)} icon={BookOpen} accent="amber"
+                      hint={showMoney ? `Avg cost/unit: ${fmtMoney(bakeryDash.avgCostPerUnit)}` : undefined} />
+                    <MetricCard title="Today's batches" value={String(bakeryDash.todayBatches)} icon={Factory} accent="sky"
+                      hint={`${bakeryDash.todayProduced} units produced`} />
+                    <MetricCard title="Pending orders" value={String(bakeryDash.pendingOrders)} icon={Cake} accent="orange"
+                      hint={showMoney ? `Revenue: ${fmtMoney(bakeryDash.orderRevenue)}` : `${bakeryDash.todayDeliveries} delivering today`} />
+                    <MetricCard title="Today's waste" value={String(bakeryDash.todayWaste)} icon={AlertTriangle}
+                      accent={bakeryDash.todayWaste > 0 ? "rose" : "emerald"}
+                      hint={showMoney ? `Cost: ${fmtMoney(bakeryDash.todayWasteCost)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
+              {/* Wholesaler widgets */}
+              {wholesalerDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Truck className="h-4 w-4" /> Wholesale & Distribution Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Customers" value={String(wholesalerDash.totalCustomers)} icon={Users} accent="sky"
+                      hint={`${wholesalerDash.territories} territories`} />
+                    <MetricCard title="Active reps" value={String(wholesalerDash.activeReps)} icon={Users} accent="emerald"
+                      hint={`${wholesalerDash.priceTiers} price tiers`} />
+                    <MetricCard title="Pending returns" value={String(wholesalerDash.pendingReturns)} icon={Repeat}
+                      accent={wholesalerDash.pendingReturns > 0 ? "orange" : "emerald"}
+                      hint={showMoney ? `Value: ${fmtMoney(wholesalerDash.returnsValue)}` : undefined} />
+                    <MetricCard title="Active load-outs" value={String(wholesalerDash.activeLoadouts)} icon={Truck} accent="amber"
+                      hint={showMoney ? `Revenue: ${fmtMoney(wholesalerDash.loadoutRevenue)}` : `${wholesalerDash.needsReorder} needs reorder`} />
+                  </div>
+                </div>
+              )}
+
+              {/* Grocery widgets */}
+              {groceryDash && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5">
+                    <ShoppingBag className="h-4 w-4" /> Grocery Overview
+                  </h2>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <MetricCard title="Products" value={String(groceryDash.totalProducts)} icon={Package} accent="sky"
+                      hint={`${groceryDash.reorderTemplates} reorder templates`} />
+                    <MetricCard title="Expiring soon" value={String(groceryDash.expiringIn7Days)} icon={Timer}
+                      accent={groceryDash.expiringIn7Days > 0 ? "orange" : "emerald"}
+                      hint={`${groceryDash.expiringIn14Days} in 14 days`} />
+                    <MetricCard title="Active promos" value={String(groceryDash.activePromos)} icon={Tag} accent="amber"
+                      hint={groceryDash.lastStockTake ? `Last stock take: ${new Date(groceryDash.lastStockTake).toLocaleDateString()}` : "No stock take yet"} />
+                    <MetricCard title="Monthly shrinkage" value={String(groceryDash.monthlyShrinkageCount)} icon={AlertTriangle}
+                      accent={groceryDash.monthlyShrinkageCount > 0 ? "rose" : "emerald"}
+                      hint={showMoney ? `Cost: ${fmtMoney(groceryDash.monthlyShrinkage)}` : undefined} />
+                  </div>
+                </div>
+              )}
+
               {/* Quick links */}
               <div className="flex flex-wrap gap-2">
                 {/* Electronics quick links */}
@@ -289,6 +361,51 @@ export default function GenericDashboardPage() {
                   <Button asChild size="sm" variant="outline">
                     <Link href="/generic-electronics-trade-ins">
                       {elecDash.pendingTradeIns} trade-in(s) pending →
+                    </Link>
+                  </Button>
+                )}
+                {/* Bakery quick links */}
+                {bakeryDash && bakeryDash.pendingOrders > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-bakery-orders?status=Pending">
+                      <Cake className="h-3.5 w-3.5 mr-1" /> {bakeryDash.pendingOrders} pending order(s) →
+                    </Link>
+                  </Button>
+                )}
+                {bakeryDash && bakeryDash.todayWaste > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-bakery-waste">
+                      <AlertTriangle className="h-3.5 w-3.5 mr-1" /> {bakeryDash.todayWaste} waste entries today →
+                    </Link>
+                  </Button>
+                )}
+                {/* Wholesaler quick links */}
+                {wholesalerDash && wholesalerDash.pendingReturns > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-wholesaler-returns?status=Pending">
+                      <Repeat className="h-3.5 w-3.5 mr-1" /> {wholesalerDash.pendingReturns} pending return(s) →
+                    </Link>
+                  </Button>
+                )}
+                {wholesalerDash && wholesalerDash.needsReorder > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-wholesaler-reorder">
+                      <Package className="h-3.5 w-3.5 mr-1" /> {wholesalerDash.needsReorder} needs reorder →
+                    </Link>
+                  </Button>
+                )}
+                {/* Grocery quick links */}
+                {groceryDash && groceryDash.expiringIn7Days > 0 && (
+                  <Button asChild size="sm" variant="secondary">
+                    <Link href="/generic-grocery-expiry">
+                      <Timer className="h-3.5 w-3.5 mr-1" /> {groceryDash.expiringIn7Days} expiring in 7 days →
+                    </Link>
+                  </Button>
+                )}
+                {groceryDash && groceryDash.expiredBatches > 0 && (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/generic-grocery-expiry?status=Expired">
+                      <AlertTriangle className="h-3.5 w-3.5 mr-1" /> {groceryDash.expiredBatches} expired batch(es) →
                     </Link>
                   </Button>
                 )}
