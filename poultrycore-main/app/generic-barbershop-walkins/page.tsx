@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { type BarbershopWalkin, type BarbershopService, getWalkins, createWalkin, updateWalkin, getServices } from "@/lib/api/generic-barbershop"
+import { getCustomers, type GenericCustomer } from "@/lib/api/generic"
+import { CustomerPicker } from "@/components/generic/customer-picker"
 
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 const statusColor: Record<string, string> = { Waiting: "bg-amber-100 text-amber-800", InChair: "bg-blue-100 text-blue-800", Completed: "bg-green-100 text-green-800" }
@@ -20,17 +22,18 @@ function Content() {
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<BarbershopWalkin[]>([])
   const [services, setServices] = useState<BarbershopService[]>([])
+  const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState({ customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" })
+  const [form, setForm] = useState({ genericcustomerid: "", customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" })
   const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => { setLoading(true); try { const [w, s] = await Promise.all([getWalkins(), getServices()]); setData(w); setServices(s) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
+  const load = useCallback(async () => { setLoading(true); try { const [w, s, c] = await Promise.all([getWalkins(), getServices(), getCustomers()]); setData(w); setServices(s); setCustomers(c) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setForm({ customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setForm({ genericcustomerid: "", customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" }); setDialogOpen(true) }
   const save = async () => {
     setSaving(true)
-    try { await createWalkin({ ...form, serviceid: form.serviceid ? parseInt(form.serviceid) : undefined, chairnumber: form.chairnumber ? parseInt(form.chairnumber) : undefined, amountcharged: parseFloat(form.amountcharged) || 0, tip: parseFloat(form.tip) || 0 } as any); toast({ title: "Walk-in added" }); setDialogOpen(false); load() }
+    try { await createWalkin({ ...form, genericcustomerid: form.genericcustomerid && form.genericcustomerid !== "__none__" ? parseInt(form.genericcustomerid) : null, serviceid: form.serviceid ? parseInt(form.serviceid) : undefined, chairnumber: form.chairnumber ? parseInt(form.chairnumber) : undefined, amountcharged: parseFloat(form.amountcharged) || 0, tip: parseFloat(form.tip) || 0 } as any); toast({ title: "Walk-in added" }); setDialogOpen(false); load() }
     catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setSaving(false) }
   }
   const setStatus = async (w: BarbershopWalkin, status: string) => { try { await updateWalkin(w.id, { status } as any); toast({ title: `Marked ${status}` }); load() } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } }
@@ -53,7 +56,7 @@ function Content() {
       : <div className="space-y-2">{data.map((w) => (
         <div key={w.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2"><span className="font-medium">{w.customername || "Customer"}</span><Badge className={statusColor[w.status] ?? ""}>{w.status}</Badge>{w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}</div>
+            <div className="flex items-center gap-2"><span className="font-medium">{w.customerNameLinked ?? w.customername || "Customer"}</span>{w.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}<Badge className={statusColor[w.status] ?? ""}>{w.status}</Badge>{w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}</div>
             <p className="text-xs text-slate-500">{w.servicename ?? "Service"} · {new Date(w.starttime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
           </div>
           <div className="text-right text-sm"><p className="font-medium">{fmt(w.amountcharged)}</p>{w.tip > 0 && <p className="text-xs text-green-600">+{fmt(w.tip)} tip</p>}</div>
@@ -65,7 +68,8 @@ function Content() {
       ))}</div>}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Add Walk-in</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Customer Name</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} /></div>
+          <CustomerPicker customers={customers} value={form.genericcustomerid} onChange={(id, c) => setForm((f) => ({ ...f, genericcustomerid: id, customername: c?.customerName ?? "" }))} />
+          <div><Label>Customer Name {form.genericcustomerid ? "(auto)" : ""}</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} disabled={!!form.genericcustomerid && form.genericcustomerid !== "__none__"} /></div>
           <div><Label>Service</Label><Select value={form.serviceid} onValueChange={(v) => { const svc = services.find((s) => String(s.id) === v); setForm({ ...form, serviceid: v, amountcharged: svc ? String(svc.price) : form.amountcharged }) }}><SelectTrigger><SelectValue placeholder="Pick..." /></SelectTrigger><SelectContent>{services.filter((s) => s.isactive).map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.servicename} — {fmt(s.price)}</SelectItem>)}</SelectContent></Select></div>
           <div className="flex gap-2"><div className="flex-1"><Label>Chair #</Label><Input type="number" value={form.chairnumber} onChange={(e) => setForm({ ...form, chairnumber: e.target.value })} /></div><div className="flex-1"><Label>Amount</Label><Input type="number" step="0.01" value={form.amountcharged} onChange={(e) => setForm({ ...form, amountcharged: e.target.value })} /></div></div>
         </div>
