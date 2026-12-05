@@ -34,6 +34,12 @@ namespace PoultryFarmAPIWeb.Business
         Task<(bool Ok, string Message, long Id)> AdminIssueCreditAsync(AdminCreditBody body, string actorId);
         Task<(bool Ok, string Message)> AdminRevokeCreditAsync(long creditId, string actorId, string? reason);
 
+        // Trial + free access (553_James)
+        Task<(bool Ok, string Message)> AdminSetTrialAsync(string ownerUserId, DateTime? trialEndUtc, bool endNow, string actorId);
+        Task<(bool Ok, string Message)> AdminSetFreeAccessAsync(string ownerUserId, bool free, string? reason, string actorId);
+        Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId);
+
         Task<List<AdminTierRuleModel>> AdminGetTierRulesAsync(string? profileCode);
         Task<(bool Ok, List<string> Problems)> AdminPutTierRulesAsync(AdminTierRulesBody body, string actorId);
 
@@ -165,6 +171,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 u.Parameters.AddWithValue("@U", ownerUserId);
                 using var r = await u.ExecuteReaderAsync();
+                
                 if (await r.ReadAsync())
                 {
                     model.OwnerEmail = r.IsDBNull(0) ? null : r.GetString(0);
@@ -628,6 +635,143 @@ namespace PoultryFarmAPIWeb.Business
                 return (false, "Credit not found, already revoked, or already partially used — used credits are never deleted (spec 27).");
             await LogEventAsync(conn, (long)acct, null, "CreditRevoked", creditId.ToString(), null, actorId, reason);
             return (true, "Credit revoked.");
+        }
+
+        // ------------------------------------------------------------------
+        // Trial + free access (553_James)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// End a customer's free trial now, or extend it to a chosen date.
+        /// endNow wins: it sets trialendutc to now and, if the account is still
+        /// on Trial, moves it to PastDue (they now owe for the current period —
+        /// no one is blocked unless enforcement is on). Extending sets the new
+        /// end date and keeps/returns the account to Trial.
+        /// </summary>
+        public async Task<(bool Ok, string Message)> AdminSetTrialAsync(string ownerUserId, DateTime? trialEndUtc, bool endNow, string actorId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "ownerUserId is required.");
+            if (!endNow && trialEndUtc is null) return (false, "Give a new trial end date, or choose to end the trial now.");
+
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            var acct = await ReadAccountAsync(conn, ownerUserId);
+            if (acct is null) return (false, "No billing account exists for that organization.");
+
+            var newEnd = endNow ? DateTime.UtcNow : trialEndUtc!.Value;
+            // Ending the trial drops Trial -> PastDue (they owe now); extending restores Trial.
+            // Never disturb an account that has already moved past the trial on its own terms
+            // (Active/Cancelled/Suspended) unless we are extending it back into trial.
+            using var cmd = new NpgsqlCommand(@"
+                UPDATE organizationbillingaccounts
+                   SET trialendutc = @End,
+                       status = CASE
+                                  WHEN @EndNow AND status = 'Trial' THEN 'PastDue'
+                                  WHEN NOT @EndNow THEN 'Trial'
+                                  ELSE status
+                                END,
+                       updatedatutc = now() AT TIME ZONE 'utc'
+                 WHERE owneruserid = @U", conn);
+            cmd.Parameters.AddWithValue("@End", newEnd);
+            cmd.Parameters.AddWithValue("@EndNow", endNow);
+            cmd.Parameters.AddWithValue("@U", ownerUserId);
+            await cmd.ExecuteNonQueryAsync();
+
+            await LogEventAsync(conn, acct.Id, null, endNow ? "TrialEnded" : "TrialExtended",
+                acct.TrialEndUtc?.ToString("u"), newEnd.ToString("u"), actorId, null);
+            _log.LogInformation("Trial {Action} for account {Account} -> {End} by {Actor}",
+                endNow ? "ended" : "extended", acct.Id, newEnd, actorId);
+            return (true, endNow ? "Trial ended." : $"Trial extended to {newEnd:d MMM yyyy}.");
+        }
+
+        /// <summary>
+        /// Grant or remove FREE ACCESS for an organization. A free account is
+        /// never invoiced and never blocked for billing, whatever the master
+        /// enforcement switch says — for the owner's own test org on production
+        /// and any comped customer.
+        /// </summary>
+        public async Task<(bool Ok, string Message)> AdminSetFreeAccessAsync(string ownerUserId, bool free, string? reason, string actorId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "ownerUserId is required.");
+            if (free && string.IsNullOrWhiteSpace(reason)) return (false, "A reason is required when granting free access.");
+
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            var acct = await ReadAccountAsync(conn, ownerUserId);
+            if (acct is null) return (false, "No billing account exists for that organization.");
+
+            using var cmd = new NpgsqlCommand(@"
+                UPDATE organizationbillingaccounts
+                   SET billingexempt       = @Free,
+                       billingexemptreason  = CASE WHEN @Free THEN @Reason ELSE NULL END,
+                       billingexemptbyuserid = CASE WHEN @Free THEN @By ELSE NULL END,
+                       billingexemptatutc   = CASE WHEN @Free THEN now() AT TIME ZONE 'utc' ELSE NULL END,
+                       updatedatutc = now() AT TIME ZONE 'utc'
+                 WHERE owneruserid = @U", conn);
+            cmd.Parameters.AddWithValue("@Free", free);
+            cmd.Parameters.AddWithValue("@Reason", (object?)reason?.Trim() ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", actorId);
+            cmd.Parameters.AddWithValue("@U", ownerUserId);
+            await cmd.ExecuteNonQueryAsync();
+
+            await LogEventAsync(conn, acct.Id, null, free ? "FreeAccessGranted" : "FreeAccessRemoved",
+                acct.BillingExempt.ToString(), free.ToString(), actorId, reason);
+            _log.LogInformation("Free access {State} for account {Account} by {Actor}",
+                free ? "granted" : "removed", acct.Id, actorId);
+            return (true, free ? "Free access granted — this organization will not be billed." : "Free access removed.");
+        }
+
+        /// <summary>
+        /// Record a payment received OUTSIDE the system (e.g. the customer paid by
+        /// MoMo or cash directly). Generates this period's invoice if needed, posts
+        /// a 'manual' payment through the same settlement path the webhook uses —
+        /// so the invoice is marked Paid, the account goes Active (in good standing
+        /// for the period) and the invoice can be downloaded. amount defaults to the
+        /// full outstanding balance; a smaller amount posts a partial payment.
+        /// </summary>
+        public async Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId)
+        {
+            if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "ownerUserId is required.", null);
+
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            var acct = await EnsureAccountAsync(conn, ownerUserId);
+            if (acct.BillingExempt) return (false, "This account has free access — there is nothing to pay.", null);
+            var cfg = await LoadConfigAsync(conn, acct.MarketCode);
+
+            (long Id, string Number, decimal Balance, string Status) invoice;
+            try { invoice = await EnsureCurrentInvoiceAsync(conn, acct, cfg); }
+            catch (InvalidOperationException ex) { return (false, ex.Message, null); }
+
+            if (invoice.Status == "Paid" || invoice.Balance <= 0m)
+                return (false, $"Invoice {invoice.Number} is already fully paid.", invoice.Number);
+
+            var pay = amount is > 0m ? Math.Min(amount.Value, invoice.Balance) : invoice.Balance;
+            var amountMinor = (long)Math.Round(pay * 100m, MidpointRounding.AwayFromZero);
+            var methodLabel = string.IsNullOrWhiteSpace(method) ? "Manual" : method.Trim();
+            // Reference must be "<invoicenumber>-<token-without-hyphens>" so the
+            // settlement path recovers the invoice number (InvoiceNumberFromReference
+            // strips after the LAST hyphen). The customer's MoMo ref rides along as
+            // the external payment id + note, not in this parseable reference.
+            var settleRef = $"{invoice.Number}-{Guid.NewGuid():N}";
+            var summary = $"Manual ({methodLabel})"
+                        + (string.IsNullOrWhiteSpace(reference) ? "" : $" ref {reference.Trim()}")
+                        + (string.IsNullOrWhiteSpace(note) ? "" : $": {note.Trim()}")
+                        + " — recorded by admin";
+
+            var (ok, msg) = await SettleAsync(
+                externalPaymentId: string.IsNullOrWhiteSpace(reference) ? null : reference.Trim(),
+                reference: settleRef, amountMinor: amountMinor, currency: acct.CurrencyCode,
+                paidAtUtc: DateTime.UtcNow, methodSummary: summary, providerOverride: "manual");
+
+            if (!ok) return (false, msg, invoice.Number);
+
+            await LogEventAsync(conn, acct.Id, null, "OfflinePaymentRecorded", null,
+                $"{invoice.Number} {acct.CurrencyCode} {pay:0.00} via {methodLabel}", actorId, note);
+            _log.LogInformation("Offline payment {Amount} {Currency} recorded on {Invoice} by {Actor}",
+                pay, acct.CurrencyCode, invoice.Number, actorId);
+            return (true, $"Recorded {acct.CurrencyCode} {pay:N2} against {invoice.Number} — marked paid.", invoice.Number);
         }
 
         // ------------------------------------------------------------------

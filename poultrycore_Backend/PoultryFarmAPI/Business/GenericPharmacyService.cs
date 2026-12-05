@@ -29,6 +29,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> GetPrescriptionsAsync(string farmId, DateTime? from, DateTime? to);
         Task<int> CreatePrescriptionAsync(string farmId, JsonElement data, string? by);
         Task<string> GetReportAsync(string farmId, DateTime from, DateTime to, int expiryDays);
+        Task<string> GetDashboardAsync(string farmId);
     }
 
     public class GenericPharmacyService : IGenericPharmacyService
@@ -120,5 +121,8 @@ namespace PoultryFarmAPIWeb.Business
         public Task<string> GetReportAsync(string farmId, DateTime from, DateTime to, int expiryDays) =>
             JsonAsync("SELECT spgenericpharmacy_report(@f::text, @a::date, @z::date, @d::int)",
                 P("f", farmId), ("a", from.Date, null), ("z", to.Date, null), P("d", expiryDays));
+
+        public Task<string> GetDashboardAsync(string farmId) =>
+            JsonAsync("SELECT spgenericpharmacy_dashboard(@f::text)", P("f", farmId));
     }
 }

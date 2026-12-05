@@ -62,10 +62,17 @@ function lower<T = any>(obj: any): T {
   return out as T
 }
 
-export async function getMyCompanies(): Promise<Company[]> {
-  const res = await loginApiFetch("/Companies/mine")
-  if (!res.ok) throw new Error(await readApiError(res, "Couldn't load your companies"))
-  return lower<Company[]>(await res.json())
+// The sidebar, the header selector and the home page all ask at the same
+// moment after sign-in: share one request while it is in flight.
+let mineInFlight: Promise<Company[]> | null = null
+export function getMyCompanies(): Promise<Company[]> {
+  if (mineInFlight) return mineInFlight
+  mineInFlight = (async () => {
+    const res = await loginApiFetch("/Companies/mine")
+    if (!res.ok) throw new Error(await readApiError(res, "Couldn't load your companies"))
+    return lower<Company[]>(await res.json())
+  })().finally(() => { mineInFlight = null })
+  return mineInFlight
 }
 
 export async function createCompany(input: CreateCompanyInput): Promise<Company> {

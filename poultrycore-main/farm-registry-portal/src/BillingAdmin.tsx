@@ -179,6 +179,7 @@ function Profiles({ cfg }: AnyRow) {
 // ---------------------------------------------------------------- tier rules
 function Tiers({ cfg, act, token, userId }: AnyRow) {
   const profiles: string[] = (cfg.profiles ?? []).map((p: AnyRow) => p.code)
+  const tierCodes: string[] = (cfg.tiers ?? []).map((t: AnyRow) => t.code)
   const [profile, setProfile] = useState("POULTRY_BIRDS")
   const [rules, setRules] = useState<AnyRow[]>([])
   const [draft, setDraft] = useState<{ tierCode: string; minValue: string; maxValue: string }[]>([])
@@ -207,8 +208,11 @@ function Tiers({ cfg, act, token, userId }: AnyRow) {
         {problems.map((p) => <p key={p} className="error">• {p}</p>)}
         {draft.map((d, i) => (
           <div key={i} className="billing-setting-row">
-            <input className="audit-filter-input" placeholder="tier" value={d.tierCode}
-              onChange={(e) => setDraft(draft.map((x, j) => j === i ? { ...x, tierCode: e.target.value } : x))} />
+            <select className="audit-filter-input" value={d.tierCode}
+              onChange={(e) => setDraft(draft.map((x, j) => j === i ? { ...x, tierCode: e.target.value } : x))}>
+              <option value="">— choose tier —</option>
+              {tierCodes.map((code: string) => <option key={code} value={code}>{code}</option>)}
+            </select>
             <input className="audit-filter-input" placeholder="min" value={d.minValue}
               onChange={(e) => setDraft(draft.map((x, j) => j === i ? { ...x, minValue: e.target.value } : x))} />
             <input className="audit-filter-input" placeholder="max (empty = no limit)" value={d.maxValue}
@@ -220,12 +224,17 @@ function Tiers({ cfg, act, token, userId }: AnyRow) {
           <button type="button" className="audit-filter-reset" onClick={() => setDraft([...draft, { tierCode: "", minValue: "", maxValue: "" }])}>Add band</button>
           <input className="audit-filter-input" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} title="Effective from" />
           <button type="button" className="primary primary-inline" onClick={async () => {
+            const local: string[] = []
+            if (draft.length === 0) local.push("Add at least one tier band first.")
+            if (draft.some((d) => !d.tierCode)) local.push("Pick a tier for every band (use the dropdown).")
+            if (draft.some((d) => d.minValue === "" || isNaN(Number(d.minValue)))) local.push("Every band needs a numeric minimum.")
+            if (local.length) { setProblems(local); return }
             const r = await billingSend(token, userId, "PUT", "tier-rules", {
               profileCode: profile,
               effectiveFrom: effectiveFrom || undefined,
               rules: draft.map((d) => ({ tierCode: d.tierCode, minValue: Number(d.minValue), maxValue: d.maxValue === "" ? null : Number(d.maxValue) })),
             })
-            if (!r.ok && r.problems) { setProblems(r.problems); return }
+            if (!r.ok) { setProblems(r.problems ?? [r.message ?? "Could not save — please check the bands."]); return }
             setProblems([])
             await act(Promise.resolve(r), false)
             void load(profile)
@@ -368,26 +377,33 @@ function Discounts({ cfg, act, token, userId }: AnyRow) {
   const [promos, setPromos] = useState<AnyRow[]>([])
   const [promo, setPromo] = useState({ code: "", name: "", value: "", durationPeriods: "3", stackable: false })
   const [assign, setAssign] = useState({ code: "", ownerUserId: "" })
+  const [orgs, setOrgs] = useState<AnyRow[]>([])
   const loadPromos = useCallback(async () => setPromos(await billingGet<AnyRow[]>(token, userId, "promotions")), [token, userId])
+  const loadOrgs = useCallback(async () => setOrgs(await billingGet<AnyRow[]>(token, userId, "organizations?search=")), [token, userId])
   useEffect(() => {
     void loadPromos()
+    void loadOrgs()
     setLadder((cfg.discounts ?? []).filter((d: AnyRow) => d.active).map((d: AnyRow) => `${d.mincompanies}:${d.percent}`).join(", "))
-  }, [cfg.discounts, loadPromos])
+  }, [cfg.discounts, loadPromos, loadOrgs])
 
   return (
     <>
       <div className="card">
-        <div className="card-toolbar"><h3 className="card-toolbar-title">Automatic multi-company ladder — "2:5, 3:10, 5:15"</h3></div>
+        <div className="card-toolbar"><h3 className="card-toolbar-title">Automatic discount for customers with several companies</h3></div>
+        <p className="subtle-help">
+          Give an automatic discount when one customer runs more than one company. Write it as <code>companies:percent</code> pairs,
+          e.g. <code>2:5, 3:10, 5:15</code> means <strong>2+ companies → 5% off, 3+ → 10%, 5+ → 15%</strong> on their whole bill. Leave empty for none.
+        </p>
         <div className="billing-setting-row">
-          <input className="audit-filter-input billing-grow" value={ladder} onChange={(e) => setLadder(e.target.value)} />
+          <input className="audit-filter-input billing-grow" placeholder="e.g. 2:5, 3:10, 5:15" value={ladder} onChange={(e) => setLadder(e.target.value)} />
           <button type="button" className="primary primary-inline" onClick={() => {
             const rules = ladder.split(",").map((p) => p.trim()).filter(Boolean).map((p) => {
               const [m, v] = p.split(":"); return { minCompanies: Number(m), percent: Number(v) }
             })
             void act(billingSend(token, userId, "PUT", "discounts", { rules }))
-          }}>Save ladder</button>
+          }}>Save discount</button>
         </div>
-        <p className="subtle-help">Only active, billed companies count. An empty ladder turns the automatic discount off.</p>
+        <p className="subtle-help">Only active, billed companies count.</p>
       </div>
       <div className="card">
         <div className="card-toolbar"><h3 className="card-toolbar-title">Promotions</h3></div>
@@ -413,9 +429,14 @@ function Discounts({ cfg, act, token, userId }: AnyRow) {
           ))}</tbody>
         </table>
         <div className="billing-setting-row">
-          <input className="audit-filter-input" placeholder="CODE" value={assign.code} onChange={(e) => setAssign({ ...assign, code: e.target.value })} />
-          <input className="audit-filter-input billing-grow" placeholder="Organization owner userId" value={assign.ownerUserId} onChange={(e) => setAssign({ ...assign, ownerUserId: e.target.value })} />
-          <button type="button" className="primary primary-inline" onClick={async () => {
+          <input className="audit-filter-input" placeholder="Promo CODE" value={assign.code} onChange={(e) => setAssign({ ...assign, code: e.target.value })} />
+          <select className="audit-filter-input billing-grow" value={assign.ownerUserId} onChange={(e) => setAssign({ ...assign, ownerUserId: e.target.value })}>
+            <option value="">— choose organization —</option>
+            {orgs.map((o: AnyRow) => (
+              <option key={o.accountId} value={o.ownerUserId}>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}{o.orgCode ? ` (${o.orgCode})` : ""}</option>
+            ))}
+          </select>
+          <button type="button" className="primary primary-inline" disabled={!assign.code || !assign.ownerUserId} onClick={async () => {
             const r = await act(billingSend(token, userId, "POST", "promotion-assign", assign), false)
             if (r.ok) void loadPromos()
           }}>Assign to organization</button>
@@ -434,6 +455,9 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
   const [disc, setDisc] = useState({ name: "", discountType: "Percentage", value: "", scope: "Organization", farmId: "", durationPeriods: "", stackable: true, reason: "" })
   const [preview, setPreview] = useState<AnyRow | null>(null)
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
+  const [trialDate, setTrialDate] = useState("")
+  const [freeReason, setFreeReason] = useState("")
+  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "" })
 
   const find = async () => setOrgs(await billingGet<AnyRow[]>(token, userId, `organizations?search=${encodeURIComponent(search)}`))
   const open = async (o: string) => {
@@ -582,6 +606,62 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
                     )}</td></tr>
                 ))}</tbody>
               </table>
+            </div>
+
+            <div className="card">
+              <div className="card-toolbar"><h3 className="card-toolbar-title">Trial &amp; free access</h3></div>
+              <div className="billing-setting-row billing-wrap">
+                <span className="subtle-help">Trial ends: <strong>{insp.account.trialEndUtc ? String(insp.account.trialEndUtc).slice(0, 10) : "—"}</strong> · {insp.account.status}</span>
+                <button type="button" className="audit-filter-reset" onClick={async () => {
+                  if (!window.confirm("End this organization's free trial now? They will owe for the current period.")) return
+                  const r = await act(billingSend(token, userId, "POST", "set-trial", { ownerUserId: owner, endNow: true }), false)
+                  if (r.ok) refresh()
+                }}>End trial now</button>
+                <input className="audit-filter-input" type="date" value={trialDate} onChange={(e) => setTrialDate(e.target.value)} title="Extend trial to this date" />
+                <button type="button" className="audit-filter-reset" disabled={!trialDate} onClick={async () => {
+                  const r = await act(billingSend(token, userId, "POST", "set-trial", { ownerUserId: owner, trialEndUtc: new Date(trialDate + "T00:00:00Z").toISOString() }), false)
+                  if (r.ok) { setTrialDate(""); refresh() }
+                }}>Extend trial</button>
+              </div>
+              <div className="billing-setting-row billing-wrap">
+                <span className="subtle-help">Billing: {insp.account.billingExempt ? <strong className="billing-ok-line">FREE ACCESS{insp.account.billingExemptReason ? ` — ${insp.account.billingExemptReason}` : ""}</strong> : <strong>billable</strong>}</span>
+                {insp.account.billingExempt ? (
+                  <button type="button" className="audit-filter-reset" onClick={async () => {
+                    if (!window.confirm("Remove free access? This organization will be billed again next period.")) return
+                    const r = await act(billingSend(token, userId, "POST", "free-access", { ownerUserId: owner, free: false }), false)
+                    if (r.ok) refresh()
+                  }}>Remove free access</button>
+                ) : (
+                  <>
+                    <input className="audit-filter-input billing-grow" placeholder="Reason (required — e.g. test account)" value={freeReason} onChange={(e) => setFreeReason(e.target.value)} />
+                    <button type="button" className="primary primary-inline" disabled={!freeReason.trim()} onClick={async () => {
+                      if (!window.confirm("Grant FREE ACCESS? This organization will not be billed until you remove it.")) return
+                      const r = await act(billingSend(token, userId, "POST", "free-access", { ownerUserId: owner, free: true, reason: freeReason.trim() }), false)
+                      if (r.ok) { setFreeReason(""); refresh() }
+                    }}>Grant free access</button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-toolbar"><h3 className="card-toolbar-title">Record offline payment — MoMo / cash paid outside the system</h3></div>
+              <div className="billing-setting-row billing-wrap">
+                <input className="audit-filter-input" placeholder={`Amount (${cur}) — empty = full`} value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} />
+                <select className="audit-filter-input" value={offline.method} onChange={(e) => setOffline({ ...offline, method: e.target.value })}>
+                  <option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option>
+                </select>
+                <input className="audit-filter-input billing-grow" placeholder="Reference (MoMo txn id, optional)" value={offline.reference} onChange={(e) => setOffline({ ...offline, reference: e.target.value })} />
+                <input className="audit-filter-input billing-grow" placeholder="Note (optional)" value={offline.note} onChange={(e) => setOffline({ ...offline, note: e.target.value })} />
+                <button type="button" className="primary primary-inline" onClick={async () => {
+                  const amt = offline.amount.trim() === "" ? null : Number(offline.amount)
+                  if (amt != null && (!isFinite(amt) || amt <= 0)) { window.alert("Enter a valid amount, or leave empty to pay the full balance."); return }
+                  if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"}? This generates the invoice if needed and marks it paid.`)) return
+                  const r = await act(billingSend(token, userId, "POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null }), false)
+                  if (r.ok) { setOffline({ amount: "", method: "MoMo", reference: "", note: "" }); refresh() }
+                }}>Record payment &amp; mark paid</button>
+              </div>
+              <p className="subtle-help">Posts as a real payment (provider “manual”), not a discount.</p>
             </div>
 
             <div className="card">

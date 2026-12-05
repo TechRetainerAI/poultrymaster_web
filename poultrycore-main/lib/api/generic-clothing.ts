@@ -249,3 +249,10 @@ export const reverseBale = (id: number) => send<void>("POST", `/bales/${id}/reve
 
 export const getClothingReport = (from: string, to: string) =>
   send<ClothingReportRow[]>("GET", `/report${qs({ from, to })}`)
+
+export interface ClothingDashboard {
+  totalStyles: number; totalItems: number; totalStock: number
+  stockValue: number; openBales: number; balesRecovered: number
+  balesCost: number; lowStockCount: number
+}
+export const getClothingDashboard = () => send<ClothingDashboard>("GET", "/dashboard")

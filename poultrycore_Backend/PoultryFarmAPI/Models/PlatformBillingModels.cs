@@ -28,6 +28,9 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>A requested market change waiting for its effective date (spec 3.7).</summary>
         public string? PendingMarketCode { get; set; }
         public DateTime? PendingMarketEffective { get; set; }
+        /// <summary>Free access (admin-granted): never invoiced, never blocked for billing (553_James).</summary>
+        public bool BillingExempt { get; set; }
+        public string? BillingExemptReason { get; set; }
     }
 
     /// <summary>

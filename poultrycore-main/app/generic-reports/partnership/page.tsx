@@ -151,9 +151,9 @@ const REPORTS: { key: string; title: string; purpose: string; statusFilter?: str
     load: async (f) => {
       const d = await getPartnerReport<Reconciliation>("reconciliation", { from: f.from, to: f.to })
       return { columns: [{ key: "label", header: "Slice" }, { key: "result", header: "Result", money: true, total: true }, { key: "sharedInProjectRuns", header: "Shared in project runs", money: true, total: true },
-        { key: "sharedInCompanyRuns", header: "Shared in company runs", money: true, total: true }, { key: "unshared", header: "Unshared", money: true, total: true },
+        { key: "sharedInCompanyRuns", header: "Shared in company runs", money: true, total: true }, { key: "unshared", header: "Shared automatically", money: true, total: true },
         { key: "allocatedToPartners", header: "To partners", money: true, total: true }, { key: "retained", header: "Retained", money: true, total: true }],
-        rows: d.rows, note: `Inventory purchases left out of the shared result (counted once, as cost of goods sold): ${d.totals.excludedInventoryPurchases}. Retained available: ${d.totals.retainedAvailable}.` }
+        rows: d.rows, note: `Retained available: ${d.totals.retainedAvailable}.` }
     } },
   { key: "performance", title: "Partner Investment Performance", purpose: "Profit earned on the capital invested.",
     load: async (f) => {
