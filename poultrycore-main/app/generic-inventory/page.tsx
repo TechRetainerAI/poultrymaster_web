@@ -235,7 +235,7 @@ function GenericInventoryPageInner() {
   const [unitFilter, setUnitFilter] = useState("all")
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive" | "in">("all")
   const [itemTypeFilter, setItemTypeFilter] = useState<"all" | ItemPurpose>("all")
-  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED">("all")
+  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED" | "default">("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [purchaseProductFilter, setPurchaseProductFilter] = useState("all")
@@ -366,7 +366,8 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "out") rows = rows.filter((p) => stockStatus(p) === "out")
     else if (stockFilter === "inactive") rows = rows.filter((p) => !p.isActive)
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
-    if (recognitionFilter !== "all") rows = rows.filter((p) => (p.recognitionPolicy ?? "EXPENSE_AT_PURCHASE") === recognitionFilter)
+    if (recognitionFilter === "default") rows = rows.filter((p) => !p.recognitionPolicy)
+    else if (recognitionFilter !== "all") rows = rows.filter((p) => p.recognitionPolicy === recognitionFilter)
     return rows
   }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
 
@@ -635,6 +636,7 @@ function GenericInventoryPageInner() {
                           <SelectItem value="all">All recognition</SelectItem>
                           <SelectItem value="EXPENSE_AT_PURCHASE">Expense at purchase</SelectItem>
                           <SelectItem value="DEFERRED">Deferred</SelectItem>
+                          <SelectItem value="default">Company default</SelectItem>
                         </SelectContent>
                       </Select>
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
@@ -670,8 +672,8 @@ function GenericInventoryPageInner() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
-                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "border-blue-200 text-blue-700 bg-blue-50" : "border-slate-200 text-slate-500"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
@@ -697,7 +699,7 @@ function GenericInventoryPageInner() {
                             badge={<ItemStatus product={p} />}
                             fields={[
                               ["Category", p.categoryName ?? "Uncategorized"],
-                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense at purchase"],
+                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"],
                               ["Units", p.unitOfMeasure ?? "—"],
                               ["In stock", p.trackInventory ? `${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim() : "n/a"],
                               ["Min alert", p.trackInventory ? (p.minimumStockAlert ?? 0).toLocaleString() : "—"],
@@ -780,8 +782,8 @@ function GenericInventoryPageInner() {
                             <TableCell className="text-sm text-slate-700 max-w-[180px] truncate">{p.productNames ?? "—"}</TableCell>
                             <TableCell className="text-sm text-slate-600">{p.invoiceNumber ?? "—"}</TableCell>
                             <TableCell>
-                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
-                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "border-blue-200 text-blue-700 bg-blue-50" : "border-slate-200 text-slate-500"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap">{gh(p.totalAmount)}</TableCell>
