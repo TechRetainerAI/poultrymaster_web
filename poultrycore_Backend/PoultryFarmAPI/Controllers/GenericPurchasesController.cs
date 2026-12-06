@@ -264,6 +264,16 @@ namespace PoultryFarmAPIWeb.Controllers
             return Content(await _purchases.GetReversalPreviewAsync(id, farmId), "application/json");
         }
 
+        // GET {id}/details -- 573: everything captured on the purchase.
+        [HttpGet("{id:int}/details")]
+        public async Task<IActionResult> Details(string farmId, int id)
+        {
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            var json = await _purchases.GetDetailsAsync(id, farmId);
+            return json is null ? NotFound(new { message = "Purchase not found." }) : Content(json, "application/json");
+        }
+
         // GET {id}/reversal -- the reversal of a reversed purchase.
         [HttpGet("{id:int}/reversal")]
         public async Task<IActionResult> Reversal(string farmId, int id)

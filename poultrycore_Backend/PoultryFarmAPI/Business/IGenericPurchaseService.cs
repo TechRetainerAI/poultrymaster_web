@@ -13,6 +13,7 @@ namespace PoultryFarmAPIWeb.Business
         Task CancelAsync(int id, string farmId, string? cancelledBy, string? reason);
 
         // 500: reversal (preview -> reverse -> record)
+        Task<string?> GetDetailsAsync(int id, string farmId);
         Task<string> GetReversalPreviewAsync(int id, string farmId);
         Task<string?> GetReversalAsync(int id, string farmId);
         Task<int> ReverseAsync(int id, string farmId, GenericPurchaseReverseRequest req, string? reversedBy);
