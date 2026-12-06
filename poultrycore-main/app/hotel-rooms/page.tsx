@@ -280,11 +280,11 @@ export default function HotelRoomsPage() {
               <div className="space-y-4">
                 <div>
                   <Label>Room Number *</Label>
-                  <Input value={form.roomNumber} onChange={(e) => setForm({ ...form, roomNumber: e.target.value })} placeholder="e.g. 101, A1" />
+                  <Input value={form.roomNumber} onChange={(e) => setForm((f) => ({ ...f, roomNumber: e.target.value }))} placeholder="e.g. 101, A1" />
                 </div>
                 <div>
                   <Label>Room Type *</Label>
-                  <Select value={String(form.hotelRoomTypeId)} onValueChange={(v) => setForm({ ...form, hotelRoomTypeId: Number(v) })}>
+                  <Select value={String(form.hotelRoomTypeId)} onValueChange={(v) => setForm((f) => ({ ...f, hotelRoomTypeId: Number(v) }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {roomTypes.map((rt) => <SelectItem key={rt.hotelRoomTypeId} value={String(rt.hotelRoomTypeId)}>{rt.name} — {rt.baseRate} ({rt.bedType ?? "Standard"})</SelectItem>)}
@@ -293,7 +293,7 @@ export default function HotelRoomsPage() {
                 </div>
                 <div>
                   <Label>Floor</Label>
-                  <Select value={String(form.hotelFloorId ?? "")} onValueChange={(v) => setForm({ ...form, hotelFloorId: v ? Number(v) : null })}>
+                  <Select value={String(form.hotelFloorId ?? "")} onValueChange={(v) => setForm((f) => ({ ...f, hotelFloorId: v ? Number(v) : null }))}>
                     <SelectTrigger><SelectValue placeholder="Select floor" /></SelectTrigger>
                     <SelectContent>
                       {floors.map((f) => <SelectItem key={f.hotelFloorId} value={String(f.hotelFloorId)}>{f.name} (Floor {f.floorNumber})</SelectItem>)}
@@ -302,7 +302,7 @@ export default function HotelRoomsPage() {
                 </div>
                 <div>
                   <Label>Description</Label>
-                  <Input value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Corner room, ocean view, etc." />
+                  <Input value={form.description ?? ""} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Corner room, ocean view, etc." />
                 </div>
               </div>
               <DialogFooter>

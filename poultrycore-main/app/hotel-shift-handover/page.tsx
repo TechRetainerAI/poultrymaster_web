@@ -91,12 +91,12 @@ export default function HotelShiftHandoverPage() {
         <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>New Shift Handover</DialogTitle><DialogDescription>Pass notes and pending items to the incoming shift</DialogDescription></DialogHeader>
           <div className="space-y-4">
             <FormSection title="Shift Info" color="indigo">
-              <FormField label="Date"><Input type="date" value={form.shiftDate} onChange={(e) => setForm({ ...form, shiftDate: e.target.value })} /></FormField>
-              <FormField label="Shift"><Select value={form.shiftType} onValueChange={(v) => setForm({ ...form, shiftType: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SHIFT_TYPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></FormField>
+              <FormField label="Date"><Input type="date" value={form.shiftDate} onChange={(e) => setForm((f) => ({ ...f, shiftDate: e.target.value }))} /></FormField>
+              <FormField label="Shift"><Select value={form.shiftType} onValueChange={(v) => setForm((f) => ({ ...f, shiftType: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SHIFT_TYPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></FormField>
             </FormSection>
             <FormSection title="Handover Details" color="amber" columns={1}>
               <FormField label="Handover By *">
-                <Select value={form.handoverBy || "__none__"} onValueChange={(v) => setForm({ ...form, handoverBy: v === "__none__" ? "" : v })}>
+                <Select value={form.handoverBy || "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, handoverBy: v === "__none__" ? "" : v }))}>
                   <SelectTrigger><SelectValue placeholder="Select staff" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Select staff</SelectItem>
@@ -105,7 +105,7 @@ export default function HotelShiftHandoverPage() {
                 </Select>
               </FormField>
               <FormField label="Handover To *">
-                <Select value={form.handoverTo || "__none__"} onValueChange={(v) => setForm({ ...form, handoverTo: v === "__none__" ? "" : v })}>
+                <Select value={form.handoverTo || "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, handoverTo: v === "__none__" ? "" : v }))}>
                   <SelectTrigger><SelectValue placeholder="Select incoming staff" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">Select staff</SelectItem>
@@ -113,13 +113,13 @@ export default function HotelShiftHandoverPage() {
                   </SelectContent>
                 </Select>
               </FormField>
-              <FormField label="Key Messages"><Textarea value={form.keyMessages} onChange={(e) => setForm({ ...form, keyMessages: e.target.value })} placeholder="Important things the next shift needs to know" rows={3} /></FormField>
-              <FormField label="Pending Items"><Textarea value={form.pendingItems} onChange={(e) => setForm({ ...form, pendingItems: e.target.value })} placeholder="Tasks not completed that need follow-up" rows={2} /></FormField>
-              <FormField label="VIP Guests"><Textarea value={form.vipGuests} onChange={(e) => setForm({ ...form, vipGuests: e.target.value })} placeholder="VIP arrivals/departures, special treatment" rows={2} /></FormField>
-              <FormField label="Incidents"><Textarea value={form.incidents} onChange={(e) => setForm({ ...form, incidents: e.target.value })} placeholder="Any incidents or issues" rows={2} /></FormField>
+              <FormField label="Key Messages"><Textarea value={form.keyMessages} onChange={(e) => setForm((f) => ({ ...f, keyMessages: e.target.value }))} placeholder="Important things the next shift needs to know" rows={3} /></FormField>
+              <FormField label="Pending Items"><Textarea value={form.pendingItems} onChange={(e) => setForm((f) => ({ ...f, pendingItems: e.target.value }))} placeholder="Tasks not completed that need follow-up" rows={2} /></FormField>
+              <FormField label="VIP Guests"><Textarea value={form.vipGuests} onChange={(e) => setForm((f) => ({ ...f, vipGuests: e.target.value }))} placeholder="VIP arrivals/departures, special treatment" rows={2} /></FormField>
+              <FormField label="Incidents"><Textarea value={form.incidents} onChange={(e) => setForm((f) => ({ ...f, incidents: e.target.value }))} placeholder="Any incidents or issues" rows={2} /></FormField>
             </FormSection>
             <FormSection title="Cash" color="green" columns={1}>
-              <FormField label="Cash Balance"><Input type="number" step="0.01" value={form.cashBalance || ""} onChange={(e) => setForm({ ...form, cashBalance: Number(e.target.value) || 0 })} placeholder="Cash on hand at end of shift" /></FormField>
+              <FormField label="Cash Balance"><Input type="number" step="0.01" value={form.cashBalance || ""} onChange={(e) => setForm((f) => ({ ...f, cashBalance: Number(e.target.value) || 0 }))} placeholder="Cash on hand at end of shift" /></FormField>
             </FormSection>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={handleSave} disabled={saving} className="bg-violet-600 hover:bg-violet-700">{saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Submit Handover</Button></DialogFooter>

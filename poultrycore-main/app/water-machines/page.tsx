@@ -233,28 +233,28 @@ export default function WaterMachinesPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Machine name *" full>
-                <Input value={form.machineName} onChange={(e) => setForm({ ...form, machineName: e.target.value })} />
+                <Input value={form.machineName} onChange={(e) => setForm((f) => ({ ...f, machineName: e.target.value }))} />
               </FormField>
               <FormField label="Machine number">
-                <Input value={form.machineNumber ?? ""} onChange={(e) => setForm({ ...form, machineNumber: e.target.value || null })} />
+                <Input value={form.machineNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, machineNumber: e.target.value || null }))} />
               </FormField>
               <FormField label="Type">
-                <Input value={form.machineType ?? ""} onChange={(e) => setForm({ ...form, machineType: e.target.value || null })} placeholder="e.g. Sachet filling, Bottling" />
+                <Input value={form.machineType ?? ""} onChange={(e) => setForm((f) => ({ ...f, machineType: e.target.value || null }))} placeholder="e.g. Sachet filling, Bottling" />
               </FormField>
               <FormField label="Manufacturer">
-                <Input value={form.manufacturer ?? ""} onChange={(e) => setForm({ ...form, manufacturer: e.target.value || null })} />
+                <Input value={form.manufacturer ?? ""} onChange={(e) => setForm((f) => ({ ...f, manufacturer: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Details" color="blue">
               <FormField label="Capacity / hour (bags)">
-                <NumberInput min={0} value={form.capacityPerHour ?? ""} onChange={(e) => setForm({ ...form, capacityPerHour: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.capacityPerHour ?? ""} onChange={(e) => setForm((f) => ({ ...f, capacityPerHour: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Purchase date">
-                <Input type="date" max={today} value={form.purchaseDate ?? ""} onChange={(e) => setForm({ ...form, purchaseDate: e.target.value || null })} />
+                <Input type="date" max={today} value={form.purchaseDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, purchaseDate: e.target.value || null }))} />
               </FormField>
               <FormField label="Status" full>
-                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
@@ -263,19 +263,19 @@ export default function WaterMachinesPage() {
 
             <FormSection title="Maintenance" color="amber">
               <FormField label="Maintenance frequency (days)" full>
-                <NumberInput min={0} value={form.maintenanceFrequencyDays ?? ""} onChange={(e) => setForm({ ...form, maintenanceFrequencyDays: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput min={0} value={form.maintenanceFrequencyDays ?? ""} onChange={(e) => setForm((f) => ({ ...f, maintenanceFrequencyDays: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Last maintenance">
-                <Input type="date" max={today} value={form.lastMaintenanceDate ?? ""} onChange={(e) => setForm({ ...form, lastMaintenanceDate: e.target.value || null })} />
+                <Input type="date" max={today} value={form.lastMaintenanceDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, lastMaintenanceDate: e.target.value || null }))} />
               </FormField>
               <FormField label="Next maintenance">
-                <Input type="date" min={today} value={form.nextMaintenanceDate ?? ""} onChange={(e) => setForm({ ...form, nextMaintenanceDate: e.target.value || null })} />
+                <Input type="date" min={today} value={form.nextMaintenanceDate ?? ""} onChange={(e) => setForm((f) => ({ ...f, nextMaintenanceDate: e.target.value || null }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value || null })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value || null }))} />
               </FormField>
             </FormSection>
 

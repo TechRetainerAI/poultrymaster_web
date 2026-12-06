@@ -388,6 +388,14 @@ const GENERIC: PageDef[] = [
   pg("generic", "wholesaler", "Wholesale & Distribution", "Operations", "Catalog & Stock", ["/generic-wholesaler-pricing", "/generic-wholesaler-returns", "/generic-wholesaler-reps", "/generic-wholesaler-loadouts", "/generic-wholesaler-reorder", "/generic-wholesaler-reports"], "always", { actions: CRUD }),
   pg("generic", "bakery", "Bakery Operations", "Operations", "Catalog & Stock", ["/generic-bakery-recipes", "/generic-bakery-production", "/generic-bakery-orders", "/generic-bakery-waste", "/generic-bakery-reports"], "always", { actions: CRUD }),
   pg("generic", "grocery", "Grocery Operations", "Operations", "Catalog & Stock", ["/generic-grocery-expiry", "/generic-grocery-promotions", "/generic-grocery-stocktake", "/generic-grocery-shrinkage", "/generic-grocery-reorder", "/generic-grocery-reports"], "always", { actions: CRUD }),
+  pg("generic", "barbershop", "Barbershop", "Operations", "Catalog & Stock", ["/generic-barbershop-services", "/generic-barbershop-appointments", "/generic-barbershop-walkins", "/generic-barbershop-reports"], "always", { actions: CRUD }),
+  pg("generic", "salon", "Salon & Beauty", "Operations", "Catalog & Stock", ["/generic-salon-treatments", "/generic-salon-appointments", "/generic-salon-stylists", "/generic-salon-reports"], "always", { actions: CRUD }),
+  pg("generic", "autorepair", "Auto Repair", "Operations", "Catalog & Stock", ["/generic-autorepair-jobs", "/generic-autorepair-parts", "/generic-autorepair-reports"], "always", { actions: CRUD }),
+  pg("generic", "tailor", "Tailoring", "Operations", "Catalog & Stock", ["/generic-tailor-orders", "/generic-tailor-measurements", "/generic-tailor-reports"], "always", { actions: CRUD }),
+  pg("generic", "laundry", "Laundry", "Operations", "Catalog & Stock", ["/generic-laundry-tickets", "/generic-laundry-pricing", "/generic-laundry-reports"], "always", { actions: CRUD }),
+  pg("generic", "freelancer", "Freelance Work", "Operations", "Catalog & Stock", ["/generic-freelancer-projects", "/generic-freelancer-timelog", "/generic-freelancer-milestones", "/generic-freelancer-reports"], "always", { actions: CRUD }),
+  pg("generic", "hardware", "Hardware Shop", "Operations", "Catalog & Stock", ["/generic-hardware-quotes", "/generic-hardware-rentals", "/generic-hardware-specialorders", "/generic-hardware-reports"], "always", { actions: CRUD }),
+  pg("generic", "produce", "Produce & Farm", "Operations", "Catalog & Stock", ["/generic-produce-harvest", "/generic-produce-marketprices", "/generic-produce-spoilage", "/generic-produce-reports"], "always", { actions: CRUD }),
   pg("generic", "stock-adjustments", "Stock Adjustments", "Operations", "Catalog & Stock", ["/generic-stock-adjustments"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements"], "always", { actions: ["create"], carry: "generic.inventory.view" }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
@@ -413,6 +421,9 @@ const GENERIC: PageDef[] = [
   // reconciliation (view); the company / product costing method (edit). It has
   // no page of its own: it appears on Products & Services. Cost is sensitive.
   pg("generic", "inventory-costing", "Inventory Costing", "Expenses", "Costing", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "generic.products", description: "See where each product's stock cost came from: cost layers, what used them, and the costing reconciliation (view). Change the company or product costing method (edit)." }),
+  // 565: changing how an approved purchase's stock cost is recognised moves reported profit, so it is
+  // its own sensitive page (owners/admins by default), not part of entering purchases.
+  pg("generic", "cost-recognition", "Cost Recognition Adjustments", "Expenses", "Costing", [], "admin", { actions: ["create", "reverse"], sensitive: true, dependsOn: "generic.inventory-costing", description: "See the cost recognition adjustment history (view). Change an approved purchase's remaining stock between Expense at purchase and Deferred (create). Reverse an adjustment (reverse)." }),
   pg("generic", "reports-partnership", "Partnership Reports", "Reports", "Reports", ["/generic-reports/partnership"], "admin", { actions: ["export"], sensitive: true, dependsOn: "generic.reports" }),
   ...finance("generic", {
     "sales": "/generic-sales", "payments": "/generic-customer-payments", "customer-balances": "/generic-customer-balances",

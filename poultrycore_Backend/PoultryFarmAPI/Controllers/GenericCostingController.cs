@@ -123,6 +123,15 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _svc.GetDocumentEffectsAsync(farmId, referenceType, referenceId));
         }
 
+        // 565: deferred inventory cost movement for a period (opening .. closing).
+        [HttpGet("deferred-reconciliation")]
+        public async Task<IActionResult> GetDeferredReconciliation([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
+            if (from == default || to == default || from > to) return BadRequest(new { message = "Choose a valid period." });
+            return Content(await _svc.GetDeferredReconciliationAsync(farmId, from, to), "application/json");
+        }
+
         [HttpGet("policy-log")]
         public async Task<ActionResult<List<GenericCostingPolicyLogRow>>> GetPolicyLog([FromQuery] string farmId, [FromQuery] int? productId = null)
             => string.IsNullOrWhiteSpace(farmId) ? BadRequest("Company ID is required.") : Ok(await _svc.GetPolicyLogAsync(farmId, productId));

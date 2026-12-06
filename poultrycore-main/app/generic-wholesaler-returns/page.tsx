@@ -161,11 +161,11 @@ function Returns() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Return" : "New Return"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Customer Name *</Label><Input value={form.customername} onChange={(e) => setForm({ ...form, customername: e.target.value })} /></div>
-          <div><Label>Reason</Label><Select value={form.reason} onValueChange={(v) => setForm({ ...form, reason: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select></div>
-          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
-          {editing && <div><Label>Credit Note Amount</Label><Input type="number" step="0.01" value={form.creditnoteamount} onChange={(e) => setForm({ ...form, creditnoteamount: e.target.value })} /></div>}
-          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Customer Name *</Label><Input value={form.customername} onChange={(e) => setForm((f) => ({ ...f, customername: e.target.value }))} /></div>
+          <div><Label>Reason</Label><Select value={form.reason} onValueChange={(v) => setForm((f) => ({ ...f, reason: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select></div>
+          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
+          {editing && <div><Label>Credit Note Amount</Label><Input type="number" step="0.01" value={form.creditnoteamount} onChange={(e) => setForm((f) => ({ ...f, creditnoteamount: e.target.value }))} /></div>}
+          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-indigo-600 hover:bg-indigo-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create Return"}</Button></DialogFooter>
       </DialogContent></Dialog>

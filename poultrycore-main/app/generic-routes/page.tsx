@@ -204,11 +204,11 @@ export default function GenericRoutesPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editing ? "Edit Route" : "Add Route"}</DialogTitle></DialogHeader>
           <FormSection title="Route details" color="indigo">
-            <FormField label="Route name *"><Input value={form.routeName} onChange={(e) => setForm({ ...form, routeName: e.target.value })} /></FormField>
-            <FormField label="Description"><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></FormField>
+            <FormField label="Route name *"><Input value={form.routeName} onChange={(e) => setForm((f) => ({ ...f, routeName: e.target.value }))} /></FormField>
+            <FormField label="Description"><Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></FormField>
             <FormField label="Start point">
               <div className="flex gap-2">
-                <Input className="flex-1" value={form.startPoint} onChange={(e) => setForm({ ...form, startPoint: e.target.value })} placeholder="Where the route starts" />
+                <Input className="flex-1" value={form.startPoint} onChange={(e) => setForm((f) => ({ ...f, startPoint: e.target.value }))} placeholder="Where the route starts" />
                 <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={locating}
                   onClick={() => searchLocation("startPoint")} title="Search this location">
                   {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
@@ -217,7 +217,7 @@ export default function GenericRoutesPage() {
             </FormField>
             <FormField label="End point (destination)">
               <div className="flex gap-2">
-                <Input className="flex-1" value={form.endPoint} onChange={(e) => setForm({ ...form, endPoint: e.target.value })} placeholder="Type destination name, city or address" />
+                <Input className="flex-1" value={form.endPoint} onChange={(e) => setForm((f) => ({ ...f, endPoint: e.target.value }))} placeholder="Type destination name, city or address" />
                 <Button type="button" variant="outline" size="icon" className="shrink-0" disabled={locating}
                   onClick={() => searchLocation("endPoint")} title="Search this location">
                   {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
@@ -225,7 +225,7 @@ export default function GenericRoutesPage() {
               </div>
             </FormField>
             <FormField label="Estimated time">
-              <Input value={form.estimatedTime} onChange={(e) => setForm({ ...form, estimatedTime: e.target.value })} placeholder="e.g. 2 hours" />
+              <Input value={form.estimatedTime} onChange={(e) => setForm((f) => ({ ...f, estimatedTime: e.target.value }))} placeholder="e.g. 2 hours" />
               {form.startCoords && form.endCoords && form.estimatedTime && (
                 <p className="text-xs text-emerald-600 mt-1">Auto-calculated from GPS coordinates</p>
               )}
@@ -235,7 +235,7 @@ export default function GenericRoutesPage() {
                 <Input readOnly tabIndex={-1} className="bg-slate-100 pointer-events-none" value={form.distance} />
               </FormField>
             )}
-            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
+            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
           </FormSection>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

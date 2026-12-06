@@ -60,7 +60,8 @@ import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/gene
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
-import { expenseSourceLabel } from "@/lib/api/generic-costing"
+import { expenseSourceLabel, isRecognitionAdjustmentRow, listRecognitionAdjustments, policyShortLabel, type RecognitionAdjustment } from "@/lib/api/generic-costing"
+import { RecognitionAdjustmentDialog } from "@/components/generic/cost-recognition"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -218,6 +219,11 @@ function GenericExpensesPageInner() {
   const [selectedCategory, setSelectedCategory] = useState("all")
   const [cashAccountFilter, setCashAccountFilter] = useState("all")
   const [approvalFilter, setApprovalFilter] = useState<string>(sp.get("status") || "all")
+  // 565: cost recognition adjustments linked to their original purchase expense
+  const [recAdjs, setRecAdjs] = useState<RecognitionAdjustment[]>([])
+  const [entryFilter, setEntryFilter] = useState<string>("all")
+  const [expandedAdj, setExpandedAdj] = useState<Set<number>>(new Set())
+  const [openAdjId, setOpenAdjId] = useState<number | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [draftFromDate, setDraftFromDate] = useState("")
   const [draftToDate, setDraftToDate] = useState("")
@@ -278,6 +284,69 @@ function GenericExpensesPageInner() {
   const isOverdue = (e: Row) =>
     e.status === "Approved" && !!e.dueDate && e.balance > 0 && new Date(e.dueDate) < new Date(new Date().toDateString())
 
+  // 565: adjustments by the expense they correct; never needed for totals (the
+  // adjustment rows themselves are in the list, on their own dates).
+  useEffect(() => {
+    if (!rows.some((e: any) => isRecognitionAdjustmentRow(e.sourceType))) { setRecAdjs([]); return }
+    listRecognitionAdjustments().then(setRecAdjs).catch(() => setRecAdjs([]))
+  }, [rows])
+  const adjByOriginal = useMemo(() => {
+    const m = new Map<number, RecognitionAdjustment[]>()
+    for (const a of recAdjs) if (a.originalExpenseId != null) m.set(a.originalExpenseId, [...(m.get(a.originalExpenseId) ?? []), a])
+    return m
+  }, [recAdjs])
+  const adjByExpense = useMemo(() => {
+    const m = new Map<number, RecognitionAdjustment>()
+    for (const a of recAdjs) { if (a.expenseId) m.set(a.expenseId, a); if (a.reversalExpenseId) m.set(a.reversalExpenseId, a) }
+    return m
+  }, [recAdjs])
+  /** Lifetime net of an original expense and its adjustments (presentation only). */
+  const recInfo = (e: { genericExpenseId: number; amount: number | string }) => {
+    const list = adjByOriginal.get(e.genericExpenseId)
+    if (!list?.length) return null
+    const net = Number(e.amount) + list.filter((a) => a.status === "Posted").reduce((t, a) => t + a.amount, 0)
+    const active = list.some((a) => a.status === "Posted")
+    const state = !active ? "Adjustment reversed" : Math.abs(net) < 0.005 ? "Fully adjusted" : "Partially adjusted"
+    return { list, net, state }
+  }
+  const recBlock = (e: Row, compact?: boolean) => {
+    const adj = adjByExpense.get(e.genericExpenseId)
+    if (adj) return (
+      <div className={cn("text-slate-500 mt-0.5", compact ? "text-[10px]" : "text-xs")}>
+        {adj.reference} · {policyShortLabel(adj.fromPolicy)} → {policyShortLabel(adj.toPolicy)} · adjusts {adj.purchaseRef}
+        {adj.originalExpenseId ? <> (expense <Link className="text-blue-600 hover:underline" href={`/generic-expenses?expenseId=${adj.originalExpenseId}`}>#{adj.originalExpenseId}</Link>)</> : null}
+        {" · "}<button type="button" className="text-blue-600 hover:underline" onClick={() => setOpenAdjId(adj.adjustmentId)}>details</button>
+      </div>
+    )
+    const info = recInfo(e)
+    if (!info) return null
+    const open = expandedAdj.has(e.genericExpenseId)
+    return (
+      <div className={cn("mt-1", compact ? "text-[10px]" : "text-xs")}>
+        <button type="button" className="inline-flex items-center gap-1 text-left"
+          onClick={() => setExpandedAdj((x) => { const n = new Set(x); open ? n.delete(e.genericExpenseId) : n.add(e.genericExpenseId); return n })}>
+          <Badge variant="outline" className={cn("text-[10px]", info.state === "Fully adjusted" ? "border-teal-300 bg-teal-50 text-teal-800" : info.state === "Partially adjusted" ? "border-amber-300 bg-amber-50 text-amber-800" : "border-slate-300 text-slate-600")}>{info.state}</Badge>
+          <span className="text-slate-600">Net recognised {formatCurrency(info.net)}</span>
+          <span className="text-blue-600">{open ? "hide" : `${info.list.length} adjustment${info.list.length === 1 ? "" : "s"}`}</span>
+        </button>
+        {open && (
+          <div className="mt-1 rounded border bg-slate-50 p-2 space-y-1">
+            <div className="flex justify-between"><span>Original expense · {String(e.expenseDate).slice(0, 10)}</span><span className="tabular-nums">{formatCurrency(Number(e.amount))}</span></div>
+            {info.list.map((a) => (
+              <div key={a.adjustmentId} className="flex justify-between gap-2">
+                <button type="button" className="text-left text-blue-600 hover:underline" onClick={() => setOpenAdjId(a.adjustmentId)}>
+                  {a.reference} · {a.effectiveDate} · {policyShortLabel(a.fromPolicy)} → {policyShortLabel(a.toPolicy)}{a.status === "Reversed" ? " (reversed)" : ""} · {a.createdBy ?? ""}
+                </button>
+                <span className={cn("tabular-nums", a.status === "Reversed" && "line-through text-slate-400")}>{formatCurrency(a.amount)}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t pt-1 font-semibold"><span>Net recognised expense</span><span className="tabular-nums">{formatCurrency(info.net)}</span></div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // 483: Project / Contract filter (hidden unless the module is on).
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
   const projectLabels = useProjectLabels("Expense", rows)
@@ -295,8 +364,16 @@ function GenericExpensesPageInner() {
     if (cashAccountFilter !== "all" && cashAccountFilter !== "none" && String(e.genericCashAccountId) !== cashAccountFilter) return false
     if (approvalFilter !== "all" && e.status !== approvalFilter) return false
     if (!projectLabels.matches(e.genericExpenseId, projectFilter)) return false
+    if (entryFilter !== "all") {
+      const info = recInfo(e)
+      if (entryFilter === "adjustments" && !isRecognitionAdjustmentRow(e.sourceType)) return false
+      if (entryFilter === "originals" && !info) return false
+      if (entryFilter === "fully" && info?.state !== "Fully adjusted") return false
+      if (entryFilter === "partially" && info?.state !== "Partially adjusted") return false
+    }
     return true
-  }), [expenses, focusExpenseId, searchQuery, fromDate, toDate, selectedMonth, selectedCategory, cashAccountFilter, approvalFilter, projectLabels, projectFilter])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [expenses, focusExpenseId, searchQuery, fromDate, toDate, selectedMonth, selectedCategory, cashAccountFilter, approvalFilter, projectLabels, projectFilter, entryFilter, adjByOriginal])
 
   const sortedExpenses = useMemo(() => sortData(filteredExpenses as any[], sortKey, sortDir) as Row[], [filteredExpenses, sortKey, sortDir])
   const pg = usePagination(sortedExpenses, 10)
@@ -677,7 +754,7 @@ function GenericExpensesPageInner() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
-            <Input type="date" value={form.expenseDate} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} required disabled={saving} />
+            <Input type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} required disabled={saving} />
           </div>
         </div>
       </div>
@@ -686,7 +763,7 @@ function GenericExpensesPageInner() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Category *</Label>
-            <Select value={form.genericExpenseCategoryId} onValueChange={(v) => setForm({ ...form, genericExpenseCategoryId: v })}>
+            <Select value={form.genericExpenseCategoryId} onValueChange={(v) => setForm((f) => ({ ...f, genericExpenseCategoryId: v }))}>
               <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
               <SelectContent>
                 {activeCategories.length === 0 && <SelectItem value="none" disabled>No categories yet (Setup → Expense categories)</SelectItem>}
@@ -696,7 +773,7 @@ function GenericExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={createUnconfirmed.includes("amount")} /></Label>
-            <NumberInput step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            <NumberInput step="0.01" min="0" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
               placeholder="0.00" required disabled={saving || moneyLocked} className="max-w-[200px]" />
             {exceedsThreshold && (
               <div className="text-xs text-amber-700">Exceeds approval threshold of {approvalThreshold!.toFixed(2)} — will require manager approval.</div>
@@ -704,7 +781,7 @@ function GenericExpensesPageInner() {
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
-            <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })} disabled={saving || unpaid || moneyLocked}>
+            <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))} disabled={saving || unpaid || moneyLocked}>
               <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
               <SelectContent>
                 {PAY_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
@@ -714,7 +791,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Pay from cash account{unpaid ? "" : " *"}<ReviewMark show={createUnconfirmed.includes("genericCashAccountId")} /></Label>
             <Select value={unpaid ? "none" : (form.genericCashAccountId || "none")} disabled={saving || unpaid || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, genericCashAccountId: v === "none" ? "" : v })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, genericCashAccountId: v === "none" ? "" : v }))}>
               <SelectTrigger><SelectValue placeholder="Select cash account" /></SelectTrigger>
               <SelectContent>
                 {unpaid && <SelectItem value="none">None (no cash movement)</SelectItem>}
@@ -738,7 +815,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Supplier / Paid To</Label>
             <Select value={form.genericSupplierId || "none"} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, genericSupplierId: v === "none" ? "" : v })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, genericSupplierId: v === "none" ? "" : v }))}>
               <SelectTrigger><SelectValue placeholder="Not linked to a supplier" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not linked to a supplier</SelectItem>
@@ -749,7 +826,7 @@ function GenericExpensesPageInner() {
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Status *<ReviewMark show={createUnconfirmed.includes("paymentStatus")} /></Label>
             <Select value={form.paymentStatus} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm({ ...form, paymentStatus: v as PayStatus })}>
+              onValueChange={(v) => setForm((f) => ({ ...f, paymentStatus: v as PayStatus }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {SELECTABLE_PAYMENT_STATUSES.map((st) => <SelectItem key={st} value={st}>{PAYMENT_STATUS_LABELS[st]}</SelectItem>)}
@@ -760,13 +837,13 @@ function GenericExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Amount Paid {form.paymentStatus === "PartiallyPaid" ? "*" : ""}</Label>
             <NumberInput step="0.01" min="0"
               value={form.paymentStatus === "PartiallyPaid" ? form.amountPaid : (form.paymentStatus === "Paid" ? form.amount : "0")}
-              onChange={(e) => setForm({ ...form, amountPaid: e.target.value })}
+              onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
               placeholder="0.00" disabled={saving || moneyLocked || form.paymentStatus !== "PartiallyPaid"} className="max-w-[200px]" />
             <div className="text-xs text-slate-500">Balance: {formatCurrency(Math.max(amountNum - amountPaidNow, 0))}</div>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Due Date</Label>
-            <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+            <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
               disabled={saving || form.paymentStatus === "Paid"} />
             <div className="text-xs text-slate-500">Overrides the supplier&apos;s payment terms.</div>
           </div>
@@ -805,9 +882,9 @@ function GenericExpensesPageInner() {
         <div className="p-4 bg-white space-y-4">
           {!editing ? (
             <AddExpenseDescription value={form.description} options={usedDescriptions} disabled={saving}
-              onChange={(description) => setForm({ ...form, description })} />
+              onChange={(description) => setForm((f) => ({ ...f, description }))} />
           ) : (
-            <Textarea value={form.description} maxLength={500} onChange={(e) => setForm({ ...form, description: e.target.value })}
+            <Textarea value={form.description} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Enter expense description..." rows={3} required disabled={saving} />
           )}
           <ExpenseReceiptField
@@ -1032,6 +1109,18 @@ function GenericExpensesPageInner() {
                   </SelectContent>
                 </Select>
                 {approvalSelect(approvalFilter, setApprovalFilter, "w-[170px]")}
+                {recAdjs.length > 0 && (
+                  <Select value={entryFilter} onValueChange={setEntryFilter}>
+                    <SelectTrigger className="w-[210px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All expense activity</SelectItem>
+                      <SelectItem value="originals">Original expenses with adjustments</SelectItem>
+                      <SelectItem value="adjustments">Cost recognition adjustments</SelectItem>
+                      <SelectItem value="fully">Fully adjusted</SelectItem>
+                      <SelectItem value="partially">Partially adjusted</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
                 <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
                 {activeFilterCount > 0 && (
                   <Button variant="ghost" size="sm" onClick={clearAllFilters}>Clear ({activeFilterCount})</Button>
@@ -1113,6 +1202,7 @@ function GenericExpensesPageInner() {
                                 {expense.sourceType === "GenericPayrollRun" ? (
                                   <div className="text-xs text-slate-500">From <Link href="/generic-payroll" className="text-blue-600 hover:underline">Payroll</Link> (change it there)</div>
                                 ) : expense.sourceType && <div className="text-xs text-slate-500">{expenseSourceLabel(expense.sourceType)}</div>}
+                                {recBlock(expense)}
                                 <div className="flex flex-wrap gap-2 pt-2">{rowActions(expense, true)}</div>
                               </div>
                             </CollapsibleContent>
@@ -1170,6 +1260,7 @@ function GenericExpensesPageInner() {
                                 {expense.sourceType === "GenericPayrollRun" ? (
                                   <div className="text-[10px] text-slate-500 mt-0.5">From <Link href="/generic-payroll" className="text-blue-600 hover:underline">Payroll</Link> (change it there)</div>
                                 ) : expense.sourceType && <div className="text-[10px] text-slate-500 mt-0.5">{expenseSourceLabel(expense.sourceType)}</div>}
+                                {recBlock(expense, true)}
                                 {expense.status === "Rejected" && expense.rejectionReason && (
                                   <div className="text-[10px] text-rose-600 mt-0.5">Rejected: {expense.rejectionReason}</div>
                                 )}
@@ -1354,6 +1445,8 @@ function GenericExpensesPageInner() {
       />
 
       {/* View expense details popup */}
+      <RecognitionAdjustmentDialog adjustmentId={openAdjId} open={openAdjId != null}
+        onOpenChange={(v) => { if (!v) setOpenAdjId(null) }} onChanged={() => { void loadExpenses() }} />
       <Dialog open={!!viewFor} onOpenChange={(o) => { if (!o) setViewFor(null) }}>
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
           {viewFor && (<>
@@ -1362,6 +1455,7 @@ function GenericExpensesPageInner() {
               <DialogDescription>{viewFor.sourceType ? expenseSourceLabel(viewFor.sourceType) : "Manual expense"}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
+              {recBlock(viewFor)}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-slate-500 text-xs">Date</span><p className="font-medium">{fmtDateTime(viewFor.expenseDate, viewFor)}</p></div>
                 <div><span className="text-slate-500 text-xs">Status</span><p><Badge variant="outline">{viewFor.status}</Badge></p></div>

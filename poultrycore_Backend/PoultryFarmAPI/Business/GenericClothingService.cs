@@ -22,6 +22,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<int> OpenBaleAsync(string farmId, JsonElement data, string? by);
         Task ReverseBaleAsync(string farmId, int baleId, string? by);
         Task<string> GetReportAsync(string farmId, DateTime from, DateTime to);
+        Task<string> GetDashboardAsync(string farmId);
     }
 
     public class GenericClothingService : IGenericClothingService
@@ -91,5 +92,8 @@ namespace PoultryFarmAPIWeb.Business
         public Task<string> GetReportAsync(string farmId, DateTime from, DateTime to) =>
             JsonAsync("SELECT spgenericclothing_report(@f::text, @a::date, @z::date)",
                 P("f", farmId), ("a", from.Date, null), ("z", to.Date, null));
+
+        public Task<string> GetDashboardAsync(string farmId) =>
+            JsonAsync("SELECT spgenericclothing_dashboard(@f::text)", P("f", farmId));
     }
 }

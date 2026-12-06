@@ -268,7 +268,7 @@ export default function WaterStockPage() {
           <div className="space-y-4">
             <FormSection title="Stock entry" color="sky">
               <FormField label="Item *" full>
-                <Select value={form.target} onValueChange={(v) => setForm({ ...form, target: v })}>
+                <Select value={form.target} onValueChange={(v) => setForm((f) => ({ ...f, target: v }))}>
                   <SelectTrigger><SelectValue placeholder="Pick a finished product, raw material or supply…" /></SelectTrigger>
                   <SelectContent>
                     {products.length > 0 && (
@@ -291,7 +291,7 @@ export default function WaterStockPage() {
                 </Select>
               </FormField>
               <FormField label="Type">
-                <Select value={form.txnType} onValueChange={(v) => setForm({ ...form, txnType: v as any })}>
+                <Select value={form.txnType} onValueChange={(v) => setForm((f) => ({ ...f, txnType: v as any }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Restock">Restock (add stock)</SelectItem>
@@ -301,13 +301,13 @@ export default function WaterStockPage() {
                 </Select>
               </FormField>
               <FormField label={`Quantity ${form.txnType === "Adjust" ? "(signed)" : ""}`}>
-                <NumberInput value={form.quantity || ""} onChange={(e) => setForm({ ...form, quantity: parseInt(e.target.value || "0", 10) })} />
+                <NumberInput value={form.quantity || ""} onChange={(e) => setForm((f) => ({ ...f, quantity: parseInt(e.target.value || "0", 10) }))} />
               </FormField>
               <FormField label="Unit cost (optional, for restocks)">
-                <NumberInput step="0.01" min={0} value={form.unitCost ?? ""} onChange={(e) => setForm({ ...form, unitCost: e.target.value === "" ? undefined : parseFloat(e.target.value) })} />
+                <NumberInput step="0.01" min={0} value={form.unitCost ?? ""} onChange={(e) => setForm((f) => ({ ...f, unitCost: e.target.value === "" ? undefined : parseFloat(e.target.value) }))} />
               </FormField>
               <FormField label="Note" full>
-                <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+                <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
               </FormField>
             </FormSection>
             <div className="flex justify-end gap-3 pt-2">

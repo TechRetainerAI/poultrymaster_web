@@ -431,12 +431,12 @@ export default function HotelExpensesPage() {
             <div className="space-y-4">
               <FormSection title="Expense Details" color="indigo" columns={1}>
                 <FormField label="Expense date *">
-                  <Input type="date" value={form.expenseDate} max={todayLocal()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} />
+                  <Input type="date" value={form.expenseDate} max={todayLocal()} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} />
                 </FormField>
                 <FormField label="Category *">
                   <Select value={form.hotelExpenseCategoryId ? String(form.hotelExpenseCategoryId) : undefined} onValueChange={(v) => {
                     const cat = categories.find((c: any) => (c.hotelExpenseCategoryId ?? c.hotelexpensecategoryid) === Number(v))
-                    setForm({ ...form, hotelExpenseCategoryId: Number(v), category: (cat as any)?.name ?? "" })
+                    setForm((f) => ({ ...f, hotelExpenseCategoryId: Number(v), category: (cat as any)?.name ?? "" }))
                   }}>
                     <SelectTrigger><SelectValue placeholder="Pick category" /></SelectTrigger>
                     <SelectContent>
@@ -445,16 +445,16 @@ export default function HotelExpensesPage() {
                   </Select>
                 </FormField>
                 <FormField label="Description *">
-                  <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Laundry detergent" />
+                  <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="e.g. Laundry detergent" />
                 </FormField>
               </FormSection>
 
               <FormSection title="Payment" color="amber">
                 <FormField label="Amount *">
-                  <Input type="number" min={0} step="0.01" value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) || 0 })} />
+                  <Input type="number" min={0} step="0.01" value={form.amount || ""} onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} />
                 </FormField>
                 <FormField label="Payment method">
-                  <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })}>
+                  <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Cash">Cash</SelectItem>
@@ -467,7 +467,7 @@ export default function HotelExpensesPage() {
                 </FormField>
                 {form.paymentMethod !== "Credit" && (
                   <FormField label="Cash account (debit from) *" full>
-                    <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : undefined} onValueChange={(v) => setForm({ ...form, hotelCashAccountId: Number(v) })}>
+                    <Select value={form.hotelCashAccountId ? String(form.hotelCashAccountId) : undefined} onValueChange={(v) => setForm((f) => ({ ...f, hotelCashAccountId: Number(v) }))}>
                       <SelectTrigger><SelectValue placeholder="Pick account to debit" /></SelectTrigger>
                       <SelectContent>
                         {accounts.filter((a: any) => a.isActive ?? a.isactive ?? true).map((a: any) => {
@@ -491,7 +491,7 @@ export default function HotelExpensesPage() {
                     value={form.hotelSupplierId ? String(form.hotelSupplierId) : "none"}
                     onValueChange={(v) => {
                       const s = suppliers.find((x) => String(x.hotelSupplierId) === v)
-                      setForm({ ...form, hotelSupplierId: s ? s.hotelSupplierId : null, paidTo: s ? s.supplierName : form.paidTo })
+                      setForm((f) => ({ ...f, hotelSupplierId: s ? s.hotelSupplierId : null, paidTo: s ? s.supplierName : form.paidTo }))
                     }}
                   >
                     <SelectTrigger><SelectValue placeholder="Select a supplier" /></SelectTrigger>
@@ -503,10 +503,10 @@ export default function HotelExpensesPage() {
                   {form.paymentMethod === "Credit" && <p className="mt-1 text-xs text-slate-500">This bill appears on Supplier Balances.</p>}
                 </FormField>
                 <FormField label="Paid to / Vendor">
-                  <Input value={form.paidTo} onChange={(e) => setForm({ ...form, paidTo: e.target.value })} placeholder="Supplier name" />
+                  <Input value={form.paidTo} onChange={(e) => setForm((f) => ({ ...f, paidTo: e.target.value }))} placeholder="Supplier name" />
                 </FormField>
                 <FormField label="Notes">
-                  <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                  <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                 </FormField>
               </FormSection>
 

@@ -252,19 +252,27 @@ export default function GenericSetupPage() {
                     {/* The old "business category" list is still stored underneath,
                         mapped from this choice, because some reports read it. */}
                     <Label>What kind of business is this?</Label>
-                    <Select
-                      value={form.businessTypeId}
-                      onValueChange={(v) => setForm((f) => ({ ...f, businessTypeId: v }))}
-                    >
-                      <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
-                      <SelectContent>
-                        {GENERIC_BUSINESS_TYPES.map((t) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.label} — {t.description}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    {profile && form.businessTypeId ? (
+                      <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                        {GENERIC_BUSINESS_TYPES.find((t) => t.id === form.businessTypeId)?.label ?? form.businessTypeId}
+                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-500">{GENERIC_BUSINESS_TYPES.find((t) => t.id === form.businessTypeId)?.description}</span>
+                      </div>
+                    ) : (
+                      <Select
+                        value={form.businessTypeId}
+                        onValueChange={(v) => setForm((f) => ({ ...f, businessTypeId: v }))}
+                      >
+                        <SelectTrigger><SelectValue placeholder="Choose…" /></SelectTrigger>
+                        <SelectContent>
+                          {GENERIC_BUSINESS_TYPES.map((t) => (
+                            <SelectItem key={t.id} value={t.id}>
+                              {t.label} — {t.description}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </CardContent>
                 </Card>
 

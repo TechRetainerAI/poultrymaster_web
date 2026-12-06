@@ -155,11 +155,11 @@ function Loadouts() {
       {/* Create / edit loadout */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Load-out" : "New Load-out"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Rep Name</Label><Input value={form.repname} onChange={(e) => setForm({ ...form, repname: e.target.value })} /></div>
-          <div><Label>Driver Name</Label><Input value={form.drivername} onChange={(e) => setForm({ ...form, drivername: e.target.value })} /></div>
-          <div><Label>Vehicle</Label><Input value={form.vehicleinfo} onChange={(e) => setForm({ ...form, vehicleinfo: e.target.value })} placeholder="e.g. Toyota Hiace GR-1234" /></div>
-          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{LOADOUT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
-          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Rep Name</Label><Input value={form.repname} onChange={(e) => setForm((f) => ({ ...f, repname: e.target.value }))} /></div>
+          <div><Label>Driver Name</Label><Input value={form.drivername} onChange={(e) => setForm((f) => ({ ...f, drivername: e.target.value }))} /></div>
+          <div><Label>Vehicle</Label><Input value={form.vehicleinfo} onChange={(e) => setForm((f) => ({ ...f, vehicleinfo: e.target.value }))} placeholder="e.g. Toyota Hiace GR-1234" /></div>
+          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{LOADOUT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
+          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-indigo-600 hover:bg-indigo-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create"}</Button></DialogFooter>
       </DialogContent></Dialog>

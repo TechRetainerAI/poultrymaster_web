@@ -324,16 +324,16 @@ export default function WaterLossRecordsPage() {
           <div className="space-y-4">
             <FormSection title="Basics" color="indigo">
               <FormField label="Date">
-                <Input type="date" value={form.lossDate} onChange={(e) => setForm({ ...form, lossDate: e.target.value })} />
+                <Input type="date" value={form.lossDate} onChange={(e) => setForm((f) => ({ ...f, lossDate: e.target.value }))} />
               </FormField>
               <FormField label="Loss type">
-                <Select value={form.lossType} onValueChange={(v) => setForm({ ...form, lossType: v })}>
+                <Select value={form.lossType} onValueChange={(v) => setForm((f) => ({ ...f, lossType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{LOSS_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               <FormField label="Product" full>
-                <Select value={String(form.waterProductId)} onValueChange={(v) => setForm({ ...form, waterProductId: Number(v) })}>
+                <Select value={String(form.waterProductId)} onValueChange={(v) => setForm((f) => ({ ...f, waterProductId: Number(v) }))}>
                   <SelectTrigger><SelectValue placeholder="(optional)" /></SelectTrigger>
                   <SelectContent>{products.map(p => <SelectItem key={p.waterProductId} value={String(p.waterProductId)}>{p.name}</SelectItem>)}</SelectContent>
                 </Select>
@@ -342,22 +342,22 @@ export default function WaterLossRecordsPage() {
 
             <FormSection title="Quantity & Value" color="blue">
               <FormField label="Bags">
-                <NumberInput min={0} value={form.quantityBags} onChange={(e) => setForm({ ...form, quantityBags: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} value={form.quantityBags} onChange={(e) => setForm((f) => ({ ...f, quantityBags: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Sachets">
-                <NumberInput min={0} value={form.quantitySachets} onChange={(e) => setForm({ ...form, quantitySachets: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} value={form.quantitySachets} onChange={(e) => setForm((f) => ({ ...f, quantitySachets: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label={`Estimated value${cur}`} full>
-                <NumberInput min={0} step="0.01" value={form.estimatedValue} onChange={(e) => setForm({ ...form, estimatedValue: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.estimatedValue} onChange={(e) => setForm((f) => ({ ...f, estimatedValue: Number(e.target.value) || 0 }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Details" color="slate" columns={1}>
               <FormField label="Reason *">
-                <ReasonSelect options={LOSS_REASONS} value={form.reason} onChange={(v: string) => setForm({ ...form, reason: v })} />
+                <ReasonSelect options={LOSS_REASONS} value={form.reason} onChange={(v: string) => setForm((f) => ({ ...f, reason: v }))} />
               </FormField>
               <FormField label="Notes">
-                <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

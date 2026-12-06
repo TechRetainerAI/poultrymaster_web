@@ -84,6 +84,7 @@ export interface ElectronicsRepair {
   customerphone?: string | null
   notes?: string | null
   createdat: string
+  genericsaleid?: number | null
   customerName?: string | null
   parts: RepairPart[]
 }
@@ -130,6 +131,7 @@ export interface ElectronicsTradeIn {
   customerphone?: string | null
   notes?: string | null
   createdat: string
+  genericsaleid?: number | null
   customerName?: string | null
 }
 

@@ -99,10 +99,10 @@ END $fn$;
 -- Update repair list to include ticket number (already returns all columns via row_to_jsonb,
 -- but let's make sure the query is correct with the new column)
 CREATE OR REPLACE FUNCTION spelectronics_repair_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status
                 WHEN 'Received' THEN 1 WHEN 'Diagnosing' THEN 2
                 WHEN 'AwaitingParts' THEN 3 WHEN 'Repairing' THEN 4
@@ -111,9 +111,9 @@ BEGIN
         FROM (
             SELECT rp.*,
                    c.customername AS "customerName",
-                   c.phone AS "customerPhoneLinked",
+                   c.phonenumber AS "customerPhoneLinked",
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(pt) ORDER BY pt.createdat)
+                       SELECT jsonb_agg(to_jsonb(pt) ORDER BY pt.createdat)
                        FROM genericelectronicsrepairparts pt
                        WHERE pt.genericelectronicsrepairid = rp.genericelectronicsrepairid
                          AND pt.isdeleted = FALSE

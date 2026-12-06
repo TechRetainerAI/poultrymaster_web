@@ -105,9 +105,9 @@ function Reorder() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{editing ? "Edit Template" : "New Reorder Template"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Template Name *</Label><Input value={form.templatename} onChange={(e) => setForm({ ...form, templatename: e.target.value })} placeholder="e.g. Weekly Provisions Order" /></div>
-          <div><Label>Supplier</Label><Input value={form.suppliername} onChange={(e) => setForm({ ...form, suppliername: e.target.value })} placeholder="e.g. Kasapreko, Nestlé" /></div>
-          <div><Label>Frequency</Label><Select value={form.frequency} onValueChange={(v) => setForm({ ...form, frequency: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Template Name *</Label><Input value={form.templatename} onChange={(e) => setForm((f) => ({ ...f, templatename: e.target.value }))} placeholder="e.g. Weekly Provisions Order" /></div>
+          <div><Label>Supplier</Label><Input value={form.suppliername} onChange={(e) => setForm((f) => ({ ...f, suppliername: e.target.value }))} placeholder="e.g. Kasapreko, Nestlé" /></div>
+          <div><Label>Frequency</Label><Select value={form.frequency} onValueChange={(v) => setForm((f) => ({ ...f, frequency: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}</SelectContent></Select></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-green-600 hover:bg-green-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create"}</Button></DialogFooter>
       </DialogContent></Dialog>

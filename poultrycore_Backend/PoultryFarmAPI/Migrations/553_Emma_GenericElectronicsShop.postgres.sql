@@ -208,10 +208,10 @@ CREATE INDEX IF NOT EXISTS ix_electronicsinstpayments_planid ON genericelectroni
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_device_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.createdat DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.createdat DESC)
         FROM (
             SELECT d.*,
                    c.customername AS "customerName",
@@ -225,10 +225,10 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spelectronics_device_get(p_farmid TEXT, p_id INT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN (
-        SELECT row_to_jsonb(r)
+        SELECT to_jsonb(r)
         FROM (
             SELECT d.*,
                    c.customername AS "customerName",
@@ -305,11 +305,11 @@ END $fn$;
 
 -- Search by IMEI
 CREATE OR REPLACE FUNCTION spelectronics_device_search(p_farmid TEXT, p_query TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 DECLARE v_q TEXT := '%' || LOWER(COALESCE(p_query, '')) || '%';
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.createdat DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.createdat DESC)
         FROM (
             SELECT d.*,
                    c.customername AS "customerName",
@@ -333,10 +333,10 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_repair_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status
                 WHEN 'Received' THEN 1 WHEN 'Diagnosing' THEN 2
                 WHEN 'AwaitingParts' THEN 3 WHEN 'Repairing' THEN 4
@@ -345,9 +345,9 @@ BEGIN
         FROM (
             SELECT rp.*,
                    c.customername AS "customerName",
-                   c.phone AS "customerPhoneLinked",
+                   c.phonenumber AS "customerPhoneLinked",
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(pt) ORDER BY pt.createdat)
+                       SELECT jsonb_agg(to_jsonb(pt) ORDER BY pt.createdat)
                        FROM genericelectronicsrepairparts pt
                        WHERE pt.genericelectronicsrepairid = rp.genericelectronicsrepairid
                          AND pt.isdeleted = FALSE
@@ -360,15 +360,15 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spelectronics_repair_get(p_farmid TEXT, p_id INT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN (
-        SELECT row_to_jsonb(r)
+        SELECT to_jsonb(r)
         FROM (
             SELECT rp.*,
                    c.customername AS "customerName",
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(pt) ORDER BY pt.createdat)
+                       SELECT jsonb_agg(to_jsonb(pt) ORDER BY pt.createdat)
                        FROM genericelectronicsrepairparts pt
                        WHERE pt.genericelectronicsrepairid = rp.genericelectronicsrepairid
                          AND pt.isdeleted = FALSE
@@ -496,7 +496,7 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_warranty_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     -- Auto-expire overdue warranties
     UPDATE genericelectronicswarranties
@@ -504,7 +504,7 @@ BEGIN
     WHERE farmid = p_farmid AND status = 'Active' AND enddate < CURRENT_DATE;
 
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.enddate ASC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.enddate ASC)
         FROM (
             SELECT w.*,
                    d.devicename AS "linkedDeviceName",
@@ -577,10 +577,10 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_tradein_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.receiveddate DESC)
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY r.receiveddate DESC)
         FROM (
             SELECT t.*,
                    c.customername AS "customerName"
@@ -651,19 +651,19 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_installment_list(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN COALESCE((
-        SELECT jsonb_agg(row_to_jsonb(r) ORDER BY
+        SELECT jsonb_agg(to_jsonb(r) ORDER BY
             CASE r.status WHEN 'Active' THEN 1 WHEN 'Defaulted' THEN 2 ELSE 3 END,
             r.nextduedate ASC NULLS LAST)
         FROM (
             SELECT i.*,
                    c.customername AS "customerName",
-                   c.phone AS "customerPhoneLinked",
+                   c.phonenumber AS "customerPhoneLinked",
                    d.imei AS "deviceImei",
                    COALESCE((
-                       SELECT jsonb_agg(row_to_jsonb(py) ORDER BY py.paymentdate DESC)
+                       SELECT jsonb_agg(to_jsonb(py) ORDER BY py.paymentdate DESC)
                        FROM genericelectronicsinstallmentpayments py
                        WHERE py.genericelectronicsinstallmentid = i.genericelectronicsinstallmentid
                          AND py.isdeleted = FALSE
@@ -785,31 +785,31 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_customer_history(p_farmid TEXT, p_customerid INT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'devices', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(d) ORDER BY d.createdat DESC)
+            SELECT jsonb_agg(to_jsonb(d) ORDER BY d.createdat DESC)
             FROM genericelectronicsdevices d
             WHERE d.farmid = p_farmid AND d.customerid = p_customerid AND d.isdeleted = FALSE
         ), '[]'::jsonb),
         'repairs', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.receiveddate DESC)
+            SELECT jsonb_agg(to_jsonb(r) ORDER BY r.receiveddate DESC)
             FROM genericelectronicsrepairs r
             WHERE r.farmid = p_farmid AND r.customerid = p_customerid AND r.isdeleted = FALSE
         ), '[]'::jsonb),
         'warranties', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(w) ORDER BY w.enddate ASC)
+            SELECT jsonb_agg(to_jsonb(w) ORDER BY w.enddate ASC)
             FROM genericelectronicswarranties w
             WHERE w.farmid = p_farmid AND w.customerid = p_customerid AND w.isdeleted = FALSE
         ), '[]'::jsonb),
         'tradeins', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(t) ORDER BY t.receiveddate DESC)
+            SELECT jsonb_agg(to_jsonb(t) ORDER BY t.receiveddate DESC)
             FROM genericelectronicstradeins t
             WHERE t.farmid = p_farmid AND t.customerid = p_customerid AND t.isdeleted = FALSE
         ), '[]'::jsonb),
         'installments', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(i) ORDER BY i.startdate DESC)
+            SELECT jsonb_agg(to_jsonb(i) ORDER BY i.startdate DESC)
             FROM genericelectronicsinstallments i
             WHERE i.farmid = p_farmid AND i.customerid = p_customerid AND i.isdeleted = FALSE
         ), '[]'::jsonb)
@@ -821,7 +821,7 @@ END $fn$;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION spelectronics_dashboard(p_farmid TEXT)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'devicesInStock', (SELECT COUNT(*) FROM genericelectronicsdevices WHERE farmid = p_farmid AND status = 'InStock' AND isdeleted = FALSE),
@@ -840,11 +840,11 @@ BEGIN
 END $fn$;
 
 CREATE OR REPLACE FUNCTION spelectronics_report(p_farmid TEXT, p_from DATE, p_to DATE)
-RETURNS JSONB LANGUAGE plpgsql STABLE AS $fn$
+RETURNS JSONB LANGUAGE plpgsql AS $fn$
 BEGIN
     RETURN jsonb_build_object(
         'devicesSold', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.solddate DESC)
+            SELECT jsonb_agg(to_jsonb(r) ORDER BY r.solddate DESC)
             FROM (
                 SELECT d.devicename, d.brand, d.model, d.imei, d.costprice, d.sellingprice,
                        d.solddate, d.condition,
@@ -856,7 +856,7 @@ BEGIN
             ) r
         ), '[]'::jsonb),
         'repairsCompleted', COALESCE((
-            SELECT jsonb_agg(row_to_jsonb(r) ORDER BY r.completeddate DESC)
+            SELECT jsonb_agg(to_jsonb(r) ORDER BY r.completeddate DESC)
             FROM (
                 SELECT rp.devicename, rp.brand, rp.model, rp.labourcost, rp.totalpartscost,
                        rp.totalcharge, rp.amountpaid, rp.completeddate,

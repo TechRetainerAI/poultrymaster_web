@@ -30,6 +30,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<int> AddDocumentAsync(string farmId, int vehicleId, JsonElement data, string? by);
         Task DeleteDocumentAsync(string farmId, int id);
         Task<string> GetReportAsync(string farmId, DateTime from, DateTime to, bool seeCost);
+        Task<string> GetDashboardAsync(string farmId);
     }
 
     public class GenericCarService : IGenericCarService
@@ -137,5 +138,8 @@ namespace PoultryFarmAPIWeb.Business
         public Task<string> GetReportAsync(string farmId, DateTime from, DateTime to, bool seeCost) =>
             JsonAsync("SELECT spgenericcar_report(@f::text, @a::date, @z::date, @c::boolean)", "{}",
                 P("f", farmId), ("a", from.Date, null), ("z", to.Date, null), P("c", seeCost));
+
+        public Task<string> GetDashboardAsync(string farmId) =>
+            JsonAsync("SELECT spgenericcar_dashboard(@f::text)", "{}", P("f", farmId));
     }
 }

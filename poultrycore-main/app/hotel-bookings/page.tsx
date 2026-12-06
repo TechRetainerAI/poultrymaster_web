@@ -252,45 +252,45 @@ export default function HotelBookingsPage() {
               <DialogHeader><DialogTitle>{editing ? `Edit Booking ${editing.bookingRef}` : "New Booking"}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div><Label>Guest</Label>
-                  <Select value={String(form.hotelGuestId)} onValueChange={(v) => setForm({ ...form, hotelGuestId: Number(v) })}>
+                  <Select value={String(form.hotelGuestId)} onValueChange={(v) => setForm((f) => ({ ...f, hotelGuestId: Number(v) }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{guests.map((g) => <SelectItem key={g.hotelGuestId} value={String(g.hotelGuestId)}>{g.firstName} {g.lastName}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div><Label>Room Type</Label>
-                    <Select value={String(form.hotelRoomTypeId)} onValueChange={(v) => { const rt = roomTypes.find((r) => r.hotelRoomTypeId === Number(v)); setForm({ ...form, hotelRoomTypeId: Number(v), nightlyRate: rt?.baseRate ?? form.nightlyRate, totalAmount: calcTotal(form.checkInDate, form.checkOutDate, rt?.baseRate ?? form.nightlyRate) }) }}>
+                    <Select value={String(form.hotelRoomTypeId)} onValueChange={(v) => { const rt = roomTypes.find((r) => r.hotelRoomTypeId === Number(v)); setForm((f) => ({ ...f, hotelRoomTypeId: Number(v), nightlyRate: rt?.baseRate ?? form.nightlyRate, totalAmount: calcTotal(form.checkInDate, form.checkOutDate, rt?.baseRate ?? form.nightlyRate) })) }}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>{roomTypes.map((rt) => <SelectItem key={rt.hotelRoomTypeId} value={String(rt.hotelRoomTypeId)}>{rt.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div><Label>Room (optional)</Label>
-                    <Select value={String(form.hotelRoomId ?? "")} onValueChange={(v) => setForm({ ...form, hotelRoomId: v ? Number(v) : null })}>
+                    <Select value={String(form.hotelRoomId ?? "")} onValueChange={(v) => setForm((f) => ({ ...f, hotelRoomId: v ? Number(v) : null }))}>
                       <SelectTrigger><SelectValue placeholder="Assign later" /></SelectTrigger>
                       <SelectContent>{rooms.filter((r) => r.status === "Available" && r.hotelRoomTypeId === form.hotelRoomTypeId).map((r) => <SelectItem key={r.hotelRoomId} value={String(r.hotelRoomId)}>{r.roomNumber}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><Label>Check-in</Label><Input type="date" value={form.checkInDate} onChange={(e) => setForm({ ...form, checkInDate: e.target.value, totalAmount: calcTotal(e.target.value, form.checkOutDate, form.nightlyRate) })} /></div>
-                  <div><Label>Check-out</Label><Input type="date" value={form.checkOutDate} onChange={(e) => setForm({ ...form, checkOutDate: e.target.value, totalAmount: calcTotal(form.checkInDate, e.target.value, form.nightlyRate) })} /></div>
+                  <div><Label>Check-in</Label><Input type="date" value={form.checkInDate} onChange={(e) => setForm((f) => ({ ...f, checkInDate: e.target.value, totalAmount: calcTotal(e.target.value, form.checkOutDate, form.nightlyRate) }))} /></div>
+                  <div><Label>Check-out</Label><Input type="date" value={form.checkOutDate} onChange={(e) => setForm((f) => ({ ...f, checkOutDate: e.target.value, totalAmount: calcTotal(form.checkInDate, e.target.value, form.nightlyRate) }))} /></div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div><Label>Nightly Rate</Label><Input type="number" step="0.01" value={form.nightlyRate} onChange={(e) => { const r = Number(e.target.value); setForm({ ...form, nightlyRate: r, totalAmount: calcTotal(form.checkInDate, form.checkOutDate, r) }) }} /></div>
+                  <div><Label>Nightly Rate</Label><Input type="number" step="0.01" value={form.nightlyRate} onChange={(e) => { const r = Number(e.target.value); setForm((f) => ({ ...f, nightlyRate: r, totalAmount: calcTotal(form.checkInDate, form.checkOutDate, r) })) }} /></div>
                   <div><Label>Total</Label><Input type="number" step="0.01" value={form.totalAmount} readOnly className="bg-slate-50" /></div>
                   <div><Label>Source</Label>
-                    <Select value={form.source ?? "WalkIn"} onValueChange={(v) => setForm({ ...form, source: v as any })}>
+                    <Select value={form.source ?? "WalkIn"} onValueChange={(v) => setForm((f) => ({ ...f, source: v as any }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent><SelectItem value="WalkIn">Walk-in</SelectItem><SelectItem value="Phone">Phone</SelectItem><SelectItem value="Online">Online</SelectItem><SelectItem value="Agent">Agent</SelectItem></SelectContent>
                     </Select>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div><Label>Adults</Label><Input type="number" min={1} value={form.adults ?? 1} onChange={(e) => setForm({ ...form, adults: Number(e.target.value), numberOfGuests: Number(e.target.value) + (form.children ?? 0) })} /></div>
-                  <div><Label>Children</Label><Input type="number" min={0} value={form.children ?? 0} onChange={(e) => setForm({ ...form, children: Number(e.target.value), numberOfGuests: (form.adults ?? 1) + Number(e.target.value) })} /></div>
+                  <div><Label>Adults</Label><Input type="number" min={1} value={form.adults ?? 1} onChange={(e) => setForm((f) => ({ ...f, adults: Number(e.target.value), numberOfGuests: Number(e.target.value) + (form.children ?? 0) }))} /></div>
+                  <div><Label>Children</Label><Input type="number" min={0} value={form.children ?? 0} onChange={(e) => setForm((f) => ({ ...f, children: Number(e.target.value), numberOfGuests: (form.adults ?? 1) + Number(e.target.value) }))} /></div>
                   <div><Label>Total Guests</Label><Input type="number" value={form.numberOfGuests ?? 1} readOnly className="bg-slate-50" /></div>
                 </div>
-                <div><Label>Special Requests</Label><Input value={form.specialRequests ?? ""} onChange={(e) => setForm({ ...form, specialRequests: e.target.value })} placeholder="Any special requirements..." /></div>
+                <div><Label>Special Requests</Label><Input value={form.specialRequests ?? ""} onChange={(e) => setForm((f) => ({ ...f, specialRequests: e.target.value }))} placeholder="Any special requirements..." /></div>
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

@@ -14,6 +14,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { cn } from "@/lib/utils"
+import { ModuleShortcuts } from "@/components/generic/module-shortcuts"
 
 export const PHARMACY_PAGES = [
   { href: "/generic-medicines",        label: "Medicines",        icon: Pill },
@@ -73,6 +74,9 @@ export function PharmacyShell({ title, subtitle, actions, children, wide }: {
                 )
               })}
             </nav>
+
+            {/* Shortcuts to the everyday Generic pages (Sales, Purchases, Reports ...), only those this user may open. */}
+            <ModuleShortcuts set="pharmacy" />
 
             {industry && industry !== "Pharmacy" && (
               <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

@@ -246,8 +246,8 @@ export default function HotelDailyClosingPage() {
                 <div>ADR: <strong>{gh(live.occupied > 0 ? live.revenue / live.occupied : 0)}</strong></div>
               </div>
             </div>
-            <div className="space-y-1.5"><Label>Closing date</Label><Input type="date" value={form.closingDate} max={todayIso()} onChange={(e) => setForm({ ...form, closingDate: e.target.value })} /></div>
-            <div className="space-y-1.5"><Label>Notes</Label><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional notes about the day" /></div>
+            <div className="space-y-1.5"><Label>Closing date</Label><Input type="date" value={form.closingDate} max={todayIso()} onChange={(e) => setForm((f) => ({ ...f, closingDate: e.target.value }))} /></div>
+            <div className="space-y-1.5"><Label>Notes</Label><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Optional notes about the day" /></div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

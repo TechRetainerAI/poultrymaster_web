@@ -335,42 +335,42 @@ export default function WaterStaffPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="First name *">
-                <Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+                <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} />
               </FormField>
               <FormField label="Last name *">
-                <Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+                <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} />
               </FormField>
               <FormField label="Phone">
-                <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} />
+                <Input value={form.phoneNumber ?? ""} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} />
               </FormField>
               <FormField label="Email">
-                <Input type="email" value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                <Input type="email" value={form.email ?? ""} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Role & Pay" color="amber">
               <FormField label="Role">
-                <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
+                <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{ROLES.map(r => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               <FormField label="Salary type">
-                <Select value={form.salaryType} onValueChange={(v) => setForm({ ...form, salaryType: v })}>
+                <Select value={form.salaryType} onValueChange={(v) => setForm((f) => ({ ...f, salaryType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{SALARY_TYPES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
               <FormField label={`Base pay${cur}`}>
-                <NumberInput min={0} step="0.01" value={form.basePay} onChange={(e) => setForm({ ...form, basePay: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.basePay} onChange={(e) => setForm((f) => ({ ...f, basePay: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Commission rate (per bag / %)">
-                <NumberInput step="0.01" value={form.commissionRate ?? ""} onChange={(e) => setForm({ ...form, commissionRate: e.target.value ? Number(e.target.value) : null })} />
+                <NumberInput step="0.01" value={form.commissionRate ?? ""} onChange={(e) => setForm((f) => ({ ...f, commissionRate: e.target.value ? Number(e.target.value) : null }))} />
               </FormField>
               <FormField label="Active" full>
                 <div className="flex items-center justify-between rounded border p-2">
                   <span className="text-sm text-slate-700">Active</span>
-                  <Switch checked={form.isActive ?? true} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                  <Switch checked={form.isActive ?? true} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
                 </div>
               </FormField>
             </FormSection>
@@ -391,7 +391,7 @@ export default function WaterStaffPage() {
                 <FormField label="Assigned vehicle">
                   <Select
                     value={String(form.assignedWaterVehicleId ?? "")}
-                    onValueChange={(v) => setForm({ ...form, assignedWaterVehicleId: v ? Number(v) : null })}
+                    onValueChange={(v) => setForm((f) => ({ ...f, assignedWaterVehicleId: v ? Number(v) : null }))}
                   >
                     <SelectTrigger><SelectValue placeholder="(none)" /></SelectTrigger>
                     <SelectContent>
@@ -411,7 +411,7 @@ export default function WaterStaffPage() {
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

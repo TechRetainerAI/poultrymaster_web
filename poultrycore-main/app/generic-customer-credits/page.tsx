@@ -323,20 +323,20 @@ export default function GenericCustomerCreditsPage() {
           </DialogHeader>
           <FormSection title="Credit details" color="indigo">
             <FormField label="Customer *">
-              <Select value={form.genericCustomerId ? String(form.genericCustomerId) : ""} onValueChange={(v) => setForm({ ...form, genericCustomerId: Number(v) })}>
+              <Select value={form.genericCustomerId ? String(form.genericCustomerId) : ""} onValueChange={(v) => setForm((f) => ({ ...f, genericCustomerId: Number(v) }))}>
                 <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
                 <SelectContent>{customers.filter((c) => c.isActive !== false).map((c) => <SelectItem key={c.genericCustomerId} value={String(c.genericCustomerId)}>{c.customerName}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
             <FormField label="Credit type">
-              <Select value={form.creditType} onValueChange={(v) => setForm({ ...form, creditType: v })}>
+              <Select value={form.creditType} onValueChange={(v) => setForm((f) => ({ ...f, creditType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{CREDIT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
             </FormField>
-            <FormField label="Amount *"><NumberInput min={0} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) || 0 })} /></FormField>
-            <FormField label="Date"><Input type="date" value={form.creditDate} onChange={(e) => setForm({ ...form, creditDate: e.target.value })} /></FormField>
-            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
+            <FormField label="Amount *"><NumberInput min={0} step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Date"><Input type="date" value={form.creditDate} onChange={(e) => setForm((f) => ({ ...f, creditDate: e.target.value }))} /></FormField>
+            <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
             <SingleProjectField value={project} onChange={setProject} amount={form.amount} showCostClass={false}
               hint="For filtering only: a credit moves no money. A sale it is used on keeps that sale's own project." />
           </FormSection>

@@ -259,28 +259,28 @@ export default function WaterCustomersPage() {
           <div className="space-y-4">
             <FormSection title="Identity" color="indigo">
               <FormField label="Name *" full>
-                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
               </FormField>
               <FormField label="Phone">
-                <Input value={form.contactPhone ?? ""} onChange={(e) => setForm({ ...form, contactPhone: e.target.value })} />
+                <Input value={form.contactPhone ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))} />
               </FormField>
               <FormField label="Email">
-                <Input type="email" value={form.contactEmail ?? ""} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} />
+                <Input type="email" value={form.contactEmail ?? ""} onChange={(e) => setForm((f) => ({ ...f, contactEmail: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Address" color="green">
               <FormField label="Address" full>
-                <Input value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                <Input value={form.address ?? ""} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} />
               </FormField>
               <FormField label="City">
-                <Input value={form.city ?? ""} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+                <Input value={form.city ?? ""} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Input value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Input value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

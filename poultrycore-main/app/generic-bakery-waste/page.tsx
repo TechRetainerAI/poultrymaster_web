@@ -91,13 +91,13 @@ function Waste() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Waste" : "Log Waste"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Date</Label><Input type="date" value={form.wastedate} onChange={(e) => setForm({ ...form, wastedate: e.target.value })} /></div>
-          <div><Label>Product Name *</Label><Input value={form.productname} onChange={(e) => setForm({ ...form, productname: e.target.value })} placeholder="e.g. White Bread, Meat Pie" /></div>
-          <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => { const q = parseInt(e.target.value) || 1; setForm({ ...form, quantity: e.target.value, totalcost: String(q * (parseFloat(form.unitcost) || 0)) }) }} /></div>
-          <div><Label>Unit Cost</Label><Input type="number" step="0.01" value={form.unitcost} onChange={(e) => { const c = parseFloat(e.target.value) || 0; setForm({ ...form, unitcost: e.target.value, totalcost: String(c * (parseInt(form.quantity) || 1)) }) }} /></div>
-          <div><Label>Total Cost</Label><Input type="number" step="0.01" value={form.totalcost} onChange={(e) => setForm({ ...form, totalcost: e.target.value })} /></div>
-          <div><Label>Reason</Label><Select value={form.reason} onValueChange={(v) => setForm({ ...form, reason: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Date</Label><Input type="date" value={form.wastedate} onChange={(e) => setForm((f) => ({ ...f, wastedate: e.target.value }))} /></div>
+          <div><Label>Product Name *</Label><Input value={form.productname} onChange={(e) => setForm((f) => ({ ...f, productname: e.target.value }))} placeholder="e.g. White Bread, Meat Pie" /></div>
+          <div><Label>Quantity</Label><Input type="number" value={form.quantity} onChange={(e) => { const q = parseInt(e.target.value) || 1; setForm((f) => ({ ...f, quantity: e.target.value, totalcost: String(q * (parseFloat(form.unitcost) || 0)) })) }} /></div>
+          <div><Label>Unit Cost</Label><Input type="number" step="0.01" value={form.unitcost} onChange={(e) => { const c = parseFloat(e.target.value) || 0; setForm((f) => ({ ...f, unitcost: e.target.value, totalcost: String(c * (parseInt(form.quantity) || 1)) })) }} /></div>
+          <div><Label>Total Cost</Label><Input type="number" step="0.01" value={form.totalcost} onChange={(e) => setForm((f) => ({ ...f, totalcost: e.target.value }))} /></div>
+          <div><Label>Reason</Label><Select value={form.reason} onValueChange={(v) => setForm((f) => ({ ...f, reason: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{REASONS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-amber-600 hover:bg-amber-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Log Waste"}</Button></DialogFooter>
       </DialogContent></Dialog>

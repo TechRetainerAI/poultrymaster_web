@@ -363,3 +363,10 @@ export const setCarCheque = (id: number, status: "Cleared" | "Bounced", paymentR
   send<void>("POST", `/cheques/${id}/status`, { status, paymentRef })
 
 export const getCarReport = (from: string, to: string) => send<CarReport>("GET", `/report${qs({ from, to })}`)
+
+export interface CarDashboard {
+  vehiclesInStock: number; vehiclesInTransit: number; vehiclesSold: number
+  totalVehicles: number; pendingDvla: number; avgDaysInStock: number
+  pendingCheques: number; chequesValue: number
+}
+export const getCarDashboard = () => send<CarDashboard>("GET", "/dashboard")

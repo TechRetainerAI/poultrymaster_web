@@ -311,51 +311,51 @@ function Devices() {
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
               <Label>Device Name *</Label>
-              <Input value={form.devicename} onChange={(e) => setForm({ ...form, devicename: e.target.value })}
+              <Input value={form.devicename} onChange={(e) => setForm((f) => ({ ...f, devicename: e.target.value }))}
                 placeholder="e.g. iPhone 15 Pro Max" />
             </div>
             <div>
               <Label>Brand</Label>
-              <Input value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })}
+              <Input value={form.brand} onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
                 placeholder="e.g. Apple, Samsung" />
             </div>
             <div>
               <Label>Model</Label>
-              <Input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })}
+              <Input value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
                 placeholder="e.g. A2849" />
             </div>
             <div>
               <Label>IMEI</Label>
-              <Input value={form.imei} onChange={(e) => setForm({ ...form, imei: e.target.value })}
+              <Input value={form.imei} onChange={(e) => setForm((f) => ({ ...f, imei: e.target.value }))}
                 placeholder="15-digit IMEI" maxLength={20} />
             </div>
             <div>
               <Label>IMEI 2 (Dual SIM)</Label>
-              <Input value={form.imei2} onChange={(e) => setForm({ ...form, imei2: e.target.value })}
+              <Input value={form.imei2} onChange={(e) => setForm((f) => ({ ...f, imei2: e.target.value }))}
                 placeholder="Second IMEI" maxLength={20} />
             </div>
             <div>
               <Label>Serial Number</Label>
-              <Input value={form.serialnumber} onChange={(e) => setForm({ ...form, serialnumber: e.target.value })} />
+              <Input value={form.serialnumber} onChange={(e) => setForm((f) => ({ ...f, serialnumber: e.target.value }))} />
             </div>
             <div>
               <Label>Color</Label>
-              <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })}
+              <Input value={form.color} onChange={(e) => setForm((f) => ({ ...f, color: e.target.value }))}
                 placeholder="e.g. Space Black" />
             </div>
             <div>
               <Label>Storage</Label>
-              <Input value={form.storage} onChange={(e) => setForm({ ...form, storage: e.target.value })}
+              <Input value={form.storage} onChange={(e) => setForm((f) => ({ ...f, storage: e.target.value }))}
                 placeholder="e.g. 256GB" />
             </div>
             <div>
               <Label>RAM</Label>
-              <Input value={form.ram} onChange={(e) => setForm({ ...form, ram: e.target.value })}
+              <Input value={form.ram} onChange={(e) => setForm((f) => ({ ...f, ram: e.target.value }))}
                 placeholder="e.g. 8GB" />
             </div>
             <div>
               <Label>Condition</Label>
-              <Select value={form.condition} onValueChange={(v) => setForm({ ...form, condition: v as DeviceCondition })}>
+              <Select value={form.condition} onValueChange={(v) => setForm((f) => ({ ...f, condition: v as DeviceCondition }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {CONDITIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -364,7 +364,7 @@ function Devices() {
             </div>
             <div>
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v as DeviceStatus })}>
+              <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v as DeviceStatus }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -374,16 +374,16 @@ function Devices() {
             <div>
               <Label>Cost Price</Label>
               <Input type="number" step="0.01" value={form.costprice}
-                onChange={(e) => setForm({ ...form, costprice: e.target.value })} />
+                onChange={(e) => setForm((f) => ({ ...f, costprice: e.target.value }))} />
             </div>
             <div>
               <Label>Selling Price</Label>
               <Input type="number" step="0.01" value={form.sellingprice}
-                onChange={(e) => setForm({ ...form, sellingprice: e.target.value })} />
+                onChange={(e) => setForm((f) => ({ ...f, sellingprice: e.target.value }))} />
             </div>
             <div className="col-span-2">
               <Label>Notes</Label>
-              <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                 placeholder="Any extra info about this device" rows={2} />
             </div>
           </div>

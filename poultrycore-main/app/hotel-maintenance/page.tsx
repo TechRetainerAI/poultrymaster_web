@@ -104,7 +104,7 @@ export default function HotelMaintenancePage() {
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent><DialogHeader><DialogTitle>New Maintenance Request</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div><Label>Room (optional)</Label>
-              <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__general__"} onValueChange={(v) => setForm({...form, hotelRoomId: v === "__general__" ? null : Number(v)})}>
+              <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__general__"} onValueChange={(v) => setForm((f)=>({...f, hotelRoomId: v === "__general__" ? null : Number(v)}))}>
                 <SelectTrigger><SelectValue placeholder="Select room" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__general__">General / Common Area</SelectItem>
@@ -118,17 +118,17 @@ export default function HotelMaintenancePage() {
                 listKey="MaintenanceAsset"
                 baseOptions={assets.map(a => a.description)}
                 value={form.assetDescription}
-                onChange={(v) => setForm({...form, assetDescription: v ?? ""})}
+                onChange={(v) => setForm((f)=>({...f, assetDescription: v ?? ""}))}
                 placeholder="Select asset/area"
                 includeNone
                 noneLabel="Select asset/area"
                 otherLabel="Other (type asset/area)"
               />
             </div>
-            <div><Label>Issue Description *</Label><Input value={form.issueDescription} onChange={(e) => setForm({...form, issueDescription: e.target.value})} placeholder="Describe the problem in detail" /></div>
+            <div><Label>Issue Description *</Label><Input value={form.issueDescription} onChange={(e) => setForm((f)=>({...f, issueDescription: e.target.value}))} placeholder="Describe the problem in detail" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><Label>Priority</Label><Select value={form.priority} onValueChange={(v) => setForm({...form, priority: v})}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Low">Low</SelectItem><SelectItem value="Normal">Normal</SelectItem><SelectItem value="High">High</SelectItem><SelectItem value="Critical">Critical</SelectItem></SelectContent></Select></div>
-              <div><Label>Estimated Cost</Label><Input type="number" step="0.01" value={form.estimatedCost} onChange={(e) => setForm({...form, estimatedCost: Number(e.target.value)})} /></div>
+              <div><Label>Priority</Label><Select value={form.priority} onValueChange={(v) => setForm((f)=>({...f, priority: v}))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Low">Low</SelectItem><SelectItem value="Normal">Normal</SelectItem><SelectItem value="High">High</SelectItem><SelectItem value="Critical">Critical</SelectItem></SelectContent></Select></div>
+              <div><Label>Estimated Cost</Label><Input type="number" step="0.01" value={form.estimatedCost} onChange={(e) => setForm((f)=>({...f, estimatedCost: Number(e.target.value)}))} /></div>
             </div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button onClick={handleSave} disabled={saving} className="bg-violet-600 hover:bg-violet-700">{saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Submit Request</Button></DialogFooter>

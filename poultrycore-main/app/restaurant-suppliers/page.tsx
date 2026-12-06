@@ -69,24 +69,24 @@ function SupplierFormFields({
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Business / name *</Label>
             <Input placeholder="e.g. Makola Fresh Supplies" value={form.name}
-                   onChange={(e) => setForm({ ...form, name: e.target.value })} disabled={disabled} />
+                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} disabled={disabled} />
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Phone *</Label>
             <Input type="tel" placeholder="+233 …" value={form.phone ?? ""}
-                   onChange={(e) => setForm({ ...form, phone: e.target.value })} disabled={disabled} />
+                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={disabled} />
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Email</Label>
             <Input type="text" placeholder="optional" value={form.email ?? ""}
-                   onChange={(e) => setForm({ ...form, email: e.target.value })} disabled={disabled} />
+                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} disabled={disabled} />
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Category</Label>
             <Select value={selectValue} disabled={disabled}
                     onValueChange={(v) => {
-                      if (v === OTHER) { setTyping(true); setForm({ ...form, category: "" }) }
-                      else { setTyping(false); setForm({ ...form, category: v }) }
+                      if (v === OTHER) { setTyping(true); setForm((f) => ({ ...f, category: "" })) }
+                      else { setTyping(false); setForm((f) => ({ ...f, category: v })) }
                     }}>
               <SelectTrigger><SelectValue placeholder="What they supply" /></SelectTrigger>
               <SelectContent>
@@ -96,13 +96,13 @@ function SupplierFormFields({
             </Select>
             {typing && (
               <Input placeholder="Type the category" value={form.category ?? ""}
-                     onChange={(e) => setForm({ ...form, category: e.target.value })} disabled={disabled} />
+                     onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} disabled={disabled} />
             )}
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label className="text-sm font-medium text-slate-700">Contact person</Label>
             <Input placeholder="optional" value={form.contactName ?? ""}
-                   onChange={(e) => setForm({ ...form, contactName: e.target.value })} disabled={disabled} />
+                   onChange={(e) => setForm((f) => ({ ...f, contactName: e.target.value }))} disabled={disabled} />
           </div>
         </div>
       </div>
@@ -112,7 +112,7 @@ function SupplierFormFields({
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Full address *</Label>
             <Input placeholder="Street, city, region" value={form.address ?? ""}
-                   onChange={(e) => setForm({ ...form, address: e.target.value })} disabled={disabled} />
+                   onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} disabled={disabled} />
           </div>
         </div>
       </div>

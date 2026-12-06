@@ -111,6 +111,8 @@ export interface GenericProduct {
   updatedAt?: string | null
   /** Product image URL or base64 data URL (migration 492). */
   imageUrl?: string | null
+  /** Cost recognition policy: EXPENSE_AT_PURCHASE or DEFERRED (migration 557). */
+  recognitionPolicy?: string | null
 }
 
 export interface GenericCustomer {
@@ -272,6 +274,10 @@ export interface GenericPurchase {
   correctsPurchaseId?: number | null
   /** 520: on a reversed purchase, the live purchase that reposts it; null = it can still be reposted. */
   correctedByPurchaseId?: number | null
+  /** 572: comma-joined product names from purchase items. */
+  productNames?: string | null
+  /** 572: cost recognition policy from purchase items (EXPENSE_AT_PURCHASE or DEFERRED). */
+  recognitionPolicy?: string | null
 }
 
 export interface GenericExpense {

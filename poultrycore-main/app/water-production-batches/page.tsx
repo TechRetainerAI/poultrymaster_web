@@ -679,13 +679,13 @@ export default function WaterProductionBatchesPage() {
           <div className="space-y-4 min-w-0 w-full">
             <FormSection title="Batch information" color="indigo">
               <FormField label="Batch number *" full>
-                <Input maxLength={60} value={form.batchNumber} onChange={(e) => setForm({ ...form, batchNumber: e.target.value })} placeholder="e.g. B-20260524-093015" />
+                <Input maxLength={60} value={form.batchNumber} onChange={(e) => setForm((f) => ({ ...f, batchNumber: e.target.value }))} placeholder="e.g. B-20260524-093015" />
               </FormField>
               <FormField label="Production date">
-                <Input type="date" value={form.productionDate} onChange={(e) => setForm({ ...form, productionDate: e.target.value })} />
+                <Input type="date" value={form.productionDate} onChange={(e) => setForm((f) => ({ ...f, productionDate: e.target.value }))} />
               </FormField>
               <FormField label="Shift">
-                <Select value={form.shift} onValueChange={(v) => setForm({ ...form, shift: v })}>
+                <Select value={form.shift} onValueChange={(v) => setForm((f) => ({ ...f, shift: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{SHIFTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
                 </Select>
@@ -698,8 +698,8 @@ export default function WaterProductionBatchesPage() {
                 <Select
                   value={form.machineScope === "AllMachines" ? "all" : String(form.waterMachineId)}
                   onValueChange={(v) => {
-                    if (v === "all") setForm({ ...form, machineScope: "AllMachines", waterMachineId: 0 })
-                    else setForm({ ...form, machineScope: "SingleMachine", waterMachineId: Number(v) })
+                    if (v === "all") setForm((f) => ({ ...f, machineScope: "AllMachines", waterMachineId: 0 }))
+                    else setForm((f) => ({ ...f, machineScope: "SingleMachine", waterMachineId: Number(v) }))
                   }}>
                   <SelectTrigger><SelectValue placeholder="Pick machine" /></SelectTrigger>
                   <SelectContent>
@@ -716,7 +716,7 @@ export default function WaterProductionBatchesPage() {
                   const picked = products.find(p => p.waterProductId === id)
                   // Follow the picked product's units-per-package so a 15-per-pack
                   // bottle product is not saved with the old 30-sachet default.
-                  setForm({ ...form, waterProductId: id, sachetsPerBag: productPackSize(picked) ?? form.sachetsPerBag })
+                  setForm((f) => ({ ...f, waterProductId: id, sachetsPerBag: productPackSize(picked) ?? form.sachetsPerBag }))
                   if (id) void loadRecipeForProduct(id, form.bagsProduced)
                 }}>
                   <SelectTrigger><SelectValue placeholder="Pick product" /></SelectTrigger>
@@ -736,7 +736,7 @@ export default function WaterProductionBatchesPage() {
               <FormField label={`Produced ${pw.packs.toLowerCase()} *`} hint={`Total ${pw.packs.toLowerCase()} before subtracting damaged`}>
                 <NumberInput min={0} value={form.bagsProduced} onChange={(e) => {
                   const v = Number(e.target.value) || 0
-                  setForm({ ...form, bagsProduced: v })
+                  setForm((f) => ({ ...f, bagsProduced: v }))
                 }} />
               </FormField>
               <FormField
@@ -745,13 +745,13 @@ export default function WaterProductionBatchesPage() {
                   ? `Product is set to ${productPackSize(selectedProduct)} per ${pw.pack.toLowerCase()}`
                   : undefined}
               >
-                <NumberInput min={1} value={form.sachetsPerBag} onChange={(e) => setForm({ ...form, sachetsPerBag: Number(e.target.value) || (productPackSize(selectedProduct) ?? 30) })} />
+                <NumberInput min={1} value={form.sachetsPerBag} onChange={(e) => setForm((f) => ({ ...f, sachetsPerBag: Number(e.target.value) || (productPackSize(selectedProduct) ?? 30) }))} />
               </FormField>
               <FormField label={`Damaged ${pw.packs.toLowerCase()}`} hint="Counted as loss — not added to stock">
-                <NumberInput min={0} value={form.damagedBags} onChange={(e) => setForm({ ...form, damagedBags: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} value={form.damagedBags} onChange={(e) => setForm((f) => ({ ...f, damagedBags: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label={`Rejected ${pw.singles.toLowerCase()}`} hint="Counted as loss">
-                <NumberInput min={0} value={form.rejectedSachets} onChange={(e) => setForm({ ...form, rejectedSachets: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} value={form.rejectedSachets} onChange={(e) => setForm((f) => ({ ...f, rejectedSachets: Number(e.target.value) || 0 }))} />
               </FormField>
             </FormSection>
 
@@ -1085,22 +1085,22 @@ export default function WaterProductionBatchesPage() {
 
             <FormSection title="Production costs" color="green">
               <FormField label="Electricity">
-                <NumberInput min={0} step="0.01" value={form.electricityCost} onChange={(e) => setForm({ ...form, electricityCost: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.electricityCost} onChange={(e) => setForm((f) => ({ ...f, electricityCost: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Fuel">
-                <NumberInput min={0} step="0.01" value={form.fuelCost} onChange={(e) => setForm({ ...form, fuelCost: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.fuelCost} onChange={(e) => setForm((f) => ({ ...f, fuelCost: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Labor">
-                <NumberInput min={0} step="0.01" value={form.laborCost} onChange={(e) => setForm({ ...form, laborCost: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.laborCost} onChange={(e) => setForm((f) => ({ ...f, laborCost: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Other">
-                <NumberInput min={0} step="0.01" value={form.otherProductionCost} onChange={(e) => setForm({ ...form, otherProductionCost: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.otherProductionCost} onChange={(e) => setForm((f) => ({ ...f, otherProductionCost: Number(e.target.value) || 0 }))} />
               </FormField>
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes">
-                <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

@@ -31,8 +31,11 @@ import { ReasonSelect } from "@/components/ui/reason-select"
 import {
   Plus, Pencil, Loader2, Box, ShoppingCart, Trash2, Wallet, AlertTriangle,
   History, Check, Package, ArrowUpCircle, ArrowDownCircle,
-  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase,
+  Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase, ArrowRightLeft,
 } from "lucide-react"
+import {
+  ChangeCostRecognitionDialog, RecognitionAdjustmentHistoryDialog, useCostRecognitionAccess,
+} from "@/components/generic/cost-recognition"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getUserContext } from "@/lib/api/config"
@@ -232,6 +235,7 @@ function GenericInventoryPageInner() {
   const [unitFilter, setUnitFilter] = useState("all")
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive" | "in">("all")
   const [itemTypeFilter, setItemTypeFilter] = useState<"all" | ItemPurpose>("all")
+  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED">("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
@@ -244,6 +248,10 @@ function GenericInventoryPageInner() {
   // ---- Dialogs ----
   const [deleteTarget, setDeleteTarget] = useState<GenericProduct | null>(null)
   const [reverseTarget, setReverseTarget] = useState<GenericPurchase | null>(null)
+  // 565: change an approved purchase's cost recognition without reversing it
+  const recAccess = useCostRecognitionAccess()
+  const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
+  const [recHistoryOpen, setRecHistoryOpen] = useState(false)
   const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
   // Change the project of an approved purchase without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
@@ -357,8 +365,9 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "out") rows = rows.filter((p) => stockStatus(p) === "out")
     else if (stockFilter === "inactive") rows = rows.filter((p) => !p.isActive)
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
+    if (recognitionFilter !== "all") rows = rows.filter((p) => (p.recognitionPolicy ?? "EXPENSE_AT_PURCHASE") === recognitionFilter)
     return rows
-  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter])
+  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
 
   // Counts shown in the Item Purpose / Stock Status dropdowns
   const purposeCounts = useMemo(() => {
@@ -527,6 +536,11 @@ function GenericInventoryPageInner() {
                 <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setAdjOpen(true)}>
                   <ArrowUpCircle className="w-4 h-4 mr-1" /> Adjust Stock
                 </Button>
+                {recAccess.view && (
+                  <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setRecHistoryOpen(true)}>
+                    <History className="w-4 h-4 mr-1" /> Recognition adjustments
+                  </Button>
+                )}
                 <Button variant="outline" className="flex-1 sm:flex-none" asChild>
                   <Link href="/generic-products"><Package className="w-4 h-4 mr-1" /> Manage Products</Link>
                 </Button>
@@ -608,6 +622,14 @@ function GenericInventoryPageInner() {
                           {unitOptions.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      <Select value={recognitionFilter} onValueChange={(v) => setRecognitionFilter(v as typeof recognitionFilter)}>
+                        <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="All recognition" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All recognition</SelectItem>
+                          <SelectItem value="EXPENSE_AT_PURCHASE">Expense at purchase</SelectItem>
+                          <SelectItem value="DEFERRED">Deferred</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
                     </>} />
 
@@ -616,6 +638,7 @@ function GenericInventoryPageInner() {
                       <TableHeader><TableRow>
                         {(() => { const onSort = (k: string) => setItemsSort((s) => toggleSort(k, s.key, s.direction)); const cs = itemsSort.key, cd = itemsSort.direction; return (<>
                         <SortableHeader label="Product" sortKey="productName" currentSort={cs} currentDirection={cd} onSort={onSort} />
+                        <TableHead>Cost Recognition</TableHead>
                         <TableHead>Units</TableHead>
                         <SortableHeader label="In stock" sortKey="currentStock" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         <SortableHeader label="Status" sortKey="currentStock" currentSort={cs} currentDirection={cd} onSort={onSort} />
@@ -625,7 +648,7 @@ function GenericInventoryPageInner() {
                       </TableRow></TableHeader>
                       <TableBody>
                         {filteredItems.length === 0 ? (
-                          <TableRow><TableCell colSpan={6} className="text-center text-slate-500 py-8">
+                          <TableRow><TableCell colSpan={7} className="text-center text-slate-500 py-8">
                             {products.length === 0
                               ? <>No products yet. <Link href="/generic-products" className="text-indigo-600 hover:underline">Add your first product</Link>.</>
                               : "No products match these filters."}
@@ -638,6 +661,11 @@ function GenericInventoryPageInner() {
                                 {p.categoryName ?? "Uncategorized"}
                                 {p.sku && <> · <span className="text-slate-400">{p.sku}</span></>}
                               </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
                             <TableCell><StockLevel product={p} /><ReservedStockNote productId={p.genericProductId} reserved={reservedStock} /></TableCell>
@@ -662,6 +690,7 @@ function GenericInventoryPageInner() {
                             badge={<ItemStatus product={p} />}
                             fields={[
                               ["Category", p.categoryName ?? "Uncategorized"],
+                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense at purchase"],
                               ["Units", p.unitOfMeasure ?? "—"],
                               ["In stock", p.trackInventory ? `${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim() : "n/a"],
                               ["Min alert", p.trackInventory ? (p.minimumStockAlert ?? 0).toLocaleString() : "—"],
@@ -709,7 +738,9 @@ function GenericInventoryPageInner() {
                         <SortableHeader label="Date" sortKey="purchaseDate" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         <SortableHeader label="Supplier" sortKey="supplierName" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         {purchaseProjects.enabled && <ProjectHead />}
+                        <TableHead>Product</TableHead>
                         <TableHead>Invoice</TableHead>
+                        <TableHead>Cost Recognition</TableHead>
                         <SortableHeader label="Total" sortKey="totalAmount" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
                         <SortableHeader label="Paid" sortKey="amountPaid" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
                         <SortableHeader label="Balance" sortKey="balance" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
@@ -720,7 +751,7 @@ function GenericInventoryPageInner() {
                       </TableRow></TableHeader>
                       <TableBody>
                         {filteredPurchases.length === 0 ? (
-                          <TableRow><TableCell colSpan={purchaseProjects.enabled ? 10 : 9} className="text-center text-slate-500 py-8">
+                          <TableRow><TableCell colSpan={purchaseProjects.enabled ? 12 : 11} className="text-center text-slate-500 py-8">
                             {purchases.length === 0 ? "No purchases yet — record one with Record Purchase." : "No purchases match these filters."}
                           </TableCell></TableRow>
                         ) : pgPurchases.pageItems.map((p) => (
@@ -730,7 +761,13 @@ function GenericInventoryPageInner() {
                               <div className="font-medium text-slate-900">{displaySupplier(p)}</div>
                             </TableCell>
                             {purchaseProjects.enabled && <ProjectCell labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />}
+                            <TableCell className="text-sm text-slate-700 max-w-[180px] truncate">{p.productNames ?? "—"}</TableCell>
                             <TableCell className="text-sm text-slate-600">{p.invoiceNumber ?? "—"}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              </Badge>
+                            </TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap">{gh(p.totalAmount)}</TableCell>
                             <TableCell className="text-right whitespace-nowrap">{gh(p.amountPaid)}</TableCell>
                             <TableCell className={cn("text-right whitespace-nowrap", p.balance > 0 && "text-red-600 font-semibold")}>{gh(p.balance)}</TableCell>
@@ -771,6 +808,11 @@ function GenericInventoryPageInner() {
                                 <IconAction label="Change project / contract (no reversal needed)"
                                   onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
                                   <Briefcase className="w-4 h-4 text-indigo-700" />
+                                </IconAction>
+                              )}
+                              {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                                <IconAction label="Change cost recognition (no reversal needed)" onClick={() => setRecognitionFor(p)}>
+                                  <ArrowRightLeft className="w-4 h-4 text-teal-700" />
                                 </IconAction>
                               )}
                               {p.status === "Approved" && (
@@ -828,6 +870,11 @@ function GenericInventoryPageInner() {
                                 <Button size="sm" variant="outline" className="text-indigo-700"
                                   onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
                                   <Briefcase className="h-4 w-4 mr-1" /> Project
+                                </Button>
+                              )}
+                              {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="sm" variant="outline" onClick={() => setRecognitionFor(p)}>
+                                  <ArrowRightLeft className="h-4 w-4 mr-1" /> Cost recognition
                                 </Button>
                               )}
                               {p.status === "Approved" && (
@@ -1002,6 +1049,12 @@ function GenericInventoryPageInner() {
         onOpenChange={(o) => { if (!o) { setProjectFor(null); void purchaseProjects.reload() } }} />
 
       {/* Reverse an approved purchase (500) */}
+      <ChangeCostRecognitionDialog
+        purchaseId={recognitionFor?.genericPurchaseId ?? null}
+        open={!!recognitionFor}
+        onOpenChange={(o) => { if (!o) setRecognitionFor(null) }}
+      />
+      <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
       <ReversePurchaseDialog
         open={!!reverseTarget}
         module="generic"

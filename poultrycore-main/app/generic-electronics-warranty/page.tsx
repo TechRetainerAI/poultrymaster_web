@@ -230,19 +230,19 @@ function Warranties() {
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? "Edit Warranty" : "Add Warranty"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2"><Label>Device Name *</Label><Input value={form.devicename} onChange={(e) => setForm({ ...form, devicename: e.target.value })} /></div>
-            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm({ ...form, imei: e.target.value })} /></div>
+            <div className="col-span-2"><Label>Device Name *</Label><Input value={form.devicename} onChange={(e) => setForm((f) => ({ ...f, devicename: e.target.value }))} /></div>
+            <div><Label>IMEI</Label><Input value={form.imei} onChange={(e) => setForm((f) => ({ ...f, imei: e.target.value }))} /></div>
             <div>
               <Label>Warranty Type</Label>
-              <Select value={form.warrantytype} onValueChange={(v) => setForm({ ...form, warrantytype: v as WarrantyType })}>
+              <Select value={form.warrantytype} onValueChange={(v) => setForm((f) => ({ ...f, warrantytype: v as WarrantyType }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{WARRANTY_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div><Label>Start Date</Label><Input type="date" value={form.startdate} onChange={(e) => setForm({ ...form, startdate: e.target.value })} /></div>
-            <div><Label>End Date *</Label><Input type="date" value={form.enddate} onChange={(e) => setForm({ ...form, enddate: e.target.value })} /></div>
-            <div><Label>Max Claims</Label><Input type="number" value={form.maxclaims} onChange={(e) => setForm({ ...form, maxclaims: e.target.value })} /></div>
-            <div className="col-span-2"><Label>Coverage Notes</Label><Textarea value={form.coveragenotes} onChange={(e) => setForm({ ...form, coveragenotes: e.target.value })} rows={2} /></div>
+            <div><Label>Start Date</Label><Input type="date" value={form.startdate} onChange={(e) => setForm((f) => ({ ...f, startdate: e.target.value }))} /></div>
+            <div><Label>End Date *</Label><Input type="date" value={form.enddate} onChange={(e) => setForm((f) => ({ ...f, enddate: e.target.value }))} /></div>
+            <div><Label>Max Claims</Label><Input type="number" value={form.maxclaims} onChange={(e) => setForm((f) => ({ ...f, maxclaims: e.target.value }))} /></div>
+            <div className="col-span-2"><Label>Coverage Notes</Label><Textarea value={form.coveragenotes} onChange={(e) => setForm((f) => ({ ...f, coveragenotes: e.target.value }))} rows={2} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

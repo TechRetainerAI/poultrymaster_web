@@ -231,31 +231,31 @@ export default function HotelStaffPage() {
             <DialogHeader><DialogTitle>{editing ? `Edit ${gs(editing, "firstName") || gs(editing, "firstname")} ${gs(editing, "lastName") || gs(editing, "lastname")}` : "Add Staff Member"}</DialogTitle></DialogHeader>
             <div className="space-y-4">
               <FormSection title="Person" color="indigo">
-                <FormField label="First Name *"><Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="e.g. Ama" /></FormField>
-                <FormField label="Last Name *"><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="e.g. Mensah" /></FormField>
-                <FormField label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="0241234567" /></FormField>
-                <FormField label="Email"><Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="ama@hotel.com" /></FormField>
+                <FormField label="First Name *"><Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="e.g. Ama" /></FormField>
+                <FormField label="Last Name *"><Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="e.g. Mensah" /></FormField>
+                <FormField label="Phone"><Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="0241234567" /></FormField>
+                <FormField label="Email"><Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="ama@hotel.com" /></FormField>
               </FormSection>
               <FormSection title="Role & Pay" color="amber">
                 <FormField label="Department *">
-                  <Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}>
+                  <Select value={form.department} onValueChange={(v) => setForm((f) => ({ ...f, department: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
                   </Select>
                 </FormField>
                 <FormField label="Role *">
-                  <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
+                  <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{ROLES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                   </Select>
                 </FormField>
-                <FormField label="Monthly Salary"><NumberInput min={0} step={0.01} value={form.salaryAmount} onChange={(e) => setForm({ ...form, salaryAmount: Number(e.target.value) })} /></FormField>
-                <FormField label="Hire Date"><Input type="date" value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} /></FormField>
+                <FormField label="Monthly Salary"><NumberInput min={0} step={0.01} value={form.salaryAmount} onChange={(e) => setForm((f) => ({ ...f, salaryAmount: Number(e.target.value) }))} /></FormField>
+                <FormField label="Hire Date"><Input type="date" value={form.hireDate} onChange={(e) => setForm((f) => ({ ...f, hireDate: e.target.value }))} /></FormField>
               </FormSection>
               <FormSection title="Status" color="slate" columns={1}>
                 <FormField label="Active">
                   <div className="flex items-center gap-3">
-                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />
+                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
                     <span className="text-sm">{form.isActive ? "Active — employee is on payroll" : "Inactive — employee will not appear in payroll runs"}</span>
                   </div>
                 </FormField>

@@ -111,9 +111,9 @@ function StockTakes() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{editing ? "Edit Stock Take" : "New Stock Take"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
-          <div><Label>Counted By</Label><Input value={form.countedby} onChange={(e) => setForm({ ...form, countedby: e.target.value })} placeholder="e.g. Kwame, Ama" /></div>
-          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
-          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div><Label>Counted By</Label><Input value={form.countedby} onChange={(e) => setForm((f) => ({ ...f, countedby: e.target.value }))} placeholder="e.g. Kwame, Ama" /></div>
+          {editing && <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>}
+          <div><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-green-600 hover:bg-green-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Start Count"}</Button></DialogFooter>
       </DialogContent></Dialog>

@@ -56,7 +56,7 @@ function Production() {
 
   const selectRecipe = (recipeId: string) => {
     const r = recipes.find((rc) => String(rc.genericbakeryrecipeid) === recipeId)
-    setForm({ ...form, genericbakeryrecipeid: recipeId, recipename: r?.recipename ?? "" })
+    setForm((f) => ({ ...f, genericbakeryrecipeid: recipeId, recipename: r?.recipename ?? "" }))
   }
 
   const filtered = batches.filter((b) => { const q = search.toLowerCase(); return (!q || b.recipename.toLowerCase().includes(q) || (b.batchnumber ?? "").toLowerCase().includes(q)) && (filterStatus === "all" || b.status === filterStatus) })
@@ -110,16 +110,16 @@ function Production() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}><DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit Batch" : "New Production Batch"}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2"><Label>Recipe</Label><Select value={form.genericbakeryrecipeid || "__none__"} onValueChange={(v) => v === "__none__" ? setForm({ ...form, genericbakeryrecipeid: "", recipename: "" }) : selectRecipe(v)}><SelectTrigger><SelectValue placeholder="Select a recipe" /></SelectTrigger><SelectContent><SelectItem value="__none__">Manual entry</SelectItem>{recipes.map((r) => <SelectItem key={r.genericbakeryrecipeid} value={String(r.genericbakeryrecipeid)}>{r.recipename} ({r.category})</SelectItem>)}</SelectContent></Select></div>
-          {!form.genericbakeryrecipeid && <div className="col-span-2"><Label>Recipe Name *</Label><Input value={form.recipename} onChange={(e) => setForm({ ...form, recipename: e.target.value })} /></div>}
-          <div><Label>Date</Label><Input type="date" value={form.productiondate} onChange={(e) => setForm({ ...form, productiondate: e.target.value })} /></div>
-          <div><Label>Shift</Label><Select value={form.shiftname} onValueChange={(v) => setForm({ ...form, shiftname: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SHIFTS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
-          <div><Label>Planned Qty</Label><Input type="number" value={form.plannedqty} onChange={(e) => setForm({ ...form, plannedqty: e.target.value })} /></div>
-          <div><Label>Actual Qty</Label><Input type="number" value={form.actualqty} onChange={(e) => setForm({ ...form, actualqty: e.target.value })} /></div>
-          <div><Label>Waste Qty</Label><Input type="number" value={form.wasteqty} onChange={(e) => setForm({ ...form, wasteqty: e.target.value })} /></div>
-          <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
-          <div className="col-span-2"><Label>Baker(s)</Label><Input value={form.bakernames} onChange={(e) => setForm({ ...form, bakernames: e.target.value })} placeholder="e.g. Kwame, Ama" /></div>
-          <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+          <div className="col-span-2"><Label>Recipe</Label><Select value={form.genericbakeryrecipeid || "__none__"} onValueChange={(v) => v === "__none__" ? setForm((f) => ({ ...f, genericbakeryrecipeid: "", recipename: "" })) : selectRecipe(v)}><SelectTrigger><SelectValue placeholder="Select a recipe" /></SelectTrigger><SelectContent><SelectItem value="__none__">Manual entry</SelectItem>{recipes.map((r) => <SelectItem key={r.genericbakeryrecipeid} value={String(r.genericbakeryrecipeid)}>{r.recipename} ({r.category})</SelectItem>)}</SelectContent></Select></div>
+          {!form.genericbakeryrecipeid && <div className="col-span-2"><Label>Recipe Name *</Label><Input value={form.recipename} onChange={(e) => setForm((f) => ({ ...f, recipename: e.target.value }))} /></div>}
+          <div><Label>Date</Label><Input type="date" value={form.productiondate} onChange={(e) => setForm((f) => ({ ...f, productiondate: e.target.value }))} /></div>
+          <div><Label>Shift</Label><Select value={form.shiftname} onValueChange={(v) => setForm((f) => ({ ...f, shiftname: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SHIFTS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Planned Qty</Label><Input type="number" value={form.plannedqty} onChange={(e) => setForm((f) => ({ ...f, plannedqty: e.target.value }))} /></div>
+          <div><Label>Actual Qty</Label><Input type="number" value={form.actualqty} onChange={(e) => setForm((f) => ({ ...f, actualqty: e.target.value }))} /></div>
+          <div><Label>Waste Qty</Label><Input type="number" value={form.wasteqty} onChange={(e) => setForm((f) => ({ ...f, wasteqty: e.target.value }))} /></div>
+          <div><Label>Status</Label><Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
+          <div className="col-span-2"><Label>Baker(s)</Label><Input value={form.bakernames} onChange={(e) => setForm((f) => ({ ...f, bakernames: e.target.value }))} placeholder="e.g. Kwame, Ama" /></div>
+          <div className="col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} rows={2} /></div>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-amber-600 hover:bg-amber-700" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create Batch"}</Button></DialogFooter>
       </DialogContent></Dialog>

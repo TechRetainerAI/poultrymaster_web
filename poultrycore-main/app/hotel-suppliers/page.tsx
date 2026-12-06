@@ -108,14 +108,14 @@ export default function HotelSuppliersPage() {
         <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? "Edit Supplier" : "New Supplier"}</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <FormField label="Supplier Name *"><Input value={form.supplierName} onChange={(e) => setForm({ ...form, supplierName: e.target.value })} /></FormField>
-            <FormField label="Type"><Select value={form.supplierType} onValueChange={(v) => setForm({ ...form, supplierType: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SUPPLIER_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></FormField>
-            <FormField label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></FormField>
-            <FormField label="Email"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></FormField>
-            <FormField label="Location"><Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></FormField>
-            <FormField label="Payment Terms (Days)"><Input type="number" value={form.paymentTermDays} onChange={(e) => setForm({ ...form, paymentTermDays: Number(e.target.value) })} /></FormField>
-            {!editing && <FormField label="Opening Balance"><Input type="number" step="0.01" value={form.openingBalance} onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) })} /></FormField>}
-            <FormField label="Notes"><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></FormField>
+            <FormField label="Supplier Name *"><Input value={form.supplierName} onChange={(e) => setForm((f) => ({ ...f, supplierName: e.target.value }))} /></FormField>
+            <FormField label="Type"><Select value={form.supplierType} onValueChange={(v) => setForm((f) => ({ ...f, supplierType: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SUPPLIER_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></FormField>
+            <FormField label="Phone"><Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></FormField>
+            <FormField label="Email"><Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></FormField>
+            <FormField label="Location"><Input value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} /></FormField>
+            <FormField label="Payment Terms (Days)"><Input type="number" value={form.paymentTermDays} onChange={(e) => setForm((f) => ({ ...f, paymentTermDays: Number(e.target.value) }))} /></FormField>
+            {!editing && <FormField label="Opening Balance"><Input type="number" step="0.01" value={form.openingBalance} onChange={(e) => setForm((f) => ({ ...f, openingBalance: Number(e.target.value) }))} /></FormField>}
+            <FormField label="Notes"><Textarea value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={save} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}{editing ? "Update" : "Create"}</Button></DialogFooter>
         </DialogContent></Dialog>

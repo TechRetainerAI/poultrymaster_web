@@ -608,10 +608,10 @@ export default function WaterExpensesPage() {
               {/* Date defaults to today but is editable so you can record an
                   expense for the day it actually happened (e.g. yesterday). */}
               <FormField label="Expense date *">
-                <Input type="date" value={form.expenseDate ?? ""} max={todayLocal()} onChange={(e) => setForm({ ...form, expenseDate: e.target.value })} />
+                <Input type="date" value={form.expenseDate ?? ""} max={todayLocal()} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} />
               </FormField>
               <FormField label="Category *">
-                <Select value={form.waterExpenseCategoryId ? String(form.waterExpenseCategoryId) : undefined} onValueChange={(v) => setForm({ ...form, waterExpenseCategoryId: Number(v) })}>
+                <Select value={form.waterExpenseCategoryId ? String(form.waterExpenseCategoryId) : undefined} onValueChange={(v) => setForm((f) => ({ ...f, waterExpenseCategoryId: Number(v) }))}>
                   <SelectTrigger><SelectValue placeholder="Pick category" /></SelectTrigger>
                   <SelectContent>
                     {categories.filter(c => c.isActive).map(c => <SelectItem key={c.waterExpenseCategoryId} value={String(c.waterExpenseCategoryId)}>{c.name}</SelectItem>)}
@@ -622,10 +622,10 @@ export default function WaterExpensesPage() {
 
             <FormSection title="Payment" color="amber">
               <FormField label="Amount *">
-                <NumberInput min={0} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) || 0 })} />
+                <NumberInput min={0} step="0.01" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} />
               </FormField>
               <FormField label="Payment method">
-                <Select value={form.paymentMethod} onValueChange={(v) => setForm({ ...form, paymentMethod: v })}>
+                <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Cash">Cash</SelectItem>
@@ -681,7 +681,7 @@ export default function WaterExpensesPage() {
                 />
               </FormField>
               <FormField label={`Cash account${form.paymentMethod !== "Credit" ? " *" : ""}`} full>
-                <Select value={String(form.waterCashAccountId ?? "")} onValueChange={(v) => setForm({ ...form, waterCashAccountId: v ? Number(v) : null })}>
+                <Select value={String(form.waterCashAccountId ?? "")} onValueChange={(v) => setForm((f) => ({ ...f, waterCashAccountId: v ? Number(v) : null }))}>
                   <SelectTrigger><SelectValue placeholder={form.paymentMethod === "Credit" ? "(not required for credit)" : "Pick account"} /></SelectTrigger>
                   <SelectContent>
                     {accounts.filter(a => a.isActive).map(a => <SelectItem key={a.waterCashAccountId} value={String(a.waterCashAccountId)}>{a.accountName} ({a.currentBalance.toFixed(2)})</SelectItem>)}
@@ -692,12 +692,12 @@ export default function WaterExpensesPage() {
 
             <FormSection title="Details" color="slate" columns={1}>
               <FormField label="Description">
-                <Input value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g. Fuel for Truck 1" />
+                <Input value={form.description ?? ""} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="e.g. Fuel for Truck 1" />
               </FormField>
               <FormField label="Paid to (Supplier)">
                 <SupplierSelect
                   value={form.supplierId ?? null}
-                  onChange={(id) => setForm({ ...form, supplierId: id })}
+                  onChange={(id) => setForm((f) => ({ ...f, supplierId: id }))}
                   noneLabel="No supplier / Other (use freetext below)"
                 />
               </FormField>
@@ -708,12 +708,12 @@ export default function WaterExpensesPage() {
               <FormField label="Paid to (freetext, optional)">
                 <Input
                   value={form.paidTo ?? ""}
-                  onChange={(e) => setForm({ ...form, paidTo: e.target.value })}
+                  onChange={(e) => setForm((f) => ({ ...f, paidTo: e.target.value }))}
                   placeholder="Used only if no supplier picked above"
                 />
               </FormField>
               <FormField label="Notes">
-                <Textarea value={form.notes ?? ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                <Textarea value={form.notes ?? ""} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
               </FormField>
             </FormSection>
 

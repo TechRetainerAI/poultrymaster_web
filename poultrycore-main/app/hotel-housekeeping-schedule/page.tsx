@@ -197,7 +197,7 @@ export default function HotelHKSchedulePage() {
               <div className="space-y-4">
                 <div>
                   <Label>Room *</Label>
-                  <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__none__"} onValueChange={(v) => setForm({ ...form, hotelRoomId: v === "__none__" ? 0 : Number(v) })}>
+                  <Select value={form.hotelRoomId ? String(form.hotelRoomId) : "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, hotelRoomId: v === "__none__" ? 0 : Number(v) }))}>
                     <SelectTrigger><SelectValue placeholder="Select room" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">-- Select --</SelectItem>
@@ -214,7 +214,7 @@ export default function HotelHKSchedulePage() {
                       listKey="HKTaskType"
                       baseOptions={taskTypes.map((t) => t.description)}
                       value={form.taskType}
-                      onChange={(v) => setForm({ ...form, taskType: v ?? "" })}
+                      onChange={(v) => setForm((f) => ({ ...f, taskType: v ?? "" }))}
                       placeholder="Select task"
                       includeNone
                       noneLabel="Select task"
@@ -223,7 +223,7 @@ export default function HotelHKSchedulePage() {
                   </div>
                   <div>
                     <Label>Priority</Label>
-                    <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}>
+                    <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Low">Low</SelectItem>
@@ -240,8 +240,8 @@ export default function HotelHKSchedulePage() {
                   <Select value={assignedSelection || "__none__"} onValueChange={(v) => {
                     const sel = v === "__none__" ? "" : v
                     setAssignedSelection(sel)
-                    if (sel !== "__other__") { setCustomAssigned(""); setForm({ ...form, assignedTo: sel }) }
-                    else { setForm({ ...form, assignedTo: customAssigned || "" }) }
+                    if (sel !== "__other__") { setCustomAssigned(""); setForm((f) => ({ ...f, assignedTo: sel })) }
+                    else { setForm((f) => ({ ...f, assignedTo: customAssigned || "" })) }
                   }}>
                     <SelectTrigger><SelectValue placeholder="Select staff" /></SelectTrigger>
                     <SelectContent>
@@ -262,13 +262,13 @@ export default function HotelHKSchedulePage() {
                 {assignedSelection === "__other__" && (
                   <div>
                     <Label>Staff Name</Label>
-                    <Input value={customAssigned} onChange={(e) => { setCustomAssigned(e.target.value); setForm({ ...form, assignedTo: e.target.value }) }} placeholder="Type staff name" />
+                    <Input value={customAssigned} onChange={(e) => { setCustomAssigned(e.target.value); setForm((f) => ({ ...f, assignedTo: e.target.value })) }} placeholder="Type staff name" />
                   </div>
                 )}
 
                 <div>
                   <Label>Notes</Label>
-                  <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Special instructions" />
+                  <Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="Special instructions" />
                 </div>
               </div>
               <DialogFooter>
