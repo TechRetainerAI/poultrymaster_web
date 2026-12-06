@@ -109,6 +109,8 @@ export default function NewGenericSalePage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const modules = useGenericModules()
+  // A car dealership sells cars, not services: no "Service" line type (kept on a line that already is one).
+  const isCar = modules.industry === "CarDealership"
   const logout = useLogout()
   const { toast } = useToast()
 
@@ -603,7 +605,7 @@ export default function NewGenericSalePage() {
                                   <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                                   <SelectContent>
                                     <SelectItem value="Product">Product</SelectItem>
-                                    <SelectItem value="Service">Service</SelectItem>
+                                    {(!isCar || r.itemType === "Service") && <SelectItem value="Service">Service</SelectItem>}
                                   </SelectContent>
                                 </Select>
                               </TableCell>
@@ -694,7 +696,7 @@ export default function NewGenericSalePage() {
                               <SelectTrigger className="h-9 w-28 shrink-0"><SelectValue /></SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="Product">Product</SelectItem>
-                                <SelectItem value="Service">Service</SelectItem>
+                                {(!isCar || r.itemType === "Service") && <SelectItem value="Service">Service</SelectItem>}
                               </SelectContent>
                             </Select>
                             <div className="flex-1 min-w-0">

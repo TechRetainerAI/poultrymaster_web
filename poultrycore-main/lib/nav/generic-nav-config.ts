@@ -301,7 +301,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   }
   const catalogStockItems: MegaMenuItem[] = [
     ...(showExisting("enableProducts")
-      ? [item("/generic-products", "Products & Services", ShoppingBag)] : []),
+      ? [item("/generic-products", industry === "CarDealership" ? "Products" : "Products & Services", ShoppingBag)] : []),
     ...(showExisting("enableInventory")
       ? [item("/generic-inventory", "Inventory & Purchases", Boxes)] : []),
     ...(showExisting("enableStockAdjustments")
