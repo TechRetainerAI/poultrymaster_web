@@ -187,7 +187,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 decimal? custom = null, grandfathered = null;
                 using (var st = new NpgsqlCommand(@"
-                    SELECT customprice, grandfatheredprice FROM companybillingstates WHERE farmid = @F", conn))
+                    SELECT custommonthlyprice, grandfatheredmonthlyprice FROM companybillingstates WHERE farmid = @F", conn))
                 {
                     st.Parameters.AddWithValue("@F", row.FarmId);
                     using var r = await st.ExecuteReaderAsync();
@@ -1093,10 +1093,10 @@ namespace PoultryFarmAPIWeb.Business
             foreach (var c in b.Companies)
             {
                 using var up = new NpgsqlCommand(@"
-                    INSERT INTO companybillingstates (farmid, accountid, customprice, participationstatus)
+                    INSERT INTO companybillingstates (farmid, accountid, custommonthlyprice, participationstatus)
                     VALUES (@F, @A, @P, 'EnterpriseContract')
                     ON CONFLICT (farmid) DO UPDATE
-                       SET customprice = EXCLUDED.customprice, participationstatus = 'EnterpriseContract'",
+                       SET custommonthlyprice = EXCLUDED.custommonthlyprice, participationstatus = 'EnterpriseContract'",
                     conn, (NpgsqlTransaction)tx);
                 up.Parameters.AddWithValue("@F", c.FarmId);
                 up.Parameters.AddWithValue("@A", acct.Id);

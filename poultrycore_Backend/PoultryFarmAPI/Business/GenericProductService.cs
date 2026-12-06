@@ -266,6 +266,15 @@ namespace PoultryFarmAPIWeb.Business
             UpdatedAt                = r.IsDBNull(r.GetOrdinal("UpdatedAt")) ? null : r.GetDateTime(r.GetOrdinal("UpdatedAt")),
         };
 
+        /// <summary>A column some product queries return and others do not: null when it is missing.</summary>
+        private static string? OptionalString(NpgsqlDataReader r, string name)
+        {
+            for (var i = 0; i < r.FieldCount; i++)
+                if (string.Equals(r.GetName(i), name, StringComparison.OrdinalIgnoreCase))
+                    return r.IsDBNull(i) ? null : r.GetString(i);
+            return null;
+        }
+
         private static GenericProductModel ReadProduct(NpgsqlDataReader r) => new()
         {
             GenericProductId         = r.GetInt32(r.GetOrdinal("GenericProductId")),
@@ -302,7 +311,8 @@ namespace PoultryFarmAPIWeb.Business
             UpdatedAt                = r.IsDBNull(r.GetOrdinal("UpdatedAt")) ? null : r.GetDateTime(r.GetOrdinal("UpdatedAt")),
             UpdatedBy                = r.IsDBNull(r.GetOrdinal("UpdatedBy")) ? null : r.GetString(r.GetOrdinal("UpdatedBy")),
             ImageUrl                 = r.IsDBNull(r.GetOrdinal("ImageUrl")) ? null : r.GetString(r.GetOrdinal("ImageUrl")),
-            RecognitionPolicy        = r.IsDBNull(r.GetOrdinal("RecognitionPolicy")) ? null : r.GetString(r.GetOrdinal("RecognitionPolicy")),
+            // 572: only spgenericproduct_getall returns RecognitionPolicy; getbyid (used after every create) does not.
+            RecognitionPolicy        = OptionalString(r, "RecognitionPolicy"),
         };
 
         // ====================================================================

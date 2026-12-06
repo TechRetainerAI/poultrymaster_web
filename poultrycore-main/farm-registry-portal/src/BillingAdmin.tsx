@@ -74,8 +74,8 @@ export default function BillingAdmin({ token, actor, section, initialOwner }: { 
           <h2 className="card-toolbar-title">Billing — {BILLING_SECTIONS.find((x) => x.key === section)?.label ?? "Overview"}</h2>
           <span className="subtle-help">{actor} · {perms.join(", ") || "no billing permissions"}</span>
         </div>
-        {err && <p className="error">{err}</p>}
-        {notice && <p className="billing-notice">{notice}</p>}
+        {err && <p className="error" onClick={() => setErr(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, background: "#fde8e8", color: "#b42318", border: "1px solid #f3b4b1", boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{err}　✕</p>}
+        {notice && <p className="billing-notice" onClick={() => setNotice(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{notice}　✕</p>}
       </div>
 
       {section === "overview" && <Overview coverage={coverage} act={act} token={token} userId={userId} />}
@@ -465,7 +465,7 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
     setInsp(await billingGet<AnyRow>(token, userId, `organization?ownerUserId=${encodeURIComponent(o)}`))
   }
   const refresh = () => owner && void open(owner)
-  useEffect(() => { if (initialOwner) void open(initialOwner) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void find(); if (initialOwner) void open(initialOwner) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const discBody = () => ({
     ownerUserId: owner,
     name: disc.name, discountType: disc.discountType, value: Number(disc.value),
@@ -478,12 +478,22 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
     <>
       <div className="card">
         <div className="billing-setting-row">
-          <input className="audit-filter-input billing-grow" placeholder="Search organizations by email, name or org code"
-            value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void find()} />
-          <button type="button" className="primary primary-inline" onClick={() => void find()}>Search</button>
-          {insp && <button type="button" className="audit-filter-reset" onClick={() => setInsp(null)}>← Results</button>}
+          <select className="audit-filter-input billing-grow" value={owner} onChange={(e) => { if (e.target.value) void open(e.target.value) }}>
+            <option value="">— choose an organization —</option>
+            {orgs.map((o: AnyRow) => (
+              <option key={o.accountId} value={o.ownerUserId}>
+                {(o.ownerName ?? o.ownerEmail ?? o.ownerUserId)}{o.orgCode ? ` (${o.orgCode})` : ""} · {o.companyCount} co.
+              </option>
+            ))}
+          </select>
+          {insp && <button type="button" className="audit-filter-reset" onClick={() => setInsp(null)}>← Back</button>}
         </div>
-        {orgs.length > 0 && !insp && (
+        <div className="billing-setting-row">
+          <input className="audit-filter-input billing-grow" placeholder="Or filter the list by email, name or org code"
+            value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void find()} />
+          <button type="button" className="primary primary-inline" onClick={() => void find()}>Filter</button>
+        </div>
+        {orgs.length > 0 && !insp && search.trim() !== "" && (
           <table><thead><tr><th>Owner</th><th>Org</th><th>Market</th><th>Status</th><th>Companies</th><th></th></tr></thead>
             <tbody>{orgs.map((o) => (
               <tr key={o.accountId}><td>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}</td><td>{o.orgCode ?? "—"}</td>

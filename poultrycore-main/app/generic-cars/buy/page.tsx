@@ -120,7 +120,17 @@ export default function BuyCarPage() {
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
         cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date,
       })
-      toast({ title: "Car recorded", description: res.warning ?? "Add shipping, duty, clearing and repair costs on its page." })
+      if (res.todo.length > 0) {
+        // Saved, but a later step did not go through: say so in green, with what is left to do.
+        toast({
+          title: "Car saved. Please finish the following:",
+          description: <ul className="mt-1 list-disc space-y-1 pl-4">{res.todo.map((t) => <li key={t}>{t}</li>)}</ul>,
+          className: "border-emerald-200 bg-emerald-50 text-emerald-950",
+          duration: 20000,
+        })
+      } else {
+        toast({ title: "Car recorded", description: "Add shipping, duty, clearing and repair costs on its page." })
+      }
       router.push(`/generic-cars/${res.vehicleId}`)
     } catch (e: any) {
       toast({ title: "Could not record the car", description: e?.message, variant: "destructive" })
