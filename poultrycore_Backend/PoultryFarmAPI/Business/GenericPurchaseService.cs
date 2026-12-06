@@ -213,6 +213,9 @@ namespace PoultryFarmAPIWeb.Business
             // 520
             CorrectsPurchaseId     = Optional(r, "CorrectsPurchaseId") is int cid ? cid : null,
             CorrectedByPurchaseId  = Optional(r, "CorrectedByPurchaseId") is int bid ? bid : null,
+            // 572
+            ProductNames           = Optional(r, "ProductNames") as string,
+            RecognitionPolicy      = Optional(r, "RecognitionPolicy") as string,
         };
 
         private static object? Optional(NpgsqlDataReader r, string name)

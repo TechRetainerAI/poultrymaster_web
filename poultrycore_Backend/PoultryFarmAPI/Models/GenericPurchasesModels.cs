@@ -304,6 +304,11 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>520: on a reversed purchase, the live purchase that reposts it (null = it can still be reposted). List only.</summary>
         public int? CorrectedByPurchaseId { get; set; }
 
+        /// <summary>572: comma-joined product names from purchase items. List only.</summary>
+        public string? ProductNames { get; set; }
+        /// <summary>572: cost recognition policy from purchase items. List only.</summary>
+        public string? RecognitionPolicy { get; set; }
+
         public List<GenericPurchaseItemModel> Items { get; set; } = new();
     }
 
