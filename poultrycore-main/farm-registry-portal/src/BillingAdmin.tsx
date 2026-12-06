@@ -74,8 +74,8 @@ export default function BillingAdmin({ token, actor, section, initialOwner }: { 
           <h2 className="card-toolbar-title">Billing — {BILLING_SECTIONS.find((x) => x.key === section)?.label ?? "Overview"}</h2>
           <span className="subtle-help">{actor} · {perms.join(", ") || "no billing permissions"}</span>
         </div>
-        {err && <p className="error">{err}</p>}
-        {notice && <p className="billing-notice">{notice}</p>}
+        {err && <p className="error" onClick={() => setErr(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, background: "#fde8e8", color: "#b42318", border: "1px solid #f3b4b1", boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{err}　✕</p>}
+        {notice && <p className="billing-notice" onClick={() => setNotice(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{notice}　✕</p>}
       </div>
 
       {section === "overview" && <Overview coverage={coverage} act={act} token={token} userId={userId} />}
