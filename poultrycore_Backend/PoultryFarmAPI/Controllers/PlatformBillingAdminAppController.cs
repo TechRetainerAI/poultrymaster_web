@@ -168,7 +168,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<IActionResult> RecordOfflinePayment([FromBody] AdminOfflinePaymentBody b)
         {
             if (await Gate(b.UserId, "BillingAdmin.ManageAccount") is { } denied) return denied;
-            var r = await _admin.AdminRecordOfflinePaymentAsync(b.OwnerUserId, b.Amount, b.Method, b.Reference, b.Note, b.UserId);
+            var r = await _admin.AdminRecordOfflinePaymentAsync(b.OwnerUserId, b.Amount, b.Method, b.Reference, b.Note, b.UserId, b.FarmId);
             return r.Ok ? Ok(new { ok = true, message = r.Message, invoiceNumber = r.InvoiceNumber })
                         : BadRequest(new { ok = false, message = r.Message, invoiceNumber = r.InvoiceNumber });
         }
@@ -275,6 +275,8 @@ namespace PoultryFarmAPIWeb.Controllers
         /// <summary>The customer's payment reference (MoMo transaction id), optional.</summary>
         public string? Reference { get; set; }
         public string? Note { get; set; }
+        /// <summary>Optional: allocate to one company (its share of the consolidated bill); null = whole organization.</summary>
+        public string? FarmId { get; set; }
     }
 
     /// <summary>

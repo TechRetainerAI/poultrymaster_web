@@ -457,7 +457,7 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
   const [trialDate, setTrialDate] = useState("")
   const [freeReason, setFreeReason] = useState("")
-  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "" })
+  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "", farmId: "" })
 
   const find = async () => setOrgs(await billingGet<AnyRow[]>(token, userId, `organizations?search=${encodeURIComponent(search)}`))
   const open = async (o: string) => {
@@ -657,6 +657,14 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
             <div className="card">
               <div className="card-toolbar"><h3 className="card-toolbar-title">Record offline payment — MoMo / cash paid outside the system</h3></div>
               <div className="billing-setting-row billing-wrap">
+                <select className="audit-filter-input" value={offline.farmId} onChange={(e) => {
+                  const fid = e.target.value
+                  const co = insp.companies.find((c: AnyRow) => c.farmId === fid)
+                  setOffline({ ...offline, farmId: fid, amount: co && co.monthlyAmount != null ? String(co.monthlyAmount) : offline.amount })
+                }}>
+                  <option value="">— whole organization —</option>
+                  {insp.companies.map((c: AnyRow) => <option key={c.farmId} value={c.farmId}>{c.companyName}{c.monthlyAmount != null ? ` (${cur} ${c.monthlyAmount})` : ""}</option>)}
+                </select>
                 <input className="audit-filter-input" placeholder={`Amount (${cur}) — empty = full`} value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} />
                 <select className="audit-filter-input" value={offline.method} onChange={(e) => setOffline({ ...offline, method: e.target.value })}>
                   <option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option>
@@ -666,12 +674,13 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
                 <button type="button" className="primary primary-inline" onClick={async () => {
                   const amt = offline.amount.trim() === "" ? null : Number(offline.amount)
                   if (amt != null && (!isFinite(amt) || amt <= 0)) { window.alert("Enter a valid amount, or leave empty to pay the full balance."); return }
-                  if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"}? This generates the invoice if needed and marks it paid.`)) return
-                  const r = await act(billingSend(token, userId, "POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null }), false)
-                  if (r.ok) { setOffline({ amount: "", method: "MoMo", reference: "", note: "" }); refresh() }
+                  const coName = offline.farmId ? (insp.companies.find((c: AnyRow) => c.farmId === offline.farmId)?.companyName ?? "selected company") : "whole organization"
+                  if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"} for ${coName}? This generates the invoice if needed and marks it paid.`)) return
+                  const r = await act(billingSend(token, userId, "POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null, farmId: offline.farmId || null }), false)
+                  if (r.ok) { setOffline({ amount: "", method: "MoMo", reference: "", note: "", farmId: "" }); refresh() }
                 }}>Record payment &amp; mark paid</button>
               </div>
-              <p className="subtle-help">Posts as a real payment (provider “manual”), not a discount.</p>
+              <p className="subtle-help">Posts as a real payment (provider “manual”), not a discount. Pick a company to allocate it to that company’s share (the amount pre-fills); leave on “whole organization” to pay the consolidated bill.</p>
             </div>
 
             <div className="card">
