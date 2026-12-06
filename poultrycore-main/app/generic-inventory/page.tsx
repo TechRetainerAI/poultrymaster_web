@@ -235,6 +235,7 @@ function GenericInventoryPageInner() {
   const [unitFilter, setUnitFilter] = useState("all")
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive" | "in">("all")
   const [itemTypeFilter, setItemTypeFilter] = useState<"all" | ItemPurpose>("all")
+  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED">("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
@@ -364,8 +365,9 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "out") rows = rows.filter((p) => stockStatus(p) === "out")
     else if (stockFilter === "inactive") rows = rows.filter((p) => !p.isActive)
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
+    if (recognitionFilter !== "all") rows = rows.filter((p) => (p.recognitionPolicy ?? "EXPENSE_AT_PURCHASE") === recognitionFilter)
     return rows
-  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter])
+  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
 
   // Counts shown in the Item Purpose / Stock Status dropdowns
   const purposeCounts = useMemo(() => {
@@ -620,6 +622,14 @@ function GenericInventoryPageInner() {
                           {unitOptions.map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      <Select value={recognitionFilter} onValueChange={(v) => setRecognitionFilter(v as typeof recognitionFilter)}>
+                        <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="All recognition" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All recognition</SelectItem>
+                          <SelectItem value="EXPENSE_AT_PURCHASE">Expense at purchase</SelectItem>
+                          <SelectItem value="DEFERRED">Deferred</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
                     </>} />
 
@@ -628,6 +638,7 @@ function GenericInventoryPageInner() {
                       <TableHeader><TableRow>
                         {(() => { const onSort = (k: string) => setItemsSort((s) => toggleSort(k, s.key, s.direction)); const cs = itemsSort.key, cd = itemsSort.direction; return (<>
                         <SortableHeader label="Product" sortKey="productName" currentSort={cs} currentDirection={cd} onSort={onSort} />
+                        <TableHead>Cost Recognition</TableHead>
                         <TableHead>Units</TableHead>
                         <SortableHeader label="In stock" sortKey="currentStock" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         <SortableHeader label="Status" sortKey="currentStock" currentSort={cs} currentDirection={cd} onSort={onSort} />
@@ -637,7 +648,7 @@ function GenericInventoryPageInner() {
                       </TableRow></TableHeader>
                       <TableBody>
                         {filteredItems.length === 0 ? (
-                          <TableRow><TableCell colSpan={6} className="text-center text-slate-500 py-8">
+                          <TableRow><TableCell colSpan={7} className="text-center text-slate-500 py-8">
                             {products.length === 0
                               ? <>No products yet. <Link href="/generic-products" className="text-indigo-600 hover:underline">Add your first product</Link>.</>
                               : "No products match these filters."}
@@ -650,6 +661,11 @@ function GenericInventoryPageInner() {
                                 {p.categoryName ?? "Uncategorized"}
                                 {p.sku && <> · <span className="text-slate-400">{p.sku}</span></>}
                               </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
                             <TableCell><StockLevel product={p} /><ReservedStockNote productId={p.genericProductId} reserved={reservedStock} /></TableCell>
@@ -674,6 +690,7 @@ function GenericInventoryPageInner() {
                             badge={<ItemStatus product={p} />}
                             fields={[
                               ["Category", p.categoryName ?? "Uncategorized"],
+                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense at purchase"],
                               ["Units", p.unitOfMeasure ?? "—"],
                               ["In stock", p.trackInventory ? `${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim() : "n/a"],
                               ["Min alert", p.trackInventory ? (p.minimumStockAlert ?? 0).toLocaleString() : "—"],
@@ -721,7 +738,9 @@ function GenericInventoryPageInner() {
                         <SortableHeader label="Date" sortKey="purchaseDate" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         <SortableHeader label="Supplier" sortKey="supplierName" currentSort={cs} currentDirection={cd} onSort={onSort} />
                         {purchaseProjects.enabled && <ProjectHead />}
+                        <TableHead>Product</TableHead>
                         <TableHead>Invoice</TableHead>
+                        <TableHead>Cost Recognition</TableHead>
                         <SortableHeader label="Total" sortKey="totalAmount" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
                         <SortableHeader label="Paid" sortKey="amountPaid" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
                         <SortableHeader label="Balance" sortKey="balance" currentSort={cs} currentDirection={cd} onSort={onSort} className="text-right" />
@@ -732,7 +751,7 @@ function GenericInventoryPageInner() {
                       </TableRow></TableHeader>
                       <TableBody>
                         {filteredPurchases.length === 0 ? (
-                          <TableRow><TableCell colSpan={purchaseProjects.enabled ? 10 : 9} className="text-center text-slate-500 py-8">
+                          <TableRow><TableCell colSpan={purchaseProjects.enabled ? 12 : 11} className="text-center text-slate-500 py-8">
                             {purchases.length === 0 ? "No purchases yet — record one with Record Purchase." : "No purchases match these filters."}
                           </TableCell></TableRow>
                         ) : pgPurchases.pageItems.map((p) => (
@@ -742,7 +761,13 @@ function GenericInventoryPageInner() {
                               <div className="font-medium text-slate-900">{displaySupplier(p)}</div>
                             </TableCell>
                             {purchaseProjects.enabled && <ProjectCell labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />}
+                            <TableCell className="text-sm text-slate-700 max-w-[180px] truncate">{p.productNames ?? "—"}</TableCell>
                             <TableCell className="text-sm text-slate-600">{p.invoiceNumber ?? "—"}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              </Badge>
+                            </TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap">{gh(p.totalAmount)}</TableCell>
                             <TableCell className="text-right whitespace-nowrap">{gh(p.amountPaid)}</TableCell>
                             <TableCell className={cn("text-right whitespace-nowrap", p.balance > 0 && "text-red-600 font-semibold")}>{gh(p.balance)}</TableCell>
