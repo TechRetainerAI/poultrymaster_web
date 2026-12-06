@@ -745,7 +745,7 @@ namespace PoultryFarmAPIWeb.Business
             if (!string.IsNullOrWhiteSpace(farmId))
             {
                 using var cc = new NpgsqlCommand(
-                    "SELECT f.name FROM farms f JOIN userfarms uf ON uf.farmid = f.id WHERE f.id = @F AND uf.userid = @O", conn);
+                    "SELECT c.name FROM spcompany_getbyuserid(p_userid => @O::text) c WHERE c.farmid = @F AND LOWER(COALESCE(c.role, 'admin')) = 'admin'", conn);
                 cc.Parameters.AddWithValue("@F", farmId);
                 cc.Parameters.AddWithValue("@O", ownerUserId);
                 companyName = await cc.ExecuteScalarAsync() as string;
