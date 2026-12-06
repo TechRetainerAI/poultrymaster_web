@@ -1,0 +1,86 @@
+"use client"
+
+// Shortcuts strip for the Pharmacy, Clothing & shoes and Car dealership page frames: a slim row under each
+// frame's own tab row with links to the everyday Generic pages (Sales, Purchases, Expenses, Reports ...),
+// so a user does not have to go back through the main menu.
+//
+// PERMISSIONS: every shortcut is looked up in the Generic menu built for THIS user
+// (buildGenericNavConfig with their permissions and the company's switched-on features, the same source as the
+// Quick Links bar). A page the user may not open, or a feature the company turned off, is not in that menu, so
+// its shortcut is simply not shown. Never add a link here that bypasses that lookup.
+
+import { useMemo } from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { useGenericModules } from "@/hooks/use-generic-modules"
+import { usePermissions } from "@/hooks/use-permissions"
+import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
+import { cn } from "@/lib/utils"
+
+export type ShortcutSet = "pharmacy" | "clothing" | "cars"
+
+/** href, plus a label when the menu's own title would read oddly here. */
+const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
+  pharmacy: [
+    { href: "/generic-sales" },
+    { href: "/generic-customer-payments" },
+    { href: "/generic-inventory?tab=purchases", label: "Purchases" },
+    { href: "/generic-suppliers" },
+    { href: "/generic-expenses" },
+    { href: "/generic-daily-closings" },
+    { href: "/generic-reports", label: "Reports" },
+  ],
+  clothing: [
+    { href: "/generic-sales" },
+    { href: "/generic-customer-payments" },
+    { href: "/generic-inventory?tab=purchases", label: "Purchases" },
+    { href: "/generic-suppliers" },
+    { href: "/generic-expenses" },
+    { href: "/generic-daily-closings" },
+    { href: "/generic-reports", label: "Reports" },
+  ],
+  cars: [
+    { href: "/generic-sales" },
+    { href: "/generic-customer-payments" },
+    { href: "/generic-customer-balances" },
+    { href: "/generic-inventory?tab=purchases", label: "Purchases" },
+    { href: "/generic-expenses" },
+    { href: "/generic-profit-loss" },
+    { href: "/generic-reports", label: "Reports" },
+  ],
+}
+
+export function ModuleShortcuts({ set }: { set: ShortcutSet }) {
+  const pathname = usePathname()
+  const modules = useGenericModules()
+  const permissions = usePermissions()
+
+  const links = useMemo(() => {
+    const config = buildGenericNavConfig(modules, permissions)
+    const items = Object.values(config).flat().flatMap((g) => g.items).filter((i) => i.visible !== false && i.href)
+    return SHORTCUTS[set].flatMap((s) => {
+      const found = items.find((i) => i.href === s.href)
+      return found ? [{ href: s.href, label: s.label ?? found.title, icon: found.icon }] : []
+    })
+  }, [modules, permissions, set])
+
+  if (links.length === 0) return null
+  return (
+    <nav aria-label="Shortcuts" className="flex items-center gap-1 overflow-x-auto text-sm">
+      <span className="shrink-0 pr-1 text-xs font-medium uppercase tracking-wide text-slate-400">Shortcuts</span>
+      {links.map((l) => {
+        const Icon = l.icon
+        const active = pathname === l.href.split("?")[0]
+        return (
+          <Link key={l.href} href={l.href}
+            className={cn(
+              "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 transition",
+              active ? "border-slate-400 bg-slate-100 text-slate-900" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+            )}>
+            {Icon && <Icon className="h-3.5 w-3.5" />} {l.label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
