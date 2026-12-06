@@ -238,6 +238,7 @@ function GenericInventoryPageInner() {
   const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED">("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
+  const [purchaseProductFilter, setPurchaseProductFilter] = useState("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
 
   // ---- Sort ----
@@ -383,11 +384,17 @@ function GenericInventoryPageInner() {
     if (purchaseStatusFilter !== "all") rows = rows.filter((p) => p.status === purchaseStatusFilter)
     if (payFilter === "unpaid") rows = rows.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0)
     if (payFilter === "paid") rows = rows.filter((p) => (p.balance ?? 0) <= 0)
+    if (purchaseProductFilter !== "all") rows = rows.filter((p) => (p.productNames ?? "").includes(purchaseProductFilter))
     rows = rows.filter((p) => purchaseProjects.matches(p.genericPurchaseId, projectFilter))
     return rows
-  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter, purchaseProjects, projectFilter])
+  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter, purchaseProductFilter, purchaseProjects, projectFilter])
 
   const unpaidCount = useMemo(() => purchases.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0).length, [purchases])
+  const purchaseProductOptions = useMemo(() => {
+    const names = new Set<string>()
+    purchases.forEach((p) => { (p.productNames ?? "").split(", ").filter(Boolean).forEach((n) => names.add(n)) })
+    return Array.from(names).sort()
+  }, [purchases])
 
   // ---- Filtered adjustments ----
   const filteredAdjustments = useMemo(() => {
@@ -728,7 +735,16 @@ function GenericInventoryPageInner() {
                           </SelectContent>
                         </Select>
                       </>}
-                      extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />}
+                      extras={<>
+                        <Select value={purchaseProductFilter} onValueChange={setPurchaseProductFilter}>
+                          <SelectTrigger className="w-full sm:w-[180px]"><SelectValue placeholder="All products" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All products</SelectItem>
+                            {purchaseProductOptions.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />
+                      </>}
                     />
 
                     {/* Desktop table */}
