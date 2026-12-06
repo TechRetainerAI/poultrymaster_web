@@ -276,8 +276,16 @@ export interface GenericPurchase {
   correctedByPurchaseId?: number | null
   /** 572: comma-joined product names from purchase items. */
   productNames?: string | null
-  /** 572: cost recognition policy from purchase items (EXPENSE_AT_PURCHASE or DEFERRED). */
+  /**
+   * 572/573: how the purchase's stock cost reaches the P&L: EXPENSE_AT_PURCHASE,
+   * DEFERRED, or MIXED when its lines differ. Approved = the cost layer's current
+   * policy (after any recognition adjustment); not yet approved = what approval
+   * would stamp (line > product > company default).
+   */
   recognitionPolicy?: string | null
+  /** 573: the purchase's product ids, aligned with productNameList (product filter). */
+  productIds?: number[] | null
+  productNameList?: string[] | null
 }
 
 export interface GenericExpense {
@@ -1048,6 +1056,87 @@ export interface GenericPurchaseDetail extends GenericPurchase {
   taxAmount?: number
   genericCashAccountId?: number | null
   items: (GenericPurchaseItem & { lineTotal?: number })[]
+}
+
+/** 573: everything captured on one purchase -- spgenericpurchase_details. */
+export interface GenericPurchaseFullDetails {
+  genericPurchaseId: number
+  purchaseDate: string
+  invoiceNumber?: string | null
+  status: string
+  notes?: string | null
+  receiptUrl?: string | null
+  branchId?: number | null
+  supplier?: {
+    id: number; name?: string | null; type?: string | null; phone?: string | null; email?: string | null
+    location?: string | null; address?: string | null; paymentTermsDays?: number | null
+  } | null
+  subtotalAmount: number
+  discountAmount: number
+  taxAmount: number
+  totalAmount: number
+  amountPaid: number
+  balance: number
+  paymentStatus: string
+  paymentMethod?: string | null
+  cashAccount?: { id: number; name?: string | null; type?: string | null } | null
+  receivedBy?: { id: number; name?: string | null; role?: string | null } | null
+  createdBy?: string | null
+  createdAt: string
+  updatedAt?: string | null
+  approvedBy?: string | null
+  approvedAt?: string | null
+  cancelledBy?: string | null
+  cancelledAt?: string | null
+  cancellationReason?: string | null
+  expenseId?: number | null
+  correctsPurchaseId?: number | null
+  correctedByPurchaseId?: number | null
+  reversal?: {
+    id: number; number?: string | null; businessDate?: string | null; occurredAt?: string | null
+    reasonCode?: string | null; reason?: string | null; reversedBy?: string | null
+    refunded?: number | null; creditCreated?: number | null; stockRemoved?: boolean | null
+  } | null
+  lines: {
+    genericPurchaseItemId: number
+    genericProductId: number
+    productName?: string | null
+    sku?: string | null
+    baseUnit?: string | null
+    description?: string | null
+    quantity: number
+    purchaseUnit?: string | null
+    unitFactor?: number | null
+    baseQuantity?: number | null
+    unitCost: number
+    discountAmount: number
+    lineTotal: number
+    batchNumber?: string | null
+    expiryDate?: string | null
+    notes?: string | null
+    recognitionOverride?: string | null
+    recognitionPolicy?: string | null
+    /** "Adjustment" | "Stock layer" | "Purchase line" | "Product" | "Company default" */
+    recognitionSource?: string | null
+    originalPolicy?: string | null
+    deferredCost?: number | null
+    remainingQuantity?: number | null
+  }[]
+  payments: {
+    id: number; date: string; amount: number; method?: string | null; cashAccount?: string | null
+    status?: string | null; referenceNo?: string | null; sourceType?: string | null; notes?: string | null
+    reversedAt?: string | null
+  }[]
+  recognitionAdjustments: {
+    id: number; reference?: string | null; fromPolicy?: string | null; toPolicy?: string | null
+    approach?: string | null; effectiveDate?: string | null; amount?: number | null; status?: string | null
+    reason?: string | null; createdBy?: string | null; createdAt?: string | null
+    reversedAt?: string | null; reversalReason?: string | null
+  }[]
+}
+
+export async function getPurchaseFullDetails(id: number): Promise<GenericPurchaseFullDetails> {
+  return getJson<GenericPurchaseFullDetails>(`${farmBase()}/purchases/${id}/details`)
 }
 
 export async function getPurchase(id: number): Promise<GenericPurchaseDetail | null> {

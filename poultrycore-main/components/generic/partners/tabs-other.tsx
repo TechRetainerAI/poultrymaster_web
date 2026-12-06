@@ -63,7 +63,7 @@ export function PartnersTab({ partners, onChanged, openRegister, onRegisterOpene
             <TableRow>
               <TableHead>Code</TableHead><TableHead>Partner</TableHead><TableHead>Type</TableHead><TableHead>Role</TableHead><TableHead>Joined</TableHead>
               <TableHead className="text-right">Ownership</TableHead><TableHead className="text-right">Profit / loss share</TableHead>
-              <TableHead className="text-right text-emerald-700 bg-emerald-50">Account Balance</TableHead><TableHead>Status</TableHead><TableHead />
+              <TableHead className="text-right text-purple-700 bg-purple-50">Account Balance</TableHead><TableHead>Status</TableHead><TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -75,7 +75,7 @@ export function PartnersTab({ partners, onChanged, openRegister, onRegisterOpene
                 <TableCell>{p.kind}</TableCell><TableCell>{p.role ?? "—"}</TableCell><TableCell>{p.joinedDate?.slice(0, 10) ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(p.ownershipPct)}</TableCell>
                 <TableCell className="text-right tabular-nums">{pct(p.profitPct)} / {pct(p.lossPct)}</TableCell>
-                <TableCell className="text-right tabular-nums font-semibold text-emerald-700 bg-emerald-50/50">{p.balance == null ? "—" : fmt(p.balance)}</TableCell>
+                <TableCell className="text-right tabular-nums font-semibold text-purple-700 bg-purple-50/50">{p.balance == null ? "—" : fmt(p.balance)}</TableCell>
                 <TableCell><StatusBadge status={p.status} /></TableCell>
                 <TableCell className="text-right whitespace-nowrap">
                   {access.editPartners && <Button variant="ghost" size="sm" onClick={() => setEdit(p)}><Pencil className="h-4 w-4" /></Button>}

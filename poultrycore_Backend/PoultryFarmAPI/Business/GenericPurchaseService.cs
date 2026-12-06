@@ -213,6 +213,12 @@ namespace PoultryFarmAPIWeb.Business
             // 520
             CorrectsPurchaseId     = Optional(r, "CorrectsPurchaseId") is int cid ? cid : null,
             CorrectedByPurchaseId  = Optional(r, "CorrectedByPurchaseId") is int bid ? bid : null,
+            // 572
+            ProductNames           = Optional(r, "ProductNames") as string,
+            RecognitionPolicy      = Optional(r, "RecognitionPolicy") as string,
+            // 573: aligned arrays for the product filter
+            ProductIds             = Optional(r, "ProductIds") as int[],
+            ProductNameList        = Optional(r, "ProductNameList") as string[],
         };
 
         private static object? Optional(NpgsqlDataReader r, string name)
@@ -227,6 +233,14 @@ namespace PoultryFarmAPIWeb.Business
         // 500: reversal, same JSON shape as Water / Poultry so the shared
         // Reverse Purchase dialog serves Generic too.
         // ====================================================================
+        // 573: everything captured on one purchase (header, lines, payments,
+        // recognition adjustments, reversal) as one JSON document.
+        public async Task<string?> GetDetailsAsync(int id, string farmId)
+        {
+            var json = await ScalarJsonAsync("SELECT spgenericpurchase_details(p_farmid => @FarmId::text, p_purchaseid => @Id::int)::text", farmId, id);
+            return string.IsNullOrEmpty(json) || json == "null" ? null : json;
+        }
+
         public Task<string> GetReversalPreviewAsync(int id, string farmId)
             => ScalarJsonAsync("SELECT spgenericpurchase_reversalpreview(p_farmid => @FarmId::text, p_purchaseid => @Id::int)::text", farmId, id);
 

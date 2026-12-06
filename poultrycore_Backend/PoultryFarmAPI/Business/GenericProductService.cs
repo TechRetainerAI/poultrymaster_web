@@ -302,6 +302,7 @@ namespace PoultryFarmAPIWeb.Business
             UpdatedAt                = r.IsDBNull(r.GetOrdinal("UpdatedAt")) ? null : r.GetDateTime(r.GetOrdinal("UpdatedAt")),
             UpdatedBy                = r.IsDBNull(r.GetOrdinal("UpdatedBy")) ? null : r.GetString(r.GetOrdinal("UpdatedBy")),
             ImageUrl                 = r.IsDBNull(r.GetOrdinal("ImageUrl")) ? null : r.GetString(r.GetOrdinal("ImageUrl")),
+            RecognitionPolicy        = r.IsDBNull(r.GetOrdinal("RecognitionPolicy")) ? null : r.GetString(r.GetOrdinal("RecognitionPolicy")),
         };
 
         // ====================================================================

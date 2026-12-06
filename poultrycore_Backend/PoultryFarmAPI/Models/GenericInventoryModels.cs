@@ -156,6 +156,9 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>Product image URL or base64 data URL (migration 492).</summary>
         public string? ImageUrl { get; set; }
+
+        /// <summary>Cost recognition policy: EXPENSE_AT_PURCHASE or DEFERRED (migration 572).</summary>
+        public string? RecognitionPolicy { get; set; }
     }
 
     public class GenericProductLowStockRowModel

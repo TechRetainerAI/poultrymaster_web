@@ -34,10 +34,11 @@ import {
   Boxes, ExternalLink, ArrowLeft, Undo2, Eye, RotateCcw, Briefcase, ArrowRightLeft,
 } from "lucide-react"
 import {
-  ChangeCostRecognitionDialog, RecognitionAdjustmentHistoryDialog, useCostRecognitionAccess,
+  ChangeCostRecognitionDialog, RecognitionAdjustmentHistory, useCostRecognitionAccess,
 } from "@/components/generic/cost-recognition"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
+import { PurchaseDetailsDialog, RecognitionBadge } from "@/components/generic/purchase-details-dialog"
 import { getUserContext } from "@/lib/api/config"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -201,7 +202,7 @@ const PURPOSES: Record<ItemPurpose, { label: string; match: (p: GenericProduct) 
 }
 
 // URL-reflected tabs
-const TABS = ["items", "purchases", "adjustments"] as const
+const TABS = ["items", "purchases", "adjustments", "recognition"] as const
 type TabKey = (typeof TABS)[number]
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
@@ -235,9 +236,10 @@ function GenericInventoryPageInner() {
   const [unitFilter, setUnitFilter] = useState("all")
   const [stockFilter, setStockFilter] = useState<"all" | "low" | "out" | "inactive" | "in">("all")
   const [itemTypeFilter, setItemTypeFilter] = useState<"all" | ItemPurpose>("all")
-  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED">("all")
+  const [recognitionFilter, setRecognitionFilter] = useState<"all" | "EXPENSE_AT_PURCHASE" | "DEFERRED" | "default">("all")
   const [payFilter, setPayFilter] = useState<"all" | "unpaid" | "paid">("all")
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
+  const [purchaseProductFilter, setPurchaseProductFilter] = useState("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
 
   // ---- Sort ----
@@ -251,7 +253,8 @@ function GenericInventoryPageInner() {
   // 565: change an approved purchase's cost recognition without reversing it
   const recAccess = useCostRecognitionAccess()
   const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
-  const [recHistoryOpen, setRecHistoryOpen] = useState(false)
+  // Bumped when a recognition change is posted, so the Recognition tab reloads.
+  const [recReloadKey, setRecReloadKey] = useState(0)
   const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
   // Change the project of an approved purchase without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
@@ -365,7 +368,8 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "out") rows = rows.filter((p) => stockStatus(p) === "out")
     else if (stockFilter === "inactive") rows = rows.filter((p) => !p.isActive)
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
-    if (recognitionFilter !== "all") rows = rows.filter((p) => (p.recognitionPolicy ?? "EXPENSE_AT_PURCHASE") === recognitionFilter)
+    if (recognitionFilter === "default") rows = rows.filter((p) => !p.recognitionPolicy)
+    else if (recognitionFilter !== "all") rows = rows.filter((p) => p.recognitionPolicy === recognitionFilter)
     return rows
   }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
 
@@ -383,11 +387,20 @@ function GenericInventoryPageInner() {
     if (purchaseStatusFilter !== "all") rows = rows.filter((p) => p.status === purchaseStatusFilter)
     if (payFilter === "unpaid") rows = rows.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0)
     if (payFilter === "paid") rows = rows.filter((p) => (p.balance ?? 0) <= 0)
+    if (purchaseProductFilter !== "all") rows = rows.filter((p) => (p.productIds ?? []).includes(Number(purchaseProductFilter)))
     rows = rows.filter((p) => purchaseProjects.matches(p.genericPurchaseId, projectFilter))
     return rows
-  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter, purchaseProjects, projectFilter])
+  }, [purchases, search, dateFrom, dateTo, purchaseStatusFilter, payFilter, purchaseProductFilter, purchaseProjects, projectFilter])
 
   const unpaidCount = useMemo(() => purchases.filter((p) => p.status !== "Cancelled" && (p.balance ?? 0) > 0).length, [purchases])
+  // 573: products the purchases bought, by id (two products may share a name).
+  const purchaseProductOptions = useMemo(() => {
+    const byId = new Map<number, string>()
+    purchases.forEach((p) => (p.productIds ?? []).forEach((id, i) => {
+      if (!byId.has(id)) byId.set(id, p.productNameList?.[i] ?? `Product #${id}`)
+    }))
+    return Array.from(byId, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [purchases])
 
   // ---- Filtered adjustments ----
   const filteredAdjustments = useMemo(() => {
@@ -536,11 +549,6 @@ function GenericInventoryPageInner() {
                 <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setAdjOpen(true)}>
                   <ArrowUpCircle className="w-4 h-4 mr-1" /> Adjust Stock
                 </Button>
-                {recAccess.view && (
-                  <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => setRecHistoryOpen(true)}>
-                    <History className="w-4 h-4 mr-1" /> Recognition adjustments
-                  </Button>
-                )}
                 <Button variant="outline" className="flex-1 sm:flex-none" asChild>
                   <Link href="/generic-products"><Package className="w-4 h-4 mr-1" /> Manage Products</Link>
                 </Button>
@@ -585,6 +593,11 @@ function GenericInventoryPageInner() {
                     <History className="w-4 h-4" /> Adjustments
                     {adjustmentsLoaded && <span className={tabCountCls}>{adjustments.length.toLocaleString()}</span>}
                   </TabsTrigger>
+                  {recAccess.view && (
+                    <TabsTrigger value="recognition" className={cn("group", tabTriggerCls)}>
+                      <ArrowRightLeft className="w-4 h-4" /> Recognition adjustments
+                    </TabsTrigger>
+                  )}
                 </TabsList>
 
                 {/* ===== ITEMS TAB ===== */}
@@ -628,6 +641,7 @@ function GenericInventoryPageInner() {
                           <SelectItem value="all">All recognition</SelectItem>
                           <SelectItem value="EXPENSE_AT_PURCHASE">Expense at purchase</SelectItem>
                           <SelectItem value="DEFERRED">Deferred</SelectItem>
+                          <SelectItem value="default">Company default</SelectItem>
                         </SelectContent>
                       </Select>
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
@@ -663,8 +677,8 @@ function GenericInventoryPageInner() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
-                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
+                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "border-blue-200 text-blue-700 bg-blue-50" : "border-slate-200 text-slate-500"}>
+                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
@@ -690,7 +704,7 @@ function GenericInventoryPageInner() {
                             badge={<ItemStatus product={p} />}
                             fields={[
                               ["Category", p.categoryName ?? "Uncategorized"],
-                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense at purchase"],
+                              ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"],
                               ["Units", p.unitOfMeasure ?? "—"],
                               ["In stock", p.trackInventory ? `${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim() : "n/a"],
                               ["Min alert", p.trackInventory ? (p.minimumStockAlert ?? 0).toLocaleString() : "—"],
@@ -728,7 +742,16 @@ function GenericInventoryPageInner() {
                           </SelectContent>
                         </Select>
                       </>}
-                      extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />}
+                      extras={<>
+                        <Select value={purchaseProductFilter} onValueChange={setPurchaseProductFilter}>
+                          <SelectTrigger className="w-full sm:w-[180px]" aria-label="Product"><SelectValue placeholder="All products" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All products</SelectItem>
+                            {purchaseProductOptions.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <ProjectFilter value={projectFilter} onChange={setProjectFilter} showWhenDisabled />
+                      </>}
                     />
 
                     {/* Desktop table */}
@@ -761,13 +784,9 @@ function GenericInventoryPageInner() {
                               <div className="font-medium text-slate-900">{displaySupplier(p)}</div>
                             </TableCell>
                             {purchaseProjects.enabled && <ProjectCell labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />}
-                            <TableCell className="text-sm text-slate-700 max-w-[180px] truncate">{p.productNames ?? "—"}</TableCell>
+                            <TableCell className="text-sm text-slate-700 max-w-[180px] truncate" title={p.productNames ?? undefined}>{p.productNames ?? "—"}</TableCell>
                             <TableCell className="text-sm text-slate-600">{p.invoiceNumber ?? "—"}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : "border-slate-200 text-slate-600"}>
-                                {p.recognitionPolicy === "DEFERRED" ? "Deferred" : "Expense"}
-                              </Badge>
-                            </TableCell>
+                            <TableCell><RecognitionBadge policy={p.recognitionPolicy} /></TableCell>
                             <TableCell className="text-right font-medium whitespace-nowrap">{gh(p.totalAmount)}</TableCell>
                             <TableCell className="text-right whitespace-nowrap">{gh(p.amountPaid)}</TableCell>
                             <TableCell className={cn("text-right whitespace-nowrap", p.balance > 0 && "text-red-600 font-semibold")}>{gh(p.balance)}</TableCell>
@@ -842,7 +861,9 @@ function GenericInventoryPageInner() {
                             badge={<PurchaseStatusBadge status={p.status} reversed={!!p.purchaseReversalId} />}
                             fields={[
                               ["Date", fmtDateTime(p.purchaseDate, p)],
+                              ["Product", p.productNames ?? "—"],
                               ["Invoice", p.invoiceNumber ?? "—"],
+                              ["Cost Recognition", <RecognitionBadge key="rec" policy={p.recognitionPolicy} />],
                               ...(purchaseProjects.enabled ? [[PROJECT_COLUMN_TITLE, <ProjectLabels key="project" labels={purchaseProjects.labelsOf(p.genericPurchaseId)} />] as [string, React.ReactNode]] : []),
                               ["Total", gh(p.totalAmount)],
                               ["Paid", gh(p.amountPaid)],
@@ -896,6 +917,16 @@ function GenericInventoryPageInner() {
                 </TabsContent>
 
                 {/* ===== ADJUSTMENTS TAB ===== */}
+                {/* ===== RECOGNITION ADJUSTMENTS TAB (565: read-only history) ===== */}
+                {recAccess.view && (
+                  <TabsContent value="recognition">
+                    <Card><CardContent className="space-y-3 p-3 sm:p-4">
+                      <p className="text-xs text-slate-500">Changes of cost recognition on approved purchases. None of them moved cash, stock or supplier balances.</p>
+                      <RecognitionAdjustmentHistory reloadKey={recReloadKey} />
+                    </CardContent></Card>
+                  </TabsContent>
+                )}
+
                 <TabsContent value="adjustments">
                   <Card><CardContent className="space-y-3 p-3 sm:p-4">
                     <p className="text-xs text-slate-500">Manual stock adjustments — increases, decreases, and corrections.</p>
@@ -1052,9 +1083,8 @@ function GenericInventoryPageInner() {
       <ChangeCostRecognitionDialog
         purchaseId={recognitionFor?.genericPurchaseId ?? null}
         open={!!recognitionFor}
-        onOpenChange={(o) => { if (!o) setRecognitionFor(null) }}
+        onOpenChange={(o) => { if (!o) { setRecognitionFor(null); setRecReloadKey((k) => k + 1) } }}
       />
-      <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
       <ReversePurchaseDialog
         open={!!reverseTarget}
         module="generic"
@@ -1099,41 +1129,11 @@ function GenericInventoryPageInner() {
         onSubmit={(reason) => rejectTarget !== null && onRejectAdj(rejectTarget, reason)}
       />
 
-      {/* View purchase details popup */}
-      <Dialog open={!!viewPurchase} onOpenChange={(o) => { if (!o) setViewPurchase(null) }}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
-          {viewPurchase && (<>
-            <DialogHeader>
-              <DialogTitle>Purchase #{viewPurchase.genericPurchaseId}</DialogTitle>
-              <DialogDescription>{viewPurchase.invoiceNumber ?? "No invoice number"}</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-slate-500 text-xs">Date</span><p className="font-medium">{fmtDateTime(viewPurchase.purchaseDate, viewPurchase)}</p></div>
-                <div><span className="text-slate-500 text-xs">Status</span><p><PurchaseStatusBadge status={viewPurchase.status} reversed={!!viewPurchase.purchaseReversalId} /></p></div>
-                <div><span className="text-slate-500 text-xs">Supplier</span><p className="font-medium">{displaySupplier(viewPurchase)}</p></div>
-                <div><span className="text-slate-500 text-xs">Invoice</span><p className="font-medium">{viewPurchase.invoiceNumber ?? "—"}</p></div>
-                <div><span className="text-slate-500 text-xs">Total</span><p className="font-semibold text-base">{gh(viewPurchase.totalAmount)}</p></div>
-                <div><span className="text-slate-500 text-xs">Paid</span><p className="font-medium">{gh(viewPurchase.amountPaid)}</p></div>
-                <div><span className="text-slate-500 text-xs">Balance</span><p className={cn("font-medium", viewPurchase.balance > 0 ? "text-red-600" : "text-slate-500")}>{gh(viewPurchase.balance)}</p></div>
-                <div><span className="text-slate-500 text-xs">Payment</span><p className="font-medium"><PaymentStatusBadge status={viewPurchase.paymentStatus} /></p></div>
-                <div><span className="text-slate-500 text-xs">Payment Method</span><p className="font-medium">{viewPurchase.paymentMethod ?? "—"}</p></div>
-              </div>
-              {viewPurchase.notes && (<>
-                <hr />
-                <div className="text-sm"><span className="text-slate-500 text-xs">Notes</span><p className="text-slate-700 whitespace-pre-wrap">{viewPurchase.notes}</p></div>
-              </>)}
-              <hr />
-              <div className="space-y-1 text-xs text-slate-400">
-                <div>Created: {fmtDateTime(viewPurchase.createdAt, viewPurchase)}</div>
-                {viewPurchase.reversalNumber && <div>Reversed ({viewPurchase.reversalNumber})</div>}
-                {viewPurchase.correctedByPurchaseId && <div>Reposted as purchase #{viewPurchase.correctedByPurchaseId}</div>}
-                {viewPurchase.correctsPurchaseId && <div>Reposts reversed purchase #{viewPurchase.correctsPurchaseId}</div>}
-              </div>
-            </div>
-          </>)}
-        </DialogContent>
-      </Dialog>
+      {/* View purchase details popup (573: everything captured on the purchase) */}
+      <PurchaseDetailsDialog
+        purchaseId={viewPurchase?.genericPurchaseId ?? null}
+        projectLabels={viewPurchase && purchaseProjects.enabled ? purchaseProjects.labelsOf(viewPurchase.genericPurchaseId) : null}
+        onClose={() => setViewPurchase(null)} />
     </div>
   )
 }
