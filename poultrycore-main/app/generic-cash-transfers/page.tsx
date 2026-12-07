@@ -53,6 +53,7 @@ import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
 const STATUS_FILTERS = ["All", "Approved", "Draft", "Reversed", "Cancelled"] as const
 
 function statusClass(s: string) {
@@ -65,12 +66,12 @@ function statusClass(s: string) {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10)
+  return companyToday()
 }
 
 function monthStart() {
   const n = new Date()
-  return new Date(n.getFullYear(), n.getMonth(), 1).toISOString().slice(0, 10)
+  return companyMonthStart()
 }
 
 const EMPTY_FORM = {

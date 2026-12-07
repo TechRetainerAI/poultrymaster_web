@@ -51,6 +51,8 @@ import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 // The stored category codes, spelled the way the raw-materials page spells
 // them. Anything the server sends that is not in this map falls through as-is,
 // so a category added later shows its own name rather than a blank.
@@ -215,7 +217,7 @@ function GenericDeferredCostsInner() {
     const head = [
       "Purchase #", "Purchase Date", "Item", "Category", "Supplier",
       "Purchased Qty", "Unit", "Remaining Qty", "Original Cost", "Deferred Basis",
-      "Recognized Cost", "Remaining Deferred", "Recognition %", "Method", "Status",
+      "Recognized Cost", "Remaining Deferred", "Recognition %", "Method", "Status", "Currency",
     ]
     const lines = rows.map((p) => [
       p.lotId,
@@ -226,7 +228,7 @@ function GenericDeferredCostsInner() {
       p.purchasedQuantity, p.productionUnit ?? "",
       p.remainingQuantity, p.operationalCost, p.deferredTotalCost,
       p.recognizedCost, p.deferredRemainingCost, p.recognitionPercent,
-      p.recognitionMethodLabel ?? "", p.status ?? "",
+      p.recognitionMethodLabel ?? "", p.status ?? "", companyCurrency().code,
     ])
     const esc = (v: any) => {
       const s = String(v ?? "")
@@ -236,7 +238,7 @@ function GenericDeferredCostsInner() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }))
     const a = document.createElement("a")
     a.href = url
-    a.download = `deferred-inventory-costs-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `deferred-inventory-costs-${companyToday()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

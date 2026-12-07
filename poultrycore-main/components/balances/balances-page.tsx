@@ -54,7 +54,7 @@ export interface BalancesPageProps {
   module: BalanceModule
   side: BalanceSide
   /** Company type this page belongs to; other types are redirected away. */
-  companyType: "Poultry" | "Water" | "Generic" | "Restaurant" | "Hotel"
+  companyType: "Poultry" | "Water" | "Generic" | "Restaurant" | "Hotel" | "Livestock"
   /** Header icon colour. Optional; defaults to the colours this page has always used. */
   iconClassName?: string
   /** Loads the cash accounts offered in the payment dialog. */

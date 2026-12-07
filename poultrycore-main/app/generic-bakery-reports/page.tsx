@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { type BakeryDashboard, type BakeryReport, getBakeryDashboard, getBakeryReport } from "@/lib/api/generic-bakery"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 export default function BakeryReportsPage() { return <Suspense fallback={null}><Reports /></Suspense> }
 
 function Reports() {
@@ -17,8 +18,8 @@ function Reports() {
   const [loading, setLoading] = useState(true)
   const [dash, setDash] = useState<BakeryDashboard | null>(null)
   const [report, setReport] = useState<BakeryReport | null>(null)
-  const today = new Date().toISOString().slice(0, 10)
-  const thirtyAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+  const today = companyToday()
+  const thirtyAgo = companyDaysFromToday(-30)
   const [from, setFrom] = useState(thirtyAgo)
   const [to, setTo] = useState(today)
 

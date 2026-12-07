@@ -20,7 +20,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import {
   checkMovement, createAdjustment, createAgreement, createPartner, createPartnerLoan, recordMovement,
-  repayPartnerLoan, saveOpening, setPartnerStatus, updateAgreement, updatePartner,
+  repayPartnerLoan, saveOpening, setPartnerStatus, updateAgreement, updatePartner, setAgreementTerms, SETTLEMENT_PERIODS, type SettlementPeriod,
   type Agreement, type AgreementInput, type MovementCheck, type Partner, type PartnerMovement, type PartnerStatus,
 } from "@/lib/api/generic-partners"
 import { agreementProblems, parseRatio, unitsToPercents, type AgreementMethod } from "@/lib/generic/partner-math"
@@ -366,6 +366,8 @@ export function AgreementDialog({ open, onOpenChange, partners, agreement, scope
   const [notes, setNotes] = useState("")
   const [lines, setLines] = useState<LineDraft[]>([])
   const [saving, setSaving] = useState(false)
+  // 586: how profit and loss are netted before the percentages apply
+  const [period, setPeriod] = useState<SettlementPeriod>("CUMULATIVE")
 
   useEffect(() => {
     if (!open) return
@@ -373,7 +375,7 @@ export function AgreementDialog({ open, onOpenChange, partners, agreement, scope
     setSc(base?.scope ?? scope ?? "Company"); setPrj(base?.projectId ?? projectId ?? null)
     setMethod(base?.method ?? "Fixed"); setBasis(base?.contributionBasis ?? "NetCapital"); setCutoff(base?.basisCutoff ?? "")
     setFrom(agreement?.effectiveFrom ?? todayIso()); setTo(agreement?.effectiveTo ?? ""); setRatio("")
-    setDoc(base?.documentRef ?? ""); setNotes(base?.notes ?? "")
+    setDoc(base?.documentRef ?? ""); setNotes(base?.notes ?? ""); setPeriod(base?.settlementPeriod ?? "CUMULATIVE")
     const src = base?.lines ?? partners.filter((p) => p.status === "Active" && !p.projectOnly).map((p) => ({ partnerId: p.partnerId } as any))
     setLines(src.map((l: any) => ({ partnerId: l.partnerId, ownershipPct: l.ownershipPct != null ? String(l.ownershipPct) : "",
       profit: l.profitUnits != null ? String(l.profitUnits) : "", loss: l.lossUnits != null ? String(l.lossUnits) : "",
@@ -407,6 +409,10 @@ export function AgreementDialog({ open, onOpenChange, partners, agreement, scope
       let id = agreement?.agreementId
       if (id) await updateAgreement(id, data)
       else id = (await createAgreement(data)).agreementId
+      // the terms call replaces every term, so the reserve terms go back as they were
+      if (period !== (agreement?.settlementPeriod ?? "CUMULATIVE"))
+        await setAgreementTerms(id!, { settlementPeriod: period, reserveMode: agreement?.reserveMode ?? null,
+          reservePct: agreement?.reservePct ?? null, allowOffsets: agreement?.allowOffsets ?? null })
       toast({ title: "Agreement saved as a draft", description: "It takes effect only once approved." })
       onSaved(id!); onOpenChange(false)
     } catch (e) { toast({ title: "Could not save", description: errText(e), variant: "destructive" }) } finally { setSaving(false) }
@@ -440,6 +446,14 @@ export function AgreementDialog({ open, onOpenChange, partners, agreement, scope
           </Field>
           <Field label="Effective from *"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="Effective to" hint="Leave blank: until replaced."><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <div className="sm:col-span-3">
+            <Field label="Profit and loss are netted over" hint="Each scope's revenue, expenses, profits and losses are netted over this period first; only the net result is split by the percentages. A reporting filter never changes this.">
+              <Select value={period} onValueChange={(v) => setPeriod(v as SettlementPeriod)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{SETTLEMENT_PERIODS.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
+          </div>
           {method === "Contribution" && (
             <>
               <div className="sm:col-span-2">

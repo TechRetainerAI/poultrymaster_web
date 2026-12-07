@@ -44,7 +44,8 @@ import {
 } from "@/lib/api/generic-subscriptions"
 import { templateLabels } from "@/lib/generic/template-labels"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 
 export default function GenericBillingRunsPage() {
   const router = useRouter()

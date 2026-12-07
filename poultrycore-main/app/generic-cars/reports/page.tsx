@@ -19,8 +19,9 @@ import { Section } from "@/components/generic/cars/vehicle-fields"
 import { getCarReport, getCarSetup, type CarReport } from "@/lib/api/generic-cars"
 import { ACQUISITIONS, CONDITIONS, carTitle, instalmentState, labelOf } from "@/lib/generic/cars"
 
-const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10) }
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
+const monthStart = () => { const d = new Date(); return companyMonthStart() }
+const today = () => companyToday()
 
 export default function CarReportsPage() {
   const { toast } = useToast()

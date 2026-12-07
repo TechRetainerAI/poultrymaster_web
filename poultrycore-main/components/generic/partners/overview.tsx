@@ -17,6 +17,7 @@ import { useFmt, useFmtShort } from "@/lib/currency"
 import type { Dashboard, Partner } from "@/lib/api/generic-partners"
 import { BALANCE_NOT_CASH, GLOSSARY } from "@/lib/generic/partner-math"
 import { Hint, Kpi } from "./shared"
+import { ScopeSummaryCard } from "./scope-summary"
 
 /** Reference categorical palette (dataviz palette.md), fixed order — never cycled. */
 const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -25,7 +26,7 @@ export const partnerColor = (index: number) => SERIES[index] ?? OTHER
 
 const pct = (v?: number | null) => (v == null ? "—" : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`)
 
-export function OverviewTab({ dash, partners, onOpenPartner }: { dash: Dashboard | null; partners: Partner[]; onOpenPartner: (id: number) => void }) {
+export function OverviewTab({ dash, partners, onOpenPartner, formal, onOpenScope }: { dash: Dashboard | null; partners: Partner[]; onOpenPartner: (id: number) => void; formal?: boolean; scope?: string; onOpenScope?: (scope: string) => void }) {
   const fmt = useFmt()
   const fmtShort = useFmtShort()
   const k = dash?.kpis
@@ -54,19 +55,21 @@ export function OverviewTab({ dash, partners, onOpenPartner }: { dash: Dashboard
         <Kpi label="Capital contributed" value={fmt(k?.capitalContributed ?? 0)} hint={GLOSSARY.capitalContributed} />
         <Kpi label="Capital withdrawn" value={fmt(k?.capitalWithdrawn ?? 0)} hint="Capital taken back out, including settlements to leaving partners." />
         <Kpi label="Net capital" value={fmt(k?.netCapital ?? 0)} hint={GLOSSARY.netCapital} />
-        <Kpi label="Profit allocated" value={fmt(k?.profitAllocated ?? 0)} hint={GLOSSARY.profitAllocated} tone="good" />
-        <Kpi label="Losses allocated" value={fmt(k?.lossAllocated ?? 0)} hint={GLOSSARY.lossAllocated} tone={(k?.lossAllocated ?? 0) > 0 ? "bad" : undefined} />
+        <Kpi label={formal ? "Profit allocated" : "Calculated profit share"} value={fmt(k?.profitAllocated ?? 0)} hint={formal ? GLOSSARY.profitAllocated : "Net profit share of every scope that made a profit, by its agreement. Calculated from the P&L; moves no money."} tone="good" />
+        <Kpi label={formal ? "Losses allocated" : "Calculated loss share"} value={fmt(k?.lossAllocated ?? 0)} hint={formal ? GLOSSARY.lossAllocated : "Net loss share of every scope that made a loss. Calculated from the P&L; moves no money."} tone={(k?.lossAllocated ?? 0) > 0 ? "bad" : undefined} />
         <Kpi label="Profit distributed" value={fmt(k?.profitDistributed ?? 0)} hint={GLOSSARY.profitDistributed} />
         <Kpi label="Undistributed profit" value={fmt(k?.undistributedProfit ?? 0)} hint={GLOSSARY.undistributedProfit} />
         <Kpi label="Partner account balances" value={fmt(k?.accountBalances ?? 0)} hint={GLOSSARY.balance} />
         <Kpi label="Loans owed to partners" value={fmt(k?.loansFromPartners ?? 0)} hint={GLOSSARY.loans} />
         <Kpi label="Loans owed by partners" value={fmt(k?.loansToPartners ?? 0)} hint={GLOSSARY.loans} />
-        <Kpi label="Pending allocations" value={String(k?.pendingAllocations ?? 0)} sub={k?.pendingAllocations ? fmt(k.pendingAllocationAmount) : undefined} tone={k?.pendingAllocations ? "warn" : "muted"} hint="Calculated but not approved. They are not in any balance yet." />
+        {formal && <Kpi label="Pending allocations" value={String(k?.pendingAllocations ?? 0)} sub={k?.pendingAllocations ? fmt(k.pendingAllocationAmount) : undefined} tone={k?.pendingAllocations ? "warn" : "muted"} hint="Calculated but not approved. They are not in any balance yet." />}
         <Kpi label="Approved, awaiting payment" value={fmt(k?.approvedUnpaid ?? 0)} hint={GLOSSARY.approvedUnpaid} tone={(k?.approvedUnpaid ?? 0) > 0 ? "warn" : "muted"} />
         <Kpi label="Retained profit" value={fmt(k?.retainedAvailable ?? 0)} hint={GLOSSARY.retained} />
         <Kpi label="Cash in all accounts" value={fmt(dash?.liquidity.cash ?? 0)} hint="Actual money in the company's cash accounts today — not the same as profit or partner balances." />
-        <Kpi label="Allocations needing a correction" value={String(k?.driftCount ?? 0)} tone={k?.driftCount ? "warn" : "muted"} hint="Approved allocations whose figures changed afterwards (a corrected sale, a reversed expense...). See Profit Allocations." />
+        {formal && <Kpi label="Allocations needing a correction" value={String(k?.driftCount ?? 0)} tone={k?.driftCount ? "warn" : "muted"} hint="Approved allocations whose figures changed afterwards (a corrected sale, a reversed expense...). See Profit Allocations." />}
       </div>
+
+      <ScopeSummaryCard onOpenScope={onOpenScope} refreshKey={dash} />
 
       {cashShort && (
         <div className="flex gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">

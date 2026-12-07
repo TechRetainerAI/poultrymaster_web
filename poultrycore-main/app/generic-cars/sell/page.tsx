@@ -35,6 +35,7 @@ import {
 } from "@/lib/generic/cars"
 import { cn } from "@/lib/utils"
 
+import { addMonthsIso, companyToday } from "@/lib/regional/business-time"
 const n = (s: string) => Number(s) || 0
 
 export default function SellCarPage() {
@@ -74,13 +75,13 @@ function SellCar() {
   const [chequeNo, setChequeNo] = useState("")
   const [chequeBank, setChequeBank] = useState("")
   const [count, setCount] = useState("6")
-  const [firstDue, setFirstDue] = useState(() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 10) })
+  const [firstDue, setFirstDue] = useState(() => addMonthsIso(companyToday(), 1))
   const [bank, setBank] = useState({ name: "", ref: "", amount: "" })
   // agent and the rest
   const [agent, setAgent] = useState({ name: "", phone: "", type: "Percent" as "Flat" | "Percent", rate: "" })
   const [regBy, setRegBy] = useState<"Dealer" | "Buyer">("Dealer")
   const [notes, setNotes] = useState("")
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(companyToday())
   const [search, setSearch] = useState("")
 
   // 554: the dealership's usual terms are the starting values (each sale can change them).

@@ -24,6 +24,7 @@ import {
   getTradeIns, createTradeIn, updateTradeIn, deleteTradeIn,
 } from "@/lib/api/generic-electronics"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function TradeInsPage() {
   return <Suspense fallback={null}><TradeIns /></Suspense>
 }
@@ -109,7 +110,7 @@ function TradeIns() {
         ...form,
         offeredprice: parseFloat(form.offeredprice) || 0,
         resaleprice: parseFloat(form.resaleprice) || 0,
-        solddate: form.status === "Sold" ? new Date().toISOString().slice(0, 10) : null,
+        solddate: form.status === "Sold" ? companyToday() : null,
       }
       if (editing) {
         await updateTradeIn(editing.genericelectronicstradeinid, data)

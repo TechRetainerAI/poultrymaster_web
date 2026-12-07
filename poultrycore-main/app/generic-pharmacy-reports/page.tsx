@@ -23,14 +23,15 @@ import { ClassBadge, ExpiryBadge } from "@/components/generic/pharmacy/badges"
 import { getMedicines, getPharmacyReport, getPharmacySettings, type Medicine, type PharmacyReportRow } from "@/lib/api/generic-pharmacy"
 import { describeQty, sellUnits } from "@/lib/generic/pharmacy"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 type View = "sales" | "slow" | "expiry" | "controlled"
-const iso = (d: Date) => d.toISOString().slice(0, 10)
 
 export default function PharmacyReportsPage() {
   const { toast } = useToast()
   const fmt = useFmt()
-  const [from, setFrom] = useState(() => iso(new Date(Date.now() - 30 * 86_400_000)))
-  const [to, setTo] = useState(() => iso(new Date()))
+  const [from, setFrom] = useState(() => companyDaysFromToday(-30))
+  const [to, setTo] = useState(() => companyToday())
   const [days, setDays] = useState(90)
   const [rows, setRows] = useState<PharmacyReportRow[]>([])
   const [meds, setMeds] = useState<Medicine[]>([])
@@ -66,10 +67,10 @@ export default function PharmacyReportsPage() {
   const sum = (k: keyof PharmacyReportRow) => shown.reduce((s, r) => s + (Number(r[k]) || 0), 0)
 
   const exportCsv = () => {
-    const head = ["Medicine", "Generic name", "Class", "Base unit", "Qty sold", "Revenue", "Cost", "Profit", "Last sold", "In stock", "Stock value", "Expired qty", `Expiring in ${days} days`, "Nearest expiry"]
+    const head = ["Medicine", "Generic name", "Class", "Base unit", "Qty sold", "Revenue", "Cost", "Profit", "Last sold", "In stock", "Stock value", "Expired qty", `Expiring in ${days} days`, "Nearest expiry", "Currency"]
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
     const lines = shown.map((r) => [r.productName, r.genericName, r.medicineClass, r.baseUnit, r.qtySold, r.revenue, r.cost, r.profit,
-      r.lastSoldAt ? String(r.lastSoldAt).slice(0, 10) : "", r.currentStock, r.stockValue, r.expiredQty, r.expiringQty, r.nearestExpiry ?? ""].map(esc).join(","))
+      r.lastSoldAt ? String(r.lastSoldAt).slice(0, 10) : "", r.currentStock, r.stockValue, r.expiredQty, r.expiringQty, r.nearestExpiry ?? "", companyCurrency().code].map(esc).join(","))
     const blob = new Blob([[head.map(esc).join(","), ...lines].join("\n")], { type: "text/csv" })
     const a = document.createElement("a")
     a.href = URL.createObjectURL(blob)

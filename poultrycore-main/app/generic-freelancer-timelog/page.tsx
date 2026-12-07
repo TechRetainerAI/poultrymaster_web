@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { type FreelancerTimeLog, type FreelancerProject, getTimelogs, createTimelog, deleteTimelog, getProjects } from "@/lib/api/generic-freelancer"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 
 function Content() {
@@ -23,7 +24,7 @@ function Content() {
 
   const load = useCallback(async () => { setLoading(true); try { const [t, p] = await Promise.all([getTimelogs(), getProjects()]); setData(t); setProjects(p) } catch (e:any) { toast({ title:"Could not load", description:e?.message, variant:"destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
-  const openNew = () => { setForm({ projectid:"", logdate:new Date().toISOString().slice(0,10), hours:"0", hourlyrate:"0", description:"", billable:true }); setDialogOpen(true) }
+  const openNew = () => { setForm({ projectid:"", logdate:companyToday(), hours:"0", hourlyrate:"0", description:"", billable:true }); setDialogOpen(true) }
   const save = async () => { if (!form.projectid) { toast({ title:"Pick a project", variant:"destructive" }); return }; setSaving(true); try { await createTimelog({ projectid:parseInt(form.projectid), logdate:form.logdate, hours:parseFloat(form.hours)||0, hourlyrate:parseFloat(form.hourlyrate)||0, description:form.description||null, billable:form.billable } as any); toast({ title:"Logged" }); setDialogOpen(false); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } finally { setSaving(false) } }
   const handleDelete = async (t:FreelancerTimeLog) => { if (!confirm("Delete?")) return; try { await deleteTimelog(t.id); toast({ title:"Deleted" }); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } }
   const filtered = filterProject === "all" ? data : data.filter((t) => String(t.projectid) === filterProject)

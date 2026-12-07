@@ -20,6 +20,7 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
 import { compareProjects, reconcileProjects, PROJECT_STATUSES, type ProjectSummary, type ReconcileResult } from "@/lib/api/generic-projects"
 
+import { companyCurrency } from "@/lib/currency"
 type Col = { key: keyof ProjectSummary; label: string; money?: boolean; pct?: boolean }
 const COLS: Col[] = [
   { key: "awardValue", label: "Contract value", money: true },
@@ -78,8 +79,8 @@ export default function CompareProjectsPage() {
   }
 
   const exportCsv = () => {
-    const head = ["Number", "Name", "Status", ...COLS.map((c) => c.label), "Warnings"]
-    const lines = shown.map((r) => [r.projectNumber, r.name, r.status, ...COLS.map((c) => (r[c.key] ?? "") as any), (r.warnings ?? []).join("; ")])
+    const head = ["Number", "Name", "Status", ...COLS.map((c) => c.label), "Warnings", "Currency"]
+    const lines = shown.map((r) => [r.projectNumber, r.name, r.status, ...COLS.map((c) => (r[c.key] ?? "") as any), (r.warnings ?? []).join("; "), companyCurrency().code])
     const csv = [head, ...lines].map((l) => l.map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(",")).join("\n")
     const a = document.createElement("a")
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }))

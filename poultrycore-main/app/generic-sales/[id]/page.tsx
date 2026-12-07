@@ -35,8 +35,11 @@ import {
   type InvoiceSaleLookup, type InvoiceDocumentDetail,
 } from "@/lib/api/generic-invoice-documents"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 /** Extract walk-in customer name stored in notes as "Customer: Name". */
@@ -330,7 +333,7 @@ export default function GenericSaleDetailPage() {
                       `Please find your invoice details below:\n\n` +
                       `Invoice: #${sale.genericSaleId}\n` +
                       `Receipt: ${sale.receiptNumber ?? "—"}\n` +
-                      `Date: ${new Date(sale.saleDate).toLocaleDateString()}\n` +
+                      `Date: ${fmtBusinessDate(sale.saleDate)}\n` +
                       `Total: ${fmt(sale.totalAmount)}\n` +
                       `Paid: ${fmt(sale.amountPaid)}\n` +
                       `Balance: ${fmt(sale.balance)}\n\n` +

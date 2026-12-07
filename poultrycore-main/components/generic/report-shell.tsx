@@ -24,6 +24,10 @@ import { rangeToPeriod } from "@/lib/date-ranges"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 
+import { companyMonthStart, companyMonthStartOffset, companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { companyCurrency } from "@/lib/currency"
 export interface DateRange {
   fromDate: string
   toDate: string
@@ -33,8 +37,8 @@ export interface DateRange {
 export function currentMonthRange(): DateRange {
   const now = new Date()
   return {
-    fromDate: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
-    toDate: now.toISOString().slice(0, 10),
+    fromDate: companyMonthStart(),
+    toDate: companyToday(now),
   }
 }
 
@@ -46,8 +50,8 @@ export function currentMonthRange(): DateRange {
 export function trailingMonthsRange(months = 12): DateRange {
   const now = new Date()
   return {
-    fromDate: new Date(now.getFullYear(), now.getMonth() - (months - 1), 1).toISOString().slice(0, 10),
-    toDate: now.toISOString().slice(0, 10),
+    fromDate: companyMonthStartOffset(months - 1),
+    toDate: companyToday(now),
   }
 }
 
@@ -106,7 +110,7 @@ export function GenericReportShell({
               {description && <p className="text-sm text-slate-500 mt-1">{description}</p>}
               <div className="flex flex-wrap gap-x-8 gap-y-1 mt-3 text-sm text-slate-600">
                 <div><span className="text-slate-400">Period:</span> {range.fromDate} → {range.toDate}</div>
-                <div><span className="text-slate-400">Currency:</span> GHS (GHC)</div>
+                <div><span className="text-slate-400">Currency:</span> {companyCurrency().code} ({companyCurrency().symbol})</div>
               </div>
 
               <div className="flex flex-wrap items-end gap-3 mt-4 pt-4 border-t border-slate-100">
@@ -240,18 +244,16 @@ export function ReportTable<T>({
 
 /** Shared formatters. Every report shows money and months the same way. */
 export function fmtMoney(n: number) {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency", currency: "GHS", maximumFractionDigits: 2,
-  }).format(n)
+  return formatCompanyMoney(n)
 }
 
 export function fmtMonth(d: string) {
-  return new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" })
+  return fmtBusinessDate(d, { month: "short", year: "numeric" })
 }
 
 export function fmtDate(d?: string | null) {
   if (!d) return "—"
-  return new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  return fmtBusinessDate(d, { day: "numeric", month: "short", year: "numeric" })
 }
 
 export function fmtPct(n: number) {

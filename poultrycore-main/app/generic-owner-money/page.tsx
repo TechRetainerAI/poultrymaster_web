@@ -56,11 +56,12 @@ import { linkOwnerEntries, listPartners, recordMovement, type Partner, type Part
 import { PartnerSelect, suggestWithdrawalType, usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import { KIND_LABELS } from "@/lib/generic/partner-math"
 
+import { companyToday } from "@/lib/regional/business-time"
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
 const TYPE_FILTERS = ["All", "Contribution", "Draw"] as const
 const STATUS_FILTERS = ["All", "Posted", "Draft", "Reversed", "Cancelled"] as const
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 type CashAccount = { genericCashAccountId: number; accountName: string; isActive: boolean; currentBalance?: number; allowNegativeBalance?: boolean }
 

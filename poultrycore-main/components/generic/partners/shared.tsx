@@ -24,6 +24,8 @@ import { downloadCsv } from "@/lib/utils/download-csv"
 import { filterFromScope, scopeFromFilter, KIND_LABELS } from "@/lib/generic/partner-math"
 import { checkMovement, getImpact, type Impact, type Partner, type PartnerMovement } from "@/lib/api/generic-partners"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 // ---------------------------------------------------------------- module + access
 
 /**
@@ -279,7 +281,7 @@ export function ExportButtons({ pdf, check, disabled, canExport = true }: {
       if (what === "pdf") await exportTableToPdf(pdf)
       else {
         const rows = (pdf.rows as any[]).map((row) => Array.isArray(row) ? row : pdf.columns.map((c) => (c.key ? row[c.key] : "")))
-        downloadCsv((pdf.filename ?? pdf.title).toLowerCase().replace(/[^a-z0-9]+/g, "-"), pdf.columns.map((c) => c.header), rows)
+        downloadCsv((pdf.filename ?? pdf.title).toLowerCase().replace(/[^a-z0-9]+/g, "-"), [...pdf.columns.map((c) => c.header), "Currency"], rows.map((r) => [...r, companyCurrency().code]))
       }
     } catch (e: any) {
       toast({ title: "Could not export", description: e?.message ?? String(e), variant: "destructive" })
@@ -300,7 +302,7 @@ export function ExportButtons({ pdf, check, disabled, canExport = true }: {
 }
 
 /** Today / start of year as yyyy-mm-dd. */
-export const todayIso = () => new Date().toISOString().slice(0, 10)
+export const todayIso = () => companyToday()
 export const yearStartIso = () => `${new Date().getFullYear()}-01-01`
 
 export function useRequestKey(deps: unknown[]) {

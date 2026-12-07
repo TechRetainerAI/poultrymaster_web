@@ -123,6 +123,21 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _svc.GetDocumentEffectsAsync(farmId, referenceType, referenceId));
         }
 
+        // 574: "Require approval for manual inventory adjustments" (default off).
+        // IAM: generic.inventory-costing (GET view, PUT edit), like the other settings.
+        public class AdjustmentApprovalRequest { public bool RequireApproval { get; set; } }
+
+        [HttpGet("adjustment-approval")]
+        public async Task<IActionResult> GetAdjustmentApproval([FromQuery] string farmId, [FromServices] IGenericStockMovementService moves)
+            => string.IsNullOrWhiteSpace(farmId) ? BadRequest("Company ID is required.")
+               : Content(await moves.GetSettingsAsync(farmId), "application/json");
+
+        [HttpPut("adjustment-approval")]
+        public async Task<IActionResult> SaveAdjustmentApproval([FromQuery] string farmId, [FromBody] AdjustmentApprovalRequest req,
+                                                                [FromServices] IGenericStockMovementService moves)
+            => string.IsNullOrWhiteSpace(farmId) ? BadRequest("Company ID is required.")
+               : Content(await moves.SaveSettingsAsync(farmId, req.RequireApproval, Caller), "application/json");
+
         // 565: deferred inventory cost movement for a period (opening .. closing).
         [HttpGet("deferred-reconciliation")]
         public async Task<IActionResult> GetDeferredReconciliation([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)

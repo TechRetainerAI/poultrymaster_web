@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { type ExpiryBatch, getExpiryBatches, createExpiryBatch, updateExpiryBatch, deleteExpiryBatch } from "@/lib/api/generic-grocery"
 import { getProducts, type GenericProduct } from "@/lib/api/generic"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function ExpiryPage() { return <Suspense fallback={null}><Expiry /></Suspense> }
 
 const STATUS_COLORS: Record<string, string> = { Active: "bg-green-100 text-green-800", NearExpiry: "bg-orange-100 text-orange-800", Expired: "bg-red-100 text-red-800", WrittenOff: "bg-slate-100 text-slate-800" }
@@ -46,7 +47,7 @@ function Expiry() {
 
   const openNew = () => {
     setEditing(null)
-    setForm({ genericproductid: "", productname: "", batchnumber: "", expirydate: "", quantity: "0", costprice: "0", receiveddate: new Date().toISOString().slice(0, 10), notes: "" })
+    setForm({ genericproductid: "", productname: "", batchnumber: "", expirydate: "", quantity: "0", costprice: "0", receiveddate: companyToday(), notes: "" })
     setDialogOpen(true)
   }
   const openEdit = (b: ExpiryBatch) => {
@@ -69,8 +70,8 @@ function Expiry() {
     if (!form.expirydate) { toast({ title: "Expiry date required", variant: "destructive" }); return }
     setSaving(true)
     try {
-      const data = {
-        genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : null,
+      const data: Partial<ExpiryBatch> = {
+        genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : undefined,
         productname: form.productname || null,
         batchnumber: form.batchnumber || null,
         expirydate: form.expirydate,

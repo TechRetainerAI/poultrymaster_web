@@ -127,7 +127,7 @@ BEGIN
     v_c := pg_temp.mk_purchase(v_farm, v_sup, v_acct, v_p, 5, 10, 50);
     v_pre := spgenericpurchase_reversalpreview(v_farm, v_b);
     IF NOT pg_temp.has_blocker(v_pre, 'StockUsed') THEN RAISE EXCEPTION 'FAIL 500.4: B used but not blocked: %', v_pre->'blockers'; END IF;
-    PERFORM pg_temp.must_fail(format($q$SELECT spgenericpurchase_reverse(%L, %s, 'Wrong quantity', NULL)$q$, v_farm, v_b), 'sold or used', '500.4 reverse a used purchase');
+    PERFORM pg_temp.must_fail(format($q$SELECT spgenericpurchase_reverse(%L, %s, 'Wrong quantity', NULL)$q$, v_farm, v_b), 'used internally', '500.4 reverse a used purchase');  -- 574: names what used it
     v_pre := spgenericpurchase_reversalpreview(v_farm, v_c);
     IF jsonb_array_length(v_pre->'blockers') <> 0 THEN RAISE EXCEPTION 'FAIL 500.4: C blocked: %', v_pre->'blockers'; END IF;
     SELECT currentbalance INTO v_cash0 FROM genericcashaccounts WHERE genericcashaccountid = v_acct;

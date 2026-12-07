@@ -368,7 +368,7 @@ export interface LivestockItem {
   hasMovements: boolean
 }
 
-export type StockMovementType = "Opening" | "StockIn" | "Purchase" | "Usage" | "Adjustment" | "Produced" | "Loss" | "Collected"
+export type StockMovementType = "Opening" | "StockIn" | "Purchase" | "Usage" | "Adjustment" | "Produced" | "Loss" | "Collected" | "InternalUse"
 
 export interface StockMovement {
   movementId: number
@@ -1152,10 +1152,15 @@ export interface Sale {
   cost: number
   status: "Unpaid" | "PartPaid" | "Paid" | "Reversed"
   overdue: boolean
+  /** 591: head / quantity across the lines, and the method of the latest payment. */
+  quantity: number
+  paymentMethod: string | null
   lines: SaleLine[]
-  payments: { paymentId: number; date: string; amount: number; accountName: string; isUpfront: boolean; reversedAt: string | null }[]
+  payments: { paymentId: number; paymentNumber: string | null; date: string; amount: number; accountName: string; method: string | null; isUpfront: boolean; reversedAt: string | null }[]
   createdBy: string | null
+  createdAt: string | null
   reversedAt: string | null
+  reversedBy: string | null
   reverseReason: string | null
 }
 export type SaleLineInput =
@@ -1172,6 +1177,10 @@ export interface SaleInput {
   lines: SaleLineInput[]
   amountReceived: number
   accountId: number | null
+  /** 591: how the money taken with the sale was paid (Cash, Mobile Money, ...). */
+  paymentMethod?: string | null
+  /** 592: the customer's credit to set against this sale. */
+  creditToUse?: number | null
 }
 export interface SaleOptions {
   groups: { groupId: number; name: string; speciesName: string; head: number; untagged: number; meatWithdrawalUntil: string | null }[]
@@ -1185,8 +1194,38 @@ export const listSales = (f: { customerId?: number; status?: "Unpaid"; from?: st
 }
 export const getSale = (id: number) => call<Sale>("GET", `/Livestock/sales/${id}?${q()}`)
 export const getSaleOptions = () => call<SaleOptions>("GET", `/Livestock/sales/options?${q()}`)
-export const createSale = (input: SaleInput) => call<{ saleId: number }>("POST", "/Livestock/sales", withFarm(input))
-export const reverseSale = (id: number, reason: string) => call<void>("POST", `/Livestock/sales/${id}/reversal`, withFarm({ reason }))
+/** Records a sale, or (593) when the caller's sales need approval, sends it: then pendingSaleId comes back instead. */
+export const createSale = (input: SaleInput) => call<{ saleId?: number; pendingSaleId?: number }>("POST", "/Livestock/sales", withFarm(input))
+/** 593: change a sale that is still waiting for approval. */
+export const updatePendingSale = (pendingSaleId: number, input: SaleInput) =>
+  call<{ pendingSaleId: number }>("PUT", `/Livestock/sales/pending/${pendingSaleId}`, withFarm(input))
+/**
+ * 592: reverse a sale. paymentHandling says what happens to money already paid:
+ * KeepAsCredit (it stays with the customer as credit) or ReversePayment (it is
+ * paid back out). Returns what was kept and what was paid back.
+ */
+export const reverseSale = (id: number, reason: string, paymentHandling: SalePaymentHandling = "ReversePayment") =>
+  call<{ creditKept: number; paidBack: number }>("POST", `/Livestock/sales/${id}/reversal`, withFarm({ reason, paymentHandling }))
+export type SalePaymentHandling = "KeepAsCredit" | "ReversePayment"
+export interface SaleReversalPreview {
+  saleId: number
+  reference: string | null
+  total: number
+  customerId: number | null
+  customerName: string | null
+  isReversed: boolean
+  paid: number
+  canKeepAsCredit: boolean
+  payments: {
+    paymentId: number; paymentNumber: string | null; date: string; amount: number; kind: string; fromCredit: boolean
+    accountName: string | null; method: string | null; isUpfront: boolean
+    /** What ReversePayment does with it: reverse the whole payment, refund it, or return it to credit. */
+    onReverse: "ReverseWhole" | "Refund" | "BackToCredit"
+  }[]
+}
+export const getSaleReversalPreview = (id: number) => call<SaleReversalPreview>("GET", `/Livestock/sales/${id}/reversal-preview?${q()}`)
+/** 591: change the note on a sale. */
+export const setSaleNote = (id: number, notes: string) => call<void>("PUT", `/Livestock/sales/${id}/note`, withFarm({ notes }))
 
 export interface CustomerPayment {
   paymentId: number
@@ -1252,8 +1291,28 @@ export interface Expense {
   createdBy: string | null
   reversedAt: string | null
   reverseReason: string | null
+  /** 595 (typed-in rows): how it was paid, a receipt photo, the supplier and account. */
+  paymentMethod?: string | null
+  hasReceipt?: boolean
+  supplierId?: number | null
+  accountId?: number | null
+  paidTo?: string | null
+  updatedAt?: string | null
 }
-export interface ExpenseInput { date: string; category: ExpenseCategory; description: string | null; amount: number; groupId: number | null; accountId: number; paidTo: string | null; reference: string | null }
+export interface ExpenseInput {
+  date: string; category: ExpenseCategory; description: string | null; amount: number; groupId: number | null
+  accountId: number; paidTo: string | null; reference: string | null
+  /** 595 */
+  paymentMethod?: string | null
+  /** A data URL; "" removes the photo on edit, absent keeps it. */
+  receiptImage?: string | null
+  supplierId?: number | null
+}
+/** 595: an expense not fully paid now -- a bill on credit from a supplier. */
+export interface ExpenseBillInput {
+  date: string; category: ExpenseCategory; description: string | null; amount: number; groupId: number | null
+  supplierId: number; amountPaid: number; accountId: number | null; dueDate: string | null; notes: string | null
+}
 export const listExpenses = (f: { from?: string; to?: string; category?: string; costKind?: ExpenseCostKind; groupId?: number } = {}) => {
   const p = new URLSearchParams({ farmId: farmId() })
   for (const [k, v] of Object.entries(f)) if (v != null && v !== "") p.set(k, String(v))
@@ -1261,6 +1320,10 @@ export const listExpenses = (f: { from?: string; to?: string; category?: string;
 }
 export const createExpense = (input: ExpenseInput) => call<{ expenseId: number }>("POST", "/Livestock/expenses", withFarm(input))
 export const reverseExpense = (id: number, reason: string) => call<void>("POST", `/Livestock/expenses/${id}/reversal`, withFarm({ reason }))
+/** 595: edit a typed-in expense; its cash moves with it. */
+export const updateExpense = (id: number, input: ExpenseInput) => call<void>("PUT", `/Livestock/expenses/${id}`, withFarm(input))
+export const createExpenseBill = (input: ExpenseBillInput) => call<{ purchaseId: number }>("POST", "/Livestock/expenses/bill", withFarm(input))
+export const getExpenseReceipt = (id: number) => call<{ expenseId: number; receiptImage: string | null }>("GET", `/Livestock/expenses/${id}/receipt?${q()}`)
 
 // ===========================================================================
 // 463: transfers, reconciliation, staff & payroll, staff advances, owner
@@ -1268,19 +1331,66 @@ export const reverseExpense = (id: number, reason: string) => call<void>("POST",
 // ===========================================================================
 
 export interface CashTransfer {
-  transferId: number; date: string; fromAccountId: number; fromName: string; toAccountId: number; toName: string
-  amount: number; fee: number; notes: string | null; createdBy: string | null; reversedAt: string | null; reverseReason: string | null
+  transferId: number; transferNumber: string | null; date: string; fromAccountId: number; fromName: string; toAccountId: number; toName: string
+  amount: number; fee: number; reference: string | null; notes: string | null; status: "Draft" | "Approved" | "Cancelled" | "Reversed"
+  createdBy: string | null; createdAt: string | null; approvedBy: string | null; approvedAt: string | null; reversedAt: string | null; reverseReason: string | null
 }
 export const listTransfers = () => call<CashTransfer[]>("GET", `/Livestock/cash-transfers?${q()}`)
-export const createTransfer = (input: { date: string; fromAccountId: number; toAccountId: number; amount: number; fee: number; notes: string | null }) =>
+export const createTransfer = (input: { date: string; fromAccountId: number; toAccountId: number; amount: number; fee: number; notes: string | null; reference?: string | null; asDraft?: boolean }) =>
   call<{ transferId: number }>("POST", "/Livestock/cash-transfers", withFarm(input))
+export const approveTransfer = (id: number) => call<void>("POST", `/Livestock/cash-transfers/${id}/approve`, withFarm({}))
 export const reverseTransfer = (id: number, reason: string) => call<void>("POST", `/Livestock/cash-transfers/${id}/reversal`, withFarm({ reason }))
 
-export interface Reconciliation { reconId: number; accountId: number; accountName: string; date: string; booked: number; counted: number; difference: number; notes: string | null; createdBy: string | null }
+export interface Reconciliation {
+  reconId: number; reference: string | null; accountId: number; accountName: string; date: string; booked: number; counted: number; difference: number
+  reason: string | null; notes: string | null; status: "Draft" | "Posted" | "Reversed"; clearedTxIds: number[]
+  createdBy: string | null; createdAt: string | null; postedBy: string | null; postedAt: string | null; reversedAt: string | null; reverseReason: string | null
+}
 export const listReconciliations = (accountId?: number) =>
   call<Reconciliation[]>("GET", `/Livestock/cash-reconciliation?${q()}${accountId ? `&accountId=${accountId}` : ""}`)
 export const reconcile = (input: { accountId: number; date: string; counted: number; notes: string | null }) =>
   call<{ reconId: number; booked: number; counted: number; difference: number; balance: number }>("POST", "/Livestock/cash-reconciliation", withFarm(input))
+/** 601: save (or replace) the account's draft count. */
+export const saveReconDraft = (input: { accountId: number; date: string; counted: number; reason: string | null; notes: string | null; clearedTxIds: number[] }) =>
+  call<{ reconId: number; booked: number; counted: number; difference: number }>("POST", "/Livestock/cash-reconciliation/drafts", withFarm(input))
+export const postRecon = (id: number) => call<{ reconId: number; difference: number; balance: number }>("POST", `/Livestock/cash-reconciliation/${id}/post`, withFarm({}))
+export const deleteReconDraft = (id: number) => call<void>("DELETE", `/Livestock/cash-reconciliation/${id}?${q()}`)
+export const reverseRecon = (id: number, reason: string) => call<void>("POST", `/Livestock/cash-reconciliation/${id}/reverse`, withFarm({ reason }))
+
+// 601: cash accounts like poultry's.
+export interface CashAccountFull extends CashAccount {
+  clearedBalance: number; unclearedCount: number; transactionCount: number
+  lastReconciled: { date: string; counted: number; difference: number } | null
+}
+export const listCashAccountsFull = (includeInactive = false) =>
+  call<CashAccountFull[]>("GET", `/Livestock/cash-accounts/full?${q()}&includeInactive=${includeInactive}`)
+export const deleteCashAccount = (id: number) => call<void>("DELETE", `/Livestock/cash-accounts/${id}?${q()}`)
+export const listUncleared = (accountId: number, to?: string) =>
+  call<{ txId: number; date: string; amount: number; category: string; description: string | null }[]>("GET", `/Livestock/cash-accounts/${accountId}/uncleared?${q()}${to ? `&to=${to}` : ""}`)
+export const setCleared = (txId: number, cleared: boolean) => call<void>("POST", `/Livestock/cash-accounts/transactions/${txId}/cleared`, withFarm({ cleared }))
+export const adjustCash = (input: { accountId: number; date: string; kind: "OpeningBalance" | "Correction"; amount: number; reason: string }) =>
+  call<{ adjustmentId: number }>("POST", "/Livestock/cash-accounts/adjustments", withFarm(input))
+export const reverseCashAdjustment = (id: number, reason: string) => call<void>("POST", `/Livestock/cash-accounts/adjustments/${id}/reverse`, withFarm({ reason }))
+
+export type FlowGroup = "OperatingIn" | "OperatingOut" | "CapitalIn" | "CapitalOut" | "FinancingIn" | "FinancingOut" | "InvestingIn" | "InvestingOut" | "OtherIn" | "OtherOut" | "Transfer"
+export interface CashFlowRow {
+  txId: number; date: string; createdAt: string; accountId: number; accountName: string; category: string; flowGroup: FlowGroup
+  description: string | null; moneyIn: number; moneyOut: number; running: number; sourceType: string | null; sourceId: number | null; cleared: boolean
+}
+export interface CashFlowRows {
+  summary: {
+    opening: number; moneyIn: number; moneyOut: number; operatingIn: number; operatingOut: number; financingIn: number; financingOut: number
+    investingIn: number; investingOut: number; transferVolume: number; closing: number; cashAtHand: number; customerBalances: number; supplierBalances: number
+  }
+  inByCategory: { category: string; amount: number }[]
+  outByCategory: { category: string; amount: number }[]
+  rows: CashFlowRow[]
+}
+export const getCashFlowRows = (f: { from?: string; to?: string; accountId?: number } = {}) => {
+  const p = new URLSearchParams({ farmId: farmId() })
+  for (const [k, v] of Object.entries(f)) if (v != null && v !== "") p.set(k, String(v))
+  return call<CashFlowRows>("GET", `/Livestock/reports/cash-flow-rows?${p}`)
+}
 
 export interface Staff {
   staffId: number; name: string; role: string | null; phone: string | null; payType: "Monthly" | "Daily"; payRate: number
@@ -1310,24 +1420,53 @@ export const staffRepays = (input: { staffId: number; date: string; amount: numb
 export const reverseStaffLoan = (kind: "Loan" | "Repayment", id: number, reason: string) =>
   call<void>("POST", `/Livestock/staff-loans/${kind}/${id}/reversal`, withFarm({ reason }))
 
-export interface OwnerMoney {
-  putIn: number; tookOut: number
-  entries: { entryId: number; date: string; direction: "In" | "Out"; amount: number; accountName: string; notes: string | null; createdBy: string | null; reversedAt: string | null; reverseReason: string | null }[]
+export interface OwnerMoneyEntry {
+  entryId: number; entryNumber: string | null; date: string; direction: "In" | "Out"; amount: number; accountId: number; accountName: string
+  ownerName: string | null; method: string | null; reference: string | null; notes: string | null; createdBy: string | null
+  status: "Posted" | "Reversed"; reversedAt: string | null; reverseReason: string | null
 }
-export const getOwnerMoney = () => call<OwnerMoney>("GET", `/Livestock/owner-money?${q()}`)
-export const recordOwnerMoney = (input: { date: string; direction: "In" | "Out"; amount: number; accountId: number; notes: string | null }) =>
+export interface OwnerMoney {
+  putIn: number; tookOut: number; contributionCount: number; drawCount: number; periodIn: number; periodOut: number
+  entries: OwnerMoneyEntry[]
+}
+/** 600: from / to narrow the entries and the "in range" totals; the all-time totals stay. */
+export const getOwnerMoney = (f: { from?: string; to?: string; direction?: "In" | "Out" } = {}) => {
+  const p = new URLSearchParams({ farmId: farmId() })
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v))
+  return call<OwnerMoney>("GET", `/Livestock/owner-money?${p}`)
+}
+export const recordOwnerMoney = (input: { date: string; direction: "In" | "Out"; amount: number; accountId: number; notes: string | null; ownerName?: string | null; method?: string | null; reference?: string | null }) =>
   call<{ entryId: number }>("POST", "/Livestock/owner-money", withFarm(input))
 export const reverseOwnerMoney = (id: number, reason: string) => call<void>("POST", `/Livestock/owner-money/${id}/reversal`, withFarm({ reason }))
 
-export interface Loan {
-  loanId: number; lender: string; date: string; amount: number; accountName: string; interestNote: string | null; dueDate: string | null
-  notes: string | null; balance: number; interestPaid: number; reversedAt: string | null; reverseReason: string | null
-  repayments: { repaymentId: number; date: string; principal: number; interest: number; accountName: string; notes: string | null; reversedAt: string | null }[]
+export type LenderType = "Bank" | "FinancialInstitution" | "Individual" | "Owner" | "FamilyFriend" | "Supplier" | "Other"
+export const LENDER_TYPE_LABEL: Record<LenderType, string> = {
+  Bank: "Bank", FinancialInstitution: "Financial institution", Individual: "Individual", Owner: "Owner", FamilyFriend: "Family / friend", Supplier: "Supplier", Other: "Other",
 }
+export interface LoanRepayment {
+  repaymentId: number; paymentNumber: string | null; date: string; principal: number; interest: number; fees: number; total: number
+  accountName: string; method: string | null; reference: string | null; notes: string | null; status: "Posted" | "Reversed"; reversedAt: string | null
+}
+export interface Loan {
+  loanId: number; loanNumber: string; lender: string; lenderType: LenderType; accountNumber: string | null; date: string
+  amount: number; amountReceived: number; upfrontFees: number; accountId: number | null; accountName: string | null
+  interestRate: number | null; interestType: "Simple" | "ReducingBalance" | "Flat" | "Unknown"; termMonths: number | null; frequency: string | null
+  nextPaymentDue: string | null; dueDate: string | null; interestNote: string | null; notes: string | null
+  repaid: number; balance: number; interestPaid: number; feesPaid: number
+  status: "Draft" | "Active" | "PaidOff" | "Cancelled" | "Reversed"
+  createdBy: string | null; createdAt: string; cancelledAt: string | null; cancelReason: string | null; reversedAt: string | null; reverseReason: string | null
+  repayments: LoanRepayment[]
+}
+export interface LoanSummary { stillOwed: number; borrowed: number; principalRepaid: number; costOfBorrowing: number; nextPayment: string | null }
 export const listLoans = () => call<Loan[]>("GET", `/Livestock/loans?${q()}`)
-export const borrow = (input: { lender: string; date: string; amount: number; accountId: number; interestNote: string | null; dueDate: string | null; notes: string | null }) =>
-  call<{ loanId: number }>("POST", "/Livestock/loans", withFarm(input))
-export const repayLoan = (input: { loanId: number; date: string; principal: number; interest: number; accountId: number; notes: string | null }) =>
+export const getLoanSummary = () => call<LoanSummary>("GET", `/Livestock/loans/summary?${q()}`)
+export const createLoan = (input: {
+  lender: string; lenderType: LenderType; accountNumber: string | null; amount: number; amountReceived: number; accountId: number | null; date: string
+  nextPaymentDue: string | null; interestRate: number | null; interestType: string; termMonths: number | null; frequency: string | null; notes: string | null; asDraft: boolean
+}) => call<Loan>("POST", "/Livestock/loans/full", withFarm(input))
+export const activateLoan = (id: number, input: { date: string; accountId: number }) => call<Loan>("POST", `/Livestock/loans/${id}/activate`, withFarm(input))
+export const cancelLoan = (id: number, reason: string) => call<void>("POST", `/Livestock/loans/${id}/cancel`, withFarm({ reason }))
+export const repayLoan = (input: { loanId: number; date: string; principal: number; interest: number; fees?: number; other?: number; accountId: number; method?: string | null; reference?: string | null; notes: string | null; nextPaymentDue?: string | null }) =>
   call<{ repaymentId: number }>("POST", "/Livestock/loans/repayments", withFarm(input))
 export const reverseLoan = (kind: "Loan" | "Repayment", id: number, reason: string) =>
   call<void>("POST", `/Livestock/loans/${kind}/${id}/reversal`, withFarm({ reason }))
@@ -1495,3 +1634,362 @@ export interface CompanyProfile {
 export type CompanyProfileInput = Omit<CompanyProfile, "exists" | "updatedBy" | "updatedAt">
 export const getCompanyProfile = () => call<CompanyProfile>("GET", `/Livestock/company?${q()}`)
 export const saveCompanyProfile = (input: CompanyProfileInput) => call<void>("PUT", "/Livestock/company", withFarm(input))
+
+// ===========================================================================
+// 596: Internal use -- stock the farm uses itself. Draft -> Posted -> Reversed.
+// ===========================================================================
+export type InternalUseCategory = "StaffWelfare" | "OwnerUse" | "FarmUse" | "Sample" | "Donation" | "QualityTest" | "InternalConsumption" | "Other"
+export const INTERNAL_USE_CATEGORY_LABEL: Record<InternalUseCategory, string> = {
+  StaffWelfare: "Staff allowance", OwnerUse: "Owner use", FarmUse: "Farm use", Sample: "Sample / promotion",
+  Donation: "Donation", QualityTest: "Quality testing", InternalConsumption: "Internal consumption", Other: "Other",
+}
+export interface InternalUse {
+  internalUseId: number
+  useNumber: string
+  date: string
+  category: InternalUseCategory
+  recipient: string | null
+  detail: string | null
+  itemId: number
+  itemName: string
+  unit: string
+  itemCategory: string
+  quantity: number
+  staffCount: number | null
+  quantityEach: number | null
+  notes: string | null
+  status: "Draft" | "Posted" | "Reversed"
+  unitCost: number | null
+  totalCost: number | null
+  inStock: number
+  createdAt: string; createdBy: string | null
+  updatedAt: string | null; updatedBy: string | null
+  postedAt: string | null; postedBy: string | null
+  reversedAt: string | null; reversedBy: string | null; reversalReason: string | null
+}
+export interface InternalUseInput {
+  date: string; category: InternalUseCategory; recipient: string | null; detail: string | null; itemId: number
+  quantity: number | null; staffCount: number | null; quantityEach: number | null; notes: string | null
+}
+export const listInternalUse = (f: { from?: string; to?: string; status?: string } = {}) => {
+  const p = new URLSearchParams({ farmId: farmId() })
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, String(v))
+  return call<InternalUse[]>("GET", `/Livestock/internal-use?${p}`)
+}
+export const saveInternalUse = (input: InternalUseInput, id?: number) => id
+  ? call<{ internalUseId: number }>("PUT", `/Livestock/internal-use/${id}`, withFarm(input))
+  : call<{ internalUseId: number }>("POST", "/Livestock/internal-use", withFarm(input))
+export const deleteInternalUse = (id: number) => call<void>("DELETE", `/Livestock/internal-use/${id}?${q()}`)
+export const postInternalUse = (id: number) => call<InternalUse>("POST", `/Livestock/internal-use/${id}/post`, withFarm({}))
+export const reverseInternalUse = (id: number, reason: string) => call<void>("POST", `/Livestock/internal-use/${id}/reverse`, withFarm({ reason }))
+
+// ===========================================================================
+// 597: Payroll (Draft -> Approved -> Paid), templates, employee loans and
+// employee credit.
+// ===========================================================================
+export type PayrollStatus = "Draft" | "Approved" | "Paid" | "Cancelled" | "Reversed"
+export interface PayDeductionItem { description: string; amount: number }
+export interface PayrollLineInput {
+  staffId: number
+  basic: number
+  days: number | null
+  dailyRate: number | null
+  commission: number
+  bonus: number
+  deductionItems: PayDeductionItem[]
+  loanRepayment: number
+  loanId?: number | null
+  keepCredit: number
+  method: string | null
+  notes: string | null
+}
+export interface PayrollLine extends PayrollLineInput {
+  lineId: number
+  staffName: string
+  role: string | null
+  otherDeductions: number
+  gross: number
+  net: number
+  owesOnLoans: number
+}
+export interface Payroll {
+  payrollId: number
+  runNumber: string
+  periodStart: string
+  periodEnd: string
+  status: PayrollStatus
+  accountId: number | null
+  accountName: string | null
+  payDate: string | null
+  notes: string | null
+  templateId: number | null
+  templateName: string | null
+  runId: number | null
+  gross: number
+  deductions: number
+  loanRepayments: number
+  keptAsCredit: number
+  net: number
+  staffCount: number
+  createdAt: string; createdBy: string | null; updatedAt: string | null
+  approvedAt: string | null; approvedBy: string | null
+  reopenedAt: string | null; reopenReason: string | null
+  paidAt: string | null; paidBy: string | null
+  cancelledAt: string | null; cancelReason: string | null
+  reversedAt: string | null; reverseReason: string | null
+  lines: PayrollLine[]
+}
+export interface PayrollInput { periodStart: string; periodEnd: string; accountId: number | null; notes: string | null; lines: PayrollLineInput[] }
+export const listPayrolls = (status?: PayrollStatus) => call<Payroll[]>("GET", `/Livestock/payrolls?${q()}${status ? `&status=${status}` : ""}`)
+export const getPayroll = (id: number) => call<Payroll>("GET", `/Livestock/payrolls/${id}?${q()}`)
+export const savePayroll = (input: PayrollInput, id?: number) => id
+  ? call<Payroll>("PUT", `/Livestock/payrolls/${id}`, withFarm(input))
+  : call<Payroll>("POST", "/Livestock/payrolls", withFarm(input))
+export const deletePayroll = (id: number) => call<void>("DELETE", `/Livestock/payrolls/${id}?${q()}`)
+export const approvePayroll = (id: number) => call<Payroll>("POST", `/Livestock/payrolls/${id}/approve`, withFarm({}))
+export const reopenPayroll = (id: number, reason: string) => call<Payroll>("POST", `/Livestock/payrolls/${id}/unapprove`, withFarm({ reason }))
+export const cancelPayroll = (id: number, reason: string) => call<Payroll>("POST", `/Livestock/payrolls/${id}/cancel`, withFarm({ reason }))
+export const payPayroll = (id: number, payDate: string, accountId: number) => call<Payroll>("POST", `/Livestock/payrolls/${id}/pay`, withFarm({ payDate, accountId }))
+export const reversePayroll = (id: number, reason: string) => call<Payroll>("POST", `/Livestock/payrolls/${id}/reverse`, withFarm({ reason }))
+
+export interface PayTemplate {
+  templateId: number
+  name: string
+  accountId: number | null
+  accountName: string | null
+  notes: string | null
+  lines: PayrollLineInput[]
+  staffCount: number
+  lastUsed: string | null
+}
+export const listPayTemplates = () => call<PayTemplate[]>("GET", `/Livestock/pay-templates?${q()}`)
+export const savePayTemplate = (input: { name: string; accountId: number | null; notes: string | null; lines: PayrollLineInput[] }, id?: number) => id
+  ? call<{ templateId: number }>("PUT", `/Livestock/pay-templates/${id}`, withFarm(input))
+  : call<{ templateId: number }>("POST", "/Livestock/pay-templates", withFarm(input))
+export const deletePayTemplate = (id: number) => call<void>("DELETE", `/Livestock/pay-templates/${id}?${q()}`)
+export const payrollFromTemplate = (id: number, periodStart: string, periodEnd: string) =>
+  call<Payroll>("POST", `/Livestock/pay-templates/${id}/create-run`, withFarm({ periodStart, periodEnd }))
+
+export type EmployeeLoanType = "EmployeeLoan" | "SalaryAdvance" | "OtherAdvance"
+export const EMPLOYEE_LOAN_TYPE_LABEL: Record<EmployeeLoanType, string> = { EmployeeLoan: "Employee loan", SalaryAdvance: "Salary advance", OtherAdvance: "Other advance" }
+export type EmployeeLoanStatus = "Draft" | "Active" | "Repaid" | "Cancelled" | "Reversed"
+export interface EmployeeLoanRepayment {
+  repaymentId: number; date: string; amount: number; how: string; fromPay: boolean; payRunId: number | null
+  accountName: string | null; reference: string | null; balanceBefore: number; status: "Posted" | "Reversed"; reversedAt: string | null
+}
+export interface EmployeeLoan {
+  loanId: number
+  loanNumber: string
+  staffId: number
+  staffName: string
+  loanType: EmployeeLoanType
+  date: string
+  amount: number
+  interestAmount: number
+  repayable: number
+  repaid: number
+  outstanding: number
+  repaymentMethod: "Payroll" | "Cash" | "Both"
+  defaultDeduction: number | null
+  purpose: string | null
+  accountId: number | null
+  accountName: string | null
+  reference: string | null
+  status: EmployeeLoanStatus
+  createdAt: string; createdBy: string | null
+  disbursedAt: string | null; disbursedBy: string | null
+  cancelledAt: string | null; cancelReason: string | null
+  reversedAt: string | null; reverseReason: string | null
+  repayments: EmployeeLoanRepayment[]
+}
+export interface EmployeeLoanSummary { outstanding: number; advanced: number; repaid: number; activeCount: number; draftCount: number }
+export const listEmployeeLoans = () => call<EmployeeLoan[]>("GET", `/Livestock/employee-loans?${q()}`)
+export const getEmployeeLoanSummary = () => call<EmployeeLoanSummary>("GET", `/Livestock/employee-loans/summary?${q()}`)
+export const createEmployeeLoan = (input: {
+  staffId: number; loanType: EmployeeLoanType; date: string; amount: number; interestAmount: number; repaymentMethod: string
+  defaultDeduction: number | null; purpose: string | null; handOverNow: boolean; accountId: number | null; reference: string | null
+}) => call<EmployeeLoan>("POST", "/Livestock/employee-loans", withFarm(input))
+export const disburseEmployeeLoan = (id: number, input: { date: string; accountId: number; reference: string | null }) =>
+  call<EmployeeLoan>("POST", `/Livestock/employee-loans/${id}/disburse`, withFarm(input))
+export const cancelEmployeeLoan = (id: number, reason: string) => call<void>("POST", `/Livestock/employee-loans/${id}/cancel`, withFarm({ reason }))
+export const repayEmployeeLoan = (input: { loanId: number; amount: number; date: string; method: string; accountId: number; reference: string | null }) =>
+  call<{ repaymentId: number }>("POST", "/Livestock/employee-loans/repayments", withFarm(input))
+export const reverseEmployeeLoan = (id: number, reason: string) => call<void>("POST", `/Livestock/employee-loans/${id}/reverse`, withFarm({ reason }))
+export const reverseEmployeeLoanRepayment = (id: number, reason: string) =>
+  call<void>("POST", `/Livestock/employee-loans/repayments/${id}/reverse`, withFarm({ reason }))
+
+export type EmployeeCreditKind = "PayrollSaving" | "WagesOwed" | "OpeningBalance" | "Deposit" | "Payout"
+export const EMPLOYEE_CREDIT_KIND_LABEL: Record<EmployeeCreditKind, string> = {
+  PayrollSaving: "Kept from pay", WagesOwed: "Wages owed", OpeningBalance: "Opening balance", Deposit: "Deposit", Payout: "Paid out",
+}
+export interface EmployeeCreditEntry {
+  entryId: number; entryNumber: string; staffId: number; staffName: string; date: string; kind: EmployeeCreditKind; amount: number
+  accountId: number | null; accountName: string | null; method: string | null; reference: string | null; note: string | null
+  fromPayroll: boolean; createdBy: string | null; status: "Posted" | "Reversed"; reversedAt: string | null; reverseReason: string | null
+}
+export interface EmployeeCreditSummary {
+  holding: number; kept: number; paidOut: number; staffWithCredit: number
+  staff: { staffId: number; name: string; lastEntry: string | null; kept: number; paidOut: number; holding: number }[]
+}
+export const getEmployeeCredit = () => call<EmployeeCreditSummary>("GET", `/Livestock/employee-credit?${q()}`)
+export const listEmployeeCreditEntries = (staffId?: number) =>
+  call<EmployeeCreditEntry[]>("GET", `/Livestock/employee-credit/entries?${q()}${staffId ? `&staffId=${staffId}` : ""}`)
+export const postEmployeeCredit = (input: { staffId: number; kind: Exclude<EmployeeCreditKind, "PayrollSaving">; amount: number; date: string; accountId: number | null; method: string | null; reference: string | null; note: string | null }) =>
+  call<{ entryId: number }>("POST", "/Livestock/employee-credit", withFarm(input))
+export const reverseEmployeeCredit = (id: number, reason: string) => call<void>("POST", `/Livestock/employee-credit/${id}/reverse`, withFarm({ reason }))
+
+// ===========================================================================
+// 598: Capital investments / assets register (poultry's).
+// ===========================================================================
+export interface AssetCostLine {
+  id: number; costDate: string; description: string; costCategory: string | null; amount: number; supplierName: string | null
+  amountPaid: number; balance: number; paymentStatus: string; paymentMethod: string | null; cashAccountName: string | null
+  status: "Posted" | "Reversed"; createdBy: string | null; createdAt: string | null; reversedBy: string | null; reversedAt: string | null; reversalReason: string | null
+}
+export interface AssetDepreciationLine {
+  id: number; periodStart: string; periodEnd: string; amount: number; depreciationMethod: string; status: string; sourceType: string
+  accumulatedAfter: number; bookValueAfter: number
+}
+export interface AssetFull {
+  assetId: number; assetNumber: string; name: string; category: string; description: string | null; location: string | null
+  serialNumber: string | null; notes: string | null; supplierId: number | null; supplierName: string | null
+  acquiredDate: string; inServiceDate: string | null; cost: number; addedCost: number; totalCost: number; salvageValue: number
+  usefulMonths: number | null; monthlyDepreciation: number; depreciationToDate: number; bookValue: number
+  paidNow: number; accountId: number | null; accountName: string | null; debtId: number | null; owedToSupplier: number
+  disposedDate: string | null; disposalAmount: number | null; gainOnDisposal: number | null
+  status: "Active" | "Disposed" | "FullyDepreciated" | "Reversed"
+  createdBy: string | null; createdAt: string; updatedAt: string | null; reversedAt: string | null; reverseReason: string | null
+  costs?: AssetCostLine[]; depreciation?: AssetDepreciationLine[]
+}
+export interface AssetInput {
+  name: string; category: string; description: string | null; location: string | null; serialNumber: string | null
+  acquiredDate: string; inServiceDate: string | null; cost: number; salvageValue: number; usefulMonths: number | null
+  supplierId: number | null; amountPaid: number; accountId: number | null; notes: string | null
+}
+export const listAssetRegister = () => call<AssetFull[]>("GET", `/Livestock/assets?${q()}`)
+export const getAsset = (id: number) => call<AssetFull>("GET", `/Livestock/assets/${id}?${q()}`)
+export const listAssetCategories = () => call<string[]>("GET", `/Livestock/assets/categories?${q()}`)
+export const createAssetFull = (input: AssetInput) => call<AssetFull>("POST", "/Livestock/assets/register", withFarm(input))
+export const updateAsset = (id: number, input: Pick<AssetInput, "name" | "category" | "description" | "location" | "serialNumber" | "inServiceDate" | "salvageValue" | "usefulMonths" | "notes">) =>
+  call<AssetFull>("PUT", `/Livestock/assets/${id}`, withFarm(input))
+export const addAssetCost = (id: number, input: { costDate: string; description: string; costCategory: string | null; amount: number; supplierId: number | null; amountPaid: number; accountId: number | null; method: string | null }) =>
+  call<AssetFull>("POST", `/Livestock/assets/${id}/costs`, withFarm(input))
+export const reverseAssetCost = (costId: number, reason: string) => call<AssetFull>("POST", `/Livestock/assets/costs/${costId}/reverse`, withFarm({ reason }))
+export const correctAssetCost = (id: number, input: { newAmount: number; effectiveDate: string | null; reason: string }) =>
+  call<AssetFull>("POST", `/Livestock/assets/${id}/correct-cost`, withFarm(input))
+
+// ===========================================================================
+// 599: Deferred inventory cost per lot (FIFO).
+// ===========================================================================
+export type DeferredScope = "open" | "expensed" | "check" | "all"
+export interface DeferredDraw { drawId: number; date: string; source: string; sourceId: number | null; quantity: number; unitCost: number; cost: number; outcome: string; notes: string | null }
+export interface DeferredLot {
+  lotId: number; itemId: number; itemName: string; unit: string; category: string; source: string
+  purchaseId: number | null; purchaseNumber: string | null; supplierId: number | null; supplierName: string | null
+  date: string; quantity: number; remainingQuantity: number; unitCost: number; originalCost: number; expensed: number; deferred: number
+  status: "Deferred" | "PartlyExpensed" | "FullyExpensed" | "NeedsChecking"
+  draws: DeferredDraw[]
+}
+export interface DeferredCost {
+  summary: { deferred: number; deferredCount: number; expensed: number; fullyExpensedCount: number; needsChecking: number; originalCost: number }
+  rows: DeferredLot[]
+}
+export const getDeferredCost = (f: { scope?: DeferredScope; category?: string; supplierId?: number; search?: string; from?: string; to?: string; purchasesOnly?: boolean } = {}) => {
+  const p = new URLSearchParams({ farmId: farmId() })
+  for (const [k, v] of Object.entries(f)) if (v != null && v !== "") p.set(k, String(v))
+  return call<DeferredCost>("GET", `/Livestock/deferred-costs?${p}`)
+}
+
+// ===========================================================================
+// 602: Profit & Loss statement (poultry's sections) and drill-down.
+// 603: Financial Activity.
+// ===========================================================================
+export type PlSection = "Revenue" | "Direct" | "Operating" | "Financing"
+export interface PlLine { section: PlSection; lineKey: string; lineLabel: string; amount: number }
+export interface PlStatement {
+  from: string; to: string; groupId: number | null; groupName: string | null; producesNotByGroup: boolean
+  lines: PlLine[]
+  totalRevenue: number; totalDirect: number; totalOperating: number; totalFinancing: number; totalExpenses: number
+  grossProfit: number; operatingProfit: number; netProfit: number
+  grossMargin: number | null; operatingMargin: number | null; netMargin: number | null
+  ownerContributions: number; ownerDraws: number; loansReceived: number; loansPrincipalRepaid: number; totalCapitalInvestments: number
+}
+export interface PlDetailRow { date: string; detail: string; source: string; sourceId: number | null; amount: number }
+export const getPlStatement = (from: string, to: string, groupId?: number) =>
+  call<PlStatement>("GET", `/Livestock/reports/profit-loss-statement?${q()}&from=${from}&to=${to}${groupId ? `&groupId=${groupId}` : ""}`)
+export const getPlDetail = (from: string, to: string, lineKey: string, groupId?: number) =>
+  call<PlDetailRow[]>("GET", `/Livestock/reports/profit-loss-detail?${q()}&from=${from}&to=${to}&lineKey=${encodeURIComponent(lineKey)}${groupId ? `&groupId=${groupId}` : ""}`)
+
+export type FaActivity = "Operating" | "Financing" | "Owner" | "Capital" | "Inventory" | "InternalTransfer" | "EmployeeLoan"
+export interface FaPositionChange { position: string; increase: number; decrease: number; explanation: string }
+export interface FaRow {
+  key: string; date: string; activity: FaActivity; type: string; category: string; description: string | null
+  moneyIn: number; moneyOut: number; revenue: number; expense: number; profitImpact: number; runningCash: number
+  isCash: boolean; isPL: boolean; sourceType: string; sourceId: number | null; positionChanges: FaPositionChange[]
+}
+export interface FinancialActivity {
+  from: string; to: string
+  summary: { moneyIn: number; moneyOut: number; openingCash: number; closingCash: number; revenue: number; expenses: number; netProfit: number; cashEvents: number; nonCashEvents: number }
+  rows: FaRow[]
+}
+export const getFinancialActivity = (from: string, to: string) =>
+  call<FinancialActivity>("GET", `/Livestock/reports/financial-activity?${q()}&from=${from}&to=${to}`)
+
+// ===========================================================================
+// 605: poultry's reports for livestock.
+// ===========================================================================
+export interface DailyReportRow {
+  date: string; groupId: number; groupName: string; species: string | null; head: number
+  eggs: number; broken: number; milk: number; deaths: number; culls: number; feedKg: number; feedCost: number
+  eggsPerHead: number | null; milkPerHead: number | null; feedPerHead: number | null
+}
+export interface DailyReportDay {
+  date: string; head: number; eggs: number; broken: number; milk: number; deaths: number; culls: number; feedKg: number; feedCost: number
+  sales: number; costs: number; purchases: number; cashIn: number; cashOut: number; losses: number; net: number
+}
+export interface DailyReport {
+  from: string; to: string; groupId: number | null
+  groups: { groupId: number; name: string; species: string | null; producesEggs: boolean; producesMilk: boolean }[]
+  rows: DailyReportRow[]; byDay: DailyReportDay[]
+  totals: { eggs: number; broken: number; milk: number; deaths: number; culls: number; feedKg: number; feedCost: number; headNow: number
+            sales: number; costs: number; purchases: number; cashIn: number; cashOut: number; losses: number }
+}
+export const getDailyReport = (from: string, to: string, groupId?: number) =>
+  call<DailyReport>("GET", `/Livestock/reports/daily?${period(from, to)}${groupId ? `&groupId=${groupId}` : ""}`)
+
+export interface AnimalPurchaseRow {
+  batchId: number; batchCode: string; species: string | null; breed: string | null; intakeDate: string; supplier: string | null
+  bought: number; costPerHead: number | null; totalCost: number | null; placed: number; waiting: number; groups: string | null
+  died: number; culled: number; sold: number; aliveInGroups: number; sharedGroups: boolean
+}
+export interface AnimalPurchasesReport { rows: AnimalPurchaseRow[]; totals: { bought: number; placed: number; waiting: number; cost: number } }
+export const getAnimalPurchasesReport = (from?: string, to?: string) =>
+  call<AnimalPurchasesReport>("GET", `/Livestock/reports/animal-purchases?${q()}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}`)
+
+export interface CostOutputRow {
+  groupId: number; groupName: string; species: string | null; head: number; eggs: number; milk: number; kgGained: number | null
+  feedKg: number; feedCost: number; groupCost: number; revenue: number; profit: number
+  feedCostPerEgg: number | null; costPerEgg: number | null; feedCostPerLitre: number | null; costPerLitre: number | null
+  feedPerKgGain: number | null; costPerKgGain: number | null
+}
+export interface CostOutputReport {
+  from: string; to: string; groups: CostOutputRow[]
+  farm: { eggs: number; milk: number; kgGained: number; feedKg: number; feedCost: number; totalCost: number; revenue: number
+          feedCostPerEgg: number | null; feedCostPerLitre: number | null; feedPerKgGain: number | null }
+}
+export const getCostOutputReport = (from: string, to: string) => call<CostOutputReport>("GET", `/Livestock/reports/cost-per-output?${period(from, to)}`)
+
+export interface ExpenseSummaryReport {
+  from: string; to: string; total: number; count: number
+  byCategory: { category: string; amount: number; count: number }[]
+  byGroup: { group: string; amount: number; count: number }[]
+  byMonth: { month: string; amount: number }[]
+  rows: { date: string; category: string; description: string; group: string | null; amount: number; source: string; sourceId: number }[]
+}
+export const getExpenseSummaryReport = (from: string, to: string) => call<ExpenseSummaryReport>("GET", `/Livestock/reports/expense-summary?${period(from, to)}`)
+
+export interface MonthlyReport {
+  from: string; to: string
+  months: { month: string; from: string; to: string; revenue: number; expenses: number; netProfit: number; cashIn: number; cashOut: number; eggs: number; milk: number; deaths: number }[]
+}
+export const getMonthlyReport = (from: string, to: string) => call<MonthlyReport>("GET", `/Livestock/reports/monthly?${period(from, to)}`)

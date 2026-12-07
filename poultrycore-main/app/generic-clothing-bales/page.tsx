@@ -27,9 +27,10 @@ import {
 } from "@/lib/api/generic-clothing"
 import { ALLOCATIONS, DEPARTMENTS, GRADES, baleOutlook, labelOf, shareBaleCost, subtypesFor } from "@/lib/generic/clothing"
 
+import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
 type PieceLine = { key: number; productId: string; quantity: string; sellingPrice: string }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 export default function ClothingBalesPage() {
   const { toast } = useToast()
@@ -134,7 +135,7 @@ export default function ClothingBalesPage() {
                           {b.status === "Reversed" && <span className="rounded bg-slate-200 px-1.5 text-[11px]">Reversed</span>}
                         </div>
                         <div className="text-xs text-slate-500">
-                          Opened {new Date(b.openedDate).toLocaleDateString()} · {labelOf(GRADES, b.grade)}
+                          Opened {fmtBusinessDate(b.openedDate)} · {labelOf(GRADES, b.grade)}
                           {b.weightKg ? ` · ${b.weightKg} kg` : ""} · {b.piecesGood} good, {b.piecesReject} reject ({rejectPct}%)
                           {b.invoiceNumber ? ` · purchase ${b.invoiceNumber}` : ""}
                         </div>

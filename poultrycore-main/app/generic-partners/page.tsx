@@ -11,7 +11,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowDownCircle, ArrowUpCircle, Handshake, Link2, Loader2, Settings2, Wand2 } from "lucide-react"
+import {
+  ArrowDownCircle, ArrowUpCircle, BookOpen, Calculator, FileText, Handshake, HandCoins, History, Landmark, LayoutDashboard, Link2, Loader2,
+  PieChart, Scale, Settings2, Share2, Users, Wallet, Wand2, Briefcase, type LucideIcon,
+} from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
@@ -21,22 +24,26 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getPartnerDashboard, getPartnerMovements, listPartners,
+  getPartnerDashboard, getPartnerMovements, getSharingMode, listPartners,
   type Dashboard, type Movement, type Partner, type PartnerMovement,
 } from "@/lib/api/generic-partners"
 import { MovementDialog } from "@/components/generic/partners/dialogs"
 import { OverviewTab } from "@/components/generic/partners/overview"
-import { AllocationsTab, DistributionsTab, LoansTab, MovementsTab } from "@/components/generic/partners/tabs-money"
+import { AllocationsTab, DistributionsTab, HistoricalAllocations, LoansTab, MovementsTab } from "@/components/generic/partners/tabs-money"
 import { AgreementsTab, HistoryTab, PartnersTab, ProjectParticipationTab, StatementView } from "@/components/generic/partners/tabs-other"
 import { ProfitSharingTab } from "@/components/generic/partners/profit-sharing"
+import { ContributionSummaryDialog, RecoveryPanel } from "@/components/generic/partners/recovery"
 import { PartnerAccountsTab } from "@/components/generic/partners/partner-accounts"
 import { PartnerScopeFilter, usePartnerAccess, usePartnershipsEnabled, yearStartIso, todayIso } from "@/components/generic/partners/shared"
 
-const TABS = [
-  ["overview", "Overview"], ["partners", "Partners"], ["accounts", "Partner Accounts"], ["contributions", "Contributions"], ["withdrawals", "Withdrawals"],
-  ["agreements", "Profit Agreements"], ["sharing", "Profit Sharing"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
-  ["projects", "Project Participation"], ["loans", "Partner Loans"], ["statements", "Statements"], ["history", "History"],
-] as const
+// The same pill tabs as Projects & Contracts (app/generic-projects/[id]).
+const TABS: readonly (readonly [string, string, LucideIcon])[] = [
+  ["overview", "Overview", LayoutDashboard], ["partners", "Partners", Users], ["accounts", "Partner Accounts", Wallet],
+  ["contributions", "Contributions", ArrowDownCircle], ["withdrawals", "Withdrawals", ArrowUpCircle],
+  ["agreements", "Profit Agreements", Scale], ["sharing", "Profit Sharing", Share2], ["allocations", "Profit Allocations", Calculator],
+  ["distributions", "Distributions", HandCoins], ["projects", "Project Participation", Briefcase], ["loans", "Partner Loans", Landmark],
+  ["statements", "Statements", FileText], ["history", "History", History],
+]
 
 function PartnersPage() {
   const router = useRouter()
@@ -57,6 +64,13 @@ function PartnersPage() {
   const [loading, setLoading] = useState(true)
   const [record, setRecord] = useState<PartnerMovement | null>(null)
   const [registerNow, setRegisterNow] = useState(false)
+  const [summary, setSummary] = useState(false)
+  // 580/586: under Automatic sharing there are no allocation runs to manage, so
+  // the Profit Allocations tab is hidden completely -- also for a direct
+  // ?tab=allocations link (it opens Overview). Historical approved runs stay
+  // readable on History and in partner statements.
+  const [formal, setFormal] = useState<boolean | null>(null)
+  useEffect(() => { getSharingMode().then((m) => setFormal(m.mode === "FORMAL")).catch(() => setFormal(null)) }, [])
 
   // Phase 5: sidebar shortcuts open the existing dialogs (?action=...), then
   // drop the action from the address so a refresh does not reopen them.
@@ -92,7 +106,7 @@ function PartnersPage() {
   }
   const inMoves = useMemo(() => moves.filter((m) => m.movement === "Contribution"), [moves])
   const outMoves = useMemo(() => moves.filter((m) => ["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"].includes(m.movement)), [moves])
-  const tabs = TABS.filter(([k]) => k !== "projects" || projectsEnabled)
+  const tabs = TABS.filter(([k]) => (k !== "projects" || projectsEnabled) && (k !== "allocations" || formal === true))
   const readOnly = !enabled
 
   return (
@@ -110,6 +124,7 @@ function PartnersPage() {
               {!readOnly && access.recordCapital && <Button onClick={() => setRecord("Contribution")}><ArrowDownCircle className="h-4 w-4 mr-1" />Record contribution</Button>}
               {!readOnly && access.recordCapital && <Button variant="outline" onClick={() => setRecord("CapitalWithdrawal")}><ArrowUpCircle className="h-4 w-4 mr-1" />Record withdrawal</Button>}
               {!readOnly && access.recordCapital && <Button variant="outline" asChild><Link href="/generic-partners/link"><Link2 className="h-4 w-4 mr-1" />Link older Owner Money</Link></Button>}
+              {access.viewBalances && <Button variant="outline" onClick={() => setSummary(true)}><PieChart className="h-4 w-4 mr-1" />Contribution summary</Button>}
               {access.settings && <Button variant="outline" asChild><Link href="/generic-partners/setup"><Wand2 className="h-4 w-4 mr-1" />Setup</Link></Button>}
             </div>
           </div>
@@ -131,27 +146,45 @@ function PartnersPage() {
           </div>
 
           <Tabs value={tabs.some(([k]) => k === tab) ? tab : "overview"} onValueChange={setTab}>
-            <TabsList className="flex h-auto flex-wrap justify-start">
-              {tabs.map(([k, label]) => <TabsTrigger key={k} value={k}>{label}</TabsTrigger>)}
-            </TabsList>
-            <TabsContent value="overview"><OverviewTab dash={dash} partners={partners} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
+            {/* One row of pill tabs; scrolls sideways on narrow screens instead of wrapping. */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
+              <TabsList className="flex h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
+                {tabs.map(([k, label, Icon]) => (
+                  <TabsTrigger key={k} value={k}
+                    className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[state=active]:bg-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm data-[state=active]:hover:bg-indigo-600">
+                    <Icon className="h-4 w-4" />{label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            <TabsContent value="overview" className="space-y-4">
+              <OverviewTab dash={dash} partners={partners} formal={formal === true} scope={scope} onOpenScope={setScope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} />
+              <RecoveryPanel scope={scope} partners={partners} onChanged={load} title="Overdistribution & recovery" />
+            </TabsContent>
             <TabsContent value="partners"><PartnersTab partners={partners} onChanged={load} openRegister={registerNow} onRegisterOpened={() => setRegisterNow(false)} /></TabsContent>
             {/* Phase 3: each partner's financial relationship (Partners = the person) */}
             <TabsContent value="accounts"><PartnerAccountsTab scope={scope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
-            <TabsContent value="contributions"><MovementsTab rows={inMoves} direction="in" onChanged={load} onRecord={() => setRecord("Contribution")} /></TabsContent>
+            <TabsContent value="contributions" className="space-y-2">
+              {access.viewBalances && <div className="flex justify-end"><Button size="sm" variant="outline" onClick={() => setSummary(true)}><PieChart className="h-4 w-4 mr-1" />Contribution summary</Button></div>}
+              <MovementsTab rows={inMoves} direction="in" onChanged={load} onRecord={() => setRecord("Contribution")} />
+            </TabsContent>
             <TabsContent value="withdrawals"><MovementsTab rows={outMoves} direction="out" onChanged={load} onRecord={() => setRecord("CapitalWithdrawal")} /></TabsContent>
             {/* 568: the rules (Profit Agreements) and their results (Profit Sharing) are separate tabs */}
             <TabsContent value="agreements"><AgreementsTab partners={partners} onChanged={load} /></TabsContent>
             <TabsContent value="sharing"><ProfitSharingTab scope={scope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
-            <TabsContent value="allocations"><AllocationsTab scope={scope} onChanged={load} /></TabsContent>
+            {formal === true && <TabsContent value="allocations"><AllocationsTab scope={scope} onChanged={load} /></TabsContent>}
             <TabsContent value="distributions"><DistributionsTab scope={scope} partners={partners} onChanged={load} /></TabsContent>
             {projectsEnabled && <TabsContent value="projects"><ProjectParticipationTab partners={partners} onChanged={load} /></TabsContent>}
             <TabsContent value="loans"><LoansTab partners={partners} onChanged={load} /></TabsContent>
             <TabsContent value="statements"><StatementView partners={partners} scope={scope} /></TabsContent>
-            <TabsContent value="history"><HistoryTab /></TabsContent>
+            <TabsContent value="history" className="space-y-4">
+              {formal === false && <HistoricalAllocations scope={scope} />}
+              <HistoryTab />
+            </TabsContent>
           </Tabs>
         </main>
       </div>
+      <ContributionSummaryDialog open={summary} onOpenChange={setSummary} partners={partners} scope={scope} />
       <MovementDialog open={!!record} onOpenChange={(o) => !o && setRecord(null)} partners={partners} movement={record ?? undefined}
         projectId={/^\d+$/.test(scope) ? Number(scope) : null} onSaved={load} />
     </div>

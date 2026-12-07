@@ -14,12 +14,13 @@
  * egg hiding: hidden from the menus, but the route still opens.
  */
 
-import { Building2 as CompanyIcon, BarChart3, CalendarDays, Pill as PillIcon, ShoppingBag as SalesIcon, Skull, Wheat, CalendarCheck, CalendarX, Route as RouteIcon, Activity, ArrowLeftRight, Banknote, Building2, Calculator, Landmark, PiggyBank, TrendingUp, Users2, Waves, Baby, Bell, Boxes, ShoppingBag, Users, Receipt, Scale as BalanceIcon, Layers as LayersIcon, ListChecks, PackageMinus, ShoppingCart, Wallet, Scale as ScaleIcon, ClipboardList, CreditCard, Factory, FlaskConical, HeartPulse, HelpCircle, Hourglass, Layers, ListTodo, Package, PawPrint, Pill, Scale, Syringe, Tag, Truck, User, Warehouse } from "lucide-react"
+import { DollarSign, HandCoins, Building2 as CompanyIcon, BarChart3, CalendarDays, Pill as PillIcon, ShoppingBag as SalesIcon, Skull, Wheat, CalendarCheck, CalendarX, Route as RouteIcon, Activity, ArrowLeftRight, Banknote, Building2, Calculator, Landmark, PiggyBank, TrendingUp, Users2, Waves, Baby, Bell, Boxes, ShoppingBag, Users, Receipt, Scale as BalanceIcon, Layers as LayersIcon, ListChecks, PackageMinus, ShoppingCart, Wallet, Scale as ScaleIcon, ClipboardList, CreditCard, Factory, FlaskConical, HeartPulse, HelpCircle, Hourglass, Layers, ListTodo, Package, PawPrint, Pill, Scale, Syringe, Tag, Truck, User, Warehouse } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
 import type { MegaMenuGroup } from "./nav-model"
 import type { PoultryNavConfig } from "./poultry-nav-config"
 import { resolveQuickLinks } from "./quick-links"
+import { LIVESTOCK_REPORT_GROUPS } from "@/lib/reports/livestock-reports-config"
 import { isSetupAdminRoute } from "@/lib/nav/setup-admin-routes"
 import { applyPageAccess, legacyGate } from "@/lib/iam/nav-access"
 
@@ -37,13 +38,14 @@ export interface LivestockNavDeps {
   showBreedingFeatures?: boolean
 }
 
-/** Same shape as Poultry so every nav surface can render either. */
-export type LivestockNavConfig = PoultryNavConfig
+/** Poultry's shape, plus the Reports menu (poultry keeps its own in
+ *  POULTRY_REPORT_NAV_GROUPS). */
+export type LivestockNavConfig = PoultryNavConfig & { reports: MegaMenuGroup[] }
 
 /** Pages that only mean something when an egg-laying species is kept. */
-export const LIVESTOCK_EGG_ONLY_HREFS: ReadonlySet<string> = new Set<string>([])
+export const LIVESTOCK_EGG_ONLY_HREFS: ReadonlySet<string> = new Set<string>(["/livestock-egg-tracker"])
 /** Pages that only mean something when a dairy species is kept. */
-export const LIVESTOCK_MILK_ONLY_HREFS: ReadonlySet<string> = new Set<string>([])
+export const LIVESTOCK_MILK_ONLY_HREFS: ReadonlySet<string> = new Set<string>(["/livestock-milk-tracker"])
 /** Pages that only mean something when animals are bred on the farm. */
 export const LIVESTOCK_BREEDING_ONLY_HREFS: ReadonlySet<string> = new Set<string>(["/livestock-breeding", "/livestock/reports/breeding"])
 
@@ -117,95 +119,109 @@ function buildLivestockNavConfigUnfiltered({
           // Opens the Record purchase dialog on Feed & stock straight away
           // (?purchase=1, handled in app/livestock-items/page.tsx).
           { id: "record-purchase", title: "Record purchase",            icon: ShoppingCart, href: "/livestock-items?purchase=1" },
+          // Every purchase on record (stock, animals, bills). Was in the money
+          // menu; poultry lists its purchases here, with the purchase itself.
+          { id: "purchases",       title: "Purchases",        icon: ShoppingCart, href: "/livestock-purchases" },
         ],
       },
     ],
     // Keys MUST be sales / expenses / money: the sidebar builds its Sales,
     // Expenses and Money menus by these keys (renderSalesMoneyMenus) and drops
     // any other group -- the same three groups Poultry uses.
+    // Poultry's three columns, same names and order. Rows are added as each
+    // livestock page lands (see the file header). Customers, Suppliers and
+    // Staff live in Setup (Finance / People) and the purchases list in
+    // Operations > Purchase, exactly where poultry keeps them.
     salesMoney: [
       {
         key: "sales",
         label: "Sales",
         items: [
-          { id: "sales",             title: "Sales",             icon: ShoppingBag, href: "/livestock-sales" },
-          { id: "customer-payments", title: "Customer payments", icon: Wallet,      href: "/livestock-customer-payments" },
-          { id: "customers",         title: "Customers",         icon: Users,       href: "/livestock-customers" },
-          { id: "customer-balances", title: "Customer balances", icon: BalanceIcon, href: "/livestock-customer-balances" },
+          { id: "sales",             title: "Sales",             icon: ShoppingCart, href: "/livestock-sales" },
+          { id: "payments",          title: "Customer Payments", icon: Wallet,       href: "/livestock-customer-payments" },
+          { id: "customer-balances", title: "Customer Balances", icon: Users,        href: "/livestock-customer-balances" },
+          { id: "customer-credits",  title: "Customer Credits",  icon: PiggyBank,    href: "/livestock-customer-credits" },
         ],
       },
       {
         key: "expenses",
-        label: "Expenses & buying",
+        label: "Expenses",
         items: [
-          { id: "expenses",          title: "Expenses",          icon: Receipt,      href: "/livestock-expenses" },
-          { id: "supplier-payments", title: "Supplier payments", icon: CreditCard,   href: "/livestock-supplier-payments" },
-          { id: "purchases",         title: "Purchases",         icon: ShoppingCart, href: "/livestock-purchases" },
-          { id: "suppliers",         title: "Suppliers",         icon: Truck,        href: "/livestock-suppliers" },
-          { id: "supplier-balances", title: "Supplier balances", icon: ScaleIcon,    href: "/livestock-supplier-balances" },
-          { id: "staff",             title: "Staff",             icon: Users2,       href: "/livestock-staff" },
-          { id: "payroll",           title: "Payroll",           icon: Banknote,     href: "/livestock-payroll" },
+          { id: "expenses",          title: "Expenses",          icon: DollarSign, href: "/livestock-expenses" },
+          { id: "supplier-payments", title: "Supplier Payments", icon: Receipt,    href: "/livestock-supplier-payments" },
+          { id: "supplier-balances", title: "Supplier Balances", icon: Truck,      href: "/livestock-supplier-balances" },
+          { id: "supplier-credits",  title: "Supplier Credits & Advances", icon: Wallet, href: "/livestock-supplier-credits" },
+          { id: "internal-use",      title: "Internal Use",      icon: PackageMinus, href: "/livestock-internal-use" },
+          { id: "payroll",           title: "Payroll",           icon: Banknote,   href: "/livestock-payroll" },
+          { id: "employee-loans",    title: "Employee Loans & Advances", icon: HandCoins, href: "/livestock-employee-loans" },
+          { id: "employee-credit",   title: "Employee Credit",   icon: PiggyBank,  href: "/livestock-employee-credit" },
+          { id: "deferred-inventory-costs", title: "Deferred inventory cost", icon: Hourglass, href: "/livestock-deferred-costs" },
+          { id: "assets",            title: "Capital Investments/Assets", icon: Building2, href: "/livestock-assets" },
         ],
       },
       {
         key: "money",
         label: "Money",
         items: [
-          { id: "daily-closing", title: "Daily closing",   icon: CalendarCheck,  href: "/livestock-daily-closing" },
-          { id: "cash-accounts", title: "Cash accounts",   icon: Wallet,         href: "/livestock-cash-accounts" },
-          { id: "transfers",     title: "Move money",      icon: ArrowLeftRight, href: "/livestock-cash-transfers" },
-          { id: "count",         title: "Count the money", icon: Calculator,     href: "/livestock-cash-reconciliation" },
-          { id: "owner",         title: "Owner money",     icon: PiggyBank,      href: "/livestock-owner-money" },
-          { id: "loans",         title: "Loans",           icon: Landmark,       href: "/livestock-loans" },
-          { id: "assets",        title: "Assets",          icon: Building2,      href: "/livestock-assets" },
-          { id: "profit-loss",   title: "Profit & loss",   icon: TrendingUp,     href: "/livestock-profit-loss" },
-          { id: "cash-flow",     title: "Cash flow",       icon: Waves,          href: "/livestock-cash-flow" },
+          { id: "cash-flow",           title: "Cash Flow",         icon: Wallet,         href: "/livestock-cash-flow" },
+          { id: "financial-activity",  title: "Financial Activity", icon: Activity,      href: "/livestock-financial-activity" },
+          { id: "profit-loss",         title: "Profit & Loss",     icon: TrendingUp,     href: "/livestock-profit-loss" },
+          { id: "owner-money",         title: "Owner Money",       icon: Banknote,       href: "/livestock-owner-money" },
+          { id: "loans",               title: "Loans (Financing)", icon: HandCoins,      href: "/livestock-loans" },
+          { id: "cash-accounts",       title: "Cash Account",      icon: Wallet,         href: "/livestock-cash-accounts" },
+          { id: "cash-transfers",      title: "Cash Transfers",    icon: ArrowLeftRight, href: "/livestock-cash-transfers" },
+          { id: "cash-reconciliation", title: "Reconciliation",    icon: Scale,          href: "/livestock-cash-reconciliation" },
         ],
       },
     ],
+    // Poultry's Trackers menu: trackers only, one page each, in poultry's
+    // order (produce, feed, the animals, then medication). Reports are their own menu.
     analytics: [
       {
-        key: "reports",
-        label: "Reports",
+        key: "trackers",
+        label: "Trackers",
         items: [
-          { id: "all-reports", title: "All reports",      icon: BarChart3,    href: "/livestock/reports" },
-          { id: "trackers",    title: "Monthly trackers", icon: CalendarDays, href: "/livestock-trackers" },
-          { id: "production-report", title: "Production", icon: ClipboardList, href: "/livestock/reports/production" },
-          { id: "mortality-report",  title: "Deaths & culls", icon: Skull,    href: "/livestock/reports/mortality" },
-          { id: "breeding-report",   title: "Births & litters", icon: Baby,   href: "/livestock/reports/breeding" },
-          { id: "herd-report",       title: "Herd make-up", icon: PawPrint,   href: "/livestock/reports/herd" },
-          { id: "group-summary",     title: "Group summary", icon: Layers,    href: "/livestock/reports/group-summary" },
-        ],
-      },
-      {
-        key: "usage",
-        label: "Feed, health & sales",
-        items: [
-          { id: "feed-report",     title: "Feed used",     icon: Wheat,      href: "/livestock/reports/feed" },
-          { id: "medicine-report", title: "Medicine used", icon: PillIcon,   href: "/livestock/reports/medicine" },
-          { id: "sales-report",    title: "Sales",         icon: SalesIcon,  href: "/livestock/reports/sales" },
+          { id: "egg-tracker",          title: "Egg tracker",          icon: BarChart3, href: "/livestock-egg-tracker" },
+          { id: "milk-tracker",         title: "Milk tracker",         icon: BarChart3, href: "/livestock-milk-tracker" },
+          { id: "feed-tracker",         title: "Feed tracker",         icon: Wheat,     href: "/livestock-feed-tracker" },
+          { id: "animals-tracker",      title: "Animals tracker",      icon: PawPrint,  href: "/livestock-animals-tracker" },
+          { id: "dead-animals-tracker", title: "Dead animals tracker", icon: Skull,     href: "/livestock-dead-animals-tracker" },
+          { id: "medication-tracker",   title: "Medication tracker",   icon: PillIcon,  href: "/livestock-medication-tracker" },
         ],
       },
     ],
-    // Group ORDER is load-bearing: a 2-column grid filled row by row, with
-    // Farm taking two rows --
-    //   Farm     | Production
-    //   (Farm)   | Company
-    //   Delivery |
-    // Keep columns={2} on the livestock Setup menu in top-nav.tsx and
+    // Poultry's Reports menu (POULTRY_REPORT_NAV_GROUPS), from the one report
+    // list the All reports page also reads (lib/reports/livestock-reports-config).
+    reports: LIVESTOCK_REPORT_GROUPS.map((g) => ({
+      key: g.key,
+      label: g.label,
+      items: g.entries.map((e) => ({ id: e.id, title: e.title, icon: e.icon, href: e.href })),
+    })),
+    // Group ORDER is load-bearing: poultry's 3-column grid, filled row by row --
+    //   Farm    | Finance  | Production
+    //   Company | Delivery | People
+    // Keep columns={3} on the livestock Setup menu in top-nav.tsx and
     // sidebar.tsx in step with it.
     setup: [
       {
         // Poultry's Setup > Farm (Houses, Flock Groups, Batches).
         key: "farm",
         label: "Farm",
-        // Takes two rows, so Company sits right under Production.
-        rowSpan: 2,
         items: [
           { id: "pens",          title: "Pens",                       icon: Warehouse, href: "/livestock-pens" },
           { id: "groups",        title: "Animal groups",              icon: Layers,    href: "/livestock-groups" },
           { id: "animals",       title: "Animal register",            icon: Tag,       href: "/livestock-animals" },
           { id: "batches-setup", title: "Animal purchases", icon: Package,   href: "/livestock-batches" },
+        ],
+      },
+      {
+        // Poultry's Setup > Finance: the two trading parties every
+        // receivable and payable hangs off.
+        key: "finance",
+        label: "Finance",
+        items: [
+          { id: "customers", title: "Customers", icon: Users, href: "/livestock-customers" },
+          { id: "suppliers", title: "Suppliers", icon: Truck, href: "/livestock-suppliers" },
         ],
       },
       {
@@ -230,6 +246,13 @@ function buildLivestockNavConfigUnfiltered({
           { id: "delivery-setup", title: "Delivery setup", icon: RouteIcon, href: "/livestock-delivery-setup" },
         ],
       },
+      {
+        key: "people",
+        label: "People",
+        items: [
+          { id: "staff", title: "Staff", icon: Users2, href: "/livestock-staff" },
+        ],
+      },
     ],
     // Poultry's Tools: jobs across many groups at once, and the farm checks.
     tools: [
@@ -238,6 +261,7 @@ function buildLivestockNavConfigUnfiltered({
         label: "Tools",
         items: [
           { id: "missing",      title: "Missing records",     icon: CalendarX,  href: "/livestock-missing-records" },
+          { id: "daily-closing", title: "Daily closing",      icon: CalendarCheck, href: "/livestock-daily-closing" },
           { id: "distribution", title: "Feed many groups",    icon: Wheat,      href: "/livestock-feed-distribution" },
           { id: "headcount",    title: "Head count",          icon: ListChecks, href: "/livestock-head-count" },
           { id: "treatments",   title: "Treatment campaigns", icon: Pill,       href: "/livestock-treatments" },
@@ -277,10 +301,15 @@ function buildLivestockNavConfigUnfiltered({
   if (!showMilkFeatures) hide((h) => LIVESTOCK_MILK_ONLY_HREFS.has(h))
   if (!showBreedingFeatures) hide((h) => LIVESTOCK_BREEDING_ONLY_HREFS.has(h))
 
-  // LAST, over the gated config (see poultry-nav-config.ts).
+  // LAST, over the gated config (see poultry-nav-config.ts). The menus a
+  // pinned page can come from, in rail order -- Reports included.
+  const menus: [string, MegaMenuGroup[]][] = [
+    ["Operations", config.operations], ["Sales, Expenses & Money", config.salesMoney], ["Trackers", config.analytics],
+    ["Reports", config.reports], ["Tools", config.tools], ["Setup", config.setup],
+  ]
   return {
     ...config,
-    quickLinks: { ...config.quickLinks, items: resolveQuickLinks(config, quickLinkHrefs) },
+    quickLinks: { ...config.quickLinks, items: resolveQuickLinks({ ...config, menus }, quickLinkHrefs) },
   }
 }
 

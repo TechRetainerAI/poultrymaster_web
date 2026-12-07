@@ -25,6 +25,7 @@ import {
   getInstallments, createInstallment, updateInstallment, recordInstallmentPayment, deleteInstallment,
 } from "@/lib/api/generic-electronics"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function InstallmentsPage() {
   return <Suspense fallback={null}><Installments /></Suspense>
 }
@@ -49,7 +50,7 @@ interface InstForm {
 const emptyForm: InstForm = {
   customername: "", customerphone: "", devicename: "",
   totalprice: "0", downpayment: "0", numberofinstallments: "3",
-  frequency: "Monthly", startdate: new Date().toISOString().slice(0, 10),
+  frequency: "Monthly", startdate: companyToday(),
   nextduedate: "", status: "Active", notes: "",
 }
 

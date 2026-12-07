@@ -910,7 +910,7 @@ function ExpensesPageInner() {
   // Expense form fields component (reused for create and edit)
   const renderExpenseFormFields = (
     form: typeof createForm,
-    setForm: (f: typeof createForm) => void,
+    setForm: (update: typeof createForm | ((prev: typeof createForm) => typeof createForm)) => void,
     isLoading: boolean,
     receiptSlot?: ReactNode,
     // Only the Add modal passes this. Edit keeps the free-text box: an existing

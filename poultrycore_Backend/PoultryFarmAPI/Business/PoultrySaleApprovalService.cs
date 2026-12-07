@@ -31,6 +31,9 @@ namespace PoultryFarmAPIWeb.Business
         Task UpdateGroupAsync(int pendingSaleId, SaleGroupRequest request, string by);
         Task<int> SubmitWaterAsync(CreateWaterSaleRequest request, string by);
         Task UpdateWaterAsync(int pendingSaleId, CreateWaterSaleRequest request, string by);
+        /// <summary>593: the raw body of POST api/Livestock/sales.</summary>
+        Task<int> SubmitLivestockAsync(string farmId, string body, string by);
+        Task UpdateLivestockAsync(int pendingSaleId, string farmId, string body, string by);
 
         Task<List<PoultryPendingSaleRow>> ListAsync(string farmId, string? status);
         Task<PoultryPendingSaleRow?> GetAsync(int pendingSaleId, string farmId);
@@ -47,6 +50,7 @@ namespace PoultryFarmAPIWeb.Business
         {
             "poultry" => "poultry.sales.approve",
             "water" => "water.sales.approve",
+            "livestock" => "livestock.sales.approve",
             _ => null,
         };
 
@@ -57,10 +61,13 @@ namespace PoultryFarmAPIWeb.Business
         private readonly ISaleService _sales;
         private readonly IWaterSaleService _waterSales;
         private readonly IWaterPaymentService _waterPayments;
+        private readonly ILivestockDb? _livestock;
 
         public PoultrySaleApprovalService(string connectionString, IIamService iam, ISaleService sales,
-                                          IWaterSaleService waterSales, IWaterPaymentService waterPayments)
+                                          IWaterSaleService waterSales, IWaterPaymentService waterPayments,
+                                          ILivestockDb? livestock = null)
         {
+            _livestock = livestock;
             _connectionString = connectionString;
             _iam = iam;
             _sales = sales;
@@ -169,6 +176,45 @@ namespace PoultryFarmAPIWeb.Business
             if (string.IsNullOrWhiteSpace(request.RequestKey)) request.RequestKey = Guid.NewGuid().ToString();
             return SubmitAsync(request.FarmId, "group", JsonSerializer.Serialize(request, Json), Describe(request), by);
         }
+
+        // -------------------------------------------------------- livestock ----
+        // 593: the body as the livestock new-sale page sends it (SaleInput).
+        private async Task<(DateTime date, string? customer, string summary, decimal total, int lines)> DescribeLivestockAsync(string farmId, string body)
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var date = root.TryGetProperty("date", out var d) && DateTime.TryParse(d.GetString(), out var dt) ? dt.Date : DateTime.UtcNow.Date;
+            string? customer = null;
+            if (root.TryGetProperty("customerId", out var c) && c.ValueKind == JsonValueKind.Number)
+            {
+                await using var conn = new NpgsqlConnection(_connectionString);
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand("SELECT name FROM customer WHERE customerid = @Id AND farmid = @F", conn);
+                cmd.Parameters.AddWithValue("@Id", c.GetInt32());
+                cmd.Parameters.AddWithValue("@F", farmId);
+                customer = (await cmd.ExecuteScalarAsync()) as string;
+            }
+            decimal total = 0; var parts = new List<string>(); var n = 0;
+            if (root.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var l in lines.EnumerateArray())
+                {
+                    n++;
+                    var kind = l.TryGetProperty("lineType", out var k) ? k.GetString() : "";
+                    var qty = kind == "Tagged" ? 1m : (l.TryGetProperty("quantity", out var q) && q.ValueKind == JsonValueKind.Number ? q.GetDecimal() : 0m);
+                    var price = l.TryGetProperty("unitPrice", out var pr) && pr.ValueKind == JsonValueKind.Number ? pr.GetDecimal() : 0m;
+                    total += qty * price;
+                    parts.Add(kind switch { "Tagged" => "Tagged animal", "Animals" => $"Animals × {qty:0.##}", _ => $"Stock × {qty:0.##}" });
+                }
+            }
+            return (date, customer, string.Join(", ", parts), Math.Round(total, 2), Math.Max(1, n));
+        }
+
+        public async Task<int> SubmitLivestockAsync(string farmId, string body, string by) =>
+            await SubmitAsync(farmId, "livestock", body, await DescribeLivestockAsync(farmId, body), by);
+
+        public async Task UpdateLivestockAsync(int pendingSaleId, string farmId, string body, string by) =>
+            await UpdateAsync(pendingSaleId, farmId, "livestock", body, await DescribeLivestockAsync(farmId, body), by);
 
         // ------------------------------------------------------------ water ----
 
@@ -330,7 +376,25 @@ namespace PoultryFarmAPIWeb.Business
             {
                 int saleId; string label;
                 string? warning = null;
-                if (kind == "water")
+                if (kind == "livestock")
+                {
+                    if (_livestock is null) throw new SaleRuleException("Livestock sales cannot be approved here.");
+                    try
+                    {
+                        // Posted as the person who entered it, in the company it was entered for.
+                        saleId = await _livestock.IntAsync("splivestocksale_create",
+                            LivestockDb.Text("p_farmid", farmId), LivestockDb.Jsonb("p_s", payload), LivestockDb.Text("p_by", submittedBy));
+                    }
+                    catch (PostgresException ex) when (ex.SqlState is "P0001" or "LV003" or "LV004" or "LV005" or "LV006")
+                    {
+                        throw new SaleRuleException(ex.MessageText, ex);
+                    }
+                    var refJson = await _livestock.JsonAsync("splivestocksale_get", LivestockDb.Text("p_farmid", farmId), LivestockDb.Int("p_id", saleId));
+                    using var saleDoc = JsonDocument.Parse(refJson);
+                    label = saleDoc.RootElement.TryGetProperty("reference", out var rf) && rf.ValueKind == JsonValueKind.String
+                        ? rf.GetString()! : $"#{saleId}";
+                }
+                else if (kind == "water")
                 {
                     var req = JsonSerializer.Deserialize<CreateWaterSaleRequest>(payload, Json)
                               ?? throw new SaleRuleException("The waiting sale could not be read.");

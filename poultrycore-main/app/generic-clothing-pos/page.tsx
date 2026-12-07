@@ -30,6 +30,7 @@ import {
 import { getClothingItems, getClothingSettings, type ClothingItem, type ClothingSettings } from "@/lib/api/generic-clothing"
 import { DEPARTMENTS, GRADES, labelOf, priceFloor, priceProblem } from "@/lib/generic/clothing"
 
+import { companyToday } from "@/lib/regional/business-time"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
 type Line = { key: number; item: ClothingItem; qty: number; price: number }
@@ -164,7 +165,7 @@ export default function ClothingPosPage() {
 
     setCompleting(true)
     const now = new Date()
-    const stamp = `${now.toISOString().slice(0, 10).replace(/-/g, "")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`
+    const stamp = `${companyToday(now).replace(/-/g, "")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`
     const receiptNumber = `CL-${stamp}`
     const cust = customerId !== "walk-in" ? customers.find((c) => String(c.genericCustomerId) === customerId) : undefined
     try {
@@ -181,7 +182,7 @@ export default function ClothingPosPage() {
         notes: null,
       }))
       const sale = await createSale({
-        saleDate: now.toISOString().slice(0, 10),
+        saleDate: companyToday(now),
         genericCustomerId: cust ? cust.genericCustomerId : null,
         salesType: cust ? "CustomerSale" : "WalkInSale",
         salesChannel: "Clothing till",

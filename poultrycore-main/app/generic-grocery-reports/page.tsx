@@ -9,12 +9,13 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { type GroceryDashboard, type GroceryReport, getGroceryDashboard, getGroceryReport } from "@/lib/api/generic-grocery"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 export default function GroceryReportsPage() { return <Suspense fallback={null}><Reports /></Suspense> }
 
 function Reports() {
   const { toast } = useToast(); const fmt = useFmt()
   const [loading, setLoading] = useState(true); const [dash, setDash] = useState<GroceryDashboard | null>(null); const [report, setReport] = useState<GroceryReport | null>(null)
-  const today = new Date().toISOString().slice(0, 10); const thirtyAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+  const today = companyToday(); const thirtyAgo = companyDaysFromToday(-30)
   const [from, setFrom] = useState(thirtyAgo); const [to, setTo] = useState(today)
 
   const load = useCallback(async () => { setLoading(true); try { const [d, r] = await Promise.all([getGroceryDashboard(), getGroceryReport(from, to)]); setDash(d); setReport(r) } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast, from, to])

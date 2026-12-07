@@ -24,6 +24,8 @@ import { receiveCar } from "@/lib/generic/car-actions"
 import { ACQUISITIONS, CONDITIONS, toCedis, vinProblem } from "@/lib/generic/cars"
 import { cn } from "@/lib/utils"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 const MODES: { value: CarAcquisition; condition: CarCondition }[] = [
   { value: "Import", condition: "ForeignUsed" },
   { value: "Distributor", condition: "BrandNew" },
@@ -48,7 +50,7 @@ export default function BuyCarPage() {
   const [method, setMethod] = useState("Bank")
   const [accountId, setAccountId] = useState("")
   const [invoice, setInvoice] = useState("")
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(companyToday())
 
   // 554: only the ways in and kinds of car the dealer chose in Dealership settings.
   const settings = useCarSettings()
@@ -98,7 +100,7 @@ export default function BuyCarPage() {
       if (!v.ownerName?.trim()) out.push("Enter the owner's name.")
     } else {
       if (!supplierName.trim()) out.push(isImport ? "Enter who we bought it from (auction, dealer or agent)." : "Enter who we bought it from.")
-      if (!(priceNum > 0)) out.push("Enter the price in cedis.")
+      if (!(priceNum > 0)) out.push(`Enter the price in ${companyCurrency().code}.`)
       if (paidNum < 0 || paidNum > priceNum) out.push("Paid now must be between 0 and the price.")
       if (paidNum > 0 && !accountId) out.push("Pick the account the money was paid from.")
       // The purchase is refused when it would take an account below zero (unless the account allows it).
@@ -192,7 +194,7 @@ export default function BuyCarPage() {
               <Input list="car-suppliers" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} maxLength={150} />
               <datalist id="car-suppliers">{suppliers.map((s) => <option key={s.genericSupplierId} value={s.supplierName} />)}</datalist>
             </F>
-            <F label="Price in cedis" hint={suggested != null ? `From ${v.currency} ${v.foreignPrice?.toLocaleString()} × ${v.exchangeRate}` : undefined}>
+            <F label={`Price in ${companyCurrency().code}`} hint={suggested != null ? `From ${v.currency} ${v.foreignPrice?.toLocaleString()} × ${v.exchangeRate}` : undefined}>
               <Input type="number" value={price} onChange={(e) => { setPrice(e.target.value); setPriceTouched(true) }} />
             </F>
             <F label="Paid now" hint={paidNum < priceNum ? `${fmt(priceNum - paidNum)} owed to the supplier` : "Paid in full"}>

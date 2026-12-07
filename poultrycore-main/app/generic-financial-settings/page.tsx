@@ -16,6 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { usePermissions } from "@/hooks/use-permissions"
 import { CostingSettingsPanel } from "@/components/generic/inventory-costing"
+import { AdjustmentApprovalSetting } from "@/components/generic/stock-movements/adjustment-approval-setting"
 
 export default function GenericFinancialSettingsPage() {
   const router = useRouter()
@@ -48,7 +49,10 @@ export default function GenericFinancialSettingsPage() {
             {permissions.isLoading ? null : !canView ? (
               <Card><CardContent className="p-8 text-center text-slate-500">You do not have access to financial settings.</CardContent></Card>
             ) : (
-              <CostingSettingsPanel canEdit={canEdit} />
+              <>
+                <CostingSettingsPanel canEdit={canEdit} />
+                <AdjustmentApprovalSetting canEdit={canEdit} />
+              </>
             )}
           </div>
         </main>

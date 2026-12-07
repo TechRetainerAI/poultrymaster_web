@@ -16,6 +16,7 @@ import {
   ghanaCardProblem, importWarnings, localBuyWarnings, toCedis, vinProblem,
 } from "@/lib/generic/cars"
 
+import { companyCurrency } from "@/lib/currency"
 export type VehicleForm = CarVehicleInput
 
 export const emptyVehicle = (): VehicleForm => ({
@@ -133,8 +134,8 @@ export function VehicleFields({ v, set, hideAcquisition, showPrices = true, canS
             <F label="Country"><Pick value={v.sourceCountry} onChange={(x) => set({ sourceCountry: x })} options={SOURCE_COUNTRIES} /></F>
             {canSeeCost !== false && (<>
               <F label="Currency"><Pick value={v.currency} onChange={(x) => set({ currency: x })} options={CURRENCIES} /></F>
-              <F label="Exchange rate (GH₵ per 1)"><Input type="number" step="0.0001" value={v.exchangeRate ?? ""} onChange={(e) => set({ exchangeRate: num(e.target.value) })} /></F>
-              <F label={`Price paid abroad (${v.currency ?? "foreign"})`} hint={v.foreignPrice && v.exchangeRate ? `= GH₵ ${toCedis(v.foreignPrice, v.exchangeRate).toLocaleString()}` : undefined}>
+              <F label={`Exchange rate (${companyCurrency().symbol} per 1)`}><Input type="number" step="0.0001" value={v.exchangeRate ?? ""} onChange={(e) => set({ exchangeRate: num(e.target.value) })} /></F>
+              <F label={`Price paid abroad (${v.currency ?? "foreign"})`} hint={v.foreignPrice && v.exchangeRate ? `= ${companyCurrency().symbol} ${toCedis(v.foreignPrice, v.exchangeRate).toLocaleString()}` : undefined}>
                 <Input type="number" value={v.foreignPrice ?? ""} onChange={(e) => set({ foreignPrice: num(e.target.value) })} />
               </F>
             </>)}

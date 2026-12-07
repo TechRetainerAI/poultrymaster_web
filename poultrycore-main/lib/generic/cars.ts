@@ -12,6 +12,7 @@ import type {
   CarAcquisition, CarCondition, CarCostType, CarInstalment, CarStatus, CarVehicle,
 } from "@/lib/api/generic-cars"
 
+import { companyToday } from "@/lib/regional/business-time"
 export const CONDITIONS: { value: CarCondition; label: string; hint: string }[] = [
   { value: "BrandNew",    label: "Brand new",                  hint: "Never registered or used" },
   { value: "ForeignUsed", label: "Foreign used (home used)",   hint: "Used abroad, shipped in, not yet on Ghana plates" },
@@ -175,7 +176,7 @@ export function buildInstalments(balance: number, count: number, firstDue: strin
  * Which instalments are paid, given what the buyer has paid on the sale in all. The money paid at
  * the sale (deposit + trade-in) comes first; the rest pays instalments in due order.
  */
-export function instalmentState(rows: CarInstalment[], totalPaid: number, upfront: number, today = new Date().toISOString().slice(0, 10)) {
+export function instalmentState(rows: CarInstalment[], totalPaid: number, upfront: number, today = companyToday()) {
   let pot = Math.max(0, round2(totalPaid - upfront))
   return rows.map((r) => {
     const paid = Math.min(r.amount, pot)

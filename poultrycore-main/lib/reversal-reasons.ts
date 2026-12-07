@@ -24,6 +24,37 @@ export const REVERSAL_REASONS: readonly ReasonOption[] = [
   opt("Other"),
 ]
 
+/** 574: reversing a manual stock movement on Stock Movements. */
+export const STOCK_MOVEMENT_REVERSAL_REASONS: readonly ReasonOption[] = [
+  opt("Entered by mistake"),
+  opt("Wrong quantity"),
+  opt("Wrong item"),
+  opt("Duplicate entry"),
+  opt("Lost stock was found"),
+  opt("Stock count was wrong"),
+  opt("Other"),
+]
+
+/** 589: why stock moves between General and projects (stored as the transfer reason). */
+export const STOCK_TRANSFER_REASONS: readonly ReasonOption[] = [
+  opt("Needed on another project"),
+  opt("Project has surplus stock"),
+  opt("Returned to general stock"),
+  opt("Assigned from general stock"),
+  opt("Project completed or cancelled"),
+  opt("Other"),
+]
+
+/** 589: reversing a stock transfer between projects. */
+export const STOCK_TRANSFER_REVERSAL_REASONS: readonly ReasonOption[] = [
+  opt("Entered by mistake"),
+  opt("Wrong destination project"),
+  opt("Wrong quantity"),
+  opt("Wrong item"),
+  opt("Transfer no longer needed"),
+  opt("Other"),
+]
+
 /** 565: changing when an approved purchase's stock cost reaches the P&L. */
 export const COST_RECOGNITION_REASONS: readonly ReasonOption[] = [
   opt("Stock is for resale: cost should match the sale"),

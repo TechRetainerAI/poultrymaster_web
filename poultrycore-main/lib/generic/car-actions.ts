@@ -25,7 +25,8 @@ import {
 } from "@/lib/api/generic-cars"
 import { COMMISSION_CATEGORY, CONSIGN_PAYOUT_CATEGORY, COST_TYPES, TRADE_IN_ACCOUNT, productNameFor } from "./cars"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 const norm = (s: string) => s.trim().toLowerCase()
 
 /** The supplier with this name, created when there is none (a person selling us a car is a supplier). */

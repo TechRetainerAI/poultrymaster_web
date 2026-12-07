@@ -74,7 +74,8 @@ builder.Services.AddScoped<ISaleService>(sp => new SaleService(connectionString)
 // 522: poultry sales waiting for approval.
 builder.Services.AddScoped<IPoultrySaleApprovalService>(sp => new PoultrySaleApprovalService(
     connectionString, sp.GetRequiredService<IIamService>(), sp.GetRequiredService<ISaleService>(),
-    sp.GetRequiredService<IWaterSaleService>(), sp.GetRequiredService<IWaterPaymentService>()));
+    sp.GetRequiredService<IWaterSaleService>(), sp.GetRequiredService<IWaterPaymentService>(),
+    sp.GetRequiredService<ILivestockDb>()));
 
 // Register CashAdjustmentService
 builder.Services.AddScoped<ICashAdjustmentService>(sp => new CashAdjustmentService(connectionString));
@@ -318,6 +319,7 @@ builder.Services.AddScoped<IGenericEmployeeCreditService>(sp => new GenericEmplo
 builder.Services.AddScoped<IWaterEmployeeCreditService>(sp => new WaterEmployeeCreditService(connectionString));   // 460
 builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new GenericDeferredInventoryCostService(connectionString));   // 452
 builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
+builder.Services.AddScoped<IGenericStockMovementService>(sp => new GenericStockMovementService(connectionString));   // 574 stock movements
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
 builder.Services.AddScoped<IGenericPayRunService>(sp => new GenericPayRunService(connectionString));                     // 451
 builder.Services.AddScoped<IGenericPayrollTemplateService>(sp => new GenericPayrollTemplateService(connectionString));   // 451
@@ -352,6 +354,7 @@ builder.Services.AddHostedService<PlatformBillingWorker>();
 builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFinancialSettingsService(connectionString));
 // Company time (298). Cross-vertical on purpose: one company, one business day.
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
+builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that
 // apply to the company's type. A new check is one class + one line here.

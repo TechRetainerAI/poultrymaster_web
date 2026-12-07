@@ -59,7 +59,8 @@ import {
   type GenericCashAccount, type GenericCreditStaff as GenericStaff,
 } from "@/lib/api/generic-employee-credit"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 const fmtDate = (d?: string | null) => (d ? String(d).slice(0, 10) : "—")
 
 const MANUAL_HELP: Record<EmployeeCreditManualType, { title: string; text: string }> = {

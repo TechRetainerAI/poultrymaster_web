@@ -44,13 +44,14 @@ import {
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { exportTableToPdf } from "@/lib/utils/pdf-export"
 
+import { companyToday } from "@/lib/regional/business-time"
 const DEFAULT = defaultReportRange()
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 /** Auto-generate a batch number: PROD-YYYYMMDD-NNN */
 function generateBatchNumber(existingRecords: GenericProductionRecord[]): string {
   const date = new Date()
-  const dateStr = date.toISOString().slice(0, 10).replace(/-/g, "")
+  const dateStr = companyToday(date).replace(/-/g, "")
   const prefix = `PROD-${dateStr}-`
   // Find the highest sequence number for today
   let maxSeq = 0

@@ -22,12 +22,12 @@ import {
 } from "@/lib/api/generic"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 
+import { companyToday } from "@/lib/regional/business-time"
 const STATUSES: GenericAttendanceStatus[] = ["Present", "Absent", "Late", "HalfDay", "OffDay"]
 
+// The company's day (its time zone), not the browser's.
 function todayIso(): string {
-  const d = new Date()
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
-  return d.toISOString().slice(0, 10)
+  return companyToday()
 }
 
 function statusBadgeClass(s: string) {

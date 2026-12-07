@@ -55,7 +55,7 @@ function SupplierFormFields({
   form, setForm, disabled,
 }: {
   form: RestaurantSupplierInput
-  setForm: (f: RestaurantSupplierInput) => void
+  setForm: (update: RestaurantSupplierInput | ((prev: RestaurantSupplierInput) => RestaurantSupplierInput)) => void
   disabled: boolean
 }) {
   const known = (SUPPLIER_CATEGORIES as readonly string[]).includes(form.category ?? "")

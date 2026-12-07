@@ -34,6 +34,8 @@ import {
   type DeferredReconciliation, type RecognitionAdjustment, type RecognitionPolicy, type RecognitionPreview,
 } from "@/lib/api/generic-costing"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 const qty = (n: number | null | undefined) => {
   const v = Number(n ?? 0)
   return Number.isInteger(v) ? String(v) : v.toFixed(3).replace(/0+$/, "").replace(/\.$/, "")
@@ -470,10 +472,10 @@ export function RecognitionAdjustmentHistory({ purchaseId, reloadKey }: { purcha
     `${r.reference} ${r.purchaseRef} ${r.supplierName ?? ""} ${r.products ?? ""} ${r.reason}`.toLowerCase().includes(search.trim().toLowerCase()))
 
   function exportCsv() {
-    const head = ["Reference", "Effective date", "Purchase", "Supplier", "Products", "From", "To", "Expense impact", "Deferred impact", "Status", "Reason", "Posted by", "Reversed on"]
+    const head = ["Reference", "Effective date", "Purchase", "Supplier", "Products", "From", "To", "Expense impact", "Deferred impact", "Status", "Reason", "Posted by", "Reversed on", "Currency"]
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
     const lines = [head.join(","), ...shown.map((r) => [r.reference, r.effectiveDate, r.purchaseRef, r.supplierName, r.products,
-      policyShortLabel(r.fromPolicy), policyShortLabel(r.toPolicy), r.amount, r.deferredChange, r.status, r.reason, r.createdBy, r.reversalDate].map(esc).join(","))]
+      policyShortLabel(r.fromPolicy), policyShortLabel(r.toPolicy), r.amount, r.deferredChange, r.status, r.reason, r.createdBy, r.reversalDate, companyCurrency().code].map(esc).join(","))]
     const blob = new Blob([lines.join("\n")], { type: "text/csv" })
     const url = URL.createObjectURL(blob)
     const el = document.createElement("a"); el.href = url; el.download = "cost-recognition-adjustments.csv"; el.click(); URL.revokeObjectURL(url)
@@ -540,7 +542,7 @@ export function RecognitionAdjustmentHistoryDialog({ open, onOpenChange, purchas
 
 export function DeferredReconciliationCard() {
   const fmt = useFmt()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = companyToday()
   const [from, setFrom] = useState(today.slice(0, 8) + "01")
   const [to, setTo] = useState(today)
   const [r, setR] = useState<DeferredReconciliation | null>(null)

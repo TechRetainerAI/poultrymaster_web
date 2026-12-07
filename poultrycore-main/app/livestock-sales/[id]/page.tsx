@@ -11,8 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PromptDialog } from "@/components/ui/prompt-dialog"
-import { getSale, reverseSale, type Sale } from "@/lib/api/livestock"
+import { LivestockReverseSaleDialog } from "@/components/livestock/reverse-sale-dialog"
+import { getSale, type Sale } from "@/lib/api/livestock"
 import { PURCHASE_STATUS as STATUS } from "@/components/livestock/labels"
 import { ReceivePaymentDialog } from "@/components/livestock/receive-payment-dialog"
 import { AMBER_BUTTON, LivestockPage, LoadError, Loading, StatCard, fmtDate, fmtMoney, fmtNum } from "@/components/livestock/livestock-page"
@@ -95,15 +95,10 @@ export default function LivestockSalePage() {
       </Card>
       {s.notes && <Card><CardContent className="p-4 text-sm whitespace-pre-wrap">{s.notes}</CardContent></Card>}
       {receiving && s.customerId && <ReceivePaymentDialog customerId={s.customerId} customerName={s.customerName ?? "customer"} owes={s.owed} saleId={s.saleId} onClose={() => setReceiving(false)} onDone={() => { setReceiving(false); load() }} />}
-      <PromptDialog
-        open={reversing}
+      <LivestockReverseSaleDialog
+        sale={reversing ? s : null}
         onOpenChange={setReversing}
-        title="Reverse this sale?"
-        description="Its animals go back into their groups (tagged ones back to alive), its stock back into stock, and money received with it comes back out of the account."
-        label="Why"
-        confirmLabel="Reverse sale"
-        confirmVariant="destructive"
-        onSubmit={async (reason) => { await reverseSale(saleId, reason); setReversing(false); load() }}
+        onReversed={() => { setReversing(false); load() }}
       />
     </LivestockPage>
   )

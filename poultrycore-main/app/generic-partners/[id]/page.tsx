@@ -20,6 +20,7 @@ import {
   type Agreement, type Allocation, type Distribution, type LedgerRow, type Movement, type Partner, type PartnerMovement, type PartnerSharing,
 } from "@/lib/api/generic-partners"
 import { sharingModeLabel } from "@/components/generic/partners/sharing-mode"
+import { RecoveryPanel } from "@/components/generic/partners/recovery"
 import { BALANCE_NOT_CASH, GLOSSARY, KIND_LABELS } from "@/lib/generic/partner-math"
 import { MovementDialog, PartnerStatusDialog } from "@/components/generic/partners/dialogs"
 import { LoansTab, MovementsTab } from "@/components/generic/partners/tabs-money"
@@ -70,28 +71,36 @@ function PartnerProfile() {
   useEffect(() => { load() }, [load])
 
   const setTab = (t: string) => { const q = new URLSearchParams(params.toString()); q.set("tab", t); router.replace(`/generic-partners/${partnerId}?${q}`) }
+  // 586: capital and payouts come from posted transactions; the profit share is
+  // the calculated NET share per scope (the ledger no longer lists daily shares).
   const byProject = useMemo(() => {
-    const m = new Map<string, { label: string; contributed: number; profit: number; out: number; balance: number }>()
-    for (const r of ledger.filter((x) => x.posted && x.account !== "Loan")) {
-      const k = r.projectLabel
-      const e = m.get(k) ?? { label: k, contributed: 0, profit: 0, out: 0, balance: 0 }
-      if (r.kind === "Contribution" || (r.kind === "Opening" && r.account === "Capital")) e.contributed += r.amount
-      if (r.kind === "ProfitAllocation" || r.kind === "LossAllocation") e.profit += r.amount
-      if (["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"].includes(r.kind)) e.out -= r.amount
-      e.balance += r.amount
-      m.set(k, e)
+    const m = new Map<number, { projectId: number | null; label: string; contributed: number; share: number; out: number; eligible: number }>()
+    const row = (id: number | null, label: string) => {
+      const k = id ?? 0
+      const e = m.get(k) ?? { projectId: id, label, contributed: 0, share: 0, out: 0, eligible: 0 }
+      m.set(k, e); return e
     }
-    return [...m.values()]
-  }, [ledger])
+    for (const r of ledger.filter((x) => x.posted && x.account !== "Loan")) {
+      const e = row(r.projectId ?? null, r.projectLabel)
+      if (r.kind === "Contribution" || (r.kind === "Opening" && r.account === "Capital")) e.contributed += r.amount
+      if (["CapitalWithdrawal", "ProfitDistribution", "Drawing", "Settlement"].includes(r.kind)) e.out -= r.amount
+    }
+    const sp = sharing?.partners.find((x) => x.partnerId === partnerId)
+    for (const x of sp?.byProject ?? []) { const e = row(x.projectId ?? null, x.project); e.share += x.estimated; e.eligible += x.eligible }
+    return [...m.values()].sort((a, b) => (a.projectId ?? 0) - (b.projectId ?? 0))
+  }, [ledger, sharing, partnerId])
 
   if (!p) return <div className="p-6"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
   const can = enabled && p.status !== "Exited"
-  // Phase 3: the partner's account in sections; formal allocations stay reachable in either mode
-  const tabs = [["overview", "Summary"], ["transactions", "Transactions"], ["capital", "Contributions"], ["withdrawals", "Withdrawals"],
-    ["agreements", "Profit Agreements"], ["sharing", "Profit Sharing"], ["allocations", "Profit Allocations"], ["distributions", "Distributions"],
-    ...(projectsEnabled ? [["projects", "Projects"]] : []), ["loans", "Loans"], ["statements", "Statement"], ["history", "History"]] as [string, string][]
   const sh = sharing?.partners.find((x) => x.partnerId === partnerId)
   const formal = sharing?.mode === "FORMAL"
+  const automatic = sharing?.mode === "AUTOMATIC"
+  // 586: under Automatic sharing there is no allocation workflow, so its tab is
+  // hidden; historical approved runs stay readable on History and the Statement.
+  const tabs = [["overview", "Summary"], ["transactions", "Transactions"], ["capital", "Contributions"], ["withdrawals", "Withdrawals"],
+    ["agreements", "Profit Agreements"], ["sharing", "Profit Sharing"], ...(automatic ? [] : [["allocations", "Profit Allocations"]]), ["distributions", "Distributions"],
+    ...(projectsEnabled ? [["projects", "Projects"]] : []), ["loans", "Loans"], ["statements", "Statement"], ["history", "History"]] as [string, string][]
+  const historicalAllocs = allocs.filter((a) => a.status === "Approved")
   const showApproved = formal || (sh?.approved ?? 0) !== 0
 
   return (
@@ -130,8 +139,8 @@ function PartnerProfile() {
             <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2">
               <Kpi label="Capital contributed" value={fmt((p.openingCapital ?? 0) + (p.contributed ?? 0))} hint={GLOSSARY.capitalContributed} />
               <Kpi label="Net capital" value={fmt(p.netCapital ?? 0)} hint={GLOSSARY.netCapital} />
-              <Kpi label="Allocated profit" value={fmt(p.profitAllocated ?? 0)} tone="good" hint={GLOSSARY.profitAllocated} />
-              <Kpi label="Allocated losses" value={fmt(p.lossAllocated ?? 0)} hint={GLOSSARY.lossAllocated} />
+              <Kpi label={formal ? "Profit share (approved + calculated)" : "Calculated profit share"} value={fmt(p.profitAllocated ?? 0)} tone="good" hint={formal ? GLOSSARY.profitAllocated : "Net profit share per scope (General and each project) where the scope made a profit. Calculated from the P&L; moves no money."} />
+              <Kpi label={formal ? "Loss share (approved + calculated)" : "Calculated loss share"} value={fmt(p.lossAllocated ?? 0)} hint={formal ? GLOSSARY.lossAllocated : "Net loss share per scope where the scope made a loss. Calculated from the P&L; moves no money."} />
               <Kpi label="Capital withdrawn" value={fmt((p.capitalWithdrawn ?? 0) + (p.settlements ?? 0))} />
               <Kpi label="Profit distributed" value={fmt((p.distributed ?? 0) + (p.drawings ?? 0))} hint={GLOSSARY.profitDistributed} />
               <Kpi label="Undistributed profit" value={fmt(p.undistributedProfit ?? 0)} hint={GLOSSARY.undistributedProfit} />
@@ -163,9 +172,11 @@ function PartnerProfile() {
           {p.agreedSettlement != null && <p className="text-sm">Agreed settlement {fmt(p.agreedSettlement)} · paid {fmt(p.settlements ?? 0)} · remaining {fmt(Math.max(p.agreedSettlement - (p.settlements ?? 0), 0))}</p>}
           <p className="text-xs text-slate-500">{BALANCE_NOT_CASH}</p>
 
-          <Tabs value={tab} onValueChange={setTab}>
+          <Tabs value={tabs.some(([k]) => k === tab) ? tab : "overview"} onValueChange={setTab}>
             <TabsList className="flex h-auto flex-wrap justify-start">{tabs.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList>
-            <TabsContent value="overview">
+            <TabsContent value="overview" className="space-y-4">
+              {/* 580: this partner's position per scope (overdistribution, reserve, obligations) */}
+              <RecoveryPanel scope={scope} partners={all} partnerId={partnerId} onChanged={load} title={`${p.name}: distribution position by scope`} />
               <Card><CardHeader className="pb-2"><CardTitle className="text-base">Latest activity</CardTitle></CardHeader>
                 <CardContent><LedgerTable rows={ledger.slice(0, 12)} onImpact={setImpact} /></CardContent></Card>
             </TabsContent>
@@ -217,16 +228,28 @@ function PartnerProfile() {
             </TabsContent>
             {projectsEnabled && <TabsContent value="projects">
               <Table>
-                <TableHeader><TableRow><TableHead>Project</TableHead><TableHead className="text-right">Capital</TableHead><TableHead className="text-right">Profit / loss</TableHead><TableHead className="text-right">Paid out</TableHead><TableHead className="text-right">Balance</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Project</TableHead><TableHead className="text-right">Capital</TableHead><TableHead className="text-right">Net profit / loss share</TableHead><TableHead className="text-right">Paid out</TableHead><TableHead className="text-right">Remaining eligible</TableHead></TableRow></TableHeader>
                 <TableBody>{byProject.map((r) => (
-                  <TableRow key={r.label}><TableCell>{r.label}</TableCell><TableCell className="text-right tabular-nums">{fmt(r.contributed)}</TableCell><TableCell className="text-right tabular-nums">{fmt(r.profit)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(r.out)}</TableCell><TableCell className="text-right tabular-nums font-medium">{fmt(r.balance)}</TableCell></TableRow>
+                  <TableRow key={r.projectId ?? 0}><TableCell>{r.projectId ? <Link className="text-blue-700 hover:underline" href={`/generic-projects/${r.projectId}`}>{r.label}</Link> : r.label}</TableCell><TableCell className="text-right tabular-nums">{fmt(r.contributed)}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${r.share < 0 ? "text-rose-700" : ""}`}>{fmt(r.share)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(r.out)}</TableCell><TableCell className="text-right tabular-nums font-medium">{fmt(r.eligible)}</TableCell></TableRow>
                 ))}</TableBody>
               </Table>
             </TabsContent>}
             <TabsContent value="loans"><LoansTab partners={all} partnerId={partnerId} onChanged={load} /></TabsContent>
             <TabsContent value="statements"><StatementView partners={all} partnerId={partnerId} scope={scope} /></TabsContent>
-            <TabsContent value="history">
+            <TabsContent value="history" className="space-y-4">
+              {automatic && historicalAllocs.length > 0 && (
+                <Card><CardHeader className="pb-2"><CardTitle className="text-base">Historical approved allocations</CardTitle>
+                  <p className="text-xs text-slate-500">Approved while Formal profit allocation was on. Kept as they are (read only); they are part of this partner's posted transactions.</p></CardHeader>
+                  <CardContent><Table>
+                    <TableHeader><TableRow><TableHead>Allocation</TableHead><TableHead>Scope</TableHead><TableHead>Period</TableHead><TableHead className="text-right">This partner</TableHead></TableRow></TableHeader>
+                    <TableBody>{historicalAllocs.map((a) => (
+                      <TableRow key={a.allocationId}><TableCell>{a.allocationNumber}</TableCell><TableCell>{a.scope === "Company" ? "Company" : a.projectLabel}</TableCell><TableCell>{a.from} – {a.to}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmt(a.partners.find((x) => x.partnerId === partnerId)?.amount ?? 0)}</TableCell></TableRow>
+                    ))}</TableBody>
+                  </Table></CardContent></Card>
+              )}
               <HistoryTab partnerId={partnerId} />
             </TabsContent>
           </Tabs>

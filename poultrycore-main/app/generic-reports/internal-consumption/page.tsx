@@ -15,8 +15,11 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getInternalConsumption, getConsumptionSummary, type GenericConsumptionRow, type GenericConsumptionSummary } from "@/lib/api/generic"
 
+import { companyMonthStart, companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 export default function InternalConsumptionPage() {
@@ -30,8 +33,8 @@ export default function InternalConsumptionPage() {
   const [search, setSearch] = useState("")
 
   const now = new Date()
-  const [fromDate, setFromDate] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10))
-  const [toDate, setToDate] = useState(() => now.toISOString().slice(0, 10))
+  const [fromDate, setFromDate] = useState(() => companyMonthStart())
+  const [toDate, setToDate] = useState(() => companyToday(now))
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -125,7 +128,7 @@ export default function InternalConsumptionPage() {
                   <TableBody>
                     {filtered.map((r, i) => (
                       <TableRow key={`${r.genericInternalUsageId}-${i}`}>
-                        <TableCell className="whitespace-nowrap">{new Date(r.usageDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="whitespace-nowrap">{fmtBusinessDate(r.usageDate)}</TableCell>
                         <TableCell className="font-medium">{r.productName}</TableCell>
                         <TableCell className="text-right">{r.quantityUsed.toLocaleString(undefined, { maximumFractionDigits: 3 })}</TableCell>
                         <TableCell className="text-sm">{r.unitOfMeasure ?? "—"}</TableCell>

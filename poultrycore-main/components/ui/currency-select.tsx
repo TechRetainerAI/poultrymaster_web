@@ -25,13 +25,15 @@ interface CurrencySelectProps {
   className?: string
   placeholder?: string
   id?: string
+  /** Optional: leave some codes out of the list (Generic drops metals, test and fund codes, and GHC). */
+  exclude?: (code: string) => boolean
 }
 
 export function CurrencySelect({
-  value, onChange, disabled, className, placeholder = "Pick a currency", id,
+  value, onChange, disabled, className, placeholder = "Pick a currency", id, exclude,
 }: CurrencySelectProps) {
   const [open, setOpen] = useState(false)
-  const currencies = useMemo(() => getAllCurrencies(), [])
+  const currencies = useMemo(() => (exclude ? getAllCurrencies().filter((c) => !exclude(c.code)) : getAllCurrencies()), [exclude])
   const selected = findCurrency(value)
 
   return (

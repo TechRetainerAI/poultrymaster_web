@@ -10,7 +10,7 @@ import { farmApiUrl, getAuthHeaders, getUserContext } from "./config"
 import { explainHttpError } from "@/lib/api/http-error"
 import { forceReauth } from "./session-expiry"
 
-export type BalanceModule = "poultry" | "water" | "generic" | "restaurant" | "hotel"
+export type BalanceModule = "poultry" | "water" | "generic" | "restaurant" | "hotel" | "livestock"
 
 /**
  * Route prefix per module. Generic nests the farm id in the path, and then one
@@ -31,6 +31,10 @@ function prefix(module: BalanceModule, farmId: string): string {
     // supplier-payments already exist (the Draft/Approve documents of 319/321).
     case "hotel":
       return "/Hotel/balances"
+    // Migration 590: under /balances, because api/Livestock/customer-payments
+    // and supplier-payments already exist with livestock's own shapes.
+    case "livestock":
+      return "/Livestock/balances"
     default:
       return "/Poultry"
   }
@@ -41,7 +45,7 @@ function prefix(module: BalanceModule, farmId: string): string {
  * need the extra "balances" segment; Generic's prefix already ends in it.
  */
 function auditPath(module: BalanceModule): string {
-  return module === "generic" || module === "hotel" ? "audit" : "balances/audit"
+  return module === "generic" || module === "hotel" || module === "livestock" ? "audit" : "balances/audit"
 }
 
 function activeFarmId(): string {

@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Clothing & shoe shop (migration 528): settings, clothing details on products,
 // styles (size x colour variants), bales (open / reverse) and the clothing report.
 // Used by Generic companies whose industry template is "Clothing"; the web only shows the
@@ -126,7 +127,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         {
             var g = await Guard(farmId); if (g is not null) return g;
-            var z = (to ?? DateTime.Today).Date;
+            var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date;
             var a = (from ?? z.AddDays(-30)).Date;
             return Json(await _svc.GetReportAsync(farmId, a, z));
         }

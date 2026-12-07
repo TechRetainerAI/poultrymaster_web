@@ -8,6 +8,10 @@
  * work.
  */
 
+import { isGenericCompanyActive } from "@/lib/regional/scope"
+import { companyToday } from "@/lib/regional/business-time"
+import { genericFirstDayOfWeek } from "@/lib/regional/generic-regional"
+
 export type PeriodKey =
   | "today" | "yesterday"
   | "thisWeek" | "lastWeek" | "last7"
@@ -54,9 +58,22 @@ function iso(d: Date): string {
   return `${y}-${m}-${day}`
 }
 function addDays(d: Date, n: number): Date { const x = new Date(d); x.setDate(x.getDate() + n); return x }
-// Monday-based start of week.
+// Start of week: Monday, or (Generic companies, migration 587) the company's
+// own first day of week.
 function startOfWeek(d: Date): Date {
-  const x = new Date(d); const dow = (x.getDay() + 6) % 7; return addDays(x, -dow)
+  const first = isGenericCompanyActive() ? genericFirstDayOfWeek() : 1
+  const x = new Date(d); const dow = (x.getDay() - first + 7) % 7; return addDays(x, -dow)
+}
+
+/**
+ * The reference "today". For a Generic company it is the COMPANY's business
+ * date (its time zone), not the browser's, so an owner abroad gets the same
+ * Today as staff on site. Other company types keep the browser date, as before.
+ */
+function defaultToday(): Date {
+  if (!isGenericCompanyActive()) return new Date()
+  const [y, m, d] = companyToday().split("-").map(Number)
+  return new Date(y, m - 1, d)
 }
 
 export type DateRange = { from: string; to: string }
@@ -66,7 +83,7 @@ export type DateRange = { from: string; to: string }
  * (caller keeps the user's manual From/To). `today` lets callers pass a fixed
  * reference date (defaults to now).
  */
-export function periodToRange(period: PeriodKey, today: Date = new Date()): DateRange | null {
+export function periodToRange(period: PeriodKey, today: Date = defaultToday()): DateRange | null {
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   const y = t.getFullYear(), m = t.getMonth()
   switch (period) {
@@ -96,14 +113,14 @@ export function periodToRange(period: PeriodKey, today: Date = new Date()): Date
  * page's initial fromDate/toDate state.
  */
 export function defaultReportRange(period: PeriodKey = "last30"): DateRange {
-  return periodToRange(period) ?? { from: iso(addDays(new Date(), -29)), to: iso(new Date()) }
+  return periodToRange(period) ?? { from: iso(addDays(defaultToday(), -29)), to: iso(defaultToday()) }
 }
 
 /**
  * Best-effort: given a from/to pair, return the period key that produced it
  * (so a dropdown can reflect the current range), else "custom".
  */
-export function rangeToPeriod(from: string, to: string, today: Date = new Date()): PeriodKey {
+export function rangeToPeriod(from: string, to: string, today: Date = defaultToday()): PeriodKey {
   for (const g of PERIOD_GROUPS) {
     for (const o of g.options) {
       if (o.value === "custom") continue

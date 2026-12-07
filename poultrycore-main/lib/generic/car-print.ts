@@ -5,6 +5,7 @@
 import type { CarVehicle } from "@/lib/api/generic-cars"
 import { CONDITIONS, GATE_PASS_DOCS, carTitle, labelOf } from "./cars"
 
+import { companyToday } from "@/lib/regional/business-time"
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!))
 
 const STYLE = `
@@ -101,7 +102,7 @@ export function gatePassHtml(c: CarVehicle, business: string): string {
   const g = s.gatePass ?? {}
   const tick = (b?: boolean) => `<span class="box">${b ? "✓" : ""}</span>`
   const docs = GATE_PASS_DOCS.map((d) => `<div>${tick(g.documents?.includes(d))}${esc(d)}</div>`).join("")
-  return page("Gate pass", `${header(business, "VEHICLE DELIVERY / GATE PASS", s.receiptNumber ?? String(s.genericSaleId), s.deliveredDate ?? new Date().toISOString().slice(0, 10))}
+  return page("Gate pass", `${header(business, "VEHICLE DELIVERY / GATE PASS", s.receiptNumber ?? String(s.genericSaleId), s.deliveredDate ?? companyToday())}
     <p>Released to: <b>${esc(s.receivedBy || s.buyerName)}</b>${s.buyerPhone ? ` · ${esc(s.buyerPhone)}` : ""}</p>
     <h2>Vehicle</h2>${carTable(c)}
     <h2>Handed over</h2>

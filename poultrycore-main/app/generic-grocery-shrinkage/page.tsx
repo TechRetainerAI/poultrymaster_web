@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type ShrinkageEntry, getShrinkage, createShrinkage, updateShrinkage, deleteShrinkage } from "@/lib/api/generic-grocery"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function ShrinkagePage() { return <Suspense fallback={null}><Shrinkage /></Suspense> }
 
 const REASONS = ["Expired", "Damaged", "Theft", "Spoilage", "Breakage", "Other"]
@@ -24,12 +25,12 @@ function Shrinkage() {
   const { toast } = useToast(); const fmt = useFmt(); const { isAdmin } = usePermissions()
   const [loading, setLoading] = useState(true); const [entries, setEntries] = useState<ShrinkageEntry[]>([]); const [search, setSearch] = useState(""); const [filterReason, setFilterReason] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false); const [editing, setEditing] = useState<ShrinkageEntry | null>(null); const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ shrinkagedate: new Date().toISOString().slice(0, 10), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Expired", notes: "" })
+  const [form, setForm] = useState({ shrinkagedate: companyToday(), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Expired", notes: "" })
 
   const load = useCallback(async () => { setLoading(true); try { setEntries(await getShrinkage()) } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ shrinkagedate: new Date().toISOString().slice(0, 10), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Expired", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ shrinkagedate: companyToday(), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Expired", notes: "" }); setDialogOpen(true) }
   const openEdit = (e: ShrinkageEntry) => { setEditing(e); setForm({ shrinkagedate: e.shrinkagedate, productname: e.productname, quantity: String(e.quantity), unitcost: String(e.unitcost), totalcost: String(e.totalcost), reason: e.reason, notes: e.notes ?? "" }); setDialogOpen(true) }
   const save = async () => {
     if (!form.productname.trim()) { toast({ title: "Product name required", variant: "destructive" }); return }

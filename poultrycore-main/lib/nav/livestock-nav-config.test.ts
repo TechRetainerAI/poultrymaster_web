@@ -71,7 +71,7 @@ describe("livestock nav", () => {
     const nav = buildLivestockNavConfig({ permissions: perms(true), onOpenAlerts: () => {}, showBreedingFeatures: false })
     const hrefs = nav.operations.flatMap((g) => g.items.filter((i) => i.visible !== false).map((i) => i.href))
     expect(hrefs).not.toContain("/livestock-breeding")
-    const reports = nav.analytics.flatMap((g) => g.items.filter((i) => i.visible !== false).map((i) => i.href))
+    const reports = nav.reports.flatMap((g) => g.items.filter((i) => i.visible !== false).map((i) => i.href))
     expect(reports).not.toContain("/livestock/reports/breeding")
     expect(hrefs).toContain("/livestock-production-records")
   })

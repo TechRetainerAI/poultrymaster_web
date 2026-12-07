@@ -14,6 +14,7 @@ import { type BarbershopAppointment, type BarbershopService, getAppointments, cr
 import { getCustomers, type GenericCustomer } from "@/lib/api/generic"
 import { CustomerPicker } from "@/components/generic/customer-picker"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 
 const STATUSES = ["Scheduled", "InProgress", "Completed", "Cancelled", "NoShow"]
@@ -33,7 +34,7 @@ function Content() {
   const load = useCallback(async () => { setLoading(true); try { const [a, s, c] = await Promise.all([getAppointments(), getServices(), getCustomers()]); setData(a); setServices(s); setCustomers(c) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ genericcustomerid: "", customername: "", customerphone: "", serviceid: "", appointmentdate: new Date().toISOString().slice(0, 10), appointmenttime: "", chairnumber: "", status: "Scheduled", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ genericcustomerid: "", customername: "", customerphone: "", serviceid: "", appointmentdate: companyToday(), appointmenttime: "", chairnumber: "", status: "Scheduled", notes: "" }); setDialogOpen(true) }
   const openEdit = (a: BarbershopAppointment) => { setEditing(a); setForm({ genericcustomerid: a.genericcustomerid ? String(a.genericcustomerid) : "", customername: a.customername ?? a.customerNameLinked ?? "", customerphone: a.customerphone ?? a.customerPhoneLinked ?? "", serviceid: a.serviceid ? String(a.serviceid) : "", appointmentdate: a.appointmentdate?.slice(0, 10) ?? "", appointmenttime: a.appointmenttime ?? "", chairnumber: a.chairnumber ? String(a.chairnumber) : "", status: a.status, notes: a.notes ?? "" }); setDialogOpen(true) }
 
   const save = async () => {

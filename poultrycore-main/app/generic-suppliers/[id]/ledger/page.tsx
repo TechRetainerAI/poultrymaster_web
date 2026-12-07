@@ -15,8 +15,10 @@ import { useToast } from "@/hooks/use-toast"
 import { getSupplier, getSupplierLedger, type GenericSupplier, type GenericSupplierLedgerEntry } from "@/lib/api/generic"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 const TYPE_COLORS: Record<string, string> = {

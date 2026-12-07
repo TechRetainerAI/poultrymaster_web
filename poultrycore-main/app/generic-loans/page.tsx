@@ -63,12 +63,13 @@ import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
 import { listPartners, type Partner } from "@/lib/api/generic-partners"
 import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { companyToday } from "@/lib/regional/business-time"
 const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "Partner", "FamilyFriend", "Supplier", "Other"]
 const INTEREST_TYPES = ["Simple", "ReducingBalance", "Flat", "Unknown"]
 const FREQUENCIES = ["Weekly", "BiWeekly", "Monthly", "Quarterly", "Custom"]
 const STATUS_FILTERS = ["All", "Draft", "Active", "PaidOff", "Cancelled"] as const
 
-function today() { return new Date().toISOString().slice(0, 10) }
+function today() { return companyToday() }
 const dateOnly = (d?: string | null) => (d ? d.slice(0, 10) : "")
 
 const lenderCell = (l: GenericLoan) => {
