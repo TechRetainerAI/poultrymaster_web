@@ -1,0 +1,326 @@
+// 574: Generic Stock Movements -- manual movements (add / remove / physical
+// count / opening inventory), the server-computed financial impact preview,
+// exact reversal and purchase inventory usage.
+// api/generic-company/{farmId}/stock-movements, IAM generic.stock.
+// Every figure here comes from the database: the preview runs the real
+// posting and rolls it back, so it is never recomputed in the browser.
+import { farmApiUrl, getAuthHeaders, getUserContext } from "./config"
+import { explainHttpError } from "@/lib/api/http-error"
+import { forceReauth } from "./session-expiry"
+
+export type ManualOperation = "Add" | "Remove" | "Count" | "Opening"
+export type CostSource = "Actual" | "Estimated" | "ProductDefault" | "Unknown" | "Zero"
+export type RecognitionStatus = "NotRecognized" | "AlreadyRecognized" | "Unknown"
+
+export type RemoveReason =
+  | "Damaged" | "Missing" | "Theft" | "Expired" | "CountShortage"
+  | "IncorrectOpening" | "RecordingError" | "OtherCorrection"
+export type AddReason = "Found" | "CountSurplus" | "OtherAddition"
+
+export const REMOVE_REASONS: { value: RemoveReason; label: string; hint: string }[] = [
+  { value: "Damaged", label: "Damaged inventory", hint: "A loss: its cost reaches the P&L if not already expensed." },
+  { value: "Missing", label: "Missing inventory", hint: "A loss: its cost reaches the P&L if not already expensed." },
+  { value: "Theft", label: "Theft", hint: "A loss: its cost reaches the P&L if not already expensed." },
+  { value: "Expired", label: "Expired inventory", hint: "A loss: its cost reaches the P&L if not already expensed." },
+  { value: "CountShortage", label: "Physical stock count shortage", hint: "A loss found at stocktaking." },
+  { value: "IncorrectOpening", label: "Incorrect opening inventory", hint: "The opening entry was wrong. Choose the opening stock it corrects. No P&L effect." },
+  { value: "RecordingError", label: "Inventory recording error", hint: "An opening or manual entry was wrong. Choose the entry it corrects. No P&L effect." },
+  { value: "OtherCorrection", label: "Other authorised correction", hint: "Treated as a loss. Explain it below." },
+]
+export const ADD_REASONS: { value: AddReason; label: string; hint: string }[] = [
+  { value: "Found", label: "Found inventory", hint: "Stock that turned up. To undo an earlier loss exactly, reverse that loss instead." },
+  { value: "CountSurplus", label: "Physical stock count surplus", hint: "More on the shelf than recorded." },
+  { value: "OtherAddition", label: "Other authorised addition", hint: "Explain it below." },
+]
+
+export const COST_SOURCE_LABEL: Record<string, string> = {
+  Actual: "Actual cost",
+  Estimated: "Estimated cost",
+  ProductDefault: "Product default cost (estimate)",
+  Unknown: "Cost unknown",
+  Zero: "Genuinely free (zero cost)",
+  Recorded: "Recorded cost",
+}
+export const RECOGNITION_STATUS_LABEL: Record<string, string> = {
+  NotRecognized: "Not yet expensed (expense when sold or used)",
+  AlreadyRecognized: "Already expensed in earlier books",
+  Unknown: "Not known (treated as not yet expensed)",
+}
+
+export interface StockMovementRow {
+  genericStockMovementId: number
+  genericProductId: number
+  productName: string
+  unitOfMeasure: string
+  movementDate: string
+  createdAt: string | null
+  movementType: string
+  quantity: number
+  unitCost: number | null
+  totalCostValue: number | null
+  referenceType: string | null
+  referenceId: number | null
+  reason: string | null
+  notes: string | null
+  createdBy: string | null
+  approvedBy: string | null
+  runningBalance: number
+  isManual: boolean
+  adjustmentId: number | null
+  reference: string | null
+  operation: ManualOperation | null
+  reasonCode: string | null
+  reasonLabel: string | null
+  isCorrection: boolean
+  reversesMovementId: number | null
+  reversedByMovementId: number | null
+  reversalReason: string | null
+  /** Active (manual), Reversed, Reversal, or null for system movements. */
+  status: "Active" | "Reversed" | "Reversal" | null
+  acquisitionValue: number | null
+  recognizedExpense: number
+  costSource: string | null
+  needsValuation: boolean
+  recognitionStatus: string | null
+}
+
+export interface ImpactLayer {
+  effect: "NewLayer" | "Draw" | "Retire" | "Restore" | "Provisional" | "Settle" | string
+  layerId: number | null
+  source: string
+  quantity: number
+  unitCost: number | null
+  cost: number
+  deferredCost: number
+  recognizedCost: number
+  previouslyRecognized: number
+  policy: string | null
+  costSource: string | null
+  recognitionStatus: string | null
+  needsValuation: boolean
+  acquired: string | null
+}
+
+export interface MovementImpact {
+  movementId: number | null
+  productId: number
+  productName: string
+  unit: string
+  movementType: string
+  quantity: number
+  movementDate: string
+  balanceBefore: number
+  balanceAfter: number
+  layers: ImpactLayer[]
+  acquisitionValue: number
+  newlyRecognized: number
+  previouslyRecognized: number
+  deferredChange: number
+  removedWithoutExpense: number
+  unknownCost: boolean
+  estimatedCost: boolean
+  provisional: boolean
+  plImpact: number
+  cashImpact: number
+  revenueImpact: number
+  fingerprint: string
+  // post / preview extras
+  preview?: boolean
+  pending?: boolean
+  duplicate?: boolean
+  approvalRequired?: boolean
+  adjustmentId?: number | null
+  reference?: string | null
+  currentStock?: number
+  resultingStock?: number
+  reasonCode?: string
+  reasonLabel?: string
+  isCorrection?: boolean
+  costSource?: CostSource
+  recognitionStatus?: RecognitionStatus
+  unitCostUsed?: number | null
+}
+
+export interface ReversalBlocker { code: string; message: string }
+export interface Dependency {
+  category: string
+  label: string
+  movementId: number
+  date: string
+  referenceType: string | null
+  referenceId: number | null
+  quantity: number
+}
+export interface ReversalState {
+  found: boolean
+  eligible: boolean
+  movementId: number
+  adjustmentId: number | null
+  reference: string | null
+  productId: number
+  productName: string
+  unit: string
+  movementType: string
+  operation: ManualOperation | null
+  reasonCode: string | null
+  reasonLabel: string | null
+  reason: string | null
+  quantity: number
+  movementDate: string
+  currentStock: number
+  quantityChange: number
+  resultingStock: number
+  blockers: ReversalBlocker[]
+  dependencies: Dependency[]
+}
+export interface ReversalImpact extends MovementImpact {
+  state: ReversalState
+  original: MovementImpact
+}
+export type MovementDetail = MovementImpact & { reversal: ReversalState }
+
+export interface StockSource {
+  layerId: number
+  source: string
+  sourceType: string
+  referenceType: string | null
+  referenceId: number | null
+  acquired: string
+  original: number
+  remaining: number
+  unitCost: number
+  remainingCost: number
+  deferredRemaining: number
+  costSource: string | null
+  needsValuation: boolean
+  policy: string | null
+  recognitionStatus: string | null
+  correctableAsOpening: boolean
+  correctableAsRecordingError: boolean
+}
+
+export interface PurchaseUsageUse {
+  category: "Sold" | "Adjustment" | "InternalUse" | "Production" | "PurchaseReversal" | "Converted" | "Other" | string
+  label: string
+  movementId: number
+  date: string
+  referenceType: string | null
+  referenceId: number | null
+  adjustmentReference: string | null
+  quantity: number
+  grossQuantity: number
+  restoredQuantity: number
+}
+export interface PurchaseUsage {
+  productId: number
+  productName: string
+  unit: string
+  purchased: number
+  remaining: number
+  soldGross: number
+  returnedByCustomers: number
+  sold: number
+  adjusted: number
+  internalUse: number
+  production: number
+  reversed: number
+  other: number
+  consumedOtherThanSale: number
+  status: string
+  uses: PurchaseUsageUse[]
+}
+
+export interface ManualMovementInput {
+  productId: number
+  operation: ManualOperation
+  quantity?: number | null
+  countedQuantity?: number | null
+  expectedStock?: number | null
+  reasonCode?: string | null
+  reason?: string | null
+  notes?: string | null
+  date?: string | null
+  unitCost?: number | null
+  costSource?: CostSource | null
+  recognitionStatus?: RecognitionStatus | null
+  sourceLayers?: { layerId: number; quantity: number }[] | null
+  requestKey?: string | null
+  expectedFingerprint?: string | null
+}
+
+/** A refused request. `code` is StockChanged / ImpactChanged / NoDifference when the server set one. */
+export class StockMoveError extends Error {
+  code: string | null
+  constructor(message: string, code: string | null) { super(message); this.code = code }
+}
+
+function farm(): string {
+  const { farmId } = getUserContext()
+  if (!farmId) throw new Error("No active company. Pick a company first.")
+  return encodeURIComponent(farmId)
+}
+
+async function call<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
+  const res = await fetch(farmApiUrl(path), {
+    method,
+    headers: { ...getAuthHeaders(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    if (res.status === 401) forceReauth()
+    const t = await res.text().catch(() => "")
+    let msg: string | null = null
+    let code: string | null = null
+    try { const j = JSON.parse(t); msg = j?.message ?? null; code = j?.code ?? null } catch { /* not JSON */ }
+    throw new StockMoveError(msg ?? explainHttpError(method, path, res.status, t), code)
+  }
+  return (await res.json()) as T
+}
+
+const base = () => `/generic-company/${farm()}/stock-movements`
+
+export function getStockMovementRows(fromDate?: string, toDate?: string): Promise<StockMovementRow[]> {
+  const qs = new URLSearchParams()
+  if (fromDate) qs.append("fromDate", fromDate)
+  if (toDate) qs.append("toDate", toDate)
+  const q = qs.toString()
+  return call<StockMovementRow[]>("GET", `${base()}${q ? `?${q}` : ""}`)
+}
+export const getMovementDetail = (movementId: number) => call<MovementDetail>("GET", `${base()}/${movementId}`)
+export const getStockSources = (productId: number) => call<StockSource[]>("GET", `${base()}/sources/${productId}`)
+export const getPurchaseUsage = (purchaseId: number) => call<PurchaseUsage[]>("GET", `${base()}/purchase-usage/${purchaseId}`)
+export const previewManualMovement = (input: ManualMovementInput) => call<MovementImpact>("POST", `${base()}/preview`, input)
+export const postManualMovement = (input: ManualMovementInput) => call<MovementImpact>("POST", base(), input)
+export const getReversalState = (movementId: number) => call<ReversalState>("GET", `${base()}/${movementId}/reversal`)
+export const previewReversal = (movementId: number) =>
+  call<ReversalImpact>("POST", `${base()}/${movementId}/reverse`, { preview: true })
+export const reverseMovement = (movementId: number, reason: string, expectedFingerprint?: string | null) =>
+  call<ReversalImpact>("POST", `${base()}/${movementId}/reverse`, { reason, preview: false, expectedFingerprint: expectedFingerprint ?? null })
+
+// Setting: require approval for manual inventory adjustments (Financial Settings).
+const costing = "/generic-company/costing"
+export const getAdjustmentApproval = () =>
+  call<{ requireApproval: boolean }>("GET", `${costing}/adjustment-approval?farmId=${farm()}`)
+export const saveAdjustmentApproval = (requireApproval: boolean) =>
+  call<{ requireApproval: boolean }>("PUT", `${costing}/adjustment-approval?farmId=${farm()}`, { requireApproval })
+
+export const USAGE_STATUS_LABEL: Record<string, string> = {
+  FullyAvailable: "Fully available",
+  PartiallyConsumed: "Partially consumed",
+  FullyConsumed: "Fully consumed",
+  FullySold: "Fully sold",
+  PartiallySold: "Partially sold",
+  DepletedThroughAdjustment: "Depleted through adjustment",
+  ConsumedThroughInternalUse: "Consumed through internal use",
+  ConsumedThroughMultipleActivities: "Consumed through multiple activities",
+  Reversed: "Reversed",
+}
+export const USAGE_CATEGORY_LABEL: Record<string, string> = {
+  Sold: "Sold",
+  Adjustment: "Manual adjustment",
+  InternalUse: "Internal use",
+  Production: "Production",
+  PurchaseReversal: "Purchase reversal",
+  Converted: "Converted (bale opening)",
+  Other: "Other",
+}

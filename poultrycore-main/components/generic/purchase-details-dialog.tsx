@@ -15,6 +15,7 @@ import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/compon
 import { Badge } from "@/components/ui/badge"
 import { ProjectLabels } from "@/components/generic/projects/project-column"
 import { getPurchaseFullDetails, type GenericPurchaseFullDetails } from "@/lib/api/generic"
+import { PurchaseUsageSection } from "@/components/generic/stock-movements/purchase-usage-section"
 import { getUserContext } from "@/lib/api/config"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
@@ -216,6 +217,9 @@ export function PurchaseDetailsDialog({ purchaseId, projectLabels, onClose }: {
                 })}
               </div>
             </section>
+
+            {/* ---- 574: what happened to the stock ---- */}
+            {(data.status === "Approved" || data.reversal) && <PurchaseUsageSection purchaseId={data.genericPurchaseId} />}
 
             {/* ---- Payments ---- */}
             <section>

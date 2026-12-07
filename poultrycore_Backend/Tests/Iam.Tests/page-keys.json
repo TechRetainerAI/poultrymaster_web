@@ -250,6 +250,7 @@
  "generic.stock-adjustments.edit",
  "generic.stock-adjustments.view",
  "generic.stock.create",
+ "generic.stock.reverse",
  "generic.stock.view",
  "generic.subscription-plans.create",
  "generic.subscription-plans.delete",
