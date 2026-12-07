@@ -411,7 +411,7 @@ function ProductDialog({
   onOpenChange: (v: boolean) => void
   title: string
   form: WaterProductInput
-  setForm: (f: WaterProductInput) => void
+  setForm: (update: WaterProductInput | ((prev: WaterProductInput) => WaterProductInput)) => void
   saving: boolean
   onSubmit: () => void
 }) {

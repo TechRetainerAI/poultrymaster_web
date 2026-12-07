@@ -488,6 +488,20 @@ export default function GenericProductsPage() {
     if (!form.canSell && !form.canUseInProduction && !form.canUseInternally) {
       toast({ title: "Select at least one purpose", description: "An item must be used for at least one purpose.", variant: "destructive" }); return
     }
+    // 559 bug-fix: "Expense when sold" (DEFERRED) requires Category, Base stock unit
+    // and Sales unit so the cost-layer trigger can correctly defer the expense.
+    const effectiveRec = formRecognition || companyRecognition
+    if (effectiveRec === "DEFERRED") {
+      if (!form.categoryId) {
+        toast({ title: "Category is required", description: "Products with 'Expense when sold' cost recognition must have a category.", variant: "destructive" }); return
+      }
+      if (!form.unitOfMeasure.trim()) {
+        toast({ title: "Base stock unit is required", description: "Products with 'Expense when sold' cost recognition must have a base stock unit.", variant: "destructive" }); return
+      }
+      if (form.canSell && !form.salesUnit.trim()) {
+        toast({ title: "Sales unit is required", description: "Products with 'Expense when sold' cost recognition must have a sales unit.", variant: "destructive" }); return
+      }
+    }
     const cost = Number(form.costPrice)
     const sell = form.canSell ? Number(form.sellingPrice) : 0
     if (Number.isNaN(cost) || cost < 0) return toast({ title: "Cost price must be 0 or more", variant: "destructive" })
@@ -998,7 +1012,7 @@ export default function GenericProductsPage() {
                 <Textarea rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                   placeholder={isPharmacy ? "e.g. For pain and fever. Adults: 2 tablets every 6 hours. Not for children under 12." : cw ? cw.descPlaceholder : "Describe this item (optional)"} />
               </FormField>
-              <FormField label="Category">
+              <FormField label={`Category${(formRecognition || companyRecognition) === "DEFERRED" ? " *" : ""}`}>
                 <Select value={form.categoryId || "__none__"} onValueChange={async (v) => {
                   if (!v.startsWith(DEFAULT_OPTION_PREFIX)) {
                     setForm((f) => ({ ...f, categoryId: v === "__none__" ? "" : v }))
@@ -1044,7 +1058,7 @@ export default function GenericProductsPage() {
                   </Button>
                 </div>
               </FormField>
-              <FormField label={isPharmacy ? "Smallest unit you sell *" : cw ? cw.unitLabel : "Base stock unit"}
+              <FormField label={isPharmacy ? "Smallest unit you sell *" : cw ? cw.unitLabel : `Base stock unit${(formRecognition || companyRecognition) === "DEFERRED" ? " *" : ""}`}
                 hint={isPharmacy ? "Tablet, capsule, bottle, tube, sachet… Stock is counted in this unit" : cw ? cw.unitHint : "Pick from the list or type a custom unit below"}>
                 <Select value={form.unitOfMeasure || "__none__"} onValueChange={(v) => { setForm((f) => ({ ...f, unitOfMeasure: v === "__none__" ? "" : v })); setUnitSearch("") }}>
                   <SelectTrigger><SelectValue placeholder={isPharmacy ? "e.g. tablet" : cw ? cw.unitPlaceholder : "e.g. kg, piece, litre"} /></SelectTrigger>
@@ -1102,7 +1116,7 @@ export default function GenericProductsPage() {
                 <FormField label={isPharmacy ? `Price of one ${form.unitOfMeasure || "unit"} *` : cw ? cw.priceLabel : "Selling price *"}>
                   <NumberInput step="0.01" min="0" value={form.sellingPrice} onChange={(e) => setForm((f) => ({ ...f, sellingPrice: e.target.value }))} />
                 </FormField>
-                <FormField label="Sales unit" hint="Unit used when selling (optional, defaults to base unit)">
+                <FormField label={`Sales unit${(formRecognition || companyRecognition) === "DEFERRED" ? " *" : ""}`} hint={(formRecognition || companyRecognition) === "DEFERRED" ? "Required for 'Expense when sold' products" : "Unit used when selling (optional, defaults to base unit)"}>
                   <Select value={form.salesUnit || "__none__"} onValueChange={(v) => {
                     setForm((f) => ({ ...f, salesUnit: v === "__none__" ? "" : v }))
                   }}>

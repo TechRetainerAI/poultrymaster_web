@@ -70,8 +70,8 @@ function Expiry() {
     if (!form.expirydate) { toast({ title: "Expiry date required", variant: "destructive" }); return }
     setSaving(true)
     try {
-      const data = {
-        genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : null,
+      const data: Partial<ExpiryBatch> = {
+        genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : undefined,
         productname: form.productname || null,
         batchnumber: form.batchnumber || null,
         expirydate: form.expirydate,
