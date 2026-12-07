@@ -1,8 +1,10 @@
 "use client"
 
-// Generic Stock Movements — shows all inventory movements (purchases, sales,
-// adjustments, internal use, losses) for all products across a date range.
-// Includes manual stock movement recording and per-product filtering.
+// Generic Stock Movements (574) -- every inventory change (purchases, sales,
+// adjustments, internal use, losses) with a running balance per item. Manual
+// movements carry an ADJ- reference, a reason, a status (Active / Reversed /
+// Reversal), their acquisition value and the expense they put on the P&L,
+// and can be reversed exactly from here.
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -16,33 +18,29 @@ import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters
 import { SortableHeader, sortData, type SortDirection } from "@/components/ui/sortable-header"
 import { usePagination } from "@/hooks/use-pagination"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { FormSection, FormField } from "@/components/ui/form-section"
-import { NumberInput } from "@/components/ui/number-input"
-import { Textarea } from "@/components/ui/textarea"
-import { Input } from "@/components/ui/input"
 import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  ArrowLeft, Boxes, TrendingUp, TrendingDown, ArrowUpDown, Download, Plus, Loader2,
+  ArrowLeft, Boxes, TrendingUp, TrendingDown, ArrowUpDown, Download, Plus, Eye, Undo2, AlertTriangle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { defaultReportRange } from "@/lib/date-ranges"
-import {
-  getStockMovements, getProducts, createStockAdjustment,
-  type GenericStockMovement, type GenericProduct,
-} from "@/lib/api/generic"
+import { getProducts, type GenericProduct } from "@/lib/api/generic"
+import { getStockMovementRows, type StockMovementRow } from "@/lib/api/generic-stock-movements"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { exportTableToPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
+import { ManualMovementDialog } from "@/components/generic/stock-movements/manual-movement-dialog"
+import { ReverseMovementDialog } from "@/components/generic/stock-movements/reverse-movement-dialog"
+import { MovementDetailsDialog } from "@/components/generic/stock-movements/movement-details-dialog"
+import { fmtQty } from "@/components/generic/stock-movements/impact-panel"
 
 const DEFAULT = defaultReportRange()
 
@@ -50,25 +48,30 @@ const MOVE_COLORS: Record<string, string> = {
   Purchase: "bg-blue-100 text-blue-700",
   PurchaseReversal: "bg-rose-100 text-rose-700",
   Sale: "bg-emerald-100 text-emerald-700",
-  Adjustment: "bg-slate-100 text-slate-700",
-  AdjustmentUp: "bg-green-100 text-green-700",
-  AdjustmentDown: "bg-amber-100 text-amber-700",
+  SaleReturn: "bg-violet-100 text-violet-700",
+  AdjustmentIn: "bg-green-100 text-green-700",
+  AdjustmentOut: "bg-amber-100 text-amber-700",
   InternalUse: "bg-amber-100 text-amber-700",
-  "Internal Use": "bg-amber-100 text-amber-700",
   Loss: "bg-red-100 text-red-700",
   Damage: "bg-red-100 text-red-700",
-  "Damage/Loss": "bg-red-100 text-red-700",
   OpeningStock: "bg-slate-200 text-slate-800",
-  "Opening Stock": "bg-slate-200 text-slate-800",
   Return: "bg-violet-100 text-violet-700",
   Transfer: "bg-indigo-100 text-indigo-700",
-  Reversal: "bg-slate-200 text-slate-800",
-  ManualMovement: "bg-purple-100 text-purple-700",
-  "Manual Movement": "bg-purple-100 text-purple-700",
 }
 const MOVE_COLOR_FALLBACK = "bg-slate-200 text-slate-800"
 
-const today = () => new Date().toISOString().slice(0, 10)
+const STATUS_TONE: Record<string, string> = {
+  Active: "bg-emerald-100 text-emerald-700",
+  Reversed: "bg-rose-100 text-rose-700",
+  Reversal: "bg-slate-200 text-slate-800",
+}
+
+/** What the type column shows: manual movements by their operation and reason. */
+function typeLabel(r: StockMovementRow): string {
+  if (r.status === "Reversal") return "Reversal"
+  if (r.isManual && r.reasonLabel) return r.reasonLabel
+  return r.movementType
+}
 
 export default function GenericStockMovementsPage() {
   const router = useRouter()
@@ -76,14 +79,17 @@ export default function GenericStockMovementsPage() {
   const logout = useLogout()
   const { toast } = useToast()
   const gh = useFmt()
+  const { can } = usePermissions()
+  const canCreate = can("generic.stock.create" as any)
+  const canReverse = can("generic.stock.reverse" as any)
 
-  const [rows, setRows] = useState<GenericStockMovement[]>([])
+  const [rows, setRows] = useState<StockMovementRow[]>([])
   // The Project / contract column: a movement belongs to the project of the
   // sale or purchase that made it; anything else (opening, adjustments) is General.
   const saleProjects = useProjectLabels("Sale", rows)
   const purchaseProjects = useProjectLabels("Purchase", rows)
   const showProject = saleProjects.enabled
-  const projectsOfMove = (r: GenericStockMovement) =>
+  const projectsOfMove = (r: StockMovementRow) =>
     r.referenceType === "Sale" ? saleProjects.labelsOf(r.referenceId)
       : r.referenceType === "Purchase" ? purchaseProjects.labelsOf(r.referenceId)
       : []
@@ -94,29 +100,40 @@ export default function GenericStockMovementsPage() {
   const [search, setSearch] = useState("")
   const [typeFilter, setTypeFilter] = useState("ALL")
   const [productFilter, setProductFilter] = useState("ALL")
+  /** ALL / MANUAL (manual movements only) / Active / Reversed / Reversal */
+  const [statusFilter, setStatusFilter] = useState("ALL")
   const [sortKey, setSortKey] = useState<string>("date")
   const [sortDir, setSortDir] = useState<SortDirection>("desc")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
 
-  // Manual movement dialog
   const [manualOpen, setManualOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [manualForm, setManualForm] = useState({
-    productId: "", adjustmentType: "Increase" as "Increase" | "Decrease",
-    quantity: "0", reason: "", adjustmentDate: today(), notes: "",
-  })
+  const [detailRow, setDetailRow] = useState<StockMovementRow | null>(null)
+  const [reverseId, setReverseId] = useState<number | null>(null)
+  const [focusId, setFocusId] = useState<number | null>(null)
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
+    // ?movement=123 (from a purchase's inventory usage) opens that movement.
+    const m = Number(new URLSearchParams(window.location.search).get("movement"))
+    if (m > 0) setFocusId(m)
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType])
+
+  // reload when the period changes
+  useEffect(() => { if (!loading) void load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dateFrom, dateTo])
+
+  useEffect(() => {
+    if (focusId == null || rows.length === 0) return
+    const r = rows.find((x) => x.genericStockMovementId === focusId)
+    if (r) { setDetailRow(r); setFocusId(null) }
+  }, [focusId, rows])
 
   async function load() {
     setLoading(true)
     try {
       const [data, prods] = await Promise.all([
-        getStockMovements(dateFrom, dateTo),
+        getStockMovementRows(dateFrom, dateTo),
         getProducts().catch(() => []),
       ])
       setRows(data)
@@ -126,48 +143,55 @@ export default function GenericStockMovementsPage() {
     } finally { setLoading(false) }
   }
 
-  const typeOptions = useMemo(() => {
-    const seen = new Set<string>()
-    for (const r of rows) seen.add(r.movementType)
-    return [...seen].sort()
-  }, [rows])
+  function openMovement(id: number) {
+    const r = rows.find((x) => x.genericStockMovementId === id)
+    if (r) setDetailRow(r)
+    else toast({ title: "Outside this period", description: "Widen the date range to see that movement." })
+  }
+
+  const typeOptions = useMemo(() => [...new Set(rows.map(typeLabel))].sort(), [rows])
 
   const productOptions = useMemo(() => {
     const seen = new Map<number, string>()
-    for (const r of rows) {
-      if (r.genericProductId && r.productName) seen.set(r.genericProductId, r.productName)
-    }
+    for (const r of rows) if (r.genericProductId && r.productName) seen.set(r.genericProductId, r.productName)
     return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  }, [rows])
-
-  const totals = useMemo(() => {
-    let inQty = 0, outQty = 0, inVal = 0, outVal = 0
-    for (const r of rows) {
-      if (r.quantity > 0) { inQty += r.quantity; inVal += (r.totalCostValue ?? 0) }
-      else { outQty += Math.abs(r.quantity); outVal += Math.abs(r.totalCostValue ?? 0) }
-    }
-    return { inQty, outQty, inVal, outVal, netQty: inQty - outQty }
   }, [rows])
 
   const filtered = useMemo(() => {
     let data = rows
-    if (typeFilter !== "ALL") data = data.filter((r) => r.movementType === typeFilter)
+    if (typeFilter !== "ALL") data = data.filter((r) => typeLabel(r) === typeFilter)
     if (productFilter !== "ALL") data = data.filter((r) => String(r.genericProductId) === productFilter)
+    if (statusFilter === "MANUAL") data = data.filter((r) => r.isManual || r.status === "Reversal")
+    else if (statusFilter !== "ALL") data = data.filter((r) => r.status === statusFilter)
     return filterByDateAndSearch(data, {
       search,
-      searchKeys: ["productName", "movementType", "reason", "notes"],
+      searchKeys: ["productName", "movementType", "reason", "reasonLabel", "reference", "notes", "createdBy"],
       dateKey: "movementDate",
     })
-  }, [rows, typeFilter, productFilter, search])
+  }, [rows, typeFilter, productFilter, statusFilter, search])
+
+  const totals = useMemo(() => {
+    let inQty = 0, outQty = 0, inVal = 0, outVal = 0, manual = 0, lossExpense = 0, reversed = 0
+    for (const r of filtered) {
+      if (r.quantity > 0) { inQty += r.quantity; inVal += Math.abs(r.acquisitionValue ?? r.totalCostValue ?? 0) }
+      else { outQty += Math.abs(r.quantity); outVal += Math.abs(r.acquisitionValue ?? r.totalCostValue ?? 0) }
+      if (r.isManual) manual++
+      if (r.status === "Reversed") reversed++
+      if (r.isManual || r.status === "Reversal") lossExpense += r.recognizedExpense ?? 0
+    }
+    return { inQty, outQty, inVal, outVal, netQty: inQty - outQty, manual, lossExpense, reversed }
+  }, [filtered])
 
   const sorted = useMemo(
     () => sortData(filtered, sortKey, sortDir, (item: any, key: string) => {
       switch (key) {
-        case "date": return new Date(item.movementDate).getTime()
+        case "date": return new Date(item.movementDate).getTime() * 1e3 + (item.genericStockMovementId % 1000)
         case "product": return item.productName ?? ""
-        case "type": return item.movementType
+        case "type": return typeLabel(item)
         case "qty": return item.quantity
-        case "cost": return item.totalCostValue ?? 0
+        case "balance": return item.runningBalance
+        case "cost": return Math.abs(item.acquisitionValue ?? item.totalCostValue ?? 0)
+        case "expense": return item.recognizedExpense ?? 0
         default: return item[key]
       }
     }),
@@ -175,6 +199,7 @@ export default function GenericStockMovementsPage() {
   )
 
   const pg = usePagination(sorted)
+  const unknownCostRows = rows.filter((r) => r.needsValuation && r.status !== "Reversed").length
 
   function doExport() {
     const opts: PdfExportOptions = {
@@ -182,53 +207,42 @@ export default function GenericStockMovementsPage() {
       subtitle: `${dateFrom} to ${dateTo}`,
       columns: [
         { header: "Date", key: "movementDate", width: 70 },
-        { header: "Product", key: "productName", width: 120 },
-        { header: "Type", key: "movementType", width: 70 },
-        { header: "Qty", key: "quantity", width: 50, align: "right" },
-        { header: "Unit Cost", key: "unitCost", width: 60, align: "right", format: "currency" },
-        { header: "Total", key: "totalCostValue", width: 70, align: "right", format: "currency" },
-        { header: "Reason", key: "reason", width: 100 },
+        { header: "Reference", key: "reference", width: 55 },
+        { header: "Product", key: "productName", width: 100 },
+        { header: "Type / reason", key: "typeLabel", width: 90 },
+        { header: "Qty", key: "quantity", width: 40, align: "right" },
+        { header: "Balance", key: "runningBalance", width: 45, align: "right" },
+        { header: "Value", key: "value", width: 60, align: "right", format: "currency" },
+        { header: "P&L expense", key: "recognizedExpense", width: 60, align: "right", format: "currency" },
+        { header: "Status", key: "status", width: 50 },
+        { header: "By", key: "createdBy", width: 60 },
       ],
       rows: sorted.map((r) => ({
         ...r,
         movementDate: fmtDateTime(r.movementDate, r),
+        reference: r.reference ?? "",
+        typeLabel: typeLabel(r),
+        value: Math.abs(r.acquisitionValue ?? r.totalCostValue ?? 0),
+        status: r.status ?? "",
+        createdBy: r.createdBy ?? "",
       })),
     }
     exportTableToPdf(opts)
   }
 
-  async function onRecordManual() {
-    if (!manualForm.productId) {
-      toast({ title: "Select a product", variant: "destructive" }); return
-    }
-    const qty = Number(manualForm.quantity)
-    if (qty <= 0) {
-      toast({ title: "Quantity must be greater than zero", variant: "destructive" }); return
-    }
-    if (!manualForm.reason.trim()) {
-      toast({ title: "A reason is required", description: "The reason is written to the audit trail.", variant: "destructive" }); return
-    }
-    setSaving(true)
-    try {
-      await createStockAdjustment({
-        genericProductId: Number(manualForm.productId),
-        adjustmentType: manualForm.adjustmentType,
-        quantity: qty,
-        reason: manualForm.reason.trim(),
-        adjustmentDate: manualForm.adjustmentDate || null,
-        notes: manualForm.notes.trim() || null,
-      })
-      toast({
-        title: "Manual movement recorded",
-        description: `${manualForm.adjustmentType === "Increase" ? "+" : "−"}${qty} units submitted for approval.`,
-      })
-      setManualOpen(false)
-      setManualForm({ productId: "", adjustmentType: "Increase", quantity: "0", reason: "", adjustmentDate: today(), notes: "" })
-      await load()
-    } catch (e: any) {
-      toast({ title: "Could not record movement", description: e?.message ?? String(e), variant: "destructive" })
-    } finally { setSaving(false) }
+  const reversible = (r: StockMovementRow) => canReverse && r.isManual && r.status === "Active"
+  const valueOf = (r: StockMovementRow) => {
+    const v = r.acquisitionValue ?? r.totalCostValue
+    return v == null ? "—" : gh(Math.abs(v))
   }
+
+  const Kpi = ({ icon: Icon, label, value, sub, tone }: { icon: any; label: string; value: string; sub?: string; tone?: string }) => (
+    <Card><CardContent className="p-3">
+      <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500"><Icon className="h-3.5 w-3.5" /> {label}</div>
+      <div className={cn("mt-1 text-lg font-semibold tabular-nums", tone ?? "text-slate-900")}>{value}</div>
+      {sub && <div className="text-xs text-slate-500">{sub}</div>}
+    </CardContent></Card>
+  )
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -244,62 +258,43 @@ export default function GenericStockMovementsPage() {
                 <ArrowUpDown className="h-6 w-6 text-emerald-600" /> Stock Movements
               </h1>
               <p className="text-xs text-slate-500">
-                Every inventory change — purchases, sales, adjustments, internal use, and losses.
+                Every inventory change — purchases, sales, manual adjustments, internal use and losses — with the stock after each one.
               </p>
             </div>
             <div className="flex gap-2 flex-wrap">
               <Button size="sm" variant="outline" onClick={doExport} disabled={loading || sorted.length === 0}>
                 <Download className="h-4 w-4 mr-1" /> Export PDF
               </Button>
-              <Button size="sm" onClick={() => setManualOpen(true)}>
-                <Plus className="h-4 w-4 mr-1" /> Record Manual Movement
-              </Button>
+              {canCreate && (
+                <Button size="sm" onClick={() => setManualOpen(true)}>
+                  <Plus className="h-4 w-4 mr-1" /> Record Manual Movement
+                </Button>
+              )}
             </div>
           </div>
 
-          {/* KPI tiles */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            <Card><CardContent className="p-3">
-              <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
-                <TrendingUp className="h-3.5 w-3.5" /> Stock In
-              </div>
-              <div className="mt-1 text-lg font-semibold tabular-nums text-emerald-700">{totals.inQty.toLocaleString()} units</div>
-              <div className="text-xs text-slate-500">{gh(totals.inVal)}</div>
-            </CardContent></Card>
-            <Card><CardContent className="p-3">
-              <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
-                <TrendingDown className="h-3.5 w-3.5" /> Stock Out
-              </div>
-              <div className="mt-1 text-lg font-semibold tabular-nums text-red-700">{totals.outQty.toLocaleString()} units</div>
-              <div className="text-xs text-slate-500">{gh(totals.outVal)}</div>
-            </CardContent></Card>
-            <Card><CardContent className="p-3">
-              <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
-                <Boxes className="h-3.5 w-3.5" /> Net Change
-              </div>
-              <div className={cn("mt-1 text-lg font-semibold tabular-nums", totals.netQty >= 0 ? "text-emerald-700" : "text-red-700")}>
-                {totals.netQty >= 0 ? "+" : ""}{totals.netQty.toLocaleString()} units
-              </div>
-            </CardContent></Card>
-            <Card><CardContent className="p-3">
-              <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
-                <ArrowUpDown className="h-3.5 w-3.5" /> Movements
-              </div>
-              <div className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{rows.length}</div>
-              <div className="text-xs text-slate-500">in period</div>
-            </CardContent></Card>
-            <Card><CardContent className="p-3">
-              <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500">
-                <Boxes className="h-3.5 w-3.5" /> Products
-              </div>
-              <div className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{productOptions.length}</div>
-              <div className="text-xs text-slate-500">with activity</div>
-            </CardContent></Card>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
+            <Kpi icon={TrendingUp} label="Stock in" value={`${fmtQty(totals.inQty)} units`} sub={gh(totals.inVal)} tone="text-emerald-700" />
+            <Kpi icon={TrendingDown} label="Stock out" value={`${fmtQty(totals.outQty)} units`} sub={gh(totals.outVal)} tone="text-red-700" />
+            <Kpi icon={Boxes} label="Net change" value={`${totals.netQty >= 0 ? "+" : ""}${fmtQty(totals.netQty)} units`}
+                 tone={totals.netQty >= 0 ? "text-emerald-700" : "text-red-700"} />
+            <Kpi icon={ArrowUpDown} label="Movements" value={String(filtered.length)} sub={`${totals.manual} manual`} />
+            <Kpi icon={AlertTriangle} label="Adjustment expense" value={gh(totals.lossExpense)} sub="Net P&L effect of manual movements"
+                 tone={totals.lossExpense > 0 ? "text-red-700" : "text-slate-900"} />
+            <Kpi icon={Undo2} label="Reversed" value={String(totals.reversed)} sub="manual movements" />
           </div>
+
+          {unknownCostRows > 0 && (
+            <p className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {unknownCostRows} manual movement{unknownCostRows === 1 ? "" : "s"} in this period added stock with an UNKNOWN cost.
+              Profit on that stock is not reliable until it is valued.
+            </p>
+          )}
 
           <ListFilters
             search={search} setSearch={setSearch}
-            searchPlaceholder="Search product, type, reason…"
+            searchPlaceholder="Search product, reference, reason, user…"
             dateFrom={dateFrom} setDateFrom={setDateFrom}
             dateTo={dateTo} setDateTo={setDateTo}
           />
@@ -321,18 +316,24 @@ export default function GenericStockMovementsPage() {
                       <SelectTrigger className="h-8 w-full sm:w-[14rem]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="ALL">All products</SelectItem>
-                        {productOptions.map(([id, name]) => (
-                          <SelectItem key={id} value={String(id)}>{name}</SelectItem>
-                        ))}
+                        {productOptions.map(([id, name]) => <SelectItem key={id} value={String(id)}>{name}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     <Select value={typeFilter} onValueChange={setTypeFilter}>
                       <SelectTrigger className="h-8 w-full sm:w-[12rem]"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="ALL">All types</SelectItem>
-                        {typeOptions.map((t) => (
-                          <SelectItem key={t} value={t}>{t}</SelectItem>
-                        ))}
+                        {typeOptions.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger className="h-8 w-full sm:w-[12rem]"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All movements</SelectItem>
+                        <SelectItem value="MANUAL">Manual adjustments</SelectItem>
+                        <SelectItem value="Active">Active (manual)</SelectItem>
+                        <SelectItem value="Reversed">Reversed</SelectItem>
+                        <SelectItem value="Reversal">Reversal entries</SelectItem>
                       </SelectContent>
                     </Select>
                     <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
@@ -346,30 +347,36 @@ export default function GenericStockMovementsPage() {
                   stripeAccent="blue"
                   items={pg.pageItems}
                   pagination={pg.paginationProps}
-                  getKey={(r: any) => r.genericStockMovementId}
-                  primary={(r: any) => r.productName ?? `Product #${r.genericProductId}`}
-                  secondary={(r: any) => fmtDateTime(r.movementDate, r)}
-                  trailing={(r: any) => (
-                    <Badge className={MOVE_COLORS[r.movementType] ?? MOVE_COLOR_FALLBACK}>
-                      {r.movementType}
-                    </Badge>
+                  getKey={(r: StockMovementRow) => r.genericStockMovementId}
+                  primary={(r: StockMovementRow) => r.productName ?? `Product #${r.genericProductId}`}
+                  secondary={(r: StockMovementRow) => `${r.reference ? `${r.reference} · ` : ""}${fmtDateTime(r.movementDate, r)}`}
+                  trailing={(r: StockMovementRow) => (
+                    <div className="flex flex-col items-end gap-1">
+                      <Badge className={MOVE_COLORS[r.movementType] ?? MOVE_COLOR_FALLBACK}>{typeLabel(r)}</Badge>
+                      {r.status && <Badge className={STATUS_TONE[r.status]}>{r.status}</Badge>}
+                    </div>
                   )}
-                  highlights={(r: any) => [
-                    {
-                      label: r.quantity >= 0 ? "In" : "Out",
-                      value: `${r.quantity >= 0 ? "+" : ""}${r.quantity}`,
-                      accent: r.quantity >= 0 ? "emerald" : "rose",
-                    },
-                    ...(r.totalCostValue != null ? [{ label: "Value", value: gh(Math.abs(r.totalCostValue)), accent: "blue" as const }] : []),
+                  highlights={(r: StockMovementRow) => [
+                    { label: r.quantity >= 0 ? "In" : "Out", value: `${r.quantity >= 0 ? "+" : "−"}${fmtQty(Math.abs(r.quantity))}`, accent: r.quantity >= 0 ? "emerald" : "rose" },
+                    { label: "Balance", value: fmtQty(r.runningBalance), accent: "blue" as const },
+                    ...(r.recognizedExpense ? [{ label: "P&L", value: gh(r.recognizedExpense), accent: "rose" as const }] : []),
                   ]}
-                  details={(r: any) => [
-                    { label: "Type", value: r.movementType },
-                    { label: "Unit cost", value: r.unitCost != null ? gh(r.unitCost) : "—" },
-                    { label: "Total value", value: r.totalCostValue != null ? gh(Math.abs(r.totalCostValue)) : "—" },
+                  details={(r: StockMovementRow) => [
+                    { label: "Value", value: valueOf(r) },
                     { label: "Reason", value: r.reason ?? "—" },
                     ...(showProject ? [{ label: PROJECT_COLUMN_TITLE, value: <ProjectLabels labels={projectsOfMove(r)} /> }] : []),
+                    { label: "By", value: r.createdBy ?? "—" },
                     { label: "Notes", value: r.notes ?? "—" },
-                    { label: "Status", value: r.status ?? "—" },
+                    { label: "", value: (
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setDetailRow(r)}><Eye className="h-4 w-4 mr-1" />View</Button>
+                        {reversible(r) && (
+                          <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => setReverseId(r.genericStockMovementId)}>
+                            <Undo2 className="h-4 w-4 mr-1" />Reverse
+                          </Button>
+                        )}
+                      </div>
+                    ) },
                   ]}
                   desktopTable={
                     <div className="overflow-x-auto">
@@ -379,16 +386,15 @@ export default function GenericStockMovementsPage() {
                             {([
                               ["date", "Date", ""],
                               ["product", "Product", ""],
-                              ["type", "Type", ""],
+                              ["type", "Type / reason", ""],
                               ["qty", "Qty", "text-right [&>div]:justify-end"],
+                              ["balance", "Balance", "text-right [&>div]:justify-end"],
                               ["cost", "Value", "text-right [&>div]:justify-end"],
+                              ["expense", "P&L expense", "text-right [&>div]:justify-end"],
                             ] as const).map(([key, label, cls]) => (
                               <SortableHeader
-                                key={key}
-                                label={label}
-                                sortKey={key}
-                                currentSort={sortKey}
-                                currentDirection={sortDir}
+                                key={key} label={label} sortKey={key}
+                                currentSort={sortKey} currentDirection={sortDir}
                                 onSort={(k) => {
                                   if (k === sortKey) setSortDir(sortDir === "asc" ? "desc" : "asc")
                                   else { setSortKey(k); setSortDir("asc") }
@@ -397,38 +403,45 @@ export default function GenericStockMovementsPage() {
                               />
                             ))}
                             {showProject && <ProjectHead />}
-                            <TableHead>Reason / Notes</TableHead>
                             <TableHead>Status</TableHead>
+                            <TableHead>By</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {pg.pageItems.map((r: any) => (
-                            <TableRow key={r.genericStockMovementId}>
-                              <TableCell className="whitespace-nowrap">{fmtDateTime(r.movementDate, r)}</TableCell>
+                          {pg.pageItems.map((r: StockMovementRow) => (
+                            <TableRow key={r.genericStockMovementId} className={cn(r.status === "Reversed" && "opacity-70")}>
+                              <TableCell className="whitespace-nowrap">
+                                {fmtDateTime(r.movementDate, r)}
+                                {r.reference && <div className="text-xs text-slate-500">{r.reference}</div>}
+                              </TableCell>
                               <TableCell className="font-medium">{r.productName ?? `#${r.genericProductId}`}</TableCell>
-                              <TableCell>
-                                <Badge className={MOVE_COLORS[r.movementType] ?? MOVE_COLOR_FALLBACK}>
-                                  {r.movementType}
-                                </Badge>
+                              <TableCell className="max-w-[14rem]">
+                                <Badge className={MOVE_COLORS[r.movementType] ?? MOVE_COLOR_FALLBACK}>{typeLabel(r)}</Badge>
+                                {r.isCorrection && <span className="ml-1 text-[11px] text-slate-500">correction</span>}
+                                {r.needsValuation && <span className="ml-1 text-[11px] text-amber-700">cost unknown</span>}
+                                {!r.isManual && r.reason && <div className="mt-0.5 truncate text-xs text-slate-500" title={r.reason}>{r.reason}</div>}
                               </TableCell>
                               <TableCell className={cn("text-right tabular-nums font-medium", r.quantity >= 0 ? "text-emerald-700" : "text-red-600")}>
-                                {r.quantity >= 0 ? "+" : ""}{r.quantity}
+                                {r.quantity >= 0 ? "+" : "−"}{fmtQty(Math.abs(r.quantity))}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">
-                                {r.totalCostValue != null ? gh(Math.abs(r.totalCostValue)) : "—"}
+                              <TableCell className="text-right tabular-nums">{fmtQty(r.runningBalance)}</TableCell>
+                              <TableCell className="text-right tabular-nums">{valueOf(r)}</TableCell>
+                              <TableCell className={cn("text-right tabular-nums", r.recognizedExpense > 0 ? "text-red-600" : r.recognizedExpense < 0 ? "text-emerald-700" : "text-slate-400")}>
+                                {r.recognizedExpense ? gh(r.recognizedExpense) : "—"}
                               </TableCell>
                               {showProject && <ProjectCell labels={projectsOfMove(r)} />}
-                              <TableCell className="max-w-xs whitespace-normal break-words text-sm text-slate-600">
-                                {r.reason ?? r.notes ?? "—"}
-                              </TableCell>
-                              <TableCell>
-                                {r.status && (
-                                  <Badge className={
-                                    r.status === "Approved" ? "bg-emerald-100 text-emerald-700" :
-                                    r.status === "Rejected" ? "bg-red-100 text-red-700" :
-                                    r.status === "Submitted" ? "bg-blue-100 text-blue-700" :
-                                    "bg-slate-100 text-slate-700"
-                                  }>{r.status}</Badge>
+                              <TableCell>{r.status && <Badge className={STATUS_TONE[r.status]}>{r.status}</Badge>}</TableCell>
+                              <TableCell className="text-sm text-slate-600">{r.createdBy ?? "—"}</TableCell>
+                              <TableCell className="text-right whitespace-nowrap">
+                                <Button size="icon" variant="ghost" className="h-8 w-8" title="View" onClick={() => setDetailRow(r)}>
+                                  <Eye className="h-4 w-4" />
+                                </Button>
+                                {reversible(r) && (
+                                  <Button size="icon" variant="ghost" className="h-8 w-8 text-rose-600" title="Reverse movement"
+                                          onClick={() => setReverseId(r.genericStockMovementId)}>
+                                    <Undo2 className="h-4 w-4" />
+                                  </Button>
                                 )}
                               </TableCell>
                             </TableRow>
@@ -444,75 +457,14 @@ export default function GenericStockMovementsPage() {
         </main>
       </div>
 
-      {/* ---- Record Manual Movement ------------------------------------ */}
-      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ArrowUpDown className="w-5 h-5 text-purple-600" /> Record Manual Stock Movement
-            </DialogTitle>
-            <DialogDescription>
-              Increase or decrease stock manually. This creates a stock adjustment that may require approval.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <FormSection title="Movement details" color="purple">
-              <FormField label="Product *" full>
-                <Select value={manualForm.productId}
-                        onValueChange={(v) => setManualForm((f) => ({ ...f, productId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
-                  <SelectContent>
-                    {products.filter((p) => p.isActive !== false).map((p) => (
-                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                        {p.productName}{p.currentStock != null ? ` (${p.currentStock} in stock)` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField label="Direction *">
-                <Select value={manualForm.adjustmentType}
-                        onValueChange={(v) => setManualForm((f) => ({ ...f, adjustmentType: v as "Increase" | "Decrease" }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Increase">Increase — stock goes up</SelectItem>
-                    <SelectItem value="Decrease">Decrease — stock goes down</SelectItem>
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField label="Quantity *">
-                <NumberInput value={manualForm.quantity} min={0}
-                             onChange={(e) => setManualForm((f) => ({ ...f, quantity: e.target.value }))} />
-              </FormField>
-              <FormField label="Date">
-                <Input type="date" value={manualForm.adjustmentDate}
-                       onChange={(e) => setManualForm((f) => ({ ...f, adjustmentDate: e.target.value }))} />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Reason" color="amber" columns={1}>
-              <FormField label="Reason *" hint="Why is this adjustment needed?">
-                <Input value={manualForm.reason} maxLength={200}
-                       placeholder="e.g., Physical count correction, returned goods, expired items"
-                       onChange={(e) => setManualForm((f) => ({ ...f, reason: e.target.value }))} />
-              </FormField>
-              <FormField label="Notes">
-                <Textarea rows={2} value={manualForm.notes}
-                          onChange={(e) => setManualForm((f) => ({ ...f, notes: e.target.value }))} />
-              </FormField>
-            </FormSection>
-          </div>
-
-          <div className="flex gap-3 justify-end pt-2">
-            <Button type="button" onClick={() => setManualOpen(false)}
-                    className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
-            <Button onClick={onRecordManual} disabled={saving}>
-              {saving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</> : "Record Movement"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ManualMovementDialog open={manualOpen} onOpenChange={setManualOpen} products={products} onPosted={() => void load()} />
+      <MovementDetailsDialog
+        row={detailRow}
+        onClose={() => setDetailRow(null)}
+        onOpenMovement={openMovement}
+        onReverse={(id) => { setDetailRow(null); setReverseId(id) }}
+      />
+      <ReverseMovementDialog movementId={reverseId} onClose={() => setReverseId(null)} onReversed={() => void load()} />
     </div>
   )
 }

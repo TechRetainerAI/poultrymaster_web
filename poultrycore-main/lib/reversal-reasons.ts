@@ -24,6 +24,17 @@ export const REVERSAL_REASONS: readonly ReasonOption[] = [
   opt("Other"),
 ]
 
+/** 574: reversing a manual stock movement on Stock Movements. */
+export const STOCK_MOVEMENT_REVERSAL_REASONS: readonly ReasonOption[] = [
+  opt("Entered by mistake"),
+  opt("Wrong quantity"),
+  opt("Wrong item"),
+  opt("Duplicate entry"),
+  opt("Lost stock was found"),
+  opt("Stock count was wrong"),
+  opt("Other"),
+]
+
 /** 565: changing when an approved purchase's stock cost reaches the P&L. */
 export const COST_RECOGNITION_REASONS: readonly ReasonOption[] = [
   opt("Stock is for resale: cost should match the sale"),
