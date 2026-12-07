@@ -6,6 +6,7 @@ import { useAuthStore } from '@/lib/store/auth-store'
 import { useFarmSettingsStore } from '@/lib/currency'
 import { getCompanyTimeContext } from '@/lib/api/company-time'
 import { cacheCompanyTimeZone } from '@/lib/utils/company-datetime'
+import { loadGenericRegional } from '@/lib/regional/generic-regional'
 
 interface QueryProviderProps {
   children: ReactNode
@@ -61,6 +62,16 @@ export function QueryProvider({ children }: QueryProviderProps) {
       cancelled = true
     }
   }, [activeFarmId])
+
+  // Generic companies (migration 587): currency, symbol, zone and first day of
+  // week in one call, applied only if the user is still on that company when it
+  // answers. It overwrites the persisted currency above with the fresh value, so
+  // a corrected symbol (GHC -> GH₵) shows without a manual refresh. A no-op for
+  // every other company type.
+  const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  useEffect(() => {
+    if (activeFarmId && activeFarmType === 'Generic') void loadGenericRegional()
+  }, [activeFarmId, activeFarmType])
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }

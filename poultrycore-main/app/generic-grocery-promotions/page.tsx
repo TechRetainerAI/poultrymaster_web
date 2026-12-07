@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { type Promotion, getPromotions, createPromotion, updatePromotion, deletePromotion } from "@/lib/api/generic-grocery"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function PromotionsPage() { return <Suspense fallback={null}><Promos /></Suspense> }
 
 const PROMO_TYPES = ["PercentOff", "FixedDiscount", "BuyXGetY", "BundleDeal"]
@@ -23,12 +24,12 @@ function Promos() {
   const { toast } = useToast(); const fmt = useFmt(); const { isAdmin } = usePermissions()
   const [loading, setLoading] = useState(true); const [promos, setPromos] = useState<Promotion[]>([]); const [search, setSearch] = useState("")
   const [dialogOpen, setDialogOpen] = useState(false); const [editing, setEditing] = useState<Promotion | null>(null); const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ promotionname: "", promotiontype: "PercentOff", discountpercent: "0", discountamount: "0", buyquantity: "0", getquantity: "0", categoryname: "", startdate: new Date().toISOString().slice(0, 10), enddate: "", isactive: true })
+  const [form, setForm] = useState({ promotionname: "", promotiontype: "PercentOff", discountpercent: "0", discountamount: "0", buyquantity: "0", getquantity: "0", categoryname: "", startdate: companyToday(), enddate: "", isactive: true })
 
   const load = useCallback(async () => { setLoading(true); try { setPromos(await getPromotions()) } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ promotionname: "", promotiontype: "PercentOff", discountpercent: "0", discountamount: "0", buyquantity: "0", getquantity: "0", categoryname: "", startdate: new Date().toISOString().slice(0, 10), enddate: "", isactive: true }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ promotionname: "", promotiontype: "PercentOff", discountpercent: "0", discountamount: "0", buyquantity: "0", getquantity: "0", categoryname: "", startdate: companyToday(), enddate: "", isactive: true }); setDialogOpen(true) }
   const openEdit = (p: Promotion) => { setEditing(p); setForm({ promotionname: p.promotionname, promotiontype: p.promotiontype, discountpercent: String(p.discountpercent), discountamount: String(p.discountamount), buyquantity: String(p.buyquantity), getquantity: String(p.getquantity), categoryname: p.categoryname ?? "", startdate: p.startdate, enddate: p.enddate ?? "", isactive: p.isactive }); setDialogOpen(true) }
 
   const save = async () => {

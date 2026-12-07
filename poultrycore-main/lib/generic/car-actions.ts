@@ -15,7 +15,7 @@
 import {
   approveExpense, approvePurchase, approveSale, approveStockAdjustment, createCashAccount, createCustomer,
   createExpense, createGenericProduct, createPurchase, deleteGenericProduct, createSale, createStockAdjustment, createSupplier,
-  getCashAccounts, getCustomers, getSuppliers, submitStockAdjustment,
+  getCashAccounts, getCustomers, getProducts, getSuppliers, submitStockAdjustment,
   type GenericCashAccount,
 } from "@/lib/api/generic"
 import { recordPayment } from "@/lib/api/balances"
@@ -25,7 +25,8 @@ import {
 } from "@/lib/api/generic-cars"
 import { COMMISSION_CATEGORY, CONSIGN_PAYOUT_CATEGORY, COST_TYPES, TRADE_IN_ACCOUNT, productNameFor } from "./cars"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 const norm = (s: string) => s.trim().toLowerCase()
 
 /** The supplier with this name, created when there is none (a person selling us a car is a supplier). */
@@ -80,23 +81,53 @@ export interface ReceivePayment {
   date: string
 }
 
-export interface ReceiveResult { vehicleId: number; productId: number; purchaseId: number | null; warning?: string }
+export interface ReceiveResult {
+  vehicleId: number; productId: number; purchaseId: number | null; warning?: string
+  /** Steps that failed after the car, its stock item and its purchase were saved: the car is kept
+   *  and the page says "Car saved, please finish ..." with these. Empty when everything went through. */
+  todo: string[]
+}
 
-/** Records a car coming into stock. See the file header. */
+/** Records a car coming into stock. See the file header.
+ *  All or nothing up to the purchase: if the stock item, the supplier or the purchase fails, the car
+ *  (and its stock item) are taken back off, so the same chassis number can be saved again. After that,
+ *  a failed step does not undo the car: it is listed in `todo` for the user to finish. */
 export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null): Promise<ReceiveResult> {
   // 1. The car first: the server checks the chassis number is new before anything else is written.
   const { genericCarVehicleId: vehicleId } = await createCar({ ...v, purchaseDate: pay?.date ?? v.purchaseDate ?? today() })
+  const barcode = v.vin.replace(/\s/g, "").toUpperCase()
+  const todo: string[] = []
 
-  // 2. Its product (one stock unit = this car).
-  const product = await createGenericProduct({
-    productName: productNameFor(v), sku: v.stockNumber ?? null, barcode: v.vin.replace(/\s/g, "").toUpperCase(),
-    description: `Chassis ${v.vin}`, unitOfMeasure: "vehicle", purchaseUnit: "vehicle", salesUnit: "vehicle",
-    itemType: "Product", costPrice: pay?.price ?? 0, sellingPrice: v.askingPrice ?? 0, openingStock: 0,
-    minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, canUseInProduction: false,
-    canUseInternally: false, notes: "Car dealership vehicle",
-  })
-  if (!product) throw new Error("The car was saved, but its stock item was not created. Open the car and try again.")
-  const productId = product.genericProductId
+  let productId: number | null = null
+  // Takes the car (and its stock item, if made) back off. Throws the message for the user.
+  const undo = async (why: string): Promise<never> => {
+    if (productId != null) { try { await deleteGenericProduct(productId) } catch { /* left as an unused item */ } }
+    try { await deleteCar(vehicleId) } catch {
+      throw new Error(`${why} The car ${v.vin} was saved without its purchase: open Vehicle stock, delete it, and save it again.`)
+    }
+    throw new Error(`${why} Nothing was saved; fix this and save the car again.`)
+  }
+
+  // 2. Its product (one stock unit = this car). If the server saved it but could not send it back,
+  //    find it by its barcode (the chassis number) rather than leave a stray item behind.
+  let productError: string | null = null
+  try {
+    const product = await createGenericProduct({
+      productName: productNameFor(v), sku: v.stockNumber ?? null, barcode,
+      description: `Chassis ${v.vin}`, unitOfMeasure: "vehicle", purchaseUnit: "vehicle", salesUnit: "vehicle",
+      itemType: "Product", costPrice: pay?.price ?? 0, sellingPrice: v.askingPrice ?? 0, openingStock: 0,
+      minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, canUseInProduction: false,
+      canUseInternally: false, notes: "Car dealership vehicle",
+    })
+    productId = product?.genericProductId ?? null
+  } catch (e: any) { productError = e?.message ?? "error" }
+  if (productId == null) {
+    try {
+      const hit = (await getProducts()).find((p) => (p.barcode ?? "").replace(/\s/g, "").toUpperCase() === barcode)
+      if (hit) productId = hit.genericProductId
+    } catch { /* fall through */ }
+  }
+  if (productId == null) return undo(`The car's stock item could not be created (${productError ?? "no reply"}).`)
 
   let supplierId: number | null = null
   let purchaseId: number | null = null
@@ -104,16 +135,8 @@ export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null)
 
   if (pay) {
     // 3. The purchase, approved: stock in, supplier owed / cash paid, P&L inventory purchase.
-    supplierId = await ensureSupplier(pay.supplierName, pay.supplierPhone)
-    // If the purchase is refused (e.g. the cash account would go below zero), take the car and its
-    // stock item back off, so the same chassis number can be saved again once it is fixed.
-    const undo = async (why: string): Promise<never> => {
-      try { await deleteGenericProduct(productId) } catch { /* left as an unused item */ }
-      try { await deleteCar(vehicleId) } catch {
-        throw new Error(`${why} The car ${v.vin} was saved without its purchase: open Vehicle stock, delete it, and save it again.`)
-      }
-      throw new Error(`${why} Nothing was saved; fix this and save the car again.`)
-    }
+    try { supplierId = await ensureSupplier(pay.supplierName, pay.supplierPhone) }
+    catch (e: any) { return undo(`The supplier could not be saved: ${e?.message ?? "error"}.`) }
     const purchase = await createPurchase({
       purchaseDate: pay.date, genericSupplierId: supplierId, headerDiscountAmount: 0, taxAmount: 0,
       amountPaid: pay.amountPaid, paymentMethod: pay.amountPaid > 0 ? pay.paymentMethod : null,
@@ -125,31 +148,46 @@ export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null)
     purchaseId = purchase.genericPurchaseId
     try { await approvePurchase(purchaseId) } catch (e: any) {
       warning = `Purchase #${purchaseId} was saved as a draft and not approved (${e?.message ?? "error"}). Approve it on the Purchases page so the car is in stock.`
+      todo.push(`Approve purchase #${purchaseId} on the Purchases page, so the car is in stock.`)
     }
-    await addCarCost({
-      costType: "Purchase", costDate: pay.date, genericPurchaseId: purchaseId, description: `Bought from ${pay.supplierName}`,
-      currency: v.acquisition === "Import" ? v.currency ?? null : null,
-      exchangeRate: v.acquisition === "Import" ? v.exchangeRate ?? null : null,
-      lines: [{ vehicleId, amount: pay.price, foreignAmount: v.acquisition === "Import" ? v.foreignPrice ?? null : null }],
-    })
+    try {
+      await addCarCost({
+        costType: "Purchase", costDate: pay.date, genericPurchaseId: purchaseId, description: `Bought from ${pay.supplierName}`,
+        currency: v.acquisition === "Import" ? v.currency ?? null : null,
+        exchangeRate: v.acquisition === "Import" ? v.exchangeRate ?? null : null,
+        lines: [{ vehicleId, amount: pay.price, foreignAmount: v.acquisition === "Import" ? v.foreignPrice ?? null : null }],
+      })
+    } catch (e: any) {
+      todo.push(`Add the purchase price as a "Purchase" cost on the car's page (${e?.message ?? "error"}).`)
+    }
   } else {
     // Consignment: in stock at no cost; the owner is paid from the sale.
-    const adj = await createStockAdjustment({
-      genericProductId: productId, adjustmentType: "Increase", quantity: 1,
-      reason: "Consignment car received", adjustmentDate: v.purchaseDate ?? today(),
-      notes: `Consignment from ${v.ownerName ?? "owner"} (chassis ${v.vin})`,
-    })
-    if (adj) {
-      try { await submitStockAdjustment(adj.genericStockAdjustmentId) } catch { /* may auto-submit */ }
-      try { await approveStockAdjustment(adj.genericStockAdjustmentId) } catch (e: any) {
-        warning = `Stock adjustment #${adj.genericStockAdjustmentId} needs approving on Stock adjustments before the car can be sold (${e?.message ?? "error"}).`
-      }
+    try {
+      const adj = await createStockAdjustment({
+        genericProductId: productId, adjustmentType: "Increase", quantity: 1,
+        reason: "Consignment car received", adjustmentDate: v.purchaseDate ?? today(),
+        notes: `Consignment from ${v.ownerName ?? "owner"} (chassis ${v.vin})`,
+      })
+      if (adj) {
+        try { await submitStockAdjustment(adj.genericStockAdjustmentId) } catch { /* may auto-submit */ }
+        try { await approveStockAdjustment(adj.genericStockAdjustmentId) } catch (e: any) {
+          warning = `Stock adjustment #${adj.genericStockAdjustmentId} needs approving on Stock adjustments before the car can be sold (${e?.message ?? "error"}).`
+          todo.push(`Approve stock adjustment #${adj.genericStockAdjustmentId} on Stock adjustments, so the car can be sold.`)
+        }
+      } else todo.push("Add the car to stock with a stock adjustment (Increase, 1) on Stock adjustments.")
+    } catch (e: any) {
+      todo.push(`Add the car to stock with a stock adjustment (Increase, 1) on Stock adjustments (${e?.message ?? "error"}).`)
     }
   }
 
-  // 4. Link the product / supplier / purchase back onto the car.
-  await updateCar(vehicleId, { ...v, genericProductId: productId, genericSupplierId: supplierId, genericPurchaseId: purchaseId, purchaseDate: pay?.date ?? v.purchaseDate ?? today() })
-  return { vehicleId, productId, purchaseId, warning }
+  // 4. Link the product / supplier / purchase back onto the car (tried twice).
+  const link = () => updateCar(vehicleId, { ...v, genericProductId: productId, genericSupplierId: supplierId, genericPurchaseId: purchaseId, purchaseDate: pay?.date ?? v.purchaseDate ?? today() })
+  try { await link() } catch {
+    try { await link() } catch (e: any) {
+      todo.push(`The car could not be linked to its stock item #${productId}${purchaseId ? ` and purchase #${purchaseId}` : ""} (${e?.message ?? "error"}). Tell your administrator before selling this car.`)
+    }
+  }
+  return { vehicleId, productId, purchaseId, warning, todo }
 }
 
 export interface CostPost {

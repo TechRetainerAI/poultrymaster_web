@@ -18,15 +18,18 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getSalesByProductReport, type GenericSalesByProductRow } from "@/lib/api/generic"
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 function defaultMonthRange() {
   const now = new Date()
   return {
-    fromDate: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10),
-    toDate: now.toISOString().slice(0, 10),
+    fromDate: companyMonthStart(),
+    toDate: companyToday(now),
   }
 }
 

@@ -52,7 +52,8 @@ import {
 } from "@/lib/api/generic-payroll"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
-const today = () => new Date().toISOString().split("T")[0]
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 const STATUS_STYLE: Record<string, string> = {
   Draft: "bg-slate-100 text-slate-700",
   Approved: "bg-blue-100 text-blue-700",

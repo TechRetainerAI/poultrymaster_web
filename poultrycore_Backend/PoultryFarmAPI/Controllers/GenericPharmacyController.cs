@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Pharmacy (migration 515): medicines, pack sizes, batches and expiry, batch
 // write-offs, batch details on purchases, prescriptions and the pharmacy report.
 // Used by Generic companies whose industry template is "Pharmacy"; the web only shows
@@ -174,7 +175,7 @@ namespace PoultryFarmAPIWeb.Controllers
                                                   [FromQuery] int expiryDays = 90)
         {
             var g = await Guard(farmId); if (g is not null) return g;
-            var z = (to ?? DateTime.Today).Date;
+            var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date;
             var a = (from ?? z.AddDays(-30)).Date;
             return Json(await _svc.GetReportAsync(farmId, a, z, expiryDays));
         }

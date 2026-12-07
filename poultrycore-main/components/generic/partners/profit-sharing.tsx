@@ -95,7 +95,9 @@ export function ProfitSharingTab({ scope, onOpenPartner }: { scope: string; onOp
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <div>
             Approved allocations differ from the current P&amp;L by <b>{fmt(t.drift)}</b>. The approved figures are kept; review the
-            difference on the <Link className="underline" href="/generic-partners?tab=allocations">Profit Allocations</Link> tab.
+            difference {formal
+              ? <>on the <Link className="underline" href="/generic-partners?tab=allocations">Profit Allocations</Link> tab.</>
+              : <>under the historical allocations on the <Link className="underline" href="/generic-partners?tab=history">History</Link> tab.</>}
             {formal && t.drift < 0 && " Until it is corrected, the overstated part cannot be distributed."}
           </div>
         </div>

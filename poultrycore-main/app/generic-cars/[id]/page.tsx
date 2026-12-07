@@ -44,8 +44,10 @@ import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { cn } from "@/lib/utils"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 type Tab = "details" | "costs" | "sale" | "dvla" | "documents"
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 const n = (s: string) => Number(s) || 0
 
 export default function CarFilePage() {
@@ -319,9 +321,9 @@ function CostDialog({ car, categories, accounts, onClose, run, fmt }: {
               <Select value={currency} onValueChange={setCurrency}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
             </F>
-            <F label="Exchange rate (GH₵ per 1)"><Input type="number" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} /></F>
+            <F label={`Exchange rate (${companyCurrency().symbol} per 1)`}><Input type="number" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} /></F>
           </>)}
-          <F label={inForeign ? `Amount (${currency})` : "Amount (GH₵)"} hint={inForeign && total > 0 ? `= ${fmt(total)}` : undefined}>
+          <F label={inForeign ? `Amount (${currency})` : `Amount (${companyCurrency().symbol})`} hint={inForeign && total > 0 ? `= ${fmt(total)}` : undefined}>
             <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </F>
           <F label="Paid to / supplier">

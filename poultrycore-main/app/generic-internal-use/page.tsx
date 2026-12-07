@@ -62,6 +62,7 @@ import {
   EMPTY_SINGLE_PROJECT, SingleProjectField, loadSingleProject, singleAssignment, type SingleProjectValue,
 } from "@/components/generic/projects/form-project-field"
 
+import { companyToday } from "@/lib/regional/business-time"
 const gh = (n: number) => fmtMoney(n)
 
 const STATUS_BADGE: Record<string, string> = {
@@ -83,7 +84,7 @@ type ConfirmState = {
 
 const emptyForm = () => ({
   genericInternalUsageId: 0,
-  usageDate: new Date().toISOString().split("T")[0],
+  usageDate: companyToday(),
   category: "StaffWelfare" as InternalUseCategory,
   recipientName: "",
   reason: "",
@@ -272,7 +273,7 @@ export default function GenericInternalUsePage() {
 
   function repeatPrevious() {
     if (!previousUsage) return
-    const today = businessDate || new Date().toISOString().split("T")[0]
+    const today = businessDate || companyToday()
     const p = buildRepeatPrefill(genericInternalUsePolicy, previousUsage, {
       businessDate: today,
       valid: { product: new Set(products.filter((x) => x.isActive !== false).map((x) => x.genericProductId)) },
@@ -330,7 +331,7 @@ export default function GenericInternalUsePage() {
 
   function validate(): string | null {
     if (!form.usageDate) return "Pick the date."
-    if (form.usageDate > new Date().toISOString().split("T")[0]) return "The date cannot be in the future."
+    if (form.usageDate > companyToday()) return "The date cannot be in the future."
     if (!form.category) return "Pick what the stock was used for."
     if (!form.genericProductId) return "Pick the product."
     if (effectiveQuantity <= 0) return "Enter a quantity greater than zero."
@@ -960,7 +961,7 @@ function describeQty(r: GenericInternalUsage): string {
 const round2 = (n: number) => Math.round(n * 100) / 100
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 const round4 = (n: number) => Math.round(n * 10000) / 10000
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => companyToday()
 
 /** "Crates" → "Crate". The cost label reads "Cost per crate", not "Cost per crates". */
 function singular(unit: string) {

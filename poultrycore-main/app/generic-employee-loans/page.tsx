@@ -52,8 +52,9 @@ import {
   type GenericEmployeeLoanSummary,
 } from "@/lib/api/generic-employee-loans"
 
+import { companyToday } from "@/lib/regional/business-time"
 const PAGE_SIZE = 25
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 const fmtDate = (d?: string | null) => (d ? String(d).slice(0, 10) : "—")
 
 const QUICK_FILTERS = [

@@ -25,6 +25,7 @@ import {
   type GenericCashAccount, type GenericExpenseCategory, type GenericSupplier,
 } from "@/lib/api/generic"
 
+import { companyToday } from "@/lib/regional/business-time"
 // Each entry is [stored-value, display-label]. We keep MoMo as the stored value
 // so existing DB rows / generic-cash transactions keep matching, but show
 // "Mobile Money" in the UI (James 2026-05-27).
@@ -59,7 +60,7 @@ export default function NewGenericExpensePage() {
     if (id) setProject({ ...EMPTY_SINGLE_PROJECT, projectId: id })
   }, [])
   const [form, setForm] = useState({
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: companyToday(),
     genericExpenseCategoryId: "",
     description: "",
     amount: "0",

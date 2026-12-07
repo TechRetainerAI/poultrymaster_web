@@ -38,7 +38,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<(bool Ok, string Message)> AdminSetTrialAsync(string ownerUserId, DateTime? trialEndUtc, bool endNow, string actorId);
         Task<(bool Ok, string Message)> AdminSetFreeAccessAsync(string ownerUserId, bool free, string? reason, string actorId);
         Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
-            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId);
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId, string? farmId = null);
 
         Task<List<AdminTierRuleModel>> AdminGetTierRulesAsync(string? profileCode);
         Task<(bool Ok, List<string> Problems)> AdminPutTierRulesAsync(AdminTierRulesBody body, string actorId);
@@ -187,7 +187,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 decimal? custom = null, grandfathered = null;
                 using (var st = new NpgsqlCommand(@"
-                    SELECT customprice, grandfatheredprice FROM companybillingstates WHERE farmid = @F", conn))
+                    SELECT custommonthlyprice, grandfatheredmonthlyprice FROM companybillingstates WHERE farmid = @F", conn))
                 {
                     st.Parameters.AddWithValue("@F", row.FarmId);
                     using var r = await st.ExecuteReaderAsync();
@@ -730,7 +730,7 @@ namespace PoultryFarmAPIWeb.Business
         /// full outstanding balance; a smaller amount posts a partial payment.
         /// </summary>
         public async Task<(bool Ok, string Message, string? InvoiceNumber)> AdminRecordOfflinePaymentAsync(
-            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId)
+            string ownerUserId, decimal? amount, string? method, string? reference, string? note, string actorId, string? farmId = null)
         {
             if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "ownerUserId is required.", null);
 
@@ -738,6 +738,20 @@ namespace PoultryFarmAPIWeb.Business
             await conn.OpenAsync();
             var acct = await EnsureAccountAsync(conn, ownerUserId);
             if (acct.BillingExempt) return (false, "This account has free access — there is nothing to pay.", null);
+
+            // Optional per-company allocation: the payment still settles the consolidated
+            // org invoice, but it is tagged to one company so the audit reads "for {company}".
+            string? companyName = null;
+            if (!string.IsNullOrWhiteSpace(farmId))
+            {
+                using var cc = new NpgsqlCommand(
+                    "SELECT c.name FROM spcompany_getbyuserid(p_userid => @O::text) c WHERE c.farmid = @F AND LOWER(COALESCE(c.role, 'admin')) = 'admin'", conn);
+                cc.Parameters.AddWithValue("@F", farmId);
+                cc.Parameters.AddWithValue("@O", ownerUserId);
+                companyName = await cc.ExecuteScalarAsync() as string;
+                if (companyName is null)
+                    return (false, "That company isn't part of this organization.", null);
+            }
             var cfg = await LoadConfigAsync(conn, acct.MarketCode);
 
             (long Id, string Number, decimal Balance, string Status) invoice;
@@ -756,6 +770,7 @@ namespace PoultryFarmAPIWeb.Business
             // the external payment id + note, not in this parseable reference.
             var settleRef = $"{invoice.Number}-{Guid.NewGuid():N}";
             var summary = $"Manual ({methodLabel})"
+                        + (companyName is not null ? $" for {companyName}" : "")
                         + (string.IsNullOrWhiteSpace(reference) ? "" : $" ref {reference.Trim()}")
                         + (string.IsNullOrWhiteSpace(note) ? "" : $": {note.Trim()}")
                         + " — recorded by admin";
@@ -767,11 +782,11 @@ namespace PoultryFarmAPIWeb.Business
 
             if (!ok) return (false, msg, invoice.Number);
 
-            await LogEventAsync(conn, acct.Id, null, "OfflinePaymentRecorded", null,
-                $"{invoice.Number} {acct.CurrencyCode} {pay:0.00} via {methodLabel}", actorId, note);
+            await LogEventAsync(conn, acct.Id, farmId, "OfflinePaymentRecorded", null,
+                $"{invoice.Number} {acct.CurrencyCode} {pay:0.00} via {methodLabel}{(companyName is not null ? $" for {companyName}" : "")}", actorId, note);
             _log.LogInformation("Offline payment {Amount} {Currency} recorded on {Invoice} by {Actor}",
                 pay, acct.CurrencyCode, invoice.Number, actorId);
-            return (true, $"Recorded {acct.CurrencyCode} {pay:N2} against {invoice.Number} — marked paid.", invoice.Number);
+            return (true, $"Recorded {acct.CurrencyCode} {pay:N2}{(companyName is not null ? $" for {companyName}" : "")} against {invoice.Number} — marked paid.", invoice.Number);
         }
 
         // ------------------------------------------------------------------
@@ -1093,10 +1108,10 @@ namespace PoultryFarmAPIWeb.Business
             foreach (var c in b.Companies)
             {
                 using var up = new NpgsqlCommand(@"
-                    INSERT INTO companybillingstates (farmid, accountid, customprice, participationstatus)
+                    INSERT INTO companybillingstates (farmid, accountid, custommonthlyprice, participationstatus)
                     VALUES (@F, @A, @P, 'EnterpriseContract')
                     ON CONFLICT (farmid) DO UPDATE
-                       SET customprice = EXCLUDED.customprice, participationstatus = 'EnterpriseContract'",
+                       SET custommonthlyprice = EXCLUDED.custommonthlyprice, participationstatus = 'EnterpriseContract'",
                     conn, (NpgsqlTransaction)tx);
                 up.Parameters.AddWithValue("@F", c.FarmId);
                 up.Parameters.AddWithValue("@A", acct.Id);

@@ -50,6 +50,7 @@ import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE, useProje
 import { getActivityShares } from "@/lib/api/generic-projects"
 import { ALL_PROJECTS, projectPart, type ProjectFilterValue, type ProjectShare } from "@/lib/generic/project-math"
 
+import { companyCurrency } from "@/lib/currency"
 const TIP = {
   moneyIn: "Actual money entering the company. Not the same as revenue \u2014 a loan, an owner contribution and a customer paying an old bill are all money in and none of them is income.",
   moneyOut: "Actual money leaving the company. Not the same as an expense \u2014 repaying loan principal, buying equipment and paying a supplier for last month\u2019s bill all move money without being a cost.",
@@ -278,7 +279,7 @@ function FinancialActivityPageInner() {
 
   function exportCsv() {
     const head = ["Date", "Type", "Category", "Description", "Money In", "Money Out",
-                  "Revenue", "Expense", "Profit Impact", "Running Cash"]
+                  "Revenue", "Expense", "Profit Impact", "Running Cash", "Currency"]
     const esc = (v: unknown) => {
       const s = String(v ?? "")
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
@@ -288,7 +289,7 @@ function FinancialActivityPageInner() {
       lines.push([
         formatActivityMoment(r.occurredAt, r.createdAt), r.type, r.category, r.description ?? "",
         r.moneyIn || "", r.moneyOut || "", r.revenue || "", r.expense || "",
-        r.profitImpact || "", r.runningCash,
+        r.profitImpact || "", r.runningCash, companyCurrency().code,
       ].map(esc).join(","))
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" })

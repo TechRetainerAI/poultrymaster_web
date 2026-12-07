@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Wholesaler / distributor (migration 555): price tiers, goods returns,
 // sales reps, territories, load-outs / van sales, reorder rules, dashboard & reports.
 
@@ -165,7 +166,7 @@ namespace PoultryFarmAPIWeb.Controllers
 
         [HttpGet("report")]
         public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
-        { var g = await Guard(farmId); if (g is not null) return g; var z = (to ?? DateTime.Today).Date; var a = (from ?? z.AddDays(-30)).Date; return Json(await _svc.GetReportAsync(farmId, a, z)); }
+        { var g = await Guard(farmId); if (g is not null) return g; var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date; var a = (from ?? z.AddDays(-30)).Date; return Json(await _svc.GetReportAsync(farmId, a, z)); }
 
         [HttpGet("customer-history/{customerId:int}")]
         public async Task<ActionResult> GetCustomerHistory(string farmId, int customerId) => await Guard(farmId) ?? Json(await _svc.GetCustomerHistoryAsync(farmId, customerId));

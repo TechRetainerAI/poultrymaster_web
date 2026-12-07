@@ -74,8 +74,8 @@ export default function BillingAdmin({ token, actor, section, initialOwner }: { 
           <h2 className="card-toolbar-title">Billing — {BILLING_SECTIONS.find((x) => x.key === section)?.label ?? "Overview"}</h2>
           <span className="subtle-help">{actor} · {perms.join(", ") || "no billing permissions"}</span>
         </div>
-        {err && <p className="error">{err}</p>}
-        {notice && <p className="billing-notice">{notice}</p>}
+        {err && <p className="error" onClick={() => setErr(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, background: "#fde8e8", color: "#b42318", border: "1px solid #f3b4b1", boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{err}　✕</p>}
+        {notice && <p className="billing-notice" onClick={() => setNotice(null)} style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, margin: 0, padding: "10px 18px", borderRadius: 8, boxShadow: "0 6px 18px rgba(0,0,0,.2)", maxWidth: "92%", cursor: "pointer" }}>{notice}　✕</p>}
       </div>
 
       {section === "overview" && <Overview coverage={coverage} act={act} token={token} userId={userId} />}
@@ -457,7 +457,7 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
   const [credit, setCredit] = useState({ amount: "", reason: "", reference: "" })
   const [trialDate, setTrialDate] = useState("")
   const [freeReason, setFreeReason] = useState("")
-  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "" })
+  const [offline, setOffline] = useState({ amount: "", method: "MoMo", reference: "", note: "", farmId: "" })
 
   const find = async () => setOrgs(await billingGet<AnyRow[]>(token, userId, `organizations?search=${encodeURIComponent(search)}`))
   const open = async (o: string) => {
@@ -465,7 +465,7 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
     setInsp(await billingGet<AnyRow>(token, userId, `organization?ownerUserId=${encodeURIComponent(o)}`))
   }
   const refresh = () => owner && void open(owner)
-  useEffect(() => { if (initialOwner) void open(initialOwner) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void find(); if (initialOwner) void open(initialOwner) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const discBody = () => ({
     ownerUserId: owner,
     name: disc.name, discountType: disc.discountType, value: Number(disc.value),
@@ -474,16 +474,79 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
     stackable: disc.stackable, reason: disc.reason,
   })
 
+  const printInvoice = (i: AnyRow) => {
+    if (!insp) return
+    const cur = insp.account.currencyCode as string
+    const fmt = (v: number) => moneyFmt(v, cur)
+    const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch] ?? ch))
+    const d = (v: unknown) => String(v ?? "").slice(0, 10)
+    const billTo = esc(insp.ownerName ?? insp.ownerEmail ?? "")
+    const email = esc(insp.ownerEmail ?? "")
+    const items: AnyRow[] = (i.lines && i.lines.length)
+      ? i.lines
+      : (insp.companies ?? []).map((c: AnyRow) => ({ description: `${c.companyName} ${c.billingProfileName ?? c.businessType ?? ""}`.trim(), lineAmount: c.monthlyAmount }))
+    const rows = items.map((l: AnyRow) => `<tr><td>${esc(l.description)}</td><td class="r">${fmt(Number(l.lineAmount ?? 0))}</td></tr>`).join("")
+    const disc = Number(i.discountAmount ?? 0), tax = Number(i.taxAmount ?? 0), credit = Number(i.creditApplied ?? 0)
+    const payRows = (insp.payments ?? [])
+      .filter((p: AnyRow) => String(p.status ?? "").toLowerCase() === "succeeded")
+      .map((p: AnyRow) => `<tr><td>${esc(p.provider)}${p.externalReference ? " / " + esc(p.externalReference) : ""}</td><td class="r">${fmt(Number(p.amount ?? 0))}</td></tr>`).join("")
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(i.invoiceNumber)}</title><style>
+*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;color:#111;margin:0;padding:40px;font-size:14px}
+.wrap{max-width:720px;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:16px}
+.brand{font-size:22px;font-weight:700;letter-spacing:.5px}.muted{color:#555;font-size:13px}
+h1{font-size:15px;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px}.meta{text-align:right}
+.cols{display:flex;justify-content:space-between;margin:24px 0}
+table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #ddd}
+th.r,td.r{text-align:right}.totals{margin-top:16px;margin-left:auto;width:300px}
+.totals div{display:flex;justify-content:space-between;padding:4px 0}
+.totals .grand{border-top:2px solid #111;font-weight:700;margin-top:6px;padding-top:8px}.totals .due{font-weight:700}
+.status{display:inline-block;margin-top:10px;padding:2px 8px;border:1px solid #111;font-size:12px;text-transform:uppercase}
+.foot{margin-top:40px;font-size:12px;color:#555;border-top:1px solid #ddd;padding-top:12px}
+.noprint{max-width:720px;margin:20px auto 0}button{font:inherit;padding:8px 18px;border:1px solid #111;background:#111;color:#fff;cursor:pointer}
+@media print{.noprint{display:none}body{padding:0}}
+</style></head><body><div class="wrap">
+<div class="top"><div><div class="brand">VisibilityCore</div><div class="muted">Platform subscription</div></div>
+<div class="meta"><h1>Invoice</h1><div>${esc(i.invoiceNumber)}</div><div class="muted">Issued ${d(i.issueDate)}</div><div class="muted">Due ${d(i.dueDate)}</div></div></div>
+<div class="cols"><div><div class="muted">Billed to</div><div><strong>${billTo}</strong></div><div class="muted">${email}</div></div>
+<div style="text-align:right"><div class="muted">Billing period</div><div>${d(i.periodStart)} to ${d(i.periodEnd)}</div><div class="muted">${esc(insp.account.marketCode)} / ${esc(insp.account.billingCycle)}</div></div></div>
+<table><thead><tr><th>Description</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="totals"><div><span>Subtotal</span><span>${fmt(Number(i.subtotal ?? 0))}</span></div>
+${disc > 0 ? `<div><span>Owner benefit / discounts</span><span>-${fmt(disc)}</span></div>` : ""}
+${tax > 0 ? `<div><span>Tax</span><span>${fmt(tax)}</span></div>` : ""}
+${credit > 0 ? `<div><span>Credit applied</span><span>-${fmt(credit)}</span></div>` : ""}
+<div class="grand"><span>Total</span><span>${fmt(Number(i.totalAmount ?? 0))}</span></div>
+<div><span>Paid</span><span>${fmt(Number(i.amountPaid ?? 0))}</span></div>
+<div class="due"><span>Balance due</span><span>${fmt(Number(i.balance ?? 0))}</span></div></div>
+<div><span class="status">${esc(i.status)}</span></div>
+${payRows ? `<h1 style="margin-top:28px">Payments received</h1><table><thead><tr><th>Method / reference</th><th class="r">Amount</th></tr></thead><tbody>${payRows}</tbody></table>` : ""}
+<div class="foot">Thank you. For questions about this invoice, contact VisibilityCore support.</div>
+</div><div class="noprint"><button onclick="window.print()">Print / Save as PDF</button></div>
+<script>window.onload=function(){window.focus()}</script></body></html>`
+    const w = window.open("", "_blank", "width=820,height=920")
+    if (!w) { window.alert("Allow pop-ups for this site, then click Print again."); return }
+    w.document.open(); w.document.write(html); w.document.close()
+  }
+
   return (
     <>
       <div className="card">
         <div className="billing-setting-row">
-          <input className="audit-filter-input billing-grow" placeholder="Search organizations by email, name or org code"
-            value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void find()} />
-          <button type="button" className="primary primary-inline" onClick={() => void find()}>Search</button>
-          {insp && <button type="button" className="audit-filter-reset" onClick={() => setInsp(null)}>← Results</button>}
+          <select className="audit-filter-input billing-grow" value={owner} onChange={(e) => { if (e.target.value) void open(e.target.value) }}>
+            <option value="">— choose an organization —</option>
+            {orgs.map((o: AnyRow) => (
+              <option key={o.accountId} value={o.ownerUserId}>
+                {(o.ownerName ?? o.ownerEmail ?? o.ownerUserId)}{o.orgCode ? ` (${o.orgCode})` : ""} · {o.companyCount} co.
+              </option>
+            ))}
+          </select>
+          {insp && <button type="button" className="audit-filter-reset" onClick={() => setInsp(null)}>← Back</button>}
         </div>
-        {orgs.length > 0 && !insp && (
+        <div className="billing-setting-row">
+          <input className="audit-filter-input billing-grow" placeholder="Or filter the list by email, name or org code"
+            value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void find()} />
+          <button type="button" className="primary primary-inline" onClick={() => void find()}>Filter</button>
+        </div>
+        {orgs.length > 0 && !insp && search.trim() !== "" && (
           <table><thead><tr><th>Owner</th><th>Org</th><th>Market</th><th>Status</th><th>Companies</th><th></th></tr></thead>
             <tbody>{orgs.map((o) => (
               <tr key={o.accountId}><td>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}</td><td>{o.orgCode ?? "—"}</td>
@@ -519,6 +582,7 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
 
             <div className="card">
               <div className="card-toolbar"><h3 className="card-toolbar-title">Next invoice preview — backend-computed</h3></div>
+              <p className="subtle-help">This is the recurring price for the current period, not what is still owed. Payments reduce the invoice balance in the "Invoices &amp; payments" card below, not this figure.</p>
               <p>Subtotal <span className="mono">{moneyFmt(insp.preview.subtotal, cur)}</span></p>
               {(insp.preview.discountBreakdown ?? []).map((d: AnyRow) => (
                 <p key={`${d.id}-${d.name}`} className="billing-ok-line">{d.name}: -{moneyFmt(d.amount, cur)}</p>
@@ -647,6 +711,14 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
             <div className="card">
               <div className="card-toolbar"><h3 className="card-toolbar-title">Record offline payment — MoMo / cash paid outside the system</h3></div>
               <div className="billing-setting-row billing-wrap">
+                <select className="audit-filter-input" value={offline.farmId} onChange={(e) => {
+                  const fid = e.target.value
+                  const co = insp.companies.find((c: AnyRow) => c.farmId === fid)
+                  setOffline({ ...offline, farmId: fid, amount: co && co.monthlyAmount != null ? String(co.monthlyAmount) : offline.amount })
+                }}>
+                  <option value="">— whole organization —</option>
+                  {insp.companies.map((c: AnyRow) => <option key={c.farmId} value={c.farmId}>{c.companyName}{c.monthlyAmount != null ? ` (${cur} ${c.monthlyAmount})` : ""}</option>)}
+                </select>
                 <input className="audit-filter-input" placeholder={`Amount (${cur}) — empty = full`} value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} />
                 <select className="audit-filter-input" value={offline.method} onChange={(e) => setOffline({ ...offline, method: e.target.value })}>
                   <option>MoMo</option><option>Cash</option><option>Bank</option><option>Other</option>
@@ -656,24 +728,26 @@ function Organizations({ act, token, userId, initialOwner }: AnyRow) {
                 <button type="button" className="primary primary-inline" onClick={async () => {
                   const amt = offline.amount.trim() === "" ? null : Number(offline.amount)
                   if (amt != null && (!isFinite(amt) || amt <= 0)) { window.alert("Enter a valid amount, or leave empty to pay the full balance."); return }
-                  if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"}? This generates the invoice if needed and marks it paid.`)) return
-                  const r = await act(billingSend(token, userId, "POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null }), false)
-                  if (r.ok) { setOffline({ amount: "", method: "MoMo", reference: "", note: "" }); refresh() }
+                  const coName = offline.farmId ? (insp.companies.find((c: AnyRow) => c.farmId === offline.farmId)?.companyName ?? "selected company") : "whole organization"
+                  if (!window.confirm(`Record a ${offline.method} payment${amt != null ? ` of ${cur} ${amt}` : " (full balance)"} for ${coName}? This generates the invoice if needed and marks it paid.`)) return
+                  const r = await act(billingSend(token, userId, "POST", "record-payment", { ownerUserId: owner, amount: amt, method: offline.method, reference: offline.reference || null, note: offline.note || null, farmId: offline.farmId || null }), false)
+                  if (r.ok) { setOffline({ amount: "", method: "MoMo", reference: "", note: "", farmId: "" }); refresh() }
                 }}>Record payment &amp; mark paid</button>
               </div>
-              <p className="subtle-help">Posts as a real payment (provider “manual”), not a discount.</p>
+              <p className="subtle-help">Posts as a real payment (provider “manual”), not a discount. Pick a company to allocate it to that company’s share (the amount pre-fills); leave on “whole organization” to pay the consolidated bill.</p>
             </div>
 
             <div className="card">
               <div className="card-toolbar"><h3 className="card-toolbar-title">Invoices & payments</h3></div>
-              <table><thead><tr><th>Invoice</th><th>Period</th><th>Total</th><th>Credit</th><th>Balance</th><th>Status</th></tr></thead>
+              <table><thead><tr><th>Invoice</th><th>Period</th><th>Total</th><th>Credit</th><th>Balance</th><th>Status</th><th></th></tr></thead>
                 <tbody>{insp.invoices.map((i: AnyRow) => (
                   <tr key={i.id}><td className="mono" title={i.discountBreakdown ?? ""}>{i.invoiceNumber}</td>
                     <td className="mono">{String(i.periodStart).slice(0, 10)}</td>
                     <td className="mono">{moneyFmt(i.totalAmount, i.currencyCode)}</td>
                     <td className="mono">{i.creditApplied ? moneyFmt(i.creditApplied, i.currencyCode) : "—"}</td>
                     <td className="mono">{moneyFmt(i.balance, i.currencyCode)}</td>
-                    <td>{i.status}</td></tr>
+                    <td>{i.status}</td>
+                    <td><button type="button" className="audit-filter-reset" onClick={() => printInvoice(i)}>Print</button></td></tr>
                 ))}</tbody>
               </table>
               <table><thead><tr><th>Payment ref</th><th>Provider</th><th>Amount</th><th>Status</th></tr></thead>

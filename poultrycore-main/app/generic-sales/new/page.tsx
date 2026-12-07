@@ -48,6 +48,9 @@ import {
 } from "@/components/ui/dialog"
 import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
+import { companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 /** Find or create a walk-in customer record so walk-in sales are tracked. */
 async function resolveWalkInCustomer(
   name: string,
@@ -77,7 +80,7 @@ const SALES_TYPES = [
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Mixed", "Credit"]
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 type Row = {
@@ -131,7 +134,7 @@ export default function NewGenericSalePage() {
 
   const [header, setHeader] = useState(() => {
     const now = new Date()
-    const date = now.toISOString().slice(0, 10)
+    const date = companyToday(now)
     const pad = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
     const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
     return {

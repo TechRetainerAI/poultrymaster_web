@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type CustomOrder, getOrders, createOrder, updateOrder, deleteOrder } from "@/lib/api/generic-bakery"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function OrdersPage() { return <Suspense fallback={null}><Orders /></Suspense> }
 
 const ORDER_STATUSES = ["Pending", "Confirmed", "InProduction", "Ready", "Delivered", "Cancelled"]
@@ -55,7 +56,7 @@ function Orders() {
 
   const filtered = orders.filter((o) => { const q = search.toLowerCase(); return (!q || o.customername.toLowerCase().includes(q) || o.productdescription.toLowerCase().includes(q) || (o.ordernumber ?? "").toLowerCase().includes(q)) && (filterStatus === "all" || o.status === filterStatus) })
   const pending = orders.filter((o) => ["Pending","Confirmed","InProduction"].includes(o.status)).length
-  const todayDeliveries = orders.filter((o) => o.deliverydate === new Date().toISOString().slice(0, 10) && !["Delivered","Cancelled"].includes(o.status)).length
+  const todayDeliveries = orders.filter((o) => o.deliverydate === companyToday() && !["Delivered","Cancelled"].includes(o.status)).length
 
   return (
     <BakeryShell title="Custom Orders" wide subtitle="Track custom cake and pastry orders — deposits, delivery dates, production status"

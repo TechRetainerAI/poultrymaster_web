@@ -35,6 +35,7 @@ import { useDailyProjectActivity } from "@/components/generic/projects/use-daily
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyToday } from "@/lib/regional/business-time"
 function badgeClass(s: string) {
   switch (s) {
     case "Approved":  return "bg-emerald-100 text-emerald-800 hover:bg-emerald-100"
@@ -61,7 +62,7 @@ export default function GenericDailyClosingsPage() {
   const [prefilling, setPrefilling] = useState(false)
 
   const [form, setForm] = useState({
-    closingDate: new Date().toISOString().slice(0, 10),
+    closingDate: companyToday(),
     openingCash: "",
     actualCashCounted: "0",
     managerNotes: "",
@@ -146,7 +147,7 @@ export default function GenericDailyClosingsPage() {
         await submitDailyClosing(created.genericDailyClosingId)
         toast({ title: `Closing #${created.genericDailyClosingId} created and submitted.`, description: "Totals aggregated automatically. Review and approve." })
         setOpen(false)
-        setForm({ closingDate: new Date().toISOString().slice(0, 10), openingCash: "", actualCashCounted: "0", managerNotes: "", differenceReason: "", todaySales: 0, todayExpenses: 0, todayPurchasesPaid: 0, expectedCash: 0, customerDebt: 0, supplierDebt: 0 })
+        setForm({ closingDate: companyToday(), openingCash: "", actualCashCounted: "0", managerNotes: "", differenceReason: "", todaySales: 0, todayExpenses: 0, todayPurchasesPaid: 0, expectedCash: 0, customerDebt: 0, supplierDebt: 0 })
         await load()
       }
     } catch (e: any) {

@@ -15,6 +15,7 @@ import {
   getElectronicsDashboard, getElectronicsReport,
 } from "@/lib/api/generic-electronics"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 export default function ElectronicsReportsPage() {
   return <Suspense fallback={null}><Reports /></Suspense>
 }
@@ -25,8 +26,8 @@ function Reports() {
   const [loading, setLoading] = useState(true)
   const [dash, setDash] = useState<ElectronicsDashboard | null>(null)
   const [report, setReport] = useState<ElectronicsReport | null>(null)
-  const today = new Date().toISOString().slice(0, 10)
-  const thirtyAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+  const today = companyToday()
+  const thirtyAgo = companyDaysFromToday(-30)
   const [from, setFrom] = useState(thirtyAgo)
   const [to, setTo] = useState(today)
 

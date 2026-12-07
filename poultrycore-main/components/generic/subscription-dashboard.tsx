@@ -30,15 +30,16 @@ import { useGenericModules } from "@/hooks/use-generic-modules"
 import { getSubscriptionDashboard, type GenericSubDashboard } from "@/lib/api/generic-reports"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 function fmtMoney(n: number) {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency", currency: "GHS", maximumFractionDigits: 2,
-  }).format(n)
+  return formatCompanyMoney(n)
 }
 
 function fmtDate(d?: string | null) {
   if (!d) return "—"
-  return new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  return fmtBusinessDate(d, { day: "numeric", month: "short", year: "numeric" })
 }
 
 /** "in 4 days" / "5 days late" / "today" — a count of days is not a sentence. */

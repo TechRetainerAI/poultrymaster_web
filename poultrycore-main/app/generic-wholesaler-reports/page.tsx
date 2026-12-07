@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { type WholesalerDashboard, type WholesalerReport, getWholesalerDashboard, getWholesalerReport } from "@/lib/api/generic-wholesaler"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 export default function WholesalerReportsPage() { return <Suspense fallback={null}><Reports /></Suspense> }
 
 function Reports() {
@@ -17,8 +18,8 @@ function Reports() {
   const [loading, setLoading] = useState(true)
   const [dash, setDash] = useState<WholesalerDashboard | null>(null)
   const [report, setReport] = useState<WholesalerReport | null>(null)
-  const today = new Date().toISOString().slice(0, 10)
-  const thirtyAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
+  const today = companyToday()
+  const thirtyAgo = companyDaysFromToday(-30)
   const [from, setFrom] = useState(thirtyAgo)
   const [to, setTo] = useState(today)
 

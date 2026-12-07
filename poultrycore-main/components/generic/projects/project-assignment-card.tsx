@@ -22,6 +22,7 @@ import {
 import { ProjectPicker, GENERAL_LABEL } from "./project-picker"
 import { ProjectSplitEditor } from "./project-split-editor"
 
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 export interface AssignableLine {
   lineId: number
   description: string
@@ -139,7 +140,7 @@ export function ProjectAssignmentCard({
                     <td className="p-2">{new Date(h.createdAt).toLocaleString()}<div className="text-slate-400">{h.createdBy}</div></td>
                     <td className="p-2">{h.projectLabel}{h.lineId ? <span className="text-slate-400"> · line {h.lineId}</span> : null}</td>
                     <td className="p-2 text-right">{Math.round(h.share * 1000) / 10}%</td>
-                    <td className="p-2">{h.status === "Active" ? "Current" : `Replaced ${h.supersededAt ? new Date(h.supersededAt).toLocaleDateString() : ""}`}</td>
+                    <td className="p-2">{h.status === "Active" ? "Current" : `Replaced ${h.supersededAt ? fmtBusinessDate(h.supersededAt) : ""}`}</td>
                     <td className="p-2">{h.supersededReason ?? h.reason ?? ""}</td>
                   </tr>
                 ))}

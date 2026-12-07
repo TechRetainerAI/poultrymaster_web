@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { type ProduceSpoilage, getSpoilage, createSpoilage, updateSpoilage, deleteSpoilage } from "@/lib/api/generic-produce"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 const REASONS = ["Overripe","Pest Damage","Transport Damage","Mold","Weather","Storage","Other"]
 
@@ -24,7 +25,7 @@ function Content() {
 
   const load = useCallback(async () => { setLoading(true); try { setData(await getSpoilage()) } catch (e:any) { toast({ title:"Could not load", description:e?.message, variant:"destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
-  const openNew = () => { setEditing(null); setForm({ producename:"", quantity:"0", unit:"kg", reason:"Overripe", estimatedloss:"0", spoilagedate:new Date().toISOString().slice(0,10), notes:"" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ producename:"", quantity:"0", unit:"kg", reason:"Overripe", estimatedloss:"0", spoilagedate:companyToday(), notes:"" }); setDialogOpen(true) }
   const openEdit = (s:ProduceSpoilage) => { setEditing(s); setForm({ producename:s.producename??"", quantity:String(s.quantity), unit:s.unit, reason:s.reason, estimatedloss:String(s.estimatedloss), spoilagedate:s.spoilagedate?.slice(0,10)??"", notes:s.notes??"" }); setDialogOpen(true) }
   const save = async () => { if (!form.producename.trim()) { toast({ title:"Produce name required", variant:"destructive" }); return }; setSaving(true); try { const d = { ...form, quantity:parseFloat(form.quantity)||0, estimatedloss:parseFloat(form.estimatedloss)||0 }; if (editing) { await updateSpoilage(editing.id, d); toast({ title:"Updated" }) } else { await createSpoilage(d); toast({ title:"Logged" }) }; setDialogOpen(false); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } finally { setSaving(false) } }
   const handleDelete = async (s:ProduceSpoilage) => { if (!confirm("Delete?")) return; try { await deleteSpoilage(s.id); toast({ title:"Deleted" }); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } }

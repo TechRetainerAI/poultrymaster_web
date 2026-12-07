@@ -36,6 +36,7 @@ import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
 
+import { companyToday } from "@/lib/regional/business-time"
 const CREDIT_TYPES = ["Overpayment", "Advance", "CreditNote", "Refund"]
 const TYPE_COLORS: Record<string, string> = {
   Overpayment: "border-blue-300 text-blue-700",
@@ -65,7 +66,7 @@ export default function GenericCustomerCreditsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState("")
-  const [form, setForm] = useState({ genericCustomerId: 0, creditType: "Overpayment", amount: 0, creditDate: new Date().toISOString().split("T")[0], notes: "" })
+  const [form, setForm] = useState({ genericCustomerId: 0, creditType: "Overpayment", amount: 0, creditDate: companyToday(), notes: "" })
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -140,7 +141,7 @@ export default function GenericCustomerCreditsPage() {
       await createCustomerCredit({ ...form, projects: projectsOn ? singleAssignment(project) : undefined })
       toast({ title: "Credit recorded" })
       setCreateOpen(false)
-      setForm({ genericCustomerId: 0, creditType: "Overpayment", amount: 0, creditDate: new Date().toISOString().split("T")[0], notes: "" })
+      setForm({ genericCustomerId: 0, creditType: "Overpayment", amount: 0, creditDate: companyToday(), notes: "" })
       setProject(EMPTY_SINGLE_PROJECT)
       await load()
     } catch (e: any) { toast({ title: "Failed", description: e?.message, variant: "destructive" }) }

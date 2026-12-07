@@ -64,6 +64,7 @@ import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyToday } from "@/lib/regional/business-time"
 // ---- Shared building blocks (mirrors poultry-supply-purchases) ----------------
 
 /** Extract supplier name from notes when no registered supplier. */
@@ -268,7 +269,7 @@ function GenericInventoryPageInner() {
     adjustmentType: "Increase" as "Increase" | "Decrease",
     quantity: "0",
     reason: "",
-    adjustmentDate: new Date().toISOString().slice(0, 10),
+    adjustmentDate: companyToday(),
     notes: "",
   })
 
@@ -472,7 +473,7 @@ function GenericInventoryPageInner() {
       }
       toast({ title: "Stock adjusted" })
       setAdjOpen(false)
-      setAdjForm({ genericProductId: "", adjustmentType: "Increase", quantity: "0", reason: "", adjustmentDate: new Date().toISOString().slice(0, 10), notes: "" })
+      setAdjForm({ genericProductId: "", adjustmentType: "Increase", quantity: "0", reason: "", adjustmentDate: companyToday(), notes: "" })
       setAdjustmentsLoaded(false)
       await load()
       if (tab === "adjustments") await loadAdjustments()

@@ -10,6 +10,7 @@
 
 import type { InvoiceDocumentDetail, InvoiceSaleLineRow } from "@/lib/api/generic-invoice-documents"
 
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 export type InvoiceCompanyInfo = {
   name: string
   address?: string | null
@@ -137,7 +138,7 @@ export const GENERIC_INVOICE_PRINT_STYLES = `
 
 function fmtDate(d: string | null | undefined): string {
   if (!d) return "—"
-  return new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+  return fmtBusinessDate(d, { year: "numeric", month: "short", day: "numeric" })
 }
 
 function paymentTermsLabel(terms: string): string {

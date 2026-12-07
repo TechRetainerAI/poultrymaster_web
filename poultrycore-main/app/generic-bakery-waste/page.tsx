@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type WasteEntry, getWaste, createWaste, updateWaste, deleteWaste } from "@/lib/api/generic-bakery"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function WastePage() { return <Suspense fallback={null}><Waste /></Suspense> }
 
 const REASONS = ["Stale", "Damaged", "Returned", "Overproduced", "Expired", "Other"]
@@ -30,13 +31,13 @@ function Waste() {
   const [filterReason, setFilterReason] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<WasteEntry | null>(null)
-  const [form, setForm] = useState({ wastedate: new Date().toISOString().slice(0, 10), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Stale", notes: "" })
+  const [form, setForm] = useState({ wastedate: companyToday(), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Stale", notes: "" })
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => { setLoading(true); try { setWaste(await getWaste()) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ wastedate: new Date().toISOString().slice(0, 10), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Stale", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ wastedate: companyToday(), productname: "", quantity: "1", unitcost: "0", totalcost: "0", reason: "Stale", notes: "" }); setDialogOpen(true) }
   const openEdit = (w: WasteEntry) => { setEditing(w); setForm({ wastedate: w.wastedate, productname: w.productname, quantity: String(w.quantity), unitcost: String(w.unitcost), totalcost: String(w.totalcost), reason: w.reason, notes: w.notes ?? "" }); setDialogOpen(true) }
 
   const save = async () => {
@@ -53,7 +54,7 @@ function Waste() {
   const handleDelete = async (w: WasteEntry) => { if (!confirm("Delete this waste entry?")) return; try { await deleteWaste(w.genericbakerywasteid); toast({ title: "Deleted" }); load() } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } }
 
   const filtered = waste.filter((w) => { const q = search.toLowerCase(); return (!q || w.productname.toLowerCase().includes(q)) && (filterReason === "all" || w.reason === filterReason) })
-  const todayWaste = waste.filter((w) => w.wastedate === new Date().toISOString().slice(0, 10))
+  const todayWaste = waste.filter((w) => w.wastedate === companyToday())
   const todayCost = todayWaste.reduce((s, w) => s + w.totalcost, 0)
   const totalCost = waste.reduce((s, w) => s + w.totalcost, 0)
 

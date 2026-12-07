@@ -34,7 +34,8 @@ import {
 } from "@/lib/api/generic-subscriptions"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 
 export default function GenericCouponsPage() {
   const router = useRouter()

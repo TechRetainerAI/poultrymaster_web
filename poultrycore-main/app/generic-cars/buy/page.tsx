@@ -24,6 +24,8 @@ import { receiveCar } from "@/lib/generic/car-actions"
 import { ACQUISITIONS, CONDITIONS, toCedis, vinProblem } from "@/lib/generic/cars"
 import { cn } from "@/lib/utils"
 
+import { companyToday } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 const MODES: { value: CarAcquisition; condition: CarCondition }[] = [
   { value: "Import", condition: "ForeignUsed" },
   { value: "Distributor", condition: "BrandNew" },
@@ -48,7 +50,7 @@ export default function BuyCarPage() {
   const [method, setMethod] = useState("Bank")
   const [accountId, setAccountId] = useState("")
   const [invoice, setInvoice] = useState("")
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(companyToday())
 
   // 554: only the ways in and kinds of car the dealer chose in Dealership settings.
   const settings = useCarSettings()
@@ -98,7 +100,7 @@ export default function BuyCarPage() {
       if (!v.ownerName?.trim()) out.push("Enter the owner's name.")
     } else {
       if (!supplierName.trim()) out.push(isImport ? "Enter who we bought it from (auction, dealer or agent)." : "Enter who we bought it from.")
-      if (!(priceNum > 0)) out.push("Enter the price in cedis.")
+      if (!(priceNum > 0)) out.push(`Enter the price in ${companyCurrency().code}.`)
       if (paidNum < 0 || paidNum > priceNum) out.push("Paid now must be between 0 and the price.")
       if (paidNum > 0 && !accountId) out.push("Pick the account the money was paid from.")
       // The purchase is refused when it would take an account below zero (unless the account allows it).
@@ -120,7 +122,17 @@ export default function BuyCarPage() {
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
         cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date,
       })
-      toast({ title: "Car recorded", description: res.warning ?? "Add shipping, duty, clearing and repair costs on its page." })
+      if (res.todo.length > 0) {
+        // Saved, but a later step did not go through: say so in green, with what is left to do.
+        toast({
+          title: "Car saved. Please finish the following:",
+          description: <ul className="mt-1 list-disc space-y-1 pl-4">{res.todo.map((t) => <li key={t}>{t}</li>)}</ul>,
+          className: "border-emerald-200 bg-emerald-50 text-emerald-950",
+          duration: 20000,
+        })
+      } else {
+        toast({ title: "Car recorded", description: "Add shipping, duty, clearing and repair costs on its page." })
+      }
       router.push(`/generic-cars/${res.vehicleId}`)
     } catch (e: any) {
       toast({ title: "Could not record the car", description: e?.message, variant: "destructive" })
@@ -182,7 +194,7 @@ export default function BuyCarPage() {
               <Input list="car-suppliers" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} maxLength={150} />
               <datalist id="car-suppliers">{suppliers.map((s) => <option key={s.genericSupplierId} value={s.supplierName} />)}</datalist>
             </F>
-            <F label="Price in cedis" hint={suggested != null ? `From ${v.currency} ${v.foreignPrice?.toLocaleString()} × ${v.exchangeRate}` : undefined}>
+            <F label={`Price in ${companyCurrency().code}`} hint={suggested != null ? `From ${v.currency} ${v.foreignPrice?.toLocaleString()} × ${v.exchangeRate}` : undefined}>
               <Input type="number" value={price} onChange={(e) => { setPrice(e.target.value); setPriceTouched(true) }} />
             </F>
             <F label="Paid now" hint={paidNum < priceNum ? `${fmt(priceNum - paidNum)} owed to the supplier` : "Paid in full"}>

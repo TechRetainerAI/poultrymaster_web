@@ -35,10 +35,13 @@ import {
   RECOGNITION_POLICIES, getCostingSettings, getProductCostingMethods, setPurchaseLineRecognition, type RecognitionPolicy,
 } from "@/lib/api/generic-costing"
 
+import { companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit", "Mixed"]
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 type Row = {
@@ -99,7 +102,7 @@ export default function NewGenericPurchasePage() {
 
   const [header, setHeader] = useState(() => {
     const now = new Date()
-    const date = now.toISOString().slice(0, 10)
+    const date = companyToday(now)
     const pad = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
     const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
     const invoiceNumber = `PUR-${date.replace(/-/g, "")}-${pad}${rand}`
@@ -415,7 +418,7 @@ export default function NewGenericPurchasePage() {
     const chosen = bs.find((b) => b.key === pick)
     const typed = pick === "__new__"
     const problem = (r.batchNumber.trim() || r.expiryDate || pick === "") ? batchLineProblem(r) : null
-    const today = new Date().toISOString().slice(0, 10)
+    const today = companyToday()
     return (
       <div className="mt-1 space-y-1">
         {bs.length > 0 && (

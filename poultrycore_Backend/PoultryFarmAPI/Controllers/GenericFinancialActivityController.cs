@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Financial Activity (migration 419): /api/generic-company/{farmId}/financial-activity.
 // Same pattern as Hotel (336) with Generic conventions.
 
@@ -19,7 +20,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<IActionResult> Get(string farmId, [FromQuery] DateTime? fromDate, [FromQuery] DateTime? toDate)
         {
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "Company ID is required." });
-            var today = DateTime.Today;
+            var today = (await this.CompanyTodayAsync(farmId));
             var from = (fromDate ?? new DateTime(today.Year, today.Month, 1)).Date;
             var to = (toDate ?? today).Date;
             if (to < from) (from, to) = (to, from);

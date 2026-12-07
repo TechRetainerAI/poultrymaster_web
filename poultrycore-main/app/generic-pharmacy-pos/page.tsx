@@ -39,6 +39,7 @@ import {
 } from "@/lib/api/generic-pharmacy"
 import { describeQty, sellBlockReason, sellUnits, sellableStock } from "@/lib/generic/pharmacy"
 
+import { companyToday } from "@/lib/regional/business-time"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
 type Line = { key: number; med: Medicine; unit: string; factor: number; qty: number; price: number; directions: string; prescribed: boolean }
@@ -70,7 +71,7 @@ export default function PharmacyPosPage() {
   const [payMethod, setPayMethod] = useState("Cash")
   const [cashAccountId, setCashAccountId] = useState("")
   const [received, setReceived] = useState("")
-  const [rx, setRx] = useState({ patientName: "", patientPhone: "", prescriberName: "", prescriberFacility: "", prescriptionRef: "", prescriptionDate: new Date().toISOString().slice(0, 10) })
+  const [rx, setRx] = useState({ patientName: "", patientPhone: "", prescriberName: "", prescriberFacility: "", prescriptionRef: "", prescriptionDate: companyToday() })
   const [completing, setCompleting] = useState(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [infoFor, setInfoFor] = useState<Medicine | null>(null)
@@ -147,7 +148,7 @@ export default function PharmacyPosPage() {
 
   const clear = () => {
     setLines([]); setReceived(""); setCustomerId("walk-in"); setWalkInName("")
-    setRx({ patientName: "", patientPhone: "", prescriberName: "", prescriberFacility: "", prescriptionRef: "", prescriptionDate: new Date().toISOString().slice(0, 10) })
+    setRx({ patientName: "", patientPhone: "", prescriberName: "", prescriberFacility: "", prescriptionRef: "", prescriptionDate: companyToday() })
   }
 
   const complete = async () => {
@@ -163,7 +164,7 @@ export default function PharmacyPosPage() {
 
     setCompleting(true)
     const now = new Date()
-    const stamp = `${now.toISOString().slice(0, 10).replace(/-/g, "")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`
+    const stamp = `${companyToday(now).replace(/-/g, "")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`
     const receiptNumber = `RX-${stamp}`
     const cust = customerId !== "walk-in" ? customers.find((c) => String(c.genericCustomerId) === customerId) : undefined
     try {
@@ -180,7 +181,7 @@ export default function PharmacyPosPage() {
         notes: l.directions || null,
       }))
       const sale = await createSale({
-        saleDate: now.toISOString().slice(0, 10),
+        saleDate: companyToday(now),
         genericCustomerId: cust ? cust.genericCustomerId : null,
         salesType: cust ? "CustomerSale" : "WalkInSale",
         salesChannel: "Pharmacy till",

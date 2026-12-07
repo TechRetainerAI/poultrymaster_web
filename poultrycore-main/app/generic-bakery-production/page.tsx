@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type ProductionBatch, type BakeryRecipe, getProduction, createBatch, updateBatch, deleteBatch, getRecipes } from "@/lib/api/generic-bakery"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function ProductionPage() { return <Suspense fallback={null}><Production /></Suspense> }
 
 const STATUSES = ["Planned", "InProgress", "Completed", "Cancelled"]
@@ -32,13 +33,13 @@ function Production() {
   const [filterStatus, setFilterStatus] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ProductionBatch | null>(null)
-  const [form, setForm] = useState({ genericbakeryrecipeid: "", recipename: "", productiondate: new Date().toISOString().slice(0, 10), shiftname: "Morning", plannedqty: "0", actualqty: "0", wasteqty: "0", status: "Planned", bakernames: "", notes: "" })
+  const [form, setForm] = useState({ genericbakeryrecipeid: "", recipename: "", productiondate: companyToday(), shiftname: "Morning", plannedqty: "0", actualqty: "0", wasteqty: "0", status: "Planned", bakernames: "", notes: "" })
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => { setLoading(true); try { const [b, r] = await Promise.all([getProduction(), getRecipes()]); setBatches(b); setRecipes(r) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ genericbakeryrecipeid: "", recipename: "", productiondate: new Date().toISOString().slice(0, 10), shiftname: "Morning", plannedqty: "0", actualqty: "0", wasteqty: "0", status: "Planned", bakernames: "", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ genericbakeryrecipeid: "", recipename: "", productiondate: companyToday(), shiftname: "Morning", plannedqty: "0", actualqty: "0", wasteqty: "0", status: "Planned", bakernames: "", notes: "" }); setDialogOpen(true) }
   const openEdit = (b: ProductionBatch) => { setEditing(b); setForm({ genericbakeryrecipeid: b.genericbakeryrecipeid ? String(b.genericbakeryrecipeid) : "", recipename: b.recipename, productiondate: b.productiondate, shiftname: b.shiftname ?? "Morning", plannedqty: String(b.plannedqty), actualqty: String(b.actualqty), wasteqty: String(b.wasteqty), status: b.status, bakernames: b.bakernames ?? "", notes: b.notes ?? "" }); setDialogOpen(true) }
 
   const save = async () => {
@@ -60,7 +61,7 @@ function Production() {
   }
 
   const filtered = batches.filter((b) => { const q = search.toLowerCase(); return (!q || b.recipename.toLowerCase().includes(q) || (b.batchnumber ?? "").toLowerCase().includes(q)) && (filterStatus === "all" || b.status === filterStatus) })
-  const todayBatches = batches.filter((b) => b.productiondate === new Date().toISOString().slice(0, 10))
+  const todayBatches = batches.filter((b) => b.productiondate === companyToday())
   const todayProduced = todayBatches.reduce((s, b) => s + b.actualqty, 0)
 
   return (

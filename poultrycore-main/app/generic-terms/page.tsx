@@ -19,10 +19,11 @@ import { useToast } from "@/hooks/use-toast"
 import { getAcademicTerms, upsertAcademicTerm, deleteAcademicTerm, type GenericAcademicTerm } from "@/lib/api/generic"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 const EMPTY = { termName: "", startDate: "", endDate: "", isCurrent: false, isActive: true }
 
 function fmtDate(d: string) {
-  return new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+  return fmtBusinessDate(d, { year: "numeric", month: "short", day: "numeric" })
 }
 
 export default function GenericTermsPage() {

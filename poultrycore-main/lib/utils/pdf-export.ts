@@ -1,3 +1,6 @@
+import { isGenericCompanyActive } from "@/lib/regional/scope"
+import { pdfSafeDeep } from "@/lib/regional/money-format"
+
 export interface PdfExportColumn {
   header: string
   /** Object key used to extract the value from row objects (when rows are records). */
@@ -223,6 +226,9 @@ function readFarmName(): string {
 // Builds the jsPDF document (shared by exportTableToPdf and emailTableAsPdf)
 // so PDF generation logic lives in exactly one place.
 async function buildPdfDoc(opts: PdfExportOptions) {
+  // Generic companies (587): swap signs the PDF font cannot draw (₵, ₦, −) for
+  // their ISO code. Other company types are left exactly as before.
+  if (isGenericCompanyActive()) opts = pdfSafeDeep(opts)
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
@@ -501,6 +507,9 @@ export interface MultiTablePdfOptions {
 }
 
 async function buildMultiTablePdfDoc(opts: MultiTablePdfOptions) {
+  // Generic companies (587): swap signs the PDF font cannot draw (₵, ₦, −) for
+  // their ISO code. Other company types are left exactly as before.
+  if (isGenericCompanyActive()) opts = pdfSafeDeep(opts)
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),

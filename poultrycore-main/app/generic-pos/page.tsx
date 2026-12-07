@@ -49,6 +49,9 @@ import {
   type GenericSaleItem,
 } from "@/lib/api/generic"
 
+import { companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card"]
 
 /** Find or create a walk-in customer record so walk-in sales are tracked. */
@@ -100,9 +103,7 @@ type InvoiceRow = {
 const blankInvoiceRow = (): InvoiceRow => ({ itemType: "Product", genericProductId: undefined, description: "", quantity: 1, unitPrice: 0, discountAmount: 0 })
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency", currency: "GHS", maximumFractionDigits: 2,
-  }).format(n)
+  return formatCompanyMoney(n)
 }
 
 function statusBadgeClass(s: string) {
@@ -171,7 +172,7 @@ function GenericPosPageInner() {
   const [invoiceRows, setInvoiceRows] = useState<InvoiceRow[]>([blankInvoiceRow()])
   const [invoiceHeader, setInvoiceHeader] = useState(() => {
     const now = new Date()
-    const date = now.toISOString().slice(0, 10)
+    const date = companyToday(now)
     const pad = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
     const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
     return { saleDate: date, genericCustomerId: "", salesType: "WalkInSale", receiptNumber: `SAL-${date.replace(/-/g, "")}-${pad}${rand}`, headerDiscountAmount: "0", taxAmount: "0", amountPaid: "0", paymentMethod: "Cash", genericCashAccountId: "", notes: "" }
@@ -232,7 +233,7 @@ function GenericPosPageInner() {
       if (created) {
         toast({ title: `Sale #${created.genericSaleId} created as Draft` })
         setInvoiceRows([blankInvoiceRow()])
-        const now = new Date(); const date = now.toISOString().slice(0, 10)
+        const now = new Date(); const date = companyToday(now)
         const pad2 = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
         const rand2 = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
         setInvoiceHeader({ saleDate: date, genericCustomerId: "", salesType: "WalkInSale", receiptNumber: `SAL-${date.replace(/-/g, "")}-${pad2}${rand2}`, headerDiscountAmount: "0", taxAmount: "0", amountPaid: "0", paymentMethod: "Cash", genericCashAccountId: invoiceHeader.genericCashAccountId, notes: "" })
@@ -387,7 +388,7 @@ function GenericPosPageInner() {
       const now = new Date()
       const pad = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
       const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
-      const receiptNumber = `SAL-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${pad}${rand}`
+      const receiptNumber = `SAL-${companyToday(now).replace(/-/g, "")}-${pad}${rand}`
 
       // Auto-create walk-in customer if name provided
       let resolvedCustomerId = customerId ? Number(customerId) : null
@@ -404,7 +405,7 @@ function GenericPosPageInner() {
       }
 
       const sale = await createSale({
-        saleDate: now.toISOString().slice(0, 10),
+        saleDate: companyToday(now),
         genericCustomerId: resolvedCustomerId,
         salesType: customerId ? "CustomerSale" : "WalkInSale",
         headerDiscountAmount: 0,

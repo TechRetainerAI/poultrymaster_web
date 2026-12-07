@@ -43,7 +43,8 @@ import {
 import { getStaff, getCashAccounts, type GenericStaff } from "@/lib/api/generic"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
-const today = () => new Date().toISOString().slice(0, 10)
+import { companyToday } from "@/lib/regional/business-time"
+const today = () => companyToday()
 
 export default function GenericStaffPaymentsPage() {
   const router = useRouter()

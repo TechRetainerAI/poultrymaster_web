@@ -35,6 +35,7 @@ import { ProjectPicker } from "./project-picker"
 import { usePagination } from "@/hooks/use-pagination"
 import { DataPagination } from "@/components/ui/data-pagination"
 
+import { companyToday } from "@/lib/regional/business-time"
 const SECTION_LABEL: Record<string, string> = {
   revenue: "Revenue", direct: "Cost of goods sold / direct costs", operating: "Operating expenses",
   other: "Depreciation & financing costs", owner: "Owner money (financing, not profit)",
@@ -282,7 +283,7 @@ function Mini({ label, value }: { label: string; value: ReactNode }) {
 
 function BalanceTable({ title, rows, empty }: { title: string; rows: ProjectTransactions["balances"]; empty: string }) {
   const fmt = useFmt()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = companyToday()
   return (
     <Card>
       <CardHeader><CardTitle className="text-base">{title}</CardTitle></CardHeader>
