@@ -57,6 +57,9 @@ export function ImpactPanel({ impact, currentStock, resultingStock, title = "Fin
   const after = resultingStock ?? impact.resultingStock ?? impact.balanceAfter
   const isOut = impact.quantity < 0
   const newly = impact.newlyRecognized ?? 0
+  // 587: shown only when a project (or unassigned stock) is involved
+  const scopes = (impact.byScope ?? []).filter((s) => s.quantity !== 0 || s.newlyRecognized !== 0)
+  const showScopes = scopes.length > 1 || scopes.some((s) => s.scopeKind !== "General")
 
   return (
     <section>
@@ -106,6 +109,45 @@ export function ImpactPanel({ impact, currentStock, resultingStock, title = "Fin
         </div>
       )}
 
+      {showScopes && (
+        <div className="mt-3 space-y-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] text-slate-500">
+            <span>By project</span>
+            {impact.expenseEntries != null && impact.expenseEntries > 0 && (
+              <span>{impact.expenseEntries} expense {impact.expenseEntries === 1 ? "entry" : "entries"}, one per project</span>
+            )}
+          </div>
+          <div className="overflow-x-auto rounded-md border bg-white">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-[11px] text-slate-500">
+                <tr>
+                  <th className="px-2.5 py-1.5 text-left font-medium">Project / scope</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Quantity</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Acquisition value</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">New expense</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scopes.map((s) => (
+                  <tr key={`${s.scopeKind}-${s.projectId ?? ""}`} className="border-t">
+                    <td className="px-2.5 py-1.5 font-medium text-slate-800">{s.scope}</td>
+                    <td className={cn("px-2.5 py-1.5 text-right tabular-nums", s.quantity < 0 ? "text-red-600" : "text-emerald-700")}>
+                      {s.quantity > 0 ? "+" : s.quantity < 0 ? "−" : ""}{fmtQty(Math.abs(s.quantity))} {unit}
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{gh(Math.abs(s.acquisitionValue))}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                      {s.newlyRecognized !== 0 ? gh(s.newlyRecognized)
+                        : s.previouslyRecognized > 0 ? <span className="text-xs text-slate-500">already expensed</span>
+                        : <span className="text-slate-400">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {impact.layers.length > 0 && (
         <div className="mt-3 space-y-1.5">
           <div className="text-[11px] text-slate-500">Inventory sources affected</div>
@@ -122,6 +164,7 @@ export function ImpactPanel({ impact, currentStock, resultingStock, title = "Fin
                 <span>{fmtQty(l.quantity)} {unit}{l.unitCost != null ? ` @ ${gh(l.unitCost)}` : ""}</span>
                 {l.recognizedCost !== 0 && <span>P&amp;L {gh(l.recognizedCost)}</span>}
                 {l.previouslyRecognized > 0 && l.effect !== "NewLayer" && <span>already expensed {gh(l.previouslyRecognized)}</span>}
+                {showScopes && l.scope && <span className="text-slate-500">· {l.scope}</span>}
                 {l.costSource && (
                   <Badge variant="outline" className={cn("h-5 px-1.5 text-[10px]",
                     l.costSource === "Unknown" ? "border-amber-300 bg-amber-50 text-amber-800"

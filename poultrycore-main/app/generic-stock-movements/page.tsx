@@ -84,13 +84,21 @@ export default function GenericStockMovementsPage() {
   const canReverse = can("generic.stock.reverse" as any)
 
   const [rows, setRows] = useState<StockMovementRow[]>([])
-  // The Project / contract column: a movement belongs to the project of the
-  // sale or purchase that made it; anything else (opening, adjustments) is General.
+  // The Project / contract column. 587: stock itself carries a scope, so a
+  // movement shows whose stock it changed (one row, several projects when it
+  // touched several). A sale still shows the project of the sale itself.
   const saleProjects = useProjectLabels("Sale", rows)
   const purchaseProjects = useProjectLabels("Purchase", rows)
   const showProject = saleProjects.enabled
+  const scopeLabels = (r: StockMovementRow) => {
+    const sc = r.scopes ?? []
+    return sc.length > 1 || sc.some((x) => x.scopeKind !== "General")
+      ? sc.map((x) => (sc.length > 1 ? `${x.scope} ${x.quantity > 0 ? "+" : "−"}${fmtQty(Math.abs(x.quantity))}` : x.scope))
+      : []
+  }
   const projectsOfMove = (r: StockMovementRow) =>
     r.referenceType === "Sale" ? saleProjects.labelsOf(r.referenceId)
+      : scopeLabels(r).length > 0 ? scopeLabels(r)
       : r.referenceType === "Purchase" ? purchaseProjects.labelsOf(r.referenceId)
       : []
   const [products, setProducts] = useState<GenericProduct[]>([])
@@ -163,12 +171,19 @@ export default function GenericStockMovementsPage() {
     if (productFilter !== "ALL") data = data.filter((r) => String(r.genericProductId) === productFilter)
     if (statusFilter === "MANUAL") data = data.filter((r) => r.isManual || r.status === "Reversal")
     else if (statusFilter !== "ALL") data = data.filter((r) => r.status === statusFilter)
+    // 587: by whose stock the movement changed
+    if (projectFilter.kind === "general") {
+      data = data.filter((r) => !(r.scopes ?? []).length || (r.scopes ?? []).some((x) => x.scopeKind === "General"))
+    } else if (projectFilter.kind === "projects") {
+      const ids = new Set(projectFilter.ids)
+      data = data.filter((r) => (r.scopes ?? []).some((x) => x.projectId != null && ids.has(x.projectId)))
+    }
     return filterByDateAndSearch(data, {
       search,
       searchKeys: ["productName", "movementType", "reason", "reasonLabel", "reference", "notes", "createdBy"],
       dateKey: "movementDate",
     })
-  }, [rows, typeFilter, productFilter, statusFilter, search])
+  }, [rows, typeFilter, productFilter, statusFilter, projectFilter, search])
 
   const totals = useMemo(() => {
     let inQty = 0, outQty = 0, inVal = 0, outVal = 0, manual = 0, lossExpense = 0, reversed = 0
@@ -265,6 +280,11 @@ export default function GenericStockMovementsPage() {
               <Button size="sm" variant="outline" onClick={doExport} disabled={loading || sorted.length === 0}>
                 <Download className="h-4 w-4 mr-1" /> Export PDF
               </Button>
+              {showProject && (
+                <Button size="sm" variant="outline" onClick={() => router.push("/generic-stock-by-project")}>
+                  <Boxes className="h-4 w-4 mr-1" /> Stock by project
+                </Button>
+              )}
               {canCreate && (
                 <Button size="sm" onClick={() => setManualOpen(true)}>
                   <Plus className="h-4 w-4 mr-1" /> Record Manual Movement

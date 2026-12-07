@@ -21,6 +21,9 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> PurchaseUsageAsync(string farmId, int purchaseId);
         Task<string> GetSettingsAsync(string farmId);
         Task<string> SaveSettingsAsync(string farmId, bool requireApproval, string? by);
+        // 587: stock by project / General / Unassigned, and correcting who a layer belongs to
+        Task<string> ByScopeAsync(string farmId, int? productId);
+        Task<string> ReassignLayerAsync(string farmId, int layerId, string toKind, int? toProjectId, string? reason, string? by);
     }
 
     public class GenericStockMovementService : IGenericStockMovementService
@@ -87,6 +90,24 @@ namespace PoultryFarmAPIWeb.Business
             => JsonAsync("SELECT spgenericstockmove_settings_save(@F, @R, @B)::text", p =>
             {
                 p.AddWithValue("F", farmId); p.AddWithValue("R", requireApproval); p.Add(Text("B", by));
+            });
+
+        public Task<string> ByScopeAsync(string farmId, int? productId)
+            => JsonAsync("SELECT spgenericstock_byscope(@F, @P)::text", p =>
+            {
+                p.AddWithValue("F", farmId);
+                p.Add(new NpgsqlParameter("P", NpgsqlDbType.Integer) { Value = (object?)productId ?? DBNull.Value });
+            });
+
+        public Task<string> ReassignLayerAsync(string farmId, int layerId, string toKind, int? toProjectId, string? reason, string? by)
+            => JsonAsync("SELECT spgenericcostlayer_reassign(@F, @L, @K, @P, @R, @B)::text", p =>
+            {
+                p.AddWithValue("F", farmId);
+                p.AddWithValue("L", layerId);
+                p.Add(Text("K", toKind));
+                p.Add(new NpgsqlParameter("P", NpgsqlDbType.Integer) { Value = (object?)toProjectId ?? DBNull.Value });
+                p.Add(Text("R", reason));
+                p.Add(Text("B", by));
             });
     }
 }
