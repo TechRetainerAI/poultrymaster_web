@@ -3,11 +3,12 @@
 // Partners & Capital — Partners register, Profit Sharing agreements, Project
 // participation, Statements and History.
 
-import { useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import { ProfitSharingTab } from "./profit-sharing"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Loader2, Pencil, Plus, Trash2 } from "lucide-react"
+import { ClipboardCheck, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
+import { RecoveryPanel, ReviewDialog } from "./recovery"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NumberInput } from "@/components/ui/number-input"
@@ -339,21 +340,35 @@ export function StatementView({ partners, partnerId: fixedPartner, scope: initia
       .then(setSt).catch((e) => toast({ title: "Could not load statement", description: errText(e), variant: "destructive" })).finally(() => setLoading(false))
   }, [pid, scope, from, to, kind]) // eslint-disable-line react-hooks/exhaustive-deps
   const projectText = scope === "all" ? "All projects (entire company)" : scope === "general" ? "General company activity" : `Project #${scope}`
+  const sm = st?.summary
+  const formal = st?.mode === "FORMAL"
+  // 586: one flat table carries all four sections, so CSV and PDF match the screen
   const pdf = st ? {
     title: `Partner statement — ${st.partner.name}`, filename: `partner-statement-${st.partner.partnerCode}`, farmName: farmName ?? undefined,
     fromDate: from, toDate: to,
-    filters: [{ label: "Partner", value: `${st.partner.partnerCode} ${st.partner.name}` }, { label: "Project", value: projectText }],
-    summaryCards: [{ label: "Opening balance", value: fmt(st.opening) }, { label: "Closing balance", value: fmt(st.closing) }],
+    filters: [{ label: "Partner", value: `${st.partner.partnerCode} ${st.partner.name}` }, { label: "Project", value: projectText },
+      { label: "Profit sharing", value: formal ? "Formal profit allocation" : "Automatic profit sharing" },
+      { label: "Distribution basis", value: st.basis === "CONSOLIDATED" ? "Consolidated" : "Independent" }],
+    summaryCards: [{ label: "Opening position", value: fmt(sm?.openingPosition ?? st.opening) }, { label: "Closing position", value: fmt(sm?.closingPosition ?? st.closing) },
+      { label: "Remaining eligible", value: fmt(sm?.remainingEligible ?? 0) }],
     columns: [
-      { header: "Date", key: "date" }, { header: "Type", key: "type" }, { header: "Description", key: "description" }, { header: "Source", key: "ref" },
-      { header: "Project", key: "project" }, { header: "Increase", key: "inc", align: "right" as const }, { header: "Decrease", key: "dec", align: "right" as const },
-      { header: "Balance", key: "bal", align: "right" as const },
+      { header: "Section", key: "section" }, { header: "Date", key: "date" }, { header: "Item", key: "type" }, { header: "Description", key: "description" },
+      { header: "Source", key: "ref" }, { header: "Project", key: "project" }, { header: "Increase", key: "inc", align: "right" as const },
+      { header: "Decrease", key: "dec", align: "right" as const }, { header: "Amount / balance", key: "bal", align: "right" as const },
     ],
     rows: [
-      { date: from, type: "Opening", description: "Opening balance", ref: "", project: "", inc: "", dec: "", bal: fmt(st.opening) },
-      ...st.rows.map((r) => ({ date: r.date, type: KIND_LABELS[r.kind] ?? r.kind, description: r.description, ref: r.reference, project: r.projectLabel ?? "General",
-        inc: r.increase ? fmt(r.increase) : "", dec: r.decrease ? fmt(r.decrease) : "", bal: fmt(r.balance) })),
-      { date: to, type: "Closing", description: "Closing balance", ref: "", project: "", inc: "", dec: "", bal: fmt(st.closing) },
+      ...summaryLines(st).map(([label, v]) => ({ section: "1. Financial summary", date: "", type: label, description: "", ref: "", project: "", inc: "", dec: "", bal: fmt(v) })),
+      { section: "2. Posted transactions", date: from, type: "Opening", description: "Opening balance (posted)", ref: "", project: "", inc: "", dec: "", bal: fmt(st.opening) },
+      ...st.rows.map((r) => ({ section: "2. Posted transactions", date: r.date, type: KIND_LABELS[r.kind] ?? r.kind, description: r.description, ref: r.reference, project: r.projectLabel ?? "General",
+        inc: r.increase ? fmt(r.increase) : "", dec: r.decrease ? fmt(r.decrease) : "", bal: r.balance == null ? "" : fmt(r.balance) })),
+      { section: "2. Posted transactions", date: to, type: "Closing", description: "Closing balance (posted)", ref: "", project: "", inc: "", dec: "", bal: fmt(st.closing) },
+      ...(st.calculated ?? []).flatMap((c) => [
+        { section: "3. Calculated P&L sharing", date: "", type: c.label, description: `Scope net P&L ${fmt(c.netPnl)} in the period (${fmt(c.netPnlToDate)} to date)`, ref: "", project: c.label, inc: "", dec: "", bal: fmt(c.share) },
+        ...c.agreements.map((a) => ({ section: "3. Calculated P&L sharing", date: `${a.from} – ${a.to}`, type: `${a.number} ${a.name}`,
+          description: `Net result ${fmt(a.result)} · profit ${a.profitPct ?? "—"}% / loss ${a.lossPct ?? "—"}% · ${a.settlementPeriod.toLowerCase()}`, ref: "", project: c.label, inc: "", dec: "", bal: "" })),
+      ]),
+      ...(st.reconciliation ?? []).map((r) => ({ section: "4. Closing position", date: "", type: r.label, description: "", ref: "", project: "", inc: "", dec: "", bal: fmt(r.amount) })),
+      ...(st.reconciliationDifference ? [{ section: "4. Closing position", date: "", type: "Difference", description: "Unexplained difference", ref: "", project: "", inc: "", dec: "", bal: fmt(st.reconciliationDifference) }] : []),
     ],
     orientation: "landscape" as const,
   } : null
@@ -366,7 +381,7 @@ export function StatementView({ partners, partnerId: fixedPartner, scope: initia
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
         <Select value={kind} onValueChange={setKind}>
           <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All transaction types</SelectItem>{Object.entries(KIND_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value="all">All transaction types</SelectItem>{Object.entries(KIND_LABELS).filter(([k]) => k !== "AutoShare").map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
         </Select>
         {pdf && pid && <ExportButtons pdf={pdf} canExport={access.exportStatements} check={() => getStatement(pid, { project: scope, from, to }, true)} />}
       </div>
@@ -376,39 +391,127 @@ export function StatementView({ partners, partnerId: fixedPartner, scope: initia
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">{farmName} — statement for {st.partner.name} ({st.partner.partnerCode})</CardTitle>
-            <p className="text-xs text-slate-500">{from} to {to} · {projectText}{st.kindsFiltered ? " · filtered by type: the running balance shows only these rows" : ""}</p>
+            <p className="text-xs text-slate-500">
+              {from} to {to} · {projectText} · {formal ? "Formal profit allocation" : "Automatic profit sharing"} · {st.basis === "CONSOLIDATED" ? "Consolidated" : "Independent"} basis
+              {st.kindsFiltered ? " · filtered by type: the running balance shows only these rows" : ""}
+            </p>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
-            <Table>
-              <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Description</TableHead><TableHead>Source</TableHead><TableHead>Project</TableHead><TableHead className="text-right">Increase</TableHead><TableHead className="text-right">Decrease</TableHead><TableHead className="text-right">Balance</TableHead></TableRow></TableHeader>
-              <TableBody>
-                <TableRow className="bg-slate-50"><TableCell>{from}</TableCell><TableCell colSpan={6}>Opening balance</TableCell><TableCell className="text-right tabular-nums">{fmt(st.opening)}</TableCell></TableRow>
-                {st.rows.map((r, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="whitespace-nowrap">{r.date}</TableCell><TableCell>{KIND_LABELS[r.kind] ?? r.kind}</TableCell><TableCell>{r.description}</TableCell>
-                    <TableCell><button className="text-xs text-sky-700 hover:underline" onClick={() => setImpact({ type: r.sourceType, id: r.sourceId })}>{r.reference}</button></TableCell>
-                    <TableCell className="text-xs">{r.projectLabel ?? "General"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.increase ? fmt(r.increase) : ""}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.decrease ? fmt(r.decrease) : ""}</TableCell>
-                    <TableCell className={`text-right tabular-nums ${r.balance < 0 ? "text-rose-700" : ""}`}>{fmt(r.balance)}</TableCell>
-                  </TableRow>
-                ))}
-                <TableRow className="bg-slate-50 font-medium"><TableCell>{to}</TableCell><TableCell colSpan={6}>Closing balance</TableCell><TableCell className="text-right tabular-nums">{fmt(st.closing)}</TableCell></TableRow>
-              </TableBody>
-            </Table>
-            {st.pending.length > 0 && (
-              <div className="mt-3">
-                <div className="text-sm font-medium text-amber-800">Pending — not in the balance</div>
-                <Table><TableBody>{st.pending.map((p, i) => <TableRow key={i} className="text-slate-500"><TableCell>{p.date}</TableCell><TableCell>{KIND_LABELS[p.kind] ?? p.kind}</TableCell><TableCell>{p.description}</TableCell><TableCell>{p.reference}</TableCell><TableCell className="text-right tabular-nums">{fmt(p.amount)}</TableCell></TableRow>)}</TableBody></Table>
-              </div>
+          <CardContent className="space-y-5 overflow-x-auto">
+            {sm && (
+              <section>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">1. Financial summary</h3>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
+                  {summaryLines(st).map(([label, v, hint]) => <Kpi key={label} label={label} value={fmt(v)} hint={hint} tone={v < 0 ? "bad" : undefined} />)}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Eligibility as of {sm.eligibleAsOf}. The financial interest is not market value and not cash.</p>
+              </section>
             )}
-            <p className="mt-2 text-xs text-slate-500">{BALANCE_NOT_CASH}</p>
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">2. Posted transactions</h3>
+              <Table>
+                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Description</TableHead><TableHead>Source</TableHead><TableHead>Project</TableHead><TableHead className="text-right">Increase</TableHead><TableHead className="text-right">Decrease</TableHead><TableHead className="text-right">Balance</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  <TableRow className="bg-slate-50"><TableCell>{from}</TableCell><TableCell colSpan={6}>Opening balance (posted)</TableCell><TableCell className="text-right tabular-nums">{fmt(st.opening)}</TableCell></TableRow>
+                  {st.rows.length === 0 && <TableRow><TableCell colSpan={8} className="py-4 text-center text-slate-500">No posted transactions in this period.</TableCell></TableRow>}
+                  {st.rows.map((r, i) => (
+                    <TableRow key={i}>
+                      <TableCell className="whitespace-nowrap">{r.date}</TableCell><TableCell>{KIND_LABELS[r.kind] ?? r.kind}</TableCell><TableCell>{r.description}</TableCell>
+                      <TableCell><button className="text-xs text-sky-700 hover:underline" onClick={() => setImpact({ type: r.sourceType, id: r.sourceId })}>{r.reference}</button></TableCell>
+                      <TableCell className="text-xs">{r.projectLabel ?? "General"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.increase ? fmt(r.increase) : ""}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.decrease ? fmt(r.decrease) : ""}</TableCell>
+                      <TableCell className={`text-right tabular-nums ${(r.balance ?? 0) < 0 ? "text-rose-700" : ""}`}>{r.balance == null ? "" : fmt(r.balance)}</TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow className="bg-slate-50 font-medium"><TableCell>{to}</TableCell><TableCell colSpan={6}>Closing balance (posted)</TableCell><TableCell className="text-right tabular-nums">{fmt(st.closing)}</TableCell></TableRow>
+                </TableBody>
+              </Table>
+              {st.pending.length > 0 && (
+                <div className="mt-3">
+                  <div className="text-sm font-medium text-amber-800">Pending — not in the balance</div>
+                  <Table><TableBody>{st.pending.map((p, i) => <TableRow key={i} className="text-slate-500"><TableCell>{p.date}</TableCell><TableCell>{KIND_LABELS[p.kind] ?? p.kind}</TableCell><TableCell>{p.description}</TableCell><TableCell>{p.reference}</TableCell><TableCell className="text-right tabular-nums">{fmt(p.amount)}</TableCell></TableRow>)}</TableBody></Table>
+                </div>
+              )}
+            </section>
+            {st.calculated && (
+              <section>
+                <h3 className="mb-1 text-sm font-semibold text-slate-800">3. Calculated P&amp;L sharing</h3>
+                <p className="mb-2 text-xs text-slate-500">The partner's share of each scope's NET result (profit and loss netted first, then the agreement's percentage applied). A calculation from the P&amp;L, not a posted transaction.</p>
+                <Table>
+                  <TableHeader><TableRow><TableHead>Scope</TableHead><TableHead className="text-right">Scope net P&amp;L (period)</TableHead><TableHead className="text-right">Share (period)</TableHead>
+                    <TableHead className="text-right">Scope net P&amp;L (to date)</TableHead><TableHead className="text-right">Share (to date)</TableHead>{formal && <TableHead className="text-right">Approved</TableHead>}</TableRow></TableHeader>
+                  <TableBody>
+                    {st.calculated.length === 0 && <TableRow><TableCell colSpan={6} className="py-4 text-center text-slate-500">This partner is in no approved agreement for this scope.</TableCell></TableRow>}
+                    {st.calculated.map((c) => (
+                      <Fragment key={c.projectId ?? 0}>
+                        <TableRow className="font-medium">
+                          <TableCell>{c.label}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${c.netPnl < 0 ? "text-rose-700" : ""}`}>{fmt(c.netPnl)}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${c.share < 0 ? "text-rose-700" : ""}`}>{fmt(c.share)}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${c.netPnlToDate < 0 ? "text-rose-700" : ""}`}>{fmt(c.netPnlToDate)}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${c.shareToDate < 0 ? "text-rose-700" : ""}`}>{fmt(c.shareToDate)}</TableCell>
+                          {formal && <TableCell className="text-right tabular-nums">{fmt(c.approved)}</TableCell>}
+                        </TableRow>
+                        {c.agreements.map((a) => (
+                          <TableRow key={`${c.projectId ?? 0}-${a.agreementId}-${a.from}`} className="text-xs text-slate-600">
+                            <TableCell colSpan={formal ? 6 : 5} className="pl-6">
+                              {a.number} {a.name} · {a.from} – {a.to} · net result {fmt(a.result)} · profit {a.profitPct ?? "—"}% / loss {a.lossPct ?? "—"}%
+                              {a.settlementPeriod !== "CUMULATIVE" ? ` · settled ${a.settlementPeriod.toLowerCase()}` : ""}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </Fragment>
+                    ))}
+                  </TableBody>
+                </Table>
+              </section>
+            )}
+            {st.reconciliation && (
+              <section>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">4. Closing position</h3>
+                <Table>
+                  <TableBody>
+                    {st.reconciliation.map((r) => (
+                      <TableRow key={r.key} className={r.key === "opening" || r.key === "closing" ? "bg-slate-50 font-medium" : ""}>
+                        <TableCell>{r.label}</TableCell><TableCell className={`text-right tabular-nums ${r.amount < 0 ? "text-rose-700" : ""}`}>{fmt(r.amount)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {Math.abs(st.reconciliationDifference ?? 0) > 0.005 && (
+                  <p className="mt-1 text-xs text-rose-700">The lines do not add up to the closing position by {fmt(st.reconciliationDifference ?? 0)}. Report this.</p>
+                )}
+              </section>
+            )}
+            <p className="text-xs text-slate-500">{BALANCE_NOT_CASH}</p>
           </CardContent>
         </Card>
       )}
       <ImpactDialog source={impact} onOpenChange={(o) => !o && setImpact(null)} />
     </div>
   )
+}
+
+/** 586: section 1 lines (label, value, hint), shared by the screen and the exports. */
+function summaryLines(st: Statement): [string, number, string?][] {
+  const sm = st.summary
+  if (!sm) return [["Opening balance", st.opening], ["Closing balance", st.closing]]
+  const formal = st.mode === "FORMAL"
+  const out: [string, number, string?][] = [
+    ["Opening position", sm.openingPosition, "Posted capital and current account plus the calculated profit share at the start."],
+    ["Net invested capital", sm.netInvestedCapital],
+    ["Calculated P&L share (period)", sm.calculatedShare, "Net share of each scope's result in the period."],
+    ["Calculated P&L share (to date)", sm.calculatedShareToDate],
+  ]
+  if (formal || sm.approvedShareToDate !== 0) out.push(["Approved share (to date)", sm.approvedShareToDate], ["Not yet allocated", sm.unallocatedEstimate])
+  out.push(
+    ["Distributed", sm.distributed], ["Repaid", sm.repaid], ["Retained", sm.retained], ["Committed (approved, unpaid)", sm.committed],
+    ["Undistributed", sm.undistributed], ["Remaining eligible", sm.remainingEligible, "What may still be distributed after every restriction. Not cash."],
+    ["Loan balance", sm.loanBalance, "Loans are kept apart from capital and profit."],
+    ["Closing position (estimated financial interest)", sm.closingPosition, "Net invested capital plus the undistributed calculated share. Not market value, not cash."],
+  )
+  if (formal) out.push(["Closing position (formal, approved only)", sm.formalClosingPosition])
+  return out
 }
 
 // ============================================================ history
@@ -451,6 +554,7 @@ export function ProjectWorkspacePartnersTab({ projectId }: { projectId: number }
   const router = useRouter()
   const access = usePartnerAccess()
   const [partners, setPartners] = useState<Partner[]>([])
+  const [review, setReview] = useState(false)
   const { enabled } = usePartnershipsEnabled()
   useEffect(() => { listPartners(String(projectId)).then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [projectId])
   return (
@@ -464,6 +568,17 @@ export function ProjectWorkspacePartnersTab({ projectId }: { projectId: number }
           <ProfitSharingTab scope={String(projectId)} onOpenPartner={(id) => router.push(`/generic-partners/${id}?project=${projectId}`)} />
         </div>
       )}
+      {/* 580-583: overdistribution for this contract, and its financial review */}
+      {access.viewBalances && (
+        <div className="pt-2 space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-800">Distributions and recovery for this project</h3>
+            <Button size="sm" variant="outline" onClick={() => setReview(true)}><ClipboardCheck className="h-4 w-4 mr-1" />Financial review</Button>
+          </div>
+          <RecoveryPanel scope={String(projectId)} partners={partners} title="Partners' position on this project" />
+        </div>
+      )}
+      <ReviewDialog projectId={projectId} open={review} onOpenChange={setReview} />
       <Link className="text-sm text-sky-700 hover:underline" href={`/generic-partners?project=${projectId}`}>Open Partners &amp; Capital for this project</Link>
     </div>
   )

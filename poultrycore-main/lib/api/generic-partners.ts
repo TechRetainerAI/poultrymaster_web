@@ -19,10 +19,11 @@ export type PartnerStatus = "Active" | "Inactive" | "Retired" | "Exited"
 export type PartnerKind = "Individual" | "Organization"
 export type PartnerMovement =
   | "Contribution" | "CapitalWithdrawal" | "ProfitDistribution" | "Drawing" | "Settlement"
-  | "LoanToPartner" | "LoanRepayment"
+  | "LoanToPartner" | "LoanRepayment" | "DistributionRepayment"
 export type LedgerKind =
   | "Opening" | "Contribution" | "CapitalWithdrawal" | "ProfitDistribution" | "Drawing" | "Settlement"
   | "ProfitAllocation" | "LossAllocation" | "Adjustment" | "Transfer" | "LoanToPartner" | "LoanRepayment"
+  | "DistributionRepayment" | "RecoveryOffset"
 
 /** "all" (whole company) | "general" | project id as a string. */
 export type PartnerScope = string
@@ -96,7 +97,18 @@ export interface AgreementSummary {
   approvedBy?: string | null
   approvedAt?: string | null
   cancelReason?: string | null
+  /** 586: how profit and loss are netted before the ratios apply (set on a draft only) */
+  settlementPeriod?: SettlementPeriod
+  /** 583: per-agreement distribution terms (null = inherit) */
+  reserveMode?: ReserveMode | null; reservePct?: number | null; allowOffsets?: boolean | null
 }
+
+/** 586: CUMULATIVE = the whole agreement version per scope (the default). */
+export type SettlementPeriod = "CUMULATIVE" | "MONTHLY" | "QUARTERLY" | "ANNUAL"
+export const SETTLEMENT_PERIODS: [SettlementPeriod, string][] = [
+  ["CUMULATIVE", "Whole agreement period (cumulative)"], ["MONTHLY", "Each month on its own"],
+  ["QUARTERLY", "Each quarter on its own"], ["ANNUAL", "Each year on its own"],
+]
 
 export interface AgreementLine {
   partnerId: number
@@ -349,8 +361,55 @@ export interface Statement {
   kindsFiltered: boolean
   opening: number
   closing: number
-  rows: { date: string; kind: LedgerKind; account: string; description: string; sourceType: string; sourceId: number; reference: string; projectId?: number | null; projectLabel?: string | null; increase: number; decrease: number; balance: number }[]
+  /** posted partner transactions only (586: the calculated daily shares are never listed); balance = posted Capital + Current, null on loan rows */
+  rows: { date: string; kind: LedgerKind; account: string; description: string; sourceType: string; sourceId: number; reference: string; projectId?: number | null; projectLabel?: string | null; increase: number; decrease: number; balance: number | null }[]
   pending: { date: string; kind: LedgerKind; description: string; sourceType: string; sourceId: number; reference: string; amount: number }[]
+  // ---- 586: the four-section statement
+  mode?: SharingMode
+  basis?: DistributionBasis
+  summary?: StatementSummary
+  calculated?: StatementScope[]
+  reconciliation?: { key: string; label: string; amount: number }[]
+  reconciliationDifference?: number
+}
+
+export interface StatementSummary {
+  /** estimated = posted capital + current WITHOUT approved allocations, plus the calculated share of every day */
+  openingPosition: number; closingPosition: number
+  /** formal = posted capital + current including approved allocations */
+  formalOpeningPosition: number; formalClosingPosition: number
+  netInvestedCapital: number; loanBalance: number
+  calculatedShare: number; calculatedShareToDate: number
+  approvedShare: number; approvedShareToDate: number; unallocatedEstimate: number
+  distributed: number; repaid: number; undistributed: number; remainingEligible: number
+  committed: number; retained: number; eligibleAsOf: string
+}
+
+export interface StatementScope {
+  projectId: number | null; label: string
+  netPnl: number; netPnlToDate: number; share: number; shareToDate: number; approved: number
+  agreements: { agreementId: number; number: string; name: string; from: string; to: string; result: number
+    profitPct: number | null; lossPct: number | null; settlementPeriod: SettlementPeriod }[]
+}
+
+/** 586: one row per scope; company totals under both distribution bases. */
+export interface ScopeSummary {
+  mode: SharingMode; basis: DistributionBasis; asOf: string
+  company: {
+    netPnl: number; profitableScopes: number; lossScopes: number; unassigned: number
+    authoritativePnl: number; reconciliationDifference: number
+    partnerShares: number; approved: number; retained: number; distributed: number; undistributed: number
+    committed: number; reserve: number; obligations: number
+    /** shared by every partner; non-additive */
+    companyCapacity: number
+    eligibleIndependent: number; eligibleConsolidated: number; eligible: number; restricted: boolean
+  }
+  scopes: {
+    projectId: number | null; label: string; status?: string | null
+    netPnl: number; unassigned: number; partnerShares: number; approved: number; retained: number; earned: number
+    distributed: number; undistributed: number; overdistributed: number; committed: number; reserve: number
+    obligations: number; eligible: number; partners: number; restrictions: string[]
+  }[]
 }
 
 export interface PartnerLoans {
@@ -668,7 +727,9 @@ export interface PartnerSharingRow {
   estimated: number; approved: number; retained: number; autoPosted: number
   openingCurrent: number; currentAdjust: number; distributed: number; committed: number
   drift: number; unallocated: number; estimatedUndistributed: number; formalUndistributed: number; eligible: number
-  byProject: { projectId: number | null; project: string; estimated: number }[]
+  /** per scope (580): the SQL also returns earned / distributed / undistributed / eligible / restriction */
+  byProject: { projectId: number | null; project: string; estimated: number; earned: number; netDistributed: number
+    undistributed: number; overdistributed: number; reserve: number; eligible: number; restriction: string | null }[]
 }
 
 export interface PartnerSharing {
@@ -679,6 +740,9 @@ export interface PartnerSharing {
   asOf: string | null
   netResult: number
   unassigned: number
+  basis?: DistributionBasis
+  /** 586: Consolidated -- the ONE company-wide capacity all partners share (totals.eligible is capped by it) */
+  companyCapacity?: number
   /** 568: several agreements in scope -> no single percentage */
   percentagesVary?: boolean
   agreements?: { agreementId: number; number: string; name: string; scope: string; days: number; result: number }[]
@@ -694,6 +758,9 @@ export const previewSharingMode = (mode: SharingMode) =>
   call<SharingModePreview>("GET", `${base()}/partnership-settings/sharing-mode/preview${qs({ mode })}`)
 export const setSharingMode = (mode: SharingMode, reason?: string) =>
   call<{ mode: SharingMode; changed: boolean; effectiveFrom?: string }>("PUT", `${base()}/partnership-settings/sharing-mode`, { mode, reason })
+export const getScopeSummary = (asOf?: string) =>
+  call<ScopeSummary>("GET", `${base()}/partner-balances/scope-summary${qs({ asOf })}`)
+
 export const getPartnerSharing = (f: { project?: string; asOf?: string } = {}) =>
   call<PartnerSharing>("GET", `${base()}/partner-balances/sharing${qs(f)}`)
 
@@ -701,3 +768,251 @@ export const getPartnerSharing = (f: { project?: string; asOf?: string } = {}) =
 
 export const getPartnerReport = <T>(name: string, f: Range & { partnerId?: number; kinds?: string } = {}, forExport = false) =>
   call<T>("GET", `${base()}/partner-reports/${name}${forExport ? "/export" : ""}${qs(f)}`)
+
+// ======================================================================
+// 580-585: overdistribution, repayments, recovery, reserves, review,
+// contribution summary. Every figure is computed in SQL
+// (fngenericpartner_scopes); nothing here recalculates.
+// ======================================================================
+
+export type DistributionBasis = "INDEPENDENT" | "CONSOLIDATED"
+export type ReserveMode = "NONE" | "PERCENT" | "COMPLETION"
+export type RecoveryStatus =
+  | "No Overdistribution" | "Overdistributed" | "Repayment Pending" | "Partially Repaid" | "Repaid" | "Formal Recovery Outstanding"
+
+/** One partner in one scope (General or a project). */
+export interface RecoveryRow {
+  partnerId: number; partnerName: string; partnerCode: string; partnerStatus: string
+  projectId: number | null; scopeLabel: string; projectStatus?: string | null
+  mode: SharingMode; basis: DistributionBasis
+  calculated: number; earned: number; approved: number; retained: number; drift: number
+  distributions: number; drawings: number; grossDistributed: number; repaid: number; offsetIn: number; offsetOut: number
+  netDistributed: number; undistributed: number; overdistributed: number; economicLoss: number; deficit: number
+  reserveMode: ReserveMode; reservePct: number; reserveSource: string; reviewed: boolean
+  reserveRequired: number; reserveShortfall: number; committed: number; obligation: number; requested: number
+  localEligible: number; capacity: number; eligible: number
+  /** why eligible is held back: overdistributed | loss | obligation | completion | reserve | committed | consolidated | consolidated-company | formal-drift | null */
+  restriction: string | null
+  status: RecoveryStatus
+}
+
+export interface PartnerAlert {
+  severity: "warning" | "info"
+  kind: "overdistributed" | "reserve-shortfall" | "request-overdue" | "review-changed"
+  partnerId: number | null; projectId: number | null; amount: number; message: string
+}
+
+export interface DistributionPolicy {
+  basis: DistributionBasis; reserveMode: ReserveMode; reservePct: number; allowOffsets: boolean
+  effectiveFrom: string | null; confirmed?: boolean
+}
+
+export interface Recovery {
+  mode: SharingMode
+  policy: DistributionPolicy
+  scope: string; projectId: number | null; partnerId: number | null
+  totals: Record<"calculated" | "earned" | "approved" | "grossDistributed" | "repaid" | "offsetIn" | "offsetOut" | "netDistributed"
+    | "undistributed" | "overdistributed" | "economicLoss" | "deficit" | "reserveRequired" | "reserveShortfall" | "committed"
+    | "obligation" | "requested" | "localEligible" | "overdistributedPartners", number>
+  eligible: number
+  /** 586: the company-wide distributable capacity (Consolidated); shared, non-additive */
+  companyCapacity?: number
+  rows: RecoveryRow[]
+  alerts: PartnerAlert[]
+}
+
+export interface ScopePart { projectId: number | null; label: string; amount: number }
+
+export interface DistributionHistoryRow {
+  entryId: number; date: string; partnerId: number; partnerName: string; partnerCode: string
+  movement: "ProfitDistribution" | "Drawing"; amount: number; repaid: number; remaining: number
+  reference: string; distributionNumber: string | null; classification: "Interim" | "Final" | null
+  scopes: ScopePart[]; cashAccount: string | null; approvedBy: string | null
+  repayments: { entryId: number; amount: number; date: string; status: string; reference: string | null }[]
+  requests: { requestId: number; number: string; status: string; amount: number }[]
+}
+
+export type RepaymentKind = "Overdistribution" | "Voluntary"
+
+export interface RepaymentInput {
+  partnerId: number
+  amount?: number
+  lines?: { distributionEntryId: number; amount: number }[]
+  projectId?: number | null
+  kind?: RepaymentKind
+  recoveryRequestId?: number | null
+  cashAccountId?: number | null
+  date?: string
+  paymentMethod?: string
+  reference?: string
+  reason?: string
+  notes?: string
+  requestKey?: string
+}
+
+export interface RepaymentScopeImpact {
+  projectId: number | null; label: string; amount: number; earned: number; grossDistributed: number; repaidBefore: number
+  netBefore: number; netAfter: number; undistributedBefore: number; undistributedAfter: number
+  overdistributedBefore: number; overdistributedAfter: number; eligibleAfter: number
+}
+
+export interface RepaymentPreview {
+  ok: boolean; errors: string[]; warnings: string[]
+  partnerId: number; partnerName: string; kind: RepaymentKind
+  total: number; suggested: number; overdistributed: number; recoverable: number
+  lines: { distributionEntryId: number; date: string; reference: string; distributionNumber: string | null; movement: string
+           classification: string | null; originalAmount: number; previouslyRepaid: number; remainingBefore: number
+           amount: number; remainingAfter: number; scopes: ScopePart[] }[]
+  scopes: RepaymentScopeImpact[]
+  cashAccount: { id: number; name: string; balance: number; balanceAfter: number } | null
+  cashIncrease: number; pnlImpact: number
+  request: { requestId: number; number: string; status: string; amount: number; outstandingBefore: number; outstandingAfter: number } | null
+  distributions: { distributionEntryId: number; date: string; reference: string; distributionNumber: string | null; movement: string
+                   classification: string | null; amount: number; repaid: number; remaining: number; scopes: ScopePart[] }[]
+}
+
+export interface Repayment {
+  entryId: number; date: string; partnerId: number; partnerName: string; partnerCode: string; amount: number
+  kind: RepaymentKind; reason: string | null; reference: string | null; paymentMethod: string | null; notes: string | null
+  cashAccountId: number | null; cashAccount: string | null; status: "Posted" | "Reversed"
+  recordedBy: string | null; recordedAt: string; reversedBy: string | null; reversedAt: string | null; reversalReason: string | null
+  requestId: number | null; requestNumber: string | null
+  /** why it cannot be reversed now (null = it can) */
+  reversalBlock: string | null
+  lines: { distributionEntryId: number; amount: number; reference: string; date: string; originalAmount: number }[]
+  scopes: ScopePart[] | null
+}
+
+export type RequestStatus = "Draft" | "Requested" | "Acknowledged" | "Disputed" | "Authorized" | "Cancelled" | "Resolved"
+
+export interface RecoveryRequest {
+  requestId: number; number: string; partnerId: number; partnerName: string
+  projectId: number | null; scopeLabel: string; amount: number; requestDate: string; dueDate: string | null
+  reason: string; authorizationRef: string | null; notes: string | null; distributions: number[]
+  status: RequestStatus; statusReason: string | null; recovered: number; outstanding: number
+  displayStatus: string; overdue: boolean; currentOverdistributed: number
+  createdBy: string | null; createdAt: string; authorizedBy: string | null; authorizedAt: string | null
+  closedBy: string | null; closedAt: string | null
+  repayments: { entryId: number; amount: number; date: string; status: string }[]
+  offsets: { offsetId: number; number: string; amount: number; date: string; status: string }[]
+}
+
+export interface RecoveryRequestInput {
+  partnerId: number; projectId: number | null; amount: number; reason: string
+  requestDate?: string; dueDate?: string | null; authorizationRef?: string; notes?: string
+  distributions?: number[]; status?: "Draft" | "Requested"; requestKey?: string
+}
+
+export interface OffsetInput {
+  partnerId: number; sourceProjectId: number | null; destProjectId: number | null; amount: number
+  reason: string; authorizationRef?: string; recoveryRequestId?: number | null; date?: string; requestKey?: string
+}
+
+export interface OffsetPreview {
+  ok: boolean; errors: string[]; partnerId: number; partnerName: string; amount: number; cashMovement: number; pnlImpact: number
+  destination: { projectId: number | null; label: string; overdistributed: number; toRecover: number; remainingAfter: number }
+  source: { projectId: number | null; label: string; eligible: number; eligibleAfter: number }
+  request: { requestId: number; number: string; status: string } | null
+}
+
+export interface RecoveryOffset {
+  offsetId: number; number: string; partnerId: number; partnerName: string
+  sourceProjectId: number | null; sourceLabel: string; destProjectId: number | null; destLabel: string
+  amount: number; date: string; reason: string; authorizationRef: string | null; requestId: number | null
+  status: "Approved" | "Reversed"; createdBy: string | null; createdAt: string
+  reversedBy: string | null; reversedAt: string | null; reversalReason: string | null
+}
+
+export interface PolicyHistory {
+  current: DistributionPolicy & { reason: string | null; setBy: string | null; setAt: string | null; isDefault: boolean }
+  history: (DistributionPolicy & { policyId: number; reason: string | null; setBy: string | null; setAt: string })[]
+  projects: { projectId: number; label: string; status: string; projectReserveMode: ReserveMode | null; projectReservePct: number | null
+              effectiveMode: ReserveMode; effectivePct: number; source: "Agreement" | "Project" | "Company"; reviewId: number | null }[]
+}
+
+export interface ReviewPreview {
+  projectId: number | null; scopeLabel: string; projectStatus: string | null; netResult: number; reviewId: number | null
+  partners: { partnerId: number; partnerName: string; earned: number; netDistributed: number; undistributed: number
+              overdistributed: number; eligibleAfterReview: number }[]
+  checklist: { key: string; label: string; count: number; ok: boolean }[]
+  history: { reviewId: number; date: string; status: "Settled" | "Reopened"; netResult: number; notes: string | null
+             reviewedBy: string | null; reviewedAt: string; reopenedBy: string | null; reopenedAt: string | null; reopenReason: string | null }[]
+}
+
+export interface ContributionSummary {
+  filters: { from: string | null; to: string | null; partnerId: number | null; scope: string; projectId: number | null; scopeLabel: string; includeOpening: boolean }
+  generatedAt: string
+  companyName: string | null
+  totals: { cashContributions: number; reversed: number; openingCapital: number; netContributed: number; entries: number; partners: number }
+  byPartner: { partnerId: number; partnerName: string; partnerCode: string; status: string; cashContributions: number; reversed: number
+               openingCapital: number; netContributed: number; sharePct: number | null; entries: number; firstDate: string | null; lastDate: string | null }[]
+  byScope: { projectId: number | null; label: string; amount: number }[]
+  byMethod: { method: string; amount: number }[]
+  byMonth: { month: string; cash: number; reversed: number; opening: number; net: number }[]
+  rows: { entryId: number; kind: "Cash" | "Reversal" | "Opening"; date: string; partnerId: number; partnerName: string; amount: number
+          entryTotal: number; paymentMethod: string | null; cashAccount: string | null; reference: string | null; notes: string | null
+          status: string; reversedOn: string | null; reversalReason: string | null; scopes: ScopePart[] }[]
+}
+
+const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
+/** A fresh idempotency key: a retried click with the same key posts once. */
+export const newRequestKey = newKey
+
+export const getRecovery = (f: { project?: PartnerScope; partnerId?: number } = {}) =>
+  call<Recovery>("GET", `${base()}/partner-distributions/recovery${qs(f)}`)
+export const getDistributionHistory = (partnerId?: number) =>
+  call<DistributionHistoryRow[]>("GET", `${base()}/partner-distributions/history${qs({ partnerId })}`)
+export const setDistributionClass = (id: number, classification: "Interim" | "Final") =>
+  call<void>("POST", `${base()}/partner-distributions/${id}/classification`, { classification })
+
+export const listRepayments = (f: { project?: PartnerScope; partnerId?: number } = {}) =>
+  call<Repayment[]>("GET", `${base()}/partner-distributions/repayments${qs(f)}`)
+export const previewRepayment = (data: RepaymentInput) =>
+  call<RepaymentPreview>("POST", `${base()}/partner-distributions/repayments/preview`, data)
+export const recordRepayment = (data: RepaymentInput) =>
+  call<{ entryId: number }>("POST", `${base()}/partner-distributions/repayments/post`, data)
+export const reverseRepayment = (id: number, reason: string) =>
+  call<void>("POST", `${base()}/partner-distributions/repayments/${id}/reverse`, { reason })
+
+export const listRecoveryRequests = (f: { project?: PartnerScope; partnerId?: number } = {}) =>
+  call<RecoveryRequest[]>("GET", `${base()}/partner-distributions/requests${qs(f)}`)
+export const createRecoveryRequest = (data: RecoveryRequestInput) =>
+  call<{ requestId: number }>("POST", `${base()}/partner-distributions/requests`, data)
+export const updateRecoveryRequest = (id: number, data: RecoveryRequestInput) =>
+  call<{ requestId: number }>("POST", `${base()}/partner-distributions/requests/${id}/update`, data)
+export const setRecoveryRequestStatus = (id: number, status: "Requested" | "Acknowledged" | "Disputed", reason?: string) =>
+  call<void>("POST", `${base()}/partner-distributions/requests/${id}/status`, { status, reason })
+export const authorizeRecoveryRequest = (id: number, data: { status: "Authorized" | "Resolved"; reason: string; authorizationRef?: string }) =>
+  call<void>("POST", `${base()}/partner-distributions/requests/${id}/authorize`, data)
+export const cancelRecoveryRequest = (id: number, reason: string) =>
+  call<void>("POST", `${base()}/partner-distributions/requests/${id}/void`, { reason })
+
+export const listOffsets = (partnerId?: number) =>
+  call<RecoveryOffset[]>("GET", `${base()}/partner-distributions/offsets${qs({ partnerId })}`)
+export const previewOffset = (data: OffsetInput) =>
+  call<OffsetPreview>("POST", `${base()}/partner-distributions/offsets/preview`, data)
+export const recordOffset = (data: OffsetInput) =>
+  call<{ offsetId: number }>("POST", `${base()}/partner-distributions/offsets/post`, data)
+export const reverseOffset = (id: number, reason: string) =>
+  call<void>("POST", `${base()}/partner-distributions/offsets/${id}/reverse`, { reason })
+
+export const getContributionSummary = (f: { from?: string; to?: string; partnerId?: number; project?: PartnerScope; includeOpening?: boolean } = {}, forExport = false) =>
+  forExport
+    ? call<ContributionSummary>("GET", `${base()}/partner-reports/contributions/export${qs({ from: f.from, to: f.to, partnerId: f.partnerId, project: f.project })}`)
+    : call<ContributionSummary>("GET", `${base()}/partner-balances/contribution-summary${qs(f)}`)
+
+export const getDistributionPolicy = () => call<PolicyHistory>("GET", `${base()}/partnership-settings/distribution-policy`)
+export const setDistributionPolicy = (data: { basis?: DistributionBasis; reserveMode?: ReserveMode; reservePct?: number; allowOffsets?: boolean; effectiveFrom?: string; reason: string }) =>
+  call<PolicyHistory>("PUT", `${base()}/partnership-settings/distribution-policy`, data)
+export const setProjectReserve = (projectId: number, data: { reserveMode: ReserveMode | "INHERIT"; reservePct?: number | null; reason: string }) =>
+  call<void>("PUT", `${base()}/partner-projects/${projectId}/reserve`, data)
+export const setAgreementTerms = (id: number, data: { reserveMode?: ReserveMode | "INHERIT" | null; reservePct?: number | null; allowOffsets?: boolean | null; settlementPeriod?: SettlementPeriod | null }) =>
+  call<void>("PUT", `${base()}/partner-agreements/${id}/terms`, data)
+
+/** projectId null = General company activities */
+export const getReview = (projectId: number | null) =>
+  call<ReviewPreview>("GET", `${base()}/partner-projects/${projectId ?? 0}/review`)
+export const confirmReview = (projectId: number | null, data: { notes?: string; acknowledgeOpen?: boolean }) =>
+  call<{ reviewId: number }>("POST", `${base()}/partner-projects/${projectId ?? 0}/review/confirm`, data)
+export const reopenReview = (projectId: number | null, reason: string) =>
+  call<void>("POST", `${base()}/partner-projects/${projectId ?? 0}/review/unwind`, { reason })

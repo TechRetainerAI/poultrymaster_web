@@ -97,6 +97,16 @@ describe("generic nav — Partners & Capital (545)", () => {
     const on = modules({ ...BASE, enablePartnerships: true })
     const staff = perms(false, { canViewCashLedger: true, canViewFinancial: true, canViewReports: true })
     expect(partnerHrefs(buildGenericNavConfig(on, staff))).toEqual([])
-    expect(partnerHrefs(buildGenericNavConfig(on, perms(true))).length).toBe(13)   // 12 in the group + Partnership Reports
+    // 586: Automatic sharing (the default) has no Profit allocations row
+    expect(partnerHrefs(buildGenericNavConfig(on, perms(true))).length).toBe(12)   // 11 in the group + Partnership Reports
+  })
+
+  it("shows Profit allocations only under Formal profit sharing (586)", () => {
+    const on = modules({ ...BASE, enablePartnerships: true })
+    expect(partnerHrefs(buildGenericNavConfig(on, perms(true)))).not.toContain("/generic-partners?tab=allocations")
+    expect(partnerHrefs(buildGenericNavConfig({ ...on, partnerSharingMode: "AUTOMATIC" }, perms(true)))).not.toContain("/generic-partners?tab=allocations")
+    const formal = partnerHrefs(buildGenericNavConfig({ ...on, partnerSharingMode: "FORMAL" }, perms(true)))
+    expect(formal).toContain("/generic-partners?tab=allocations")
+    expect(formal.length).toBe(13)
   })
 })

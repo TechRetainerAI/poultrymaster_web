@@ -24,11 +24,12 @@ import {
   createAllocation, createCorrection, createDistribution, createRelease, getAllocation, getDistributionCheck,
   getDriftList, getLiquidity, getPartnerSharing, getReconciliation, listAllocations, listDistributions, listPartnerLoans,
   payDistribution, previewAllocation, recalculateAllocation, reverseAllocation, reverseMovement, reversePartnerLoan,
-  voidDistribution,
+  voidDistribution, getRecovery, setDistributionClass, getScopeSummary, type Recovery, type ScopeSummary,
   type Allocation, type AllocationCalc, type Distribution, type DistributionCheck, type Drift, type Liquidity,
   type Movement, type Partner, type PartnerLoans, type PartnerSharing, type Reconciliation,
 } from "@/lib/api/generic-partners"
 import { sharingModeLabel } from "./sharing-mode"
+import { RecoveryActivity, RecoveryPanel, RESTRICTION_TEXT } from "./recovery"
 import { KIND_LABELS } from "@/lib/generic/partner-math"
 import { PartnerLoanDialog, ReasonDialog, RepayLoanDialog } from "./dialogs"
 import { ImpactDialog, Kpi, PartnerSelect, StatusBadge, todayIso, useCashAccounts, usePartnerAccess, usePartnershipsEnabled, useRequestKey, yearStartIso } from "./shared"
@@ -182,7 +183,7 @@ export function AllocationsTab({ scope, onChanged }: { scope: string; onChanged:
           </TableBody>
         </Table>
       </div>
-      <AllocationWizard open={wizard} onOpenChange={setWizard} onSaved={async (id) => { refresh(); setOpen(await getAllocation(id)) }} />
+      <AllocationWizard open={wizard} onOpenChange={setWizard} pageScope={scope} onSaved={async (id) => { refresh(); setOpen(await getAllocation(id)) }} />
       <ReleaseDialog open={release} onOpenChange={setRelease} onSaved={async (id) => { refresh(); setOpen(await getAllocation(id)) }} />
       <AllocationDetail allocation={open} onOpenChange={(o) => !o && setOpen(null)} onChanged={async () => { refresh(); if (open) setOpen(await getAllocation(open.allocationId).catch(() => null)) }} />
       <ReconciliationDialog open={recon} onOpenChange={setRecon} />
@@ -190,7 +191,44 @@ export function AllocationsTab({ scope, onChanged }: { scope: string; onChanged:
   )
 }
 
-function AllocationWizard({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; onSaved: (id: number) => void }) {
+/**
+ * 586: under Automatic sharing the allocation workflow is hidden; approved runs
+ * from a Formal period stay readable here (History tab). Corrections and
+ * reversals of those historical runs remain available from their detail.
+ */
+export function HistoricalAllocations({ scope }: { scope: string }) {
+  const fmt = useFmt()
+  const [rows, setRows] = useState<Allocation[]>([])
+  const [open, setOpen] = useState<Allocation | null>(null)
+  useEffect(() => { listAllocations(scope).then((a) => setRows(a.filter((x) => x.status === "Approved"))).catch(() => setRows([])) }, [scope])
+  if (rows.length === 0) return null
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">Historical approved allocations</CardTitle>
+        <p className="text-xs text-slate-500">Approved while Formal profit allocation was on. Automatic sharing is on now, so no new allocations are made; these records are kept unchanged, and profit already paid never becomes eligible again.</p>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader><TableRow><TableHead>Number</TableHead><TableHead>Kind</TableHead><TableHead>Scope</TableHead><TableHead>Period</TableHead><TableHead className="text-right">Result</TableHead><TableHead className="text-right">To partners</TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map((a) => (
+            <TableRow key={a.allocationId} className="cursor-pointer hover:bg-slate-50" onClick={async () => setOpen(await getAllocation(a.allocationId))}>
+              <TableCell>{a.allocationNumber}</TableCell>
+              <TableCell>{a.kind === "Period" ? "Period" : a.kind === "Adjustment" ? `Correction of ${a.adjustsNumber}` : "Retained released"}</TableCell>
+              <TableCell>{a.scope === "Company" ? "All projects + general" : a.projectLabel}</TableCell>
+              <TableCell className="whitespace-nowrap">{a.from} – {a.to}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(a.recognised)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(a.scopeAmount)}</TableCell>
+            </TableRow>
+          ))}</TableBody>
+        </Table>
+      </CardContent>
+      <AllocationDetail allocation={open} onOpenChange={(o) => !o && setOpen(null)} onChanged={async () => { if (open) setOpen(await getAllocation(open.allocationId).catch(() => null)) }} />
+    </Card>
+  )
+}
+
+function AllocationWizard({ open, onOpenChange, onSaved, pageScope }: { open: boolean; onOpenChange: (o: boolean) => void; onSaved: (id: number) => void; pageScope?: string }) {
   const fmt = useFmt()
   const { toast } = useToast()
   const { projectsEnabled } = usePartnershipsEnabled()
@@ -204,7 +242,12 @@ function AllocationWizard({ open, onOpenChange, onSaved }: { open: boolean; onOp
   const [calc, setCalc] = useState<AllocationCalc | null>(null)
   const [busy, setBusy] = useState(false)
   const key = useRequestKey([open])
-  useEffect(() => { if (open) { setCalc(null); setRetained(""); setNotes("") } }, [open])
+  // 586: the page's project filter carries into the dialog (the dialog's own choice wins after that)
+  useEffect(() => {
+    if (!open) return
+    setCalc(null); setRetained(""); setNotes("")
+    if (pageScope && /^\d+$/.test(pageScope)) { setScope("Project"); setProject(Number(pageScope)) }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const setPreset = (p: string) => {
     setPeriod(p)
     const d = new Date(), y = d.getFullYear(), m = d.getMonth()
@@ -229,14 +272,14 @@ function AllocationWizard({ open, onOpenChange, onSaved }: { open: boolean; onOp
       <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Calculate a profit allocation</DialogTitle>
-          <DialogDescription>The result comes from the existing P&amp;L (split by project the same way as the project P&amp;L). Days already shared are left out automatically.</DialogDescription>
+          <DialogDescription>The result comes from the existing P&amp;L (split by project the same way as the project P&amp;L). Each scope is netted on its own and shared by its own agreement; a chosen contract uses only that contract's result, never the company's. Days already shared are left out automatically. An allocation moves no money.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div className="space-y-1">
             <Label className="text-xs">Share the profit of</Label>
             <Select value={scope} onValueChange={(v) => { setScope(v as any); setCalc(null) }}>
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="Company">The whole company</SelectItem>{projectsEnabled && <SelectItem value="Project">One project / contract</SelectItem>}</SelectContent>
+              <SelectContent><SelectItem value="Company">All projects and general activities (each scope on its own)</SelectItem>{projectsEnabled && <SelectItem value="Project">One project / contract (its own P&amp;L only)</SelectItem>}</SelectContent>
             </Select>
           </div>
           {scope === "Project" && <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Project</Label><ProjectPicker value={project} onChange={(v) => { setProject(v); setCalc(null) }} includeClosed /></div>}
@@ -478,6 +521,8 @@ export function DistributionsTab({ scope, partners, onChanged }: { scope: string
         </p>
         {access.prepareDistributions && <Button onClick={() => setCreate(true)}><Plus className="h-4 w-4 mr-1" />Prepare distribution</Button>}
       </div>
+      {/* 580: per scope (General / each project); the company-wide table stays below for reference */}
+      <RecoveryPanel scope={scope} partners={partners} onChanged={refresh} title="What can be paid, scope by scope" />
       {sharing && <EligibilityTable sharing={sharing} />}
       <div className="rounded border bg-white overflow-x-auto">
         <Table>
@@ -496,7 +541,8 @@ export function DistributionsTab({ scope, partners, onChanged }: { scope: string
           </TableBody>
         </Table>
       </div>
-      <DistributionCreate open={create} onOpenChange={setCreate} partners={partners} sharing={sharing} onSaved={(d) => { refresh(); setOpen(d) }} />
+      <RecoveryActivity scope={scope} partners={partners} onChanged={refresh} />
+      <DistributionCreate open={create} onOpenChange={setCreate} partners={partners} sharing={sharing} pageScope={scope} onSaved={(d) => { refresh(); setOpen(d) }} />
       <DistributionDetail distribution={open} onOpenChange={(o) => !o && setOpen(null)} onChanged={async () => {
         refresh(); if (open) { const all = await listDistributions(scope).catch(() => []); setOpen(all.find((x) => x.distributionId === open.distributionId) ?? null) }
       }} />
@@ -570,7 +616,7 @@ function LiquidityBox({ l, total }: { l: Liquidity; total: number }) {
   )
 }
 
-function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; partners: Partner[]; sharing: PartnerSharing | null; onSaved: (d: Distribution) => void }) {
+function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved, pageScope }: { open: boolean; onOpenChange: (o: boolean) => void; partners: Partner[]; sharing: PartnerSharing | null; onSaved: (d: Distribution) => void; pageScope?: string }) {
   const fmt = useFmt()
   const { toast } = useToast()
   const { projectsEnabled } = usePartnershipsEnabled()
@@ -585,10 +631,19 @@ function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: 
   const [amounts, setAmounts] = useState<Record<number, string>>({})
   const [liq, setLiq] = useState<Liquidity | null>(null)
   const [busy, setBusy] = useState(false)
+  // 580: each scope (General / a project) is checked on its own figures
+  const [recovery, setRecovery] = useState<Recovery | null>(null)
+  const [klass, setKlass] = useState<"Interim" | "Final">("Interim")
+  // 586: the scope's own net P&L (and the company capacity) for the breakdown
+  const [summary, setSummary] = useState<ScopeSummary | null>(null)
+  const [showWork, setShowWork] = useState(false)
   const key = useRequestKey([open])
   useEffect(() => {
     if (!open) return
-    setAmounts({}); setAllocId("none"); setProject(null); setReference("")
+    // the page's project filter carries in; "all" / "general" start on General activities
+    setAmounts({}); setAllocId("none"); setProject(pageScope && /^\d+$/.test(pageScope) ? Number(pageScope) : null); setReference(""); setKlass("Interim")
+    getRecovery({ project: "all" }).then(setRecovery).catch(() => setRecovery(null))
+    getScopeSummary().then(setSummary).catch(() => setSummary(null))
     listAllocations("all").then((a) => setAllocs(a.filter((x) => x.status === "Approved"))).catch(() => setAllocs([]))
     getLiquidity().then(setLiq).catch(() => setLiq(null))
   }, [open])
@@ -603,14 +658,24 @@ function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: 
   }
   const lines = Object.entries(amounts).map(([pid, a]) => ({ partnerId: Number(pid), amount: Number(a) || 0 })).filter((l) => l.amount > 0)
   const total = lines.reduce((s, l) => s + l.amount, 0)
-  const eligibleOf = (pid: number) => sharing?.partners.find((x) => x.partnerId === pid)?.eligible ?? 0
+  // the run's own scope: the chosen project, or General when none is chosen
+  const scopeRow = (pid: number) => recovery?.rows.find((x) => x.partnerId === pid && (x.projectId ?? null) === project)
+  const eligibleOf = (pid: number) => recovery ? (scopeRow(pid)?.eligible ?? 0) : (sharing?.partners.find((x) => x.partnerId === pid)?.eligible ?? 0)
+  const scopeReviewed = recovery?.rows.some((x) => (x.projectId ?? null) === project && x.reviewed) ?? false
   const overAny = lines.some((l) => l.amount > Math.max(eligibleOf(l.partnerId), 0) + 0.004)
+  const consolidated = recovery?.policy.basis === "CONSOLIDATED"
+  const companyCap = recovery?.companyCapacity ?? summary?.company.companyCapacity ?? null
+  // 586: under Consolidated one company-wide capacity is shared by every partner in the run
+  const overCompany = consolidated && companyCap != null && total > companyCap + 0.004
+  const scopeSum = summary?.scopes.find((x) => (x.projectId ?? null) === project)
+  const scopeName = scopeSum?.label ?? (project == null ? "General company activities" : `Project ${project}`)
   const account = accounts.find((a) => String(a.genericCashAccountId) === acct)
   const cashShort = !!account && account.currentBalance != null && account.currentBalance < total
   const save = async () => {
     setBusy(true)
     try {
       const r = await createDistribution({ allocationId: alloc?.allocationId ?? null, projectId: project, payDate: date, cashAccountId: Number(acct), paymentMethod: method, reference, requestKey: key, lines })
+      if (klass === "Final") await setDistributionClass(r.distributionId, "Final")
       const all = await listDistributions("all")
       toast({ title: "Distribution prepared", description: "Approve it to declare it; pay it to move the money." })
       onOpenChange(false); const d = all.find((x) => x.distributionId === r.distributionId); if (d) onSaved(d)
@@ -651,16 +716,81 @@ function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: 
             </Select>
           </div>
           <div className="space-y-1"><Label className="text-xs">Reference</Label><Input value={reference} onChange={(e) => setReference(e.target.value)} /></div>
-          {projectsEnabled && <div className="space-y-1 sm:col-span-3"><Label className="text-xs">Project the payment belongs to (optional)</Label><ProjectPicker value={project} onChange={setProject} includeClosed /></div>}
+          {projectsEnabled && <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Project the payment belongs to (none = General company activities)</Label><ProjectPicker value={project} onChange={setProject} includeClosed /></div>}
+          <div className="space-y-1">
+            <Label className="text-xs">Distribution type</Label>
+            <Select value={klass} onValueChange={(v) => setKlass(v as "Interim" | "Final")}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Interim">Interim — profit so far</SelectItem>
+                <SelectItem value="Final">Final — after the financial review</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
+        {klass === "Final" && !scopeReviewed && (
+          <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+            A Final distribution needs the scope's financial review first. Review it from the project's Partners tab (or Distributions → Review General activities), then approve this run.
+          </div>
+        )}
+        <div className="rounded border bg-slate-50 p-2 text-xs text-slate-700 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>Scope: <b>{scopeName}</b></span>
+            {scopeSum && <span>Scope net P&amp;L <b className={scopeSum.netPnl < 0 ? "text-rose-700" : ""}>{fmt(scopeSum.netPnl)}</b></span>}
+            {summary && <span>Company net P&amp;L <b className={summary.company.netPnl < 0 ? "text-rose-700" : ""}>{fmt(summary.company.netPnl)}</b></span>}
+            <span>Basis: <b>{consolidated ? "Consolidated" : "Independent"}</b></span>
+            {consolidated && companyCap != null && <span>Company capacity (shared by all partners) <b>{fmt(companyCap)}</b></span>}
+            <button className="ml-auto text-sky-700 hover:underline" onClick={() => setShowWork((v) => !v)}>{showWork ? "Hide" : "Show"} the working</button>
+          </div>
+          {!consolidated && summary && summary.company.netPnl < 0 && (scopeSum?.netPnl ?? 0) > 0 && (
+            <div>The company as a whole is at a loss, but under the Independent basis this scope's own profit can still be distributed.</div>
+          )}
+        </div>
+        {showWork && (
+          <div className="overflow-x-auto rounded border bg-white">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Partner</TableHead><TableHead className="text-right">Share of scope P&amp;L</TableHead>
+                {sharing?.mode === "FORMAL" && <TableHead className="text-right">Approved</TableHead>}
+                <TableHead className="text-right">Already distributed</TableHead><TableHead className="text-right">Retained</TableHead>
+                <TableHead className="text-right">Committed</TableHead><TableHead className="text-right">Reserve / obligations</TableHead>
+                <TableHead className="text-right">Scope eligible</TableHead>
+                {consolidated && <TableHead className="text-right">Company limit</TableHead>}
+                <TableHead className="text-right">Final eligible</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>{active.map((p) => {
+                const sr = scopeRow(p.partnerId)
+                if (!sr) return <TableRow key={p.partnerId}><TableCell>{p.name}</TableCell><TableCell colSpan={9} className="text-slate-500">Not in an agreement for this scope.</TableCell></TableRow>
+                return (
+                  <TableRow key={p.partnerId}>
+                    <TableCell>{p.name}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${sr.calculated < 0 ? "text-rose-700" : ""}`}>{fmt(sr.calculated)}</TableCell>
+                    {sharing?.mode === "FORMAL" && <TableCell className="text-right tabular-nums">{fmt(sr.approved)}</TableCell>}
+                    <TableCell className="text-right tabular-nums">{fmt(sr.netDistributed)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(sr.retained)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(sr.committed)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(sr.reserveShortfall + sr.obligation)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(sr.localEligible)}</TableCell>
+                    {consolidated && <TableCell className="text-right tabular-nums">{companyCap != null ? fmt(Math.min(sr.capacity, companyCap)) : fmt(sr.capacity)}</TableCell>}
+                    <TableCell className="text-right tabular-nums font-medium">{fmt(sr.eligible)}</TableCell>
+                  </TableRow>
+                )
+              })}</TableBody>
+            </Table>
+            <p className="p-2 text-[11px] text-slate-500">
+              Share of scope P&amp;L = this scope's net result to date × the agreement's profit (or loss) percentage. Final eligible = the smallest of the scope eligible{consolidated ? ", the partner's company-wide position and the company capacity (shared)" : ""}.
+            </p>
+          </div>
+        )}
         <Table>
-          <TableHeader><TableRow><TableHead>Partner</TableHead><TableHead className="text-right">Eligible now</TableHead><TableHead className="w-40">Pay now</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Partner</TableHead><TableHead className="text-right">Eligible in this scope</TableHead><TableHead className="w-40">Pay now</TableHead></TableRow></TableHeader>
           <TableBody>{active.map((p) => {
             const el = eligibleOf(p.partnerId)
+            const sr = scopeRow(p.partnerId)
             const v = Number(amounts[p.partnerId] || 0), over = v > Math.max(el, 0) + 0.004
             return (
               <TableRow key={p.partnerId}>
-                <TableCell>{p.name}</TableCell>
+                <TableCell>{p.name}{sr?.restriction && <div className="text-[11px] text-amber-700">{RESTRICTION_TEXT[sr.restriction] ?? sr.restriction}{sr.overdistributed > 0 ? ` · ${fmt(sr.overdistributed)} overdistributed` : ""}</div>}</TableCell>
                 <TableCell className={`text-right tabular-nums ${el < 0 ? "text-rose-700" : ""}`}>{fmt(el)}</TableCell>
                 <TableCell>
                   <Input inputMode="decimal" value={amounts[p.partnerId] ?? ""} onChange={(e) => setAmounts((a) => ({ ...a, [p.partnerId]: e.target.value }))} className={over ? "border-rose-400" : ""} />
@@ -683,8 +813,13 @@ function DistributionCreate({ open, onOpenChange, partners, sharing, onSaved }: 
             No approved profit is waiting to be paid. <Link className="underline" href="/generic-partners?tab=allocations">Approve a profit allocation</Link> first.
           </div>
         )}
+        {overCompany && (
+          <div className="rounded border border-rose-300 bg-rose-50 p-2 text-xs text-rose-900">
+            This run pays {fmt(total)}, but the company as a whole can distribute only {fmt(companyCap ?? 0)} more, shared by all partners (Consolidated basis). Reduce the amounts.
+          </div>
+        )}
         {liq && <LiquidityBox l={liq} total={total} />}
-        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button><Button onClick={save} disabled={busy || total <= 0 || !acct || overAny}>Save draft</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button><Button onClick={save} disabled={busy || total <= 0 || !acct || overAny || overCompany}>Save draft</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

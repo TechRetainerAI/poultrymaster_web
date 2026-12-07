@@ -20,6 +20,7 @@ import {
   type GenericModuleSettings, type GenericBusinessSettings,
 } from "@/lib/api/generic-subscriptions"
 import { hasSubscriptions, templateLabels, type TemplateLabels } from "@/lib/generic/template-labels"
+import { getSharingMode, type SharingMode } from "@/lib/api/generic-partners"
 
 interface Cached {
   settings: GenericModuleSettings | null
@@ -28,6 +29,8 @@ interface Cached {
   business: string | null
   /** Company policy and defaults (251). Null while loading or on failure. */
   businessSettings: GenericBusinessSettings | null
+  /** 586: Automatic / Formal profit sharing (Partnership & Capital on only). Null while loading or on failure. */
+  partnerSharingMode: SharingMode | null
 }
 
 // Module-level, not React state: three components mount at once and must not
@@ -50,11 +53,16 @@ async function load(farmId: string): Promise<Cached> {
       getBusinessTemplate().catch(() => null),
       getBusinessSettings().catch(() => null),
     ])
+    // 586: the Profit Allocations menu item exists only under Formal sharing
+    const partnerSharingMode = settings?.enablePartnerships
+      ? await getSharingMode().then((m) => m.mode).catch(() => null)
+      : null
     const value: Cached = {
       settings,
       industry: template?.genericIndustryTemplate ?? null,
       business: template?.genericBusinessTemplate ?? null,
       businessSettings,
+      partnerSharingMode,
     }
     cache.set(farmId, value)
     inflight.delete(farmId)
@@ -85,6 +93,8 @@ export interface GenericModulesResult {
   isSubscriptionBusiness: boolean
   /** Company policy and defaults. Null while loading and on failure. */
   businessSettings: GenericBusinessSettings | null
+  /** 586: Automatic / Formal profit sharing; null while loading, on failure or with partnerships off. */
+  partnerSharingMode?: SharingMode | null
   /**
    * Whether to show a dashboard card. TRUE while loading and on failure: these
    * gate cards a company already sees, and a card that flickers out is worse
@@ -116,14 +126,14 @@ export function useGenericModules(): GenericModulesResult {
 
   const [state, setState] = useState<Cached>(() =>
     activeFarmId
-      ? cache.get(activeFarmId) ?? { settings: null, industry: null, business: null, businessSettings: null }
-      : { settings: null, industry: null, business: null, businessSettings: null },
+      ? cache.get(activeFarmId) ?? { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null }
+      : { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null },
   )
   const [isLoading, setIsLoading] = useState(isGeneric && !cache.get(activeFarmId ?? ""))
 
   useEffect(() => {
     if (!isGeneric || !activeFarmId) {
-      setState({ settings: null, industry: null, business: null, businessSettings: null })
+      setState({ settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null })
       setIsLoading(false)
       return
     }
@@ -152,6 +162,7 @@ export function useGenericModules(): GenericModulesResult {
       hasSubscriptions(state.business) || Boolean(state.settings?.enableSubscriptions),
     labels: templateLabels(state.industry),
     businessSettings: state.businessSettings,
+    partnerSharingMode: state.partnerSharingMode,
     isLoading,
     showNew: (key) => Boolean(state.settings?.[key]),
     showExisting: (key) => {

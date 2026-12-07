@@ -28,6 +28,7 @@ import { AgreementsTab, PartnersTab, ProjectParticipationTab } from "@/component
 import { HistoricalLinkView } from "@/components/generic/partners/historical-link"
 import { StatusBadge, usePartnerAccess, usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import { SharingModeSection } from "@/components/generic/partners/sharing-mode"
+import { DistributionPolicyCard } from "@/components/generic/partners/recovery"
 
 const STEPS = ["Switch on", "Partners", "Agreements", "Opening balances", "Link older Owner Money", "Projects", "Review", "Done"]
 
@@ -122,6 +123,7 @@ export default function PartnershipSetupPage() {
           )}
           {/* 567: how profit is shared (Automatic / Formal) */}
           {step === 0 && enabled === true && <div className="mt-4"><SharingModeSection canEdit={access.settings} /></div>}
+          {step === 0 && enabled === true && <div className="mt-4"><DistributionPolicyCard /></div>}
           {step === 1 && <PartnersTab partners={partners} onChanged={load} />}
           {step === 2 && <AgreementsTab partners={partners} onChanged={load} />}
           {step === 3 && (
