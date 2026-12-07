@@ -7,7 +7,9 @@ using PoultryFarmAPIWeb.Filters;
 namespace PoultryFarmAPIWeb.Controllers
 {
     // 574: Stock Movements page. IAM: route prefix generic-company/stock-movements
-    // -> generic.stock (GET = view, POST = create, .../reverse = reverse).
+    // -> generic.stock (GET = view, POST = create, .../reverse = reverse,
+    // PUT layers/{id}/scope = edit: 587 correcting who stock belongs to;
+    // 589 transfers: POST transfers = create, transfers/{id}/reverse = reverse).
     // Quantities, costs, sources, dependencies and the preview fingerprint are
     // all checked in the database (spgenericstockmove_*), never only here.
     [ApiController]
@@ -78,6 +80,51 @@ namespace PoultryFarmAPIWeb.Controllers
             if (!req.Preview && string.IsNullOrWhiteSpace(req.Reason))
                 return Task.FromResult<IActionResult>(BadRequest(new { message = "Give a reason for the reversal." }));
             return Run(() => _svc.ReverseAsync(farmId, movementId, req.Reason, Caller, req.Preview, req.ExpectedFingerprint));
+        }
+
+        // 589: transfers between General and projects. A transfer changes who owns
+        // the stock, never the company total, cash, payables or revenue.
+        [HttpGet("transfers")]
+        public Task<IActionResult> Transfers(string farmId, [FromQuery] int? productId) => Run(() => _svc.TransferListAsync(farmId, productId));
+
+        [HttpGet("transfers/{transferId:int}")]
+        public Task<IActionResult> Transfer(string farmId, int transferId) => Run(() => _svc.TransferDetailAsync(farmId, transferId));
+
+        [HttpPost("transfers/preview")]
+        public Task<IActionResult> TransferPreview(string farmId, [FromBody] JsonElement input)
+            => Run(() => _svc.TransferPostAsync(farmId, input, Caller, preview: true));
+
+        [HttpPost("transfers")]
+        public Task<IActionResult> TransferPost(string farmId, [FromBody] JsonElement input)
+            => Run(() => _svc.TransferPostAsync(farmId, input, Caller, preview: false));
+
+        [HttpPost("transfers/{transferId:int}/reverse")]
+        public Task<IActionResult> TransferReverse(string farmId, int transferId, [FromBody] ReverseRequest req)
+        {
+            if (!req.Preview && string.IsNullOrWhiteSpace(req.Reason))
+                return Task.FromResult<IActionResult>(BadRequest(new { message = "Give a reason for the reversal." }));
+            return Run(() => _svc.TransferReverseAsync(farmId, transferId, req.Reason, Caller, req.Preview));
+        }
+
+        // 587: what each project / General / Unassigned holds (all items, or one with its layers)
+        [HttpGet("by-scope")]
+        public Task<IActionResult> ByScope(string farmId, [FromQuery] int? productId) => Run(() => _svc.ByScopeAsync(farmId, productId));
+
+        public class ReassignRequest
+        {
+            public string? Kind { get; set; }
+            public int? ProjectId { get; set; }
+            public string? Reason { get; set; }
+        }
+
+        // 587: a recording correction (Unassigned stock, or an untouched layer
+        // entered under the wrong scope) -- not a transfer.
+        [HttpPut("layers/{layerId:int}/scope")]
+        public Task<IActionResult> ReassignLayer(string farmId, int layerId, [FromBody] ReassignRequest req)
+        {
+            if (string.IsNullOrWhiteSpace(req.Kind))
+                return Task.FromResult<IActionResult>(BadRequest(new { message = "Choose General or a project." }));
+            return Run(() => _svc.ReassignLayerAsync(farmId, layerId, req.Kind!, req.ProjectId, req.Reason, Caller));
         }
     }
 }

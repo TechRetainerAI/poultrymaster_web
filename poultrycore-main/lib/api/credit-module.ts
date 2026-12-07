@@ -9,9 +9,10 @@ import { getUserContext } from "@/lib/api/config"
 import { listPoultryCashAccounts, type PoultryCashAccount } from "@/lib/api/poultry-finance"
 import { listWaterCashAccounts, listWaterCustomers, listWaterSuppliers } from "@/lib/api/water"
 import { getSuppliers } from "@/lib/api/supplier"
+import { listCashAccounts as listLivestockCashAccounts, listCustomers as listLivestockCustomers } from "@/lib/api/livestock"
 import { getCashAccounts as listGenericCashAccounts, getCustomers as listGenericCustomers, getSuppliers as listGenericSuppliers } from "@/lib/api/generic"
 
-export type CreditModule = "Poultry" | "Water"
+export type CreditModule = "Poultry" | "Water" | "Livestock"
 
 /**
  * 449: SUPPLIER credit also runs on Generic (api/Generic/supplier-credits,
@@ -21,6 +22,12 @@ export type CreditModule = "Poultry" | "Water"
 export type SupplierCreditModule = CreditModule | "Generic"
 
 /** 488: also used by the customer debt and Record customer payment controls. */
+/** 592: livestock answers the poultry credit routes under api/Livestock. */
+export function isLivestockCompany(): boolean {
+  if (typeof window === "undefined") return false
+  try { return localStorage.getItem("farmType") === "Livestock" } catch { return false }
+}
+
 export function isGenericCompany(): boolean {
   if (typeof window === "undefined") return false
   try { return localStorage.getItem("farmType") === "Generic" } catch { return false }
@@ -35,7 +42,8 @@ export function supplierCreditModule(): SupplierCreditModule {
 export function creditModule(): CreditModule {
   if (typeof window === "undefined") return "Poultry"
   try {
-    return localStorage.getItem("farmType") === "Water" ? "Water" : "Poultry"
+    const t = localStorage.getItem("farmType")
+    return t === "Water" ? "Water" : t === "Livestock" ? "Livestock" : "Poultry"
   } catch {
     return "Poultry"
   }
@@ -53,6 +61,20 @@ export async function listCreditCashAccounts(): Promise<PoultryCashAccount[]> {
       openingBalance: a.openingBalance,
       currentBalance: a.currentBalance,
       allowNegativeBalance: a.allowNegativeBalance,
+      isActive: a.isActive,
+      notes: a.notes ?? null,
+    } as PoultryCashAccount))
+  }
+  if (isLivestockCompany()) {
+    const rows = await listLivestockCashAccounts()
+    return rows.map((a) => ({
+      poultryCashAccountId: a.accountId,
+      farmId: getUserContext().farmId ?? "",
+      accountName: a.name,
+      accountType: a.accountType,
+      openingBalance: a.openingBalance,
+      currentBalance: a.balance,
+      allowNegativeBalance: a.allowNegative,
       isActive: a.isActive,
       notes: a.notes ?? null,
     } as PoultryCashAccount))
@@ -80,6 +102,8 @@ export async function listCreditCustomers(): Promise<{ id: number; name: string 
   if (isGenericCompany()) {
     // 488: Generic customers (Record customer debt / payment on Generic).
     list = (await listGenericCustomers()).map((c) => ({ id: c.genericCustomerId, name: c.customerName }))
+  } else if (isLivestockCompany()) {
+    list = (await listLivestockCustomers()).map((c) => ({ id: c.customerId, name: c.name }))
   } else if (creditModule() === "Water") {
     list = (await listWaterCustomers()).map((c) => ({ id: c.waterCustomerId, name: c.name }))
   } else {
@@ -98,11 +122,18 @@ export async function listCreditCustomers(): Promise<{ id: number; name: string 
 /** Permission key for the active module, e.g. "customer-payments.create". */
 export function creditPerm(key: string): string {
   if (isGenericCompany()) return `generic.${key}`
+  // Livestock names its customer-payments key "payments" (page-catalog FIN).
+  if (isLivestockCompany()) return `livestock.${key.replace(/^customer-payments\./, "payments.")}`
   return `${creditModule() === "Water" ? "water" : "poultry"}.${key}`
 }
 
 /** Where the credit pages link to, per module. */
 export function creditRoutes() {
+  if (isLivestockCompany()) return {
+    balances: "/livestock-customer-balances",
+    credits: "/livestock-customer-credits",
+    customer: (_id: number) => "/livestock-customers",
+  }
   const water = creditModule() === "Water"
   return {
     balances: water ? "/water-customer-balances" : "/customer-balances",
@@ -112,8 +143,9 @@ export function creditRoutes() {
 }
 
 /** The balances-client module name ("poultry" | "water"). */
-export function creditBalanceModule(): "poultry" | "water" | "generic" {
+export function creditBalanceModule(): "poultry" | "water" | "generic" | "livestock" {
   if (isGenericCompany()) return "generic"
+  if (isLivestockCompany()) return "livestock"
   return creditModule() === "Water" ? "water" : "poultry"
 }
 
@@ -135,6 +167,7 @@ export async function listCreditSuppliers(): Promise<{ id: number; name: string 
 /** Supplier-side links, per module (426). */
 export function supplierCreditRoutes() {
   if (isGenericCompany()) return { balances: "/generic-supplier-balances", credits: "/generic-supplier-credits" }
+  if (isLivestockCompany()) return { balances: "/livestock-supplier-balances", credits: "/livestock-supplier-credits" }
   const water = creditModule() === "Water"
   return {
     balances: water ? "/water-supplier-balances" : "/supplier-balances",

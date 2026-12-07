@@ -39,7 +39,7 @@ import { cn, formatDateShort } from "@/lib/utils"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { emailTableAsPdf, exportTableToPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 
-export type SaleStatus = "Paid" | "Partial" | "Pending"
+export type SaleStatus = "Paid" | "Partial" | "Pending" | "Reversed"
 
 /** One sale as the shell shows it. */
 export interface ModuleSaleRow {
@@ -73,7 +73,8 @@ interface Props<T> {
   subtitle: string
   /** Tailwind classes for the module colour: rose for Restaurant, violet for Hotel. */
   accent: { iconBg: string; iconText: string; button: string; spinner: string }
-  addAction?: { label: string; href: string } | null
+  /** Add button: a link, or (like poultry's Add Sale) opens a dialog. */
+  addAction?: { label: string; href: string; onClick?: never } | { label: string; onClick: () => void; href?: never } | null
   headerExtra?: ReactNode
   items: T[]
   loading: boolean
@@ -102,6 +103,8 @@ const STATUS_CLS: Record<SaleStatus, string> = {
   Paid: "bg-emerald-100 text-emerald-700",
   Partial: "bg-amber-100 text-amber-700",
   Pending: "bg-slate-100 text-slate-700",
+  // Livestock (591) lists reversed sales, as poultry's Sales page does.
+  Reversed: "bg-rose-100 text-rose-700 line-through",
 }
 
 export function SaleStatusBadge({ status }: { status: SaleStatus }) {
@@ -263,11 +266,15 @@ export function ModuleSalesView<T>(p: Props<T>) {
         </div>
         <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
           {p.headerExtra}
-          {p.addAction && (
-            <Button asChild className={cn("h-11 w-full gap-2 sm:h-10 sm:w-auto", p.accent.button)}>
-              <Link href={p.addAction.href}><Plus className="h-4 w-4" /> {p.addAction.label}</Link>
+          {p.addAction && (p.addAction.onClick ? (
+            <Button className={cn("h-11 w-full gap-2 sm:h-10 sm:w-auto", p.accent.button)} onClick={p.addAction.onClick}>
+              <Plus className="h-4 w-4" /> {p.addAction.label}
             </Button>
-          )}
+          ) : (
+            <Button asChild className={cn("h-11 w-full gap-2 sm:h-10 sm:w-auto", p.accent.button)}>
+              <Link href={p.addAction.href!}><Plus className="h-4 w-4" /> {p.addAction.label}</Link>
+            </Button>
+          ))}
         </div>
       </div>
 

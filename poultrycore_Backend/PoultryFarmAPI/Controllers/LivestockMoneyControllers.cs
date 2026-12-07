@@ -160,9 +160,11 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         public LivestockOwnerMoneyController(ILivestockDb db) : base(db) { }
 
+        /// <summary>600: { from, to, direction } narrow the entries; totals are all-time and in range.</summary>
         [HttpGet]
-        public Task<IActionResult> List([FromQuery] string farmId)
-            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockowner_list", Text("p_farmid", farmId))));
+        public Task<IActionResult> List([FromQuery] string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string? direction)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockowner_list", Text("p_farmid", farmId),
+                Jsonb("p_filter", LsJson.Filter(new { from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd"), direction })))));
 
         /// <summary>Body: { farmId, date, direction: In|Out, amount, accountId, notes }.</summary>
         [HttpPost]
@@ -196,6 +198,25 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPost("{kind}/{id:int}/reversal")]
         public Task<IActionResult> Rev(string kind, int id, [FromBody] JsonElement body)
             => Reverse(body, "splivestockloan_reverse", id, Text("p_kind", kind));
+        // ---- 600: poultry's loans ----------------------------------------
+        [HttpGet("summary")]
+        public Task<IActionResult> Summary([FromQuery] string farmId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockloan_summary", Text("p_farmid", farmId))));
+
+        /// <summary>Body: { farmId, lender, lenderType, accountNumber, amount, amountReceived, accountId, date, nextPaymentDue,
+        /// interestRate, interestType, termMonths, frequency, notes, asDraft }. Returns the loan.</summary>
+        [HttpPost("full")]
+        public Task<IActionResult> Create([FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockloan_create", Text("p_farmid", FarmOf(body)), Jsonb("p_l", body.GetRawText()), Text("p_by", by))));
+
+        /// <summary>Draft -> received. Body: { farmId, date, accountId }.</summary>
+        [HttpPost("{id:int}/activate")]
+        public Task<IActionResult> Activate(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockloan_activate", Text("p_farmid", FarmOf(body)), Int("p_id", id), Jsonb("p_a", body.GetRawText()), Text("p_by", by))));
+
+        [HttpPost("{id:int}/cancel")]
+        public Task<IActionResult> Cancel(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => { await Db.ExecAsync("splivestockloan_cancel", Text("p_farmid", FarmOf(body)), Int("p_id", id), Text("p_reason", Str(body, "reason")), Text("p_by", by)); return NoContent(); });
     }
 
     [Authorize]
@@ -223,6 +244,39 @@ namespace PoultryFarmAPIWeb.Controllers
 
         [HttpPost("{id:int}/reversal")]
         public Task<IActionResult> Rev(int id, [FromBody] JsonElement body) => Reverse(body, "splivestockasset_reverse", id);
+
+        // ---- 598: poultry's register ---------------------------------------
+        [HttpGet("{id:int}")]
+        public Task<IActionResult> Get(int id, [FromQuery] string farmId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockasset_get", Text("p_farmid", farmId), Int("p_id", id))));
+
+        [HttpGet("categories")]
+        public Task<IActionResult> Categories([FromQuery] string farmId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockasset_categories", Text("p_farmid", farmId))));
+
+        /// <summary>Body: { farmId, name, category, description, location, serialNumber, acquiredDate, inServiceDate, cost,
+        /// salvageValue, usefulMonths, supplierId, amountPaid, accountId, notes }. Returns the asset.</summary>
+        [HttpPost("register")]
+        public Task<IActionResult> CreateFull([FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockasset_create", Text("p_farmid", FarmOf(body)), Jsonb("p_a", body.GetRawText()), Text("p_by", by))));
+
+        [HttpPut("{id:int}")]
+        public Task<IActionResult> Update(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockasset_update", Text("p_farmid", FarmOf(body)), Int("p_id", id), Jsonb("p_a", body.GetRawText()), Text("p_by", by))));
+
+        /// <summary>Body: { farmId, costDate, description, costCategory, amount, supplierId, amountPaid, accountId, method }.</summary>
+        [HttpPost("{id:int}/costs")]
+        public Task<IActionResult> AddCost(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockasset_addcost", Text("p_farmid", FarmOf(body)), Int("p_id", id), Jsonb("p_c", body.GetRawText()), Text("p_by", by))));
+
+        [HttpPost("costs/{costId:int}/reverse")]
+        public Task<IActionResult> ReverseCost(int costId, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockasset_reversecost", Text("p_farmid", FarmOf(body)), Int("p_costid", costId), Text("p_reason", Str(body, "reason")), Text("p_by", by))));
+
+        /// <summary>Body: { farmId, newAmount, effectiveDate, reason }.</summary>
+        [HttpPost("{id:int}/correct-cost")]
+        public Task<IActionResult> CorrectCost(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockasset_correctcost", Text("p_farmid", FarmOf(body)), Int("p_id", id), Jsonb("p_c", body.GetRawText()), Text("p_by", by))));
     }
 
     [Authorize]
@@ -242,6 +296,25 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> ProfitByGroup([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
             => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestock_profitbygroup", Text("p_farmid", farmId),
                 Date("p_from", from), Date("p_to", to))));
+
+        /// <summary>602: poultry's sectioned statement (gross / operating / net, and what is not profit).</summary>
+        [HttpGet("profit-loss-statement")]
+        public Task<IActionResult> Statement([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to, [FromQuery] int? groupId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestock_plstatement", Text("p_farmid", farmId),
+                Date("p_from", from), Date("p_to", to), Int("p_groupid", groupId))));
+
+        /// <summary>602: the entries behind one statement line.</summary>
+        [HttpGet("profit-loss-detail")]
+        public Task<IActionResult> StatementDetail([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to,
+                                                   [FromQuery] string lineKey, [FromQuery] int? groupId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestock_pldetail", Text("p_farmid", farmId),
+                Date("p_from", from), Date("p_to", to), Text("p_linekey", lineKey), Int("p_groupid", groupId))));
+
+        /// <summary>603: every money event, cash and profit side by side.</summary>
+        [HttpGet("financial-activity")]
+        public Task<IActionResult> FinancialActivity([FromQuery] string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestock_financialactivity", Text("p_farmid", farmId),
+                Jsonb("p_filter", LsJson.Filter(new { from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd") })))));
 
         [HttpGet("cash-flow")]
         public Task<IActionResult> CashFlow([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)

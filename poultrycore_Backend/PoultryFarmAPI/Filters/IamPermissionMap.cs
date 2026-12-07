@@ -314,6 +314,33 @@ namespace PoultryFarmAPIWeb.Filters
             ["livestock/customer-payments"] = "livestock.payments",
             ["livestock/customer-balances"] = "livestock.customer-balances",
             ["livestock/expenses"] = "livestock.expenses",
+            // 590: the shared balances contract (LivestockBalancesController).
+            ["livestock/balances"] = "livestock.customer-balances",
+            ["livestock/balances/audit"] = "livestock.customer-balances",
+            ["livestock/balances/customer-balances"] = "livestock.customer-balances",
+            ["livestock/balances/customer-payments"] = "livestock.payments",
+            ["livestock/balances/customers"] = "livestock.customer-balances",
+            ["livestock/balances/supplier-balances"] = "livestock.supplier-balances",
+            ["livestock/balances/supplier-payments"] = "livestock.supplier-payments",
+            ["livestock/balances/suppliers"] = "livestock.supplier-balances",
+            // 594: debts recorded by hand and supplier credit (LivestockCreditDebtController).
+            ["livestock/customer-debts"] = "livestock.customer-balances",
+            ["livestock/supplier-debts"] = "livestock.supplier-balances",
+            ["livestock/supplier-credits"] = "livestock.supplier-credits",
+            // 596
+            ["livestock/internal-use"] = "livestock.internal-use",
+            // 597
+            ["livestock/payrolls"] = "livestock.payroll",
+            ["livestock/pay-templates"] = "livestock.payroll",
+            ["livestock/employee-loans"] = "livestock.employee-loans",
+            ["livestock/employee-credit"] = "livestock.employee-credit",
+            // 599
+            ["livestock/deferred-costs"] = "livestock.deferred-costs",
+            // 601 / 602 / 603: the Money pages' report routes follow their pages.
+            ["livestock/reports/cash-flow-rows"] = "livestock.cash-flow",
+            ["livestock/reports/profit-loss-statement"] = "livestock.profit-loss",
+            ["livestock/reports/profit-loss-detail"] = "livestock.profit-loss",
+            ["livestock/reports/financial-activity"] = "livestock.financial-activity",
             // 463
             ["livestock/cash-transfers"] = "livestock.cash-transfers",
             ["livestock/cash-reconciliation"] = "livestock.cash-reconciliation",

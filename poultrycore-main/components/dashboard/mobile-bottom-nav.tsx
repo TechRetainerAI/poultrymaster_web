@@ -602,6 +602,12 @@ export function MobileBottomNav() {
         { title: "Operations",  groups: fromMegaMenu(lnav.operations) },
         { title: "Sales, Expenses & Money", groups: fromMegaMenu(lnav.salesMoney) },
         { title: "Trackers",    groups: fromMegaMenu(lnav.analytics) },
+        ...(permissions.featureAccess.canViewReports
+          ? [{ title: "Reports", groups: [
+              { title: "Overview", items: [{ href: "/livestock/reports", label: "All reports", icon: BarChart3 }] },
+              ...fromMegaMenu(lnav.reports),
+            ] }]
+          : []),
         { title: "Tools",       groups: fromMegaMenu(lnav.tools) },
         { title: "Setup",       groups: fromMegaMenu(lnav.setup) },
         { title: "System",      groups: fromMegaMenu(lnav.system) },

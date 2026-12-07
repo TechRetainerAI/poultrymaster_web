@@ -64,9 +64,19 @@ BEGIN
     RETURN v_id;
 END $$;
 
+-- 587: where projects are on, an addition (incl. a count surplus) needs a
+-- scope; these checks put added stock in General. Removals stay "all scopes".
 CREATE FUNCTION pg_temp.c574_move(p_farm text, p_input jsonb, p_preview boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql AS $$
-    SELECT spgenericstockmove_post(p_farm, p_input, '574-check', p_preview);
+    SELECT spgenericstockmove_post(p_farm,
+        CASE WHEN p_input ? 'scope' OR p_input ? 'splits' THEN p_input
+             WHEN p_input->>'operation' IN ('Add', 'Opening')
+               OR (p_input->>'operation' = 'Count'
+                   AND (p_input->>'countedQuantity')::numeric >
+                       (SELECT COALESCE(currentstock, 0) FROM genericproducts WHERE genericproductid = (p_input->>'productId')::int))
+             THEN p_input || '{"scope": {"kind": "General"}}'::jsonb
+             ELSE p_input END,
+        '574-check', p_preview);
 $$;
 
 CREATE FUNCTION pg_temp.c574_stock(p_prod integer) RETURNS numeric LANGUAGE sql AS $$
@@ -142,8 +152,9 @@ BEGIN
     IF (SELECT COUNT(*) FROM genericcostlayers WHERE genericproductid = lap) <> 3 THEN
         RAISE EXCEPTION 'FAIL 2e: reversal created a new layer';
     END IF;
-    SELECT amount INTO v FROM genericexpenses WHERE farmid = f AND sourcetype = 'GenericStockLossCost' AND sourceid = adjrem AND NOT isdeleted;
-    SELECT amount INTO v2 FROM genericexpenses WHERE farmid = f AND sourcetype = 'GenericStockLossCostReversal' AND sourceid = adjrem AND NOT isdeleted;
+    -- 587: one row per project / scope, so compare the totals
+    SELECT SUM(amount) INTO v FROM genericexpenses WHERE farmid = f AND sourcetype = 'GenericStockLossCost' AND sourceid = adjrem AND NOT isdeleted;
+    SELECT SUM(amount) INTO v2 FROM genericexpenses WHERE farmid = f AND sourcetype = 'GenericStockLossCostReversal' AND sourceid = adjrem AND NOT isdeleted;
     IF v IS DISTINCT FROM 33500 OR v2 IS DISTINCT FROM -33500 THEN
         RAISE EXCEPTION 'FAIL 2f: loss row % / offset row % (want 33,500 / -33,500)', v, v2;
     END IF;

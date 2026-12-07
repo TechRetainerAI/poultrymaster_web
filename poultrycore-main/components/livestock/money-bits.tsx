@@ -96,4 +96,10 @@ export const CASH_CATEGORY_LABEL: Record<string, string> = {
   AssetSale: "Assets sold",
   CashDifference: "Cash differences at counts",
   Transfer: "Moved between accounts",
+  // 590-601
+  CustomerRefund: "Refunds to customers",
+  CustomerAdvance: "Customer advances",
+  SupplierRefund: "Refunds from suppliers",
+  EmployeeCredit: "Employee credit",
+  OpeningBalance: "Opening balance",
 }

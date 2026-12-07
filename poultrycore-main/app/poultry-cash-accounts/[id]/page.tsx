@@ -377,7 +377,7 @@ export default function PoultryCashAccountDetailPage() {
         open={delOpen}
         onOpenChange={setDelOpen}
         title={`Remove ${account?.accountName ?? "this account"}?`}
-        description="The account is deactivated so its transaction history stays intact."
+        description="If this account has no transactions it is permanently deleted. If it has any history (transactions, transfers, expenses, etc.) it is deactivated instead so the records stay intact."
         confirmLabel="Remove account"
         errorTitle="Could not remove account"
         onConfirm={performDelete}

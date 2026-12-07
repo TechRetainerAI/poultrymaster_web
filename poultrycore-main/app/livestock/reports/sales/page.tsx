@@ -1,45 +1,41 @@
 "use client"
 
-// Sales report: what sold, at what average price, to whom, and day by day.
-
-import Link from "next/link"
-import { ShoppingBag } from "lucide-react"
-import { getSalesReport } from "@/lib/api/livestock"
-import { PeriodPicker } from "@/components/livestock/money-bits"
-import { ReportTable, REPORTS_BACK, usePeriodReport } from "@/components/livestock/report-bits"
-import { LivestockPage, LoadError, Loading, StatCard, fmtDate, fmtMoney, fmtNum } from "@/components/livestock/livestock-page"
+// Sales -- poultry's Egg Sales: what sold, at what average price, to whom, and
+// day by day (465).
+import { useFmt } from "@/lib/currency"
+import { getSalesReport, type SalesReport } from "@/lib/api/livestock"
+import { LivestockReport, useReportRange, useReportNow, type RSection } from "@/components/livestock/livestock-report"
 
 export default function LivestockSalesReportPage() {
-  const r = usePeriodReport(getSalesReport)
+  const fmt = useFmt()
+  const r = useReportRange((f, t) => getSalesReport(f, t))
+  const d = r.data
   return (
-    <LivestockPage title="Sales" description="What sold, at what price, and to whom." icon={ShoppingBag} back={REPORTS_BACK}>
-      <PeriodPicker from={r.from} to={r.to} onChange={r.setPeriod} />
-      {r.error ? <LoadError message={r.error} onRetry={r.load} /> : !r.data ? <Loading /> : (
-        <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard label="Sold" value={fmtMoney(r.data.total)} tone="amber" hint={`${r.data.sales} sale(s)`} />
-            <StatCard label="Received" value={fmtMoney(r.data.received)} />
-            <StatCard label="Still owed" value={fmtMoney(r.data.total - r.data.received)} tone={r.data.total > r.data.received ? "rose" : "stone"} />
-          </div>
-          <ReportTable title="What sold" rows={r.data.byWhat} rowKey={(w, i) => `${w.kind}-${w.what}-${i}`} cols={[
-            { label: "What", cell: (w) => w.what ?? "—" },
-            { label: "Kind", cell: (w) => (w.kind === "Animals" ? "Animals" : "Produce & stock") },
-            { label: "Quantity", right: true, cell: (w) => `${fmtNum(w.quantity)} ${w.unit}` },
-            { label: "Average price", right: true, cell: (w) => fmtMoney(w.averagePrice) },
-            { label: "Amount", right: true, cell: (w) => fmtMoney(w.amount) },
-          ]} />
-          <ReportTable title="By customer" rows={r.data.byCustomer} rowKey={(c, i) => c.customerId ?? `walkin-${i}`} cols={[
-            { label: "Customer", cell: (c) => c.customerId ? <Link className="text-amber-800 hover:underline" href={`/livestock-customer-balances?customerId=${c.customerId}`}>{c.name}</Link> : c.name },
-            { label: "Sales", right: true, cell: (c) => fmtNum(c.sales) },
-            { label: "Amount", right: true, cell: (c) => fmtMoney(c.amount) },
-            { label: "Owes now", right: true, cell: (c) => (c.owes > 0 ? <span className="text-rose-700">{fmtMoney(c.owes)}</span> : "—") },
-          ]} />
-          <ReportTable title="Day by day" rows={r.data.daily} rowKey={(d) => d.date} cols={[
-            { label: "Date", cell: (d) => fmtDate(d.date) },
-            { label: "Amount", right: true, cell: (d) => fmtMoney(d.amount) },
-          ]} />
-        </>
-      )}
-    </LivestockPage>
+    <LivestockReport title="Sales" description="Sales by date, customer and what was sold." range={r}
+      tiles={d ? [
+        { label: "Sold", value: fmt(d.total), accent: "green" },
+        { label: "Received", value: fmt(d.received), accent: "indigo" },
+        { label: "Still owed", value: fmt(d.total - d.received), accent: d.total > d.received ? "rose" : undefined },
+        { label: "Sales", value: String(d.sales) },
+      ] : []}
+      sections={[
+        { title: "What sold", rows: d?.byWhat ?? [], rowKey: (w, i) => `${w.kind}-${w.what}-${i}`, cols: [
+          { label: "What", value: (w) => w.what },
+          { label: "Kind", value: (w) => (w.kind === "Animals" ? "Animals" : "Produce & stock") },
+          { label: "Quantity", value: (w) => `${(Math.round(w.quantity * 100) / 100).toLocaleString()} ${w.unit}` },
+          { label: "Average price", value: (w) => w.averagePrice, kind: "money" },
+          { label: "Amount", value: (w) => w.amount, kind: "money", total: true },
+        ] } as RSection<SalesReport["byWhat"][number]>,
+        { title: "By customer", rows: d?.byCustomer ?? [], rowKey: (c, i) => c.customerId ?? `walkin-${i}`, cols: [
+          { label: "Customer", value: (c) => c.name },
+          { label: "Sales", value: (c) => c.sales, kind: "num", total: true },
+          { label: "Amount", value: (c) => c.amount, kind: "money", total: true },
+          { label: "Owes now", value: (c) => c.owes || null, kind: "money", total: true },
+        ] } as RSection<SalesReport["byCustomer"][number]>,
+        { title: "Day by day", rows: d?.daily ?? [], rowKey: (x) => x.date, cols: [
+          { label: "Date", value: (x) => x.date, kind: "date" },
+          { label: "Amount", value: (x) => x.amount, kind: "money", total: true },
+        ] } as RSection<SalesReport["daily"][number]>,
+      ]} />
   )
 }
