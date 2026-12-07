@@ -20,6 +20,7 @@ import {
   type GenericCustomer, type GenericClass, type GenericCustomerAttendance,
 } from "@/lib/api/generic"
 
+import { companyToday } from "@/lib/regional/business-time"
 const STATUSES = ["Present", "Absent", "Late", "HalfDay", "Excused"] as const
 const STATUS_COLORS: Record<string, string> = {
   Present: "bg-emerald-100 text-emerald-700",
@@ -40,7 +41,7 @@ export default function GenericStudentAttendancePage() {
   const [students, setStudents] = useState<GenericCustomer[]>([])
   const [classes, setClasses] = useState<GenericClass[]>([])
   const [records, setRecords] = useState<GenericCustomerAttendance[]>([])
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(companyToday())
   const [classFilter, setClassFilter] = useState<string>("all")
   const [marks, setMarks] = useState<Record<number, string>>({})
 

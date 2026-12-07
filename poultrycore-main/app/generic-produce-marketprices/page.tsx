@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Label } from "@/components/ui/label"
 import { type ProduceMarketPrice, getMarketPrices, createMarketPrice, deleteMarketPrice } from "@/lib/api/generic-produce"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 
 function Content() {
@@ -20,7 +21,7 @@ function Content() {
 
   const load = useCallback(async () => { setLoading(true); try { setData(await getMarketPrices()) } catch (e:any) { toast({ title:"Could not load", description:e?.message, variant:"destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
-  const openNew = () => { setForm({ producename:"", variety:"", marketname:"", priceperunit:"0", unit:"kg", pricedate:new Date().toISOString().slice(0,10), source:"" }); setDialogOpen(true) }
+  const openNew = () => { setForm({ producename:"", variety:"", marketname:"", priceperunit:"0", unit:"kg", pricedate:companyToday(), source:"" }); setDialogOpen(true) }
   const save = async () => { if (!form.producename.trim()) { toast({ title:"Produce name required", variant:"destructive" }); return }; setSaving(true); try { await createMarketPrice({ ...form, priceperunit:parseFloat(form.priceperunit)||0 }); toast({ title:"Price recorded" }); setDialogOpen(false); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } finally { setSaving(false) } }
   const handleDelete = async (p:ProduceMarketPrice) => { if (!confirm("Delete?")) return; try { await deleteMarketPrice(p.id); toast({ title:"Deleted" }); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } }
 

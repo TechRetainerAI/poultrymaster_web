@@ -30,11 +30,12 @@ import { getOwnerEntries, type GenericOwnerEntry } from "@/lib/api/generic-money
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { ReportPageHeader } from "@/components/reports/report-header"
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
 function monthStart() {
   const n = new Date()
-  return new Date(n.getFullYear(), n.getMonth(), 1).toISOString().slice(0, 10)
+  return companyMonthStart()
 }
-function today() { return new Date().toISOString().slice(0, 10) }
+function today() { return companyToday() }
 
 function inRange(iso: string | null | undefined, from: string, to: string) {
   if (!iso) return false

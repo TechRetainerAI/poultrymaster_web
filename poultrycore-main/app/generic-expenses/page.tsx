@@ -89,11 +89,13 @@ import {
 } from "@/lib/api/generic"
 import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, loadSingleProject, type SingleProjectValue } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
+import { companyToday } from "@/lib/regional/business-time"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyCurrency } from "@/lib/currency"
 type PayStatus = (typeof SELECTABLE_PAYMENT_STATUSES)[number]
 
 // Generic's methods. "Credit" is not offered: an expense with nothing paid is
@@ -127,7 +129,7 @@ type FormState = {
   notes: string
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 const emptyForm = (): FormState => ({
   expenseDate: today(), genericExpenseCategoryId: "", amount: "", paymentMethod: "Cash",
   genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
@@ -414,11 +416,11 @@ function GenericExpensesPageInner() {
 
   // ------------------------------------------------------------ export -----
   const handleExportCSV = () => {
-    const headers = ["ExpenseId", "ExpenseDate", "Category", "Description", "Supplier", "Amount", "Paid", "Balance", "PaymentMethod", "Approval"]
+    const headers = ["ExpenseId", "ExpenseDate", "Category", "Description", "Supplier", "Amount", "Paid", "Balance", "PaymentMethod", "Approval", "Currency"]
     const out = filteredExpenses.map((e) => [
       e.genericExpenseId, (e.expenseDate ?? "").slice(0, 10), e.categoryName ?? "",
       (e.description ?? "").replace(/\n|\r/g, " "), e.supplierName ?? e.paidTo ?? "",
-      e.amount, e.amountPaidN, e.balance, methodLabel(e.paymentMethod), e.status,
+      e.amount, e.amountPaidN, e.balance, methodLabel(e.paymentMethod), e.status, companyCurrency().code,
     ])
     const csv = [headers.join(","), ...out.map((r) => r.map((cell) => {
       const s = String(cell ?? "")
@@ -478,7 +480,7 @@ function GenericExpensesPageInner() {
 
   const repeatPrevious = (includeAmount: boolean) => {
     if (!previousExpense) return
-    const today = businessDate || new Date().toISOString().split("T")[0]
+    const today = businessDate || companyToday()
     const p = buildRepeatPrefill(genericExpensePolicy({ includeAmount }), previousExpense, {
       businessDate: today,
       valid: {

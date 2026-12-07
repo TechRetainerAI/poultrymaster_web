@@ -57,6 +57,8 @@ import {
   type CompanySnapshot, type MetricFormat,
 } from "@/lib/api/business-office"
 import { useFmtShort, orgCurrencySymbol } from "@/lib/currency"
+import { fetchGenericRegional } from "@/lib/regional/generic-regional"
+import { formatMoneyIn } from "@/lib/regional/money-format"
 import { getOrganizationProfile } from "@/lib/api/admin"
 import { SetupProjectsCheckbox } from "@/components/generic/projects/setup-projects-checkbox"
 
@@ -160,6 +162,7 @@ export default function BusinessOfficePage() {
   // still loading (or its fetch failed) and shows a dash, exactly as before.
   const [snapshots, setSnapshots] = useState<Record<string, CompanySnapshot>>({})
   const fmtMoneyShort = useFmtShort()
+  const [companyCurrency, setCompanyCurrency] = useState<Record<string, { code: string; symbol: string }>>({})
   // Money on the company cards is bare numbers by default. The old behaviour
   // leaked the per-company farm setting (a hardcoded "GHC") into a screen that
   // spans every company, which is wrong twice over — no company is open here,
@@ -240,17 +243,29 @@ export default function BusinessOfficePage() {
       getCompanySnapshot(c.farmId, c.type)
         .then((snap) => { if (!cancelled) setSnapshots((prev) => ({ ...prev, [c.farmId]: snap })) })
         .catch(() => {})
+      // Generic companies keep their own base currency (587): their tiles are
+      // labelled with it, never with the organisation's, so a Nigerian company's
+      // ₦ figures are not shown as GH₵. Amounts are never added across companies.
+      if (String(c.type).toLowerCase() === "generic") {
+        fetchGenericRegional(c.farmId)
+          .then((r) => { if (!cancelled) setCompanyCurrency((prev) => ({ ...prev, [c.farmId]: { code: r.currencyCode, symbol: r.currencySymbol } })) })
+          .catch(() => {})
+      }
     }
     return () => { cancelled = true }
   }, [companies])
 
-  function formatMetric(value: number | null, format: MetricFormat): string {
+  function formatMetric(value: number | null, format: MetricFormat, farmId?: string): string {
     // Null is "no number yet" — the dash the tiles have always shown. Zero is a
     // real measurement and prints as 0.
     if (value === null || !Number.isFinite(value)) return "—"
     // showSymbol: false always — the farm-settings symbol doesn't apply in the
     // Business Office. The org symbol is prefixed here instead, and only once
     // the user has asked for it.
+    const own = farmId ? companyCurrency[farmId] : undefined
+    if (format === "money" && own) {
+      return formatMoneyIn(value, { code: own.code, symbol: own.symbol, showSymbol: showCurrency }, { decimals: 0 })
+    }
     if (format === "money") {
       const n = fmtMoneyShort(value, { showSymbol: false })
       return showCurrency ? `${orgSymbol} ${n}` : n
@@ -464,7 +479,7 @@ export default function BusinessOfficePage() {
                           <div key={m.label} className="rounded-lg bg-slate-50 px-2.5 py-1.5">
                             <div className="text-[11px] text-slate-500 truncate">{m.label}</div>
                             <div className="text-sm font-semibold text-slate-700 tabular-nums truncate">
-                              {formatMetric(snapshotValue(snapshots[c.farmId], m.slot), m.format)}
+                              {formatMetric(snapshotValue(snapshots[c.farmId], m.slot), m.format, c.farmId)}
                             </div>
                           </div>
                         ))}

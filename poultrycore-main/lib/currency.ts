@@ -16,6 +16,8 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { farmApiUrl, getAuthHeaders, getUserContext } from "@/lib/api/config"
+import { formatMoneyIn } from "@/lib/regional/money-format"
+import { isGenericCompanyActive } from "@/lib/regional/scope"
 
 export interface FarmSettings {
   farmId: string
@@ -129,6 +131,12 @@ function currentSettings(): FarmSettings {
 export function fmtMoney(n: number | null | undefined, opts?: { showSymbol?: boolean }) {
   const v = n ?? 0
   const s = currentSettings()
+  // Generic companies (migration 587): decimals per currency (JPY 0, KWD 3),
+  // CLDR symbol placement, "−GH₵500.00". Every other company type keeps the
+  // original "GHC 1,234.50" shape below, unchanged.
+  if (isGenericCompanyActive()) {
+    return formatMoneyIn(v, { code: s.currencyCode, symbol: s.currencySymbol, showSymbol: s.showCurrencySymbol }, { showSymbol: opts?.showSymbol })
+  }
   const formatted = v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const wantSymbol = opts?.showSymbol ?? s.showCurrencySymbol
   return wantSymbol ? `${s.currencySymbol} ${formatted}` : formatted
@@ -140,9 +148,21 @@ export function fmtMoney(n: number | null | undefined, opts?: { showSymbol?: boo
 export function fmtMoneyShort(n: number | null | undefined, opts?: { showSymbol?: boolean }) {
   const v = n ?? 0
   const s = currentSettings()
+  if (isGenericCompanyActive()) {
+    return formatMoneyIn(v, { code: s.currencyCode, symbol: s.currencySymbol, showSymbol: s.showCurrencySymbol }, { showSymbol: opts?.showSymbol, decimals: 0 })
+  }
   const formatted = v.toLocaleString(undefined, { maximumFractionDigits: 0 })
   const wantSymbol = opts?.showSymbol ?? s.showCurrencySymbol
   return wantSymbol ? `${s.currencySymbol} ${formatted}` : formatted
+}
+
+/**
+ * The active company's currency code and symbol, for labels outside React
+ * hooks ("Amount (GHS)", "Exchange rate (GH₵ per 1)"). Not reactive.
+ */
+export function companyCurrency(): { code: string; symbol: string } {
+  const s = currentSettings()
+  return { code: s.currencyCode, symbol: s.currencySymbol }
 }
 
 // React hook — pages that want to react to setting changes should subscribe.

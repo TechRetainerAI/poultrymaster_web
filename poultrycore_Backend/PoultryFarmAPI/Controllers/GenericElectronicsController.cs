@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Electronics / phone shop (migration 553): devices (IMEI tracking), repairs,
 // warranties, trade-ins, installments, customer device history, dashboard & reports.
 // Used by Generic companies whose industry template is "ElectronicsShop".
@@ -275,7 +276,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         {
             var g = await Guard(farmId); if (g is not null) return g;
-            var z = (to ?? DateTime.Today).Date;
+            var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date;
             var a = (from ?? z.AddDays(-30)).Date;
             return Json(await _svc.GetReportAsync(farmId, a, z));
         }

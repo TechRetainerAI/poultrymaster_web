@@ -26,10 +26,12 @@ import { createCustomer, updateCustomer, deleteCustomer, getCustomers, getClasse
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 const CUSTOMER_TYPES = ["Individual", "Business", "Government", "Walk-in", "Retail Customer", "Wholesale Customer", "Other"]
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 export default function GenericCustomersPage() {

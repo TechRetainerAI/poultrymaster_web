@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Car dealership (migration 553): vehicles (VIN-tracked stock), the landed-cost
 // ledger, car sales (buyer KYC, trade-in, instalments, bank financing, commission,
 // consignment payout, delivery), cheques, the DVLA checklist, documents and the report.
@@ -225,7 +226,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         {
             var g = await Guard(farmId); if (g is not null) return g;
-            var z = (to ?? DateTime.Today).Date;
+            var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date;
             var a = (from ?? new DateTime(z.Year, z.Month, 1)).Date;
             return Json(await _svc.GetReportAsync(farmId, a, z, await IsAdminAsync()));
         }

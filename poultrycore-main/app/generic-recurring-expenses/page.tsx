@@ -45,6 +45,7 @@ import {
 } from "@/lib/api/generic-money-out"
 import { getExpenseCategories, getCashAccounts, getSuppliers } from "@/lib/api/generic"
 
+import { companyToday } from "@/lib/regional/business-time"
 const STATUS_STYLES: Record<string, string> = {
   Active: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
   Paused: "bg-amber-100 text-amber-800 hover:bg-amber-100",
@@ -52,7 +53,7 @@ const STATUS_STYLES: Record<string, string> = {
   Expired: "bg-slate-200 text-slate-700 hover:bg-slate-200",
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 export default function GenericRecurringExpensesPage() {
   const router = useRouter()

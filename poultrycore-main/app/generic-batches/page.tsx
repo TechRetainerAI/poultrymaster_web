@@ -30,9 +30,10 @@ import {
 } from "@/lib/api/generic-pharmacy"
 import { batchKey, describeQty, expiryState, sellUnits, shelfBatches, type SellUnit } from "@/lib/generic/pharmacy"
 
+import { companyToday } from "@/lib/regional/business-time"
 type View = "live" | "expired" | "soon" | "ok" | "used" | "all"
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 export default function GenericBatchesPage() {
   const { toast } = useToast()

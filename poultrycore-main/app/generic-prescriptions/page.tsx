@@ -16,13 +16,13 @@ import { useToast } from "@/hooks/use-toast"
 import { PharmacyShell } from "@/components/generic/pharmacy/pharmacy-shell"
 import { getPrescriptions, type Prescription } from "@/lib/api/generic-pharmacy"
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 const fmtQty = (n: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(n)
 
 export default function GenericPrescriptionsPage() {
   const { toast } = useToast()
-  const [from, setFrom] = useState(() => iso(new Date(Date.now() - 30 * 86_400_000)))
-  const [to, setTo] = useState(() => iso(new Date()))
+  const [from, setFrom] = useState(() => companyDaysFromToday(-30))
+  const [to, setTo] = useState(() => companyToday())
   const [rows, setRows] = useState<Prescription[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")

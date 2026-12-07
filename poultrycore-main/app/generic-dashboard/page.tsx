@@ -41,8 +41,11 @@ import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 function fmtMoney(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 export default function GenericDashboardPage() {
@@ -378,7 +381,7 @@ export default function GenericDashboardPage() {
                       accent={groceryDash.expiringIn7Days > 0 ? "orange" : "emerald"}
                       hint={`${groceryDash.expiringIn14Days} in 14 days`} />
                     <MetricCard title="Active promos" value={String(groceryDash.activePromos)} icon={Tag} accent="amber"
-                      hint={groceryDash.lastStockTake ? `Last stock take: ${new Date(groceryDash.lastStockTake).toLocaleDateString()}` : "No stock take yet"} />
+                      hint={groceryDash.lastStockTake ? `Last stock take: ${fmtBusinessDate(groceryDash.lastStockTake)}` : "No stock take yet"} />
                     <MetricCard title="Monthly shrinkage" value={String(groceryDash.monthlyShrinkageCount)} icon={AlertTriangle}
                       accent={groceryDash.monthlyShrinkageCount > 0 ? "rose" : "emerald"}
                       hint={showMoney ? `Cost: ${fmtMoney(groceryDash.monthlyShrinkage)}` : undefined} />

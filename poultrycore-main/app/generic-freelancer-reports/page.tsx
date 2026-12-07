@@ -7,11 +7,12 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { type FreelancerReport, getFreelancerReport } from "@/lib/api/generic-freelancer"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 function Content() {
   const { toast } = useToast(); const fmt = useFmt()
-  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate()-30); return d.toISOString().slice(0,10) })
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0,10))
+  const [from, setFrom] = useState(() => companyDaysFromToday(-30))
+  const [to, setTo] = useState(() => companyToday())
   const [report, setReport] = useState<FreelancerReport|null>(null); const [loading, setLoading] = useState(false)
   const load = useCallback(async () => { setLoading(true); try { setReport(await getFreelancerReport(from, to)) } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } finally { setLoading(false) } }, [from, to, toast])
   useEffect(() => { load() }, [load])

@@ -37,6 +37,7 @@ import {
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+import { companyToday } from "@/lib/regional/business-time"
 const LOSS_TYPES = [
   { value: "Damage", label: "Damage" },
   { value: "Spoilage", label: "Spoilage / Expired" },
@@ -69,7 +70,7 @@ export default function GenericLossRecordsPage() {
     lossType: "Damage",
     quantity: "0",
     reason: "",
-    lossDate: new Date().toISOString().slice(0, 10),
+    lossDate: companyToday(),
     notes: "",
   })
 
@@ -134,7 +135,7 @@ export default function GenericLossRecordsPage() {
       }
       toast({ title: "Loss recorded" })
       setOpen(false)
-      setForm({ genericProductId: "", lossType: "Damage", quantity: "0", reason: "", lossDate: new Date().toISOString().slice(0, 10), notes: "" })
+      setForm({ genericProductId: "", lossType: "Damage", quantity: "0", reason: "", lossDate: companyToday(), notes: "" })
       await load()
     } catch (e: any) {
       toast({ title: "Save failed", description: e?.message, variant: "destructive" })

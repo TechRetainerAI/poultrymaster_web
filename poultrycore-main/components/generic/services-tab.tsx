@@ -26,6 +26,8 @@ import {
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { ListFilters } from "@/components/ui/list-filters"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 // =============================================================================
 // Constants
 // =============================================================================
@@ -53,7 +55,7 @@ const EMPTY_FORM = {
 // =============================================================================
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 // =============================================================================

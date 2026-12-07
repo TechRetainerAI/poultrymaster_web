@@ -37,6 +37,7 @@ import {
 } from "@/lib/api/generic-stock-movements"
 import { ImpactPanel, fmtQty } from "./impact-panel"
 
+import { companyToday } from "@/lib/regional/business-time"
 const OPS: { value: ManualOperation; label: string; blurb: string }[] = [
   { value: "Add", label: "Add inventory", blurb: "Stock goes up" },
   { value: "Remove", label: "Remove inventory", blurb: "Stock goes down, not a sale" },
@@ -46,7 +47,7 @@ const OPS: { value: ManualOperation; label: string; blurb: string }[] = [
 
 type CostChoice = "Actual" | "Estimated" | "ProductDefault" | "Unknown" | "Zero"
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
 
 export function ManualMovementDialog({ open, onOpenChange, products, onPosted }: {

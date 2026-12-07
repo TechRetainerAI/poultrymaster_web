@@ -353,6 +353,7 @@ builder.Services.AddHostedService<PlatformBillingWorker>();
 builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFinancialSettingsService(connectionString));
 // Company time (298). Cross-vertical on purpose: one company, one business day.
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
+builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that
 // apply to the company's type. A new check is one class + one line here.

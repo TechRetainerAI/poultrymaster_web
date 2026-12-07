@@ -67,12 +67,15 @@ import {
   clothingDetailsFrom, clothingFormFrom, clothingFormWords, newClothingForm, type ClothingForm,
 } from "@/components/generic/clothing/product-fields"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 // =============================================================================
 // Helpers
 // =============================================================================
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 function purposeLabels(p: GenericProduct): string {
@@ -1390,7 +1393,7 @@ export default function GenericProductsPage() {
                               <tbody>
                                 {detailMovements.map((m) => (
                                   <tr key={m.genericStockMovementId} className="border-t">
-                                    <td className="p-2 whitespace-nowrap">{new Date(m.movementDate).toLocaleDateString()}</td>
+                                    <td className="p-2 whitespace-nowrap">{fmtBusinessDate(m.movementDate)}</td>
                                     <td className="p-2">
                                       <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                                         m.quantity > 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
@@ -1431,7 +1434,7 @@ export default function GenericProductsPage() {
                                 <tbody>
                                   {detailSales.map((s) => (
                                     <tr key={s.genericSaleId} className="border-t">
-                                      <td className="p-2 whitespace-nowrap">{new Date(s.saleDate).toLocaleDateString()}</td>
+                                      <td className="p-2 whitespace-nowrap">{fmtBusinessDate(s.saleDate)}</td>
                                       <td className="p-2 font-mono">{s.receiptNumber ?? "—"}</td>
                                       <td className="p-2">{s.customerName ?? "Walk-in"}</td>
                                       <td className="p-2 text-right">{fmt(s.totalAmount)}</td>
@@ -1468,7 +1471,7 @@ export default function GenericProductsPage() {
                                 <tbody>
                                   {detailProduction.map((r) => (
                                     <tr key={r.genericProductionRecordId} className="border-t">
-                                      <td className="p-2 whitespace-nowrap">{new Date(r.productionDate).toLocaleDateString()}</td>
+                                      <td className="p-2 whitespace-nowrap">{fmtBusinessDate(r.productionDate)}</td>
                                       <td className="p-2 font-mono">{r.batchNumber ?? "—"}</td>
                                       <td className="p-2 text-right">{r.quantityProduced.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td>
                                       <td className="p-2 text-right">{fmt(r.totalCost)}</td>

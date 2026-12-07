@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { type ProduceHarvest, getHarvests, createHarvest, updateHarvest, deleteHarvest } from "@/lib/api/generic-produce"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 const GRADES = ["A","B","C"]
 
@@ -24,7 +25,7 @@ function Content() {
 
   const load = useCallback(async () => { setLoading(true); try { setData(await getHarvests()) } catch (e:any) { toast({ title:"Could not load", description:e?.message, variant:"destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
-  const openNew = () => { setEditing(null); setForm({ producename:"", variety:"", harvestdate:new Date().toISOString().slice(0,10), quantity:"0", unit:"kg", qualitygrade:"A", farmername:"", farmlocation:"", costperunit:"0", totalcost:"0" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ producename:"", variety:"", harvestdate:companyToday(), quantity:"0", unit:"kg", qualitygrade:"A", farmername:"", farmlocation:"", costperunit:"0", totalcost:"0" }); setDialogOpen(true) }
   const openEdit = (h:ProduceHarvest) => { setEditing(h); setForm({ producename:h.producename??"", variety:h.variety??"", harvestdate:h.harvestdate?.slice(0,10)??"", quantity:String(h.quantity), unit:h.unit, qualitygrade:h.qualitygrade, farmername:h.farmername??"", farmlocation:h.farmlocation??"", costperunit:String(h.costperunit), totalcost:String(h.totalcost) }); setDialogOpen(true) }
   const save = async () => { if (!form.producename.trim()) { toast({ title:"Produce name required", variant:"destructive" }); return }; setSaving(true); try { const d = { ...form, quantity:parseFloat(form.quantity)||0, costperunit:parseFloat(form.costperunit)||0, totalcost:parseFloat(form.totalcost)||0 }; if (editing) { await updateHarvest(editing.id, d); toast({ title:"Updated" }) } else { await createHarvest(d); toast({ title:"Logged" }) }; setDialogOpen(false); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } finally { setSaving(false) } }
   const handleDelete = async (h:ProduceHarvest) => { if (!confirm("Delete?")) return; try { await deleteHarvest(h.id); toast({ title:"Deleted" }); load() } catch (e:any) { toast({ title:"Error", description:e?.message, variant:"destructive" }) } }

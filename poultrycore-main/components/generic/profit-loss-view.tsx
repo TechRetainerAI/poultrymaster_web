@@ -64,6 +64,7 @@ import {
   OWNER_SECTION_RULE, BORROWING_SECTION_RULE, CAPITAL_SECTION_RULE,
 } from "@/lib/poultry/financial-classification"
 
+import { companyCurrency } from "@/lib/currency"
 type Section = Entry["section"]
 
 /** One statement line: every entry of one section + line, summed. */
@@ -179,7 +180,7 @@ export function GenericProfitLossView({ report = false }: { report?: boolean }) 
   const [error, setError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
 
-  const currencyLabel = `${settings?.currencyCode ?? "GHS"} (${settings?.currencySymbol ?? "GHC"})`
+  const currencyLabel = `${settings?.currencyCode ?? "GHS"} (${settings?.currencySymbol ?? "GH₵"})`
   const [generatedAt, setGeneratedAt] = useState("")
   useEffect(() => { setGeneratedAt(new Date().toLocaleString()) }, [])
 
@@ -321,7 +322,7 @@ export function GenericProfitLossView({ report = false }: { report?: boolean }) 
 
   const onCsv = () => {
     const o = exportOpts(); if (!o) return
-    downloadCsv(o.filename, ["Kind", "Line", "Amount"], o.rows)
+    downloadCsv(o.filename, ["Kind", "Line", "Amount", "Currency"], o.rows.map((r) => [...r, companyCurrency().code]))
   }
 
   const onPdf = async () => {

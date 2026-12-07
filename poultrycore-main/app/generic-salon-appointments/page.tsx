@@ -14,6 +14,7 @@ import { type SalonAppointment, type SalonTreatment, type SalonStylist, getSalon
 import { getCustomers, type GenericCustomer } from "@/lib/api/generic"
 import { CustomerPicker } from "@/components/generic/customer-picker"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 const STATUSES = ["Booked", "Confirmed", "InProgress", "Completed", "Cancelled", "NoShow"]
 const statusColor: Record<string, string> = { Booked: "bg-blue-100 text-blue-800", Confirmed: "bg-sky-100 text-sky-800", InProgress: "bg-amber-100 text-amber-800", Completed: "bg-green-100 text-green-800", Cancelled: "bg-slate-100 text-slate-600", NoShow: "bg-red-100 text-red-800" }
@@ -26,7 +27,7 @@ function Content() {
 
   const load = useCallback(async () => { setLoading(true); try { const [a, t, s, c] = await Promise.all([getSalonAppointments(), getTreatments(), getStylists(), getCustomers()]); setData(a); setTreatments(t); setStylists(s); setCustomers(c) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
-  const openNew = () => { setEditing(null); setForm({ genericcustomerid: "", clientname: "", clientphone: "", treatmentid: "", stylistname: "", appointmentdate: new Date().toISOString().slice(0,10), appointmenttime: "", status: "Booked", specialrequests: "", notes: "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ genericcustomerid: "", clientname: "", clientphone: "", treatmentid: "", stylistname: "", appointmentdate: companyToday(), appointmenttime: "", status: "Booked", specialrequests: "", notes: "" }); setDialogOpen(true) }
   const openEdit = (a: SalonAppointment) => { setEditing(a); setForm({ genericcustomerid: a.genericcustomerid?String(a.genericcustomerid):"", clientname: a.clientname??a.customerNameLinked??"", clientphone: a.clientphone??a.customerPhoneLinked??"", treatmentid: a.treatmentid?String(a.treatmentid):"", stylistname: a.stylistname??"", appointmentdate: a.appointmentdate?.slice(0,10)??"", appointmenttime: a.appointmenttime??"", status: a.status, specialrequests: a.specialrequests??"", notes: a.notes??"" }); setDialogOpen(true) }
   const save = async () => { setSaving(true); try { const d = { ...form, genericcustomerid: form.genericcustomerid&&form.genericcustomerid!=="__none__"?parseInt(form.genericcustomerid):null, treatmentid: form.treatmentid?parseInt(form.treatmentid):null }; if (editing) { await updateSalonAppointment(editing.id, d); toast({ title: "Updated" }) } else { await createSalonAppointment(d); toast({ title: "Created" }) }; setDialogOpen(false); load() } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setSaving(false) } }
   const handleDelete = async (a: SalonAppointment) => { if (!confirm("Delete?")) return; try { await deleteSalonAppointment(a.id); toast({ title: "Deleted" }); load() } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } }

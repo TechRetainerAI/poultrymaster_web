@@ -472,6 +472,8 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/module-settings"] = "~generic.setup",
             ["generic-company/business-settings"] = "~generic.setup",
             ["generic-company/business-template"] = "~generic.setup",
+            // 587: money & time settings. Every page formats with them, so reads are member-level.
+            ["generic-company/regional-settings"] = "~generic.setup",
             // Pharmacy (515/538-540) and Clothing (528): keys follow where the pages sit in
             // lib/iam/page-catalog.ts. Medicines, clothing items/styles and the shop settings are
             // "~": the till / counter (generic.pos) reads them, so reads are member-level while

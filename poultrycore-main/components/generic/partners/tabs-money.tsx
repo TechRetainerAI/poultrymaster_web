@@ -34,6 +34,7 @@ import { KIND_LABELS } from "@/lib/generic/partner-math"
 import { PartnerLoanDialog, ReasonDialog, RepayLoanDialog } from "./dialogs"
 import { ImpactDialog, Kpi, PartnerSelect, StatusBadge, todayIso, useCashAccounts, usePartnerAccess, usePartnershipsEnabled, useRequestKey, yearStartIso } from "./shared"
 
+import { companyToday } from "@/lib/regional/business-time"
 const errText = (e: any) => e?.message ?? String(e)
 type ReasonState = Parameters<typeof ReasonDialog>[0]["state"]
 
@@ -250,7 +251,8 @@ function AllocationWizard({ open, onOpenChange, onSaved, pageScope }: { open: bo
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const setPreset = (p: string) => {
     setPeriod(p)
-    const d = new Date(), y = d.getFullYear(), m = d.getMonth()
+    // The company's calendar (its time zone), not the browser's.
+    const t = companyToday(), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)) - 1
     const iso = (x: Date) => x.toISOString().slice(0, 10)
     if (p === "month") { setFrom(iso(new Date(Date.UTC(y, m - 1, 1)))); setTo(iso(new Date(Date.UTC(y, m, 0)))) }
     if (p === "quarter") { const q = Math.floor(m / 3) - 1; const qs = q < 0 ? new Date(Date.UTC(y - 1, 9, 1)) : new Date(Date.UTC(y, q * 3, 1)); setFrom(iso(qs)); setTo(iso(new Date(Date.UTC(qs.getUTCFullYear(), qs.getUTCMonth() + 3, 0)))) }

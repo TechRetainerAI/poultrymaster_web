@@ -38,6 +38,7 @@ import {
 } from "@/lib/api/generic"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
+import { companyToday } from "@/lib/regional/business-time"
 const UNITS = ["Piece", "Unit", "Kg", "Bag", "Box", "Crate", "Tray", "Dozen", "Bundle", "Litre"]
 const TRANSPORT_MODES = ["Car", "Motorcycle", "Bicycle", "Truck", "Van", "Tricycle", "On Foot", "Other"]
 const STATUS_COLORS: Record<string, string> = {
@@ -51,7 +52,7 @@ const emptyForm = () => ({
   genericProductId: 0, quantityLoaded: 0, unit: "Piece", unitPrice: 0,
   driverName: "", vehicleName: "", route: "",
   customerName: "", startPoint: "", destination: "", transportMode: "Car",
-  deliveryDate: new Date().toISOString().split("T")[0], notes: "",
+  deliveryDate: companyToday(), notes: "",
 })
 
 export default function GenericDeliveriesPage() {

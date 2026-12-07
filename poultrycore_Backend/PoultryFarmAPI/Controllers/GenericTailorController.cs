@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 using System.Text.Json; using Microsoft.AspNetCore.Mvc; using PoultryFarmAPIWeb.Business; using PoultryFarmAPIWeb.Filters;
 namespace PoultryFarmAPIWeb.Controllers
 {
@@ -19,6 +20,6 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPut("measurements/{id:int}")] public async Task<ActionResult> UpdateMeasurement(string farmId,int id,[FromBody] JsonElement b) { var g=await Guard(farmId); if(g is not null) return g; await _svc.SaveMeasurementAsync(farmId,id,b,Caller()); return NoContent(); }
         [HttpDelete("measurements/{id:int}")] public async Task<ActionResult> DeleteMeasurement(string farmId,int id) { var g=await Guard(farmId); if(g is not null) return g; await _svc.DeleteMeasurementAsync(farmId,id); return NoContent(); }
         [HttpGet("dashboard")] public async Task<ActionResult> Dashboard(string farmId) => await Guard(farmId) ?? Json(await _svc.GetDashboardAsync(farmId));
-        [HttpGet("report")] public async Task<ActionResult> Report(string farmId,[FromQuery] DateTime? from,[FromQuery] DateTime? to) { var g=await Guard(farmId); if(g is not null) return g; var z=(to??DateTime.Today).Date; return Json(await _svc.GetReportAsync(farmId,(from??z.AddDays(-30)).Date,z)); }
+        [HttpGet("report")] public async Task<ActionResult> Report(string farmId,[FromQuery] DateTime? from,[FromQuery] DateTime? to) { var g=await Guard(farmId); if(g is not null) return g; var z=(to??(await this.CompanyTodayAsync(farmId))).Date; return Json(await _svc.GetReportAsync(farmId,(from??z.AddDays(-30)).Date,z)); }
     }
 }

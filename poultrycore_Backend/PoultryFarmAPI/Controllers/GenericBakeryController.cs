@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Generic Bakery (migration 556): recipes, production, custom orders, waste, dashboard & reports.
 
 using System.Text.Json;
@@ -48,6 +49,6 @@ namespace PoultryFarmAPIWeb.Controllers
         // Dashboard & reports
         [HttpGet("dashboard")] public async Task<ActionResult> GetDashboard(string farmId) => await Guard(farmId) ?? Json(await _svc.GetDashboardAsync(farmId));
         [HttpGet("report")] public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
-        { var g = await Guard(farmId); if (g is not null) return g; var z = (to ?? DateTime.Today).Date; var a = (from ?? z.AddDays(-30)).Date; return Json(await _svc.GetReportAsync(farmId, a, z)); }
+        { var g = await Guard(farmId); if (g is not null) return g; var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date; var a = (from ?? z.AddDays(-30)).Date; return Json(await _svc.GetReportAsync(farmId, a, z)); }
     }
 }

@@ -15,8 +15,11 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getInventoryBalance, type GenericInventoryBalanceRow } from "@/lib/api/generic"
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 function fmtQty(n: number) { return n.toLocaleString(undefined, { maximumFractionDigits: 3 }) }
 
@@ -30,8 +33,8 @@ export default function InventoryBalancePage() {
   const [search, setSearch] = useState("")
 
   const now = new Date()
-  const [fromDate, setFromDate] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10))
-  const [toDate, setToDate] = useState(() => now.toISOString().slice(0, 10))
+  const [fromDate, setFromDate] = useState(() => companyMonthStart())
+  const [toDate, setToDate] = useState(() => companyToday(now))
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }

@@ -23,6 +23,8 @@ import {
 } from "@/lib/api/generic-clothing"
 import { DEMOGRAPHICS, DEPARTMENTS, GRADES, labelOf } from "@/lib/generic/clothing"
 
+import { companyDaysFromToday, companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
+import { companyCurrency } from "@/lib/currency"
 type Tab = "sales" | "running" | "slow" | "bales"
 type GroupBy = "department" | "subtype" | "size" | "colour" | "grade" | "demographic" | "style"
 
@@ -32,7 +34,6 @@ const GROUPS: { value: GroupBy; label: string }[] = [
   { value: "demographic", label: "Who it is for" }, { value: "style", label: "Style" },
 ]
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
 const daysSince = (s?: string | null) => (s ? Math.floor((Date.now() - new Date(s).getTime()) / 86400000) : null)
 
 function groupLabel(r: ClothingReportRow, by: GroupBy): string {
@@ -49,6 +50,9 @@ function groupLabel(r: ClothingReportRow, by: GroupBy): string {
 
 function downloadCsv(name: string, head: string[], rows: (string | number)[][]) {
   const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+  // Amounts stay plain numbers; the Currency column says what they are in (587).
+  const code = companyCurrency().code
+  head = [...head, "Currency"]; rows = rows.map((r) => [...r, code])
   const blob = new Blob([[head, ...rows].map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv" })
   const a = document.createElement("a")
   a.href = URL.createObjectURL(blob); a.download = name; a.click()
@@ -60,8 +64,8 @@ export default function ClothingReportsPage() {
   const fmt = useFmt()
   const [tab, setTab] = useState<Tab>("sales")
   const [by, setBy] = useState<GroupBy>("size")
-  const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400000)))
-  const [to, setTo] = useState(iso(new Date()))
+  const [from, setFrom] = useState(companyDaysFromToday(-29))
+  const [to, setTo] = useState(companyToday())
   const [loading, setLoading] = useState(true)
   const [rows, setRows] = useState<ClothingReportRow[]>([])
   const [bales, setBales] = useState<Bale[]>([])
@@ -211,7 +215,7 @@ export default function ClothingReportsPage() {
                   const outlook = b.recovered + b.leftValue - b.baleCost
                   return (
                     <tr key={b.genericClothingBaleId} className="border-t">
-                      <td className="py-1">{b.baleCode}<div className="text-[11px] text-slate-500">{b.baleProductName} · {new Date(b.openedDate).toLocaleDateString()}</div></td>
+                      <td className="py-1">{b.baleCode}<div className="text-[11px] text-slate-500">{b.baleProductName} · {fmtBusinessDate(b.openedDate)}</div></td>
                       <td>{labelOf(GRADES, b.grade)}</td><td className="text-right">{fmt(b.baleCost)}</td>
                       <td className="text-right">{b.piecesGood} / {b.piecesReject}</td><td className="text-right">{b.piecesGone} / {b.piecesLeft}</td>
                       <td className={`text-right ${b.recovered >= b.baleCost ? "text-emerald-700 font-semibold" : ""}`}>{fmt(b.recovered)}</td>

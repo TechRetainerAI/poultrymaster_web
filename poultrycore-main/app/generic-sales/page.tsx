@@ -33,11 +33,13 @@ import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 // "Reversed" (484) = reversed sales; "Cancelled" = cancelled drafts, not reversals.
 const STATUS_FILTERS = ["All", "Draft", "Approved", "Reversed", "Refunded", "Cancelled"] as const
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 function displayCustomer(s: GenericSale): string {

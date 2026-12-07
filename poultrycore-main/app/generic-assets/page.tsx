@@ -77,9 +77,10 @@ import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, loadSingleP
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 
+import { companyToday } from "@/lib/regional/business-time"
 const STATUSES = ["Draft", "Active", "FullyDepreciated", "Disposed", "Reversed"] as const
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 /** The wording the shared panel prints, all of it from this module's own lib. */
 const DETAIL_NOTES: AssetDetailsNotes = {

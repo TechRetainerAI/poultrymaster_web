@@ -52,6 +52,7 @@ import {
   type BillingFrequency,
 } from "@/lib/generic/billing-schedule"
 
+import { addDaysIso, companyToday } from "@/lib/regional/business-time"
 const STATUS_STYLES: Record<string, string> = {
   Active: "border-emerald-300 bg-emerald-50 text-emerald-700",
   Paused: "border-amber-300 bg-amber-50 text-amber-700",
@@ -62,7 +63,7 @@ const STATUS_STYLES: Record<string, string> = {
   Draft: "border-slate-300 bg-slate-50 text-slate-600",
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => companyToday()
 
 export default function GenericSubscriptionsPage() {
   const router = useRouter()
@@ -438,7 +439,7 @@ export default function GenericSubscriptionsPage() {
                           <div className="flex items-center gap-2 rounded-md border bg-blue-50 px-3 py-2 text-sm">
                             <Clock className="h-4 w-4 text-blue-600" />
                             <span className="font-medium">
-                              {new Date(new Date(form.startDate).getTime() + Number(trialDays) * 86400000).toISOString().slice(0, 10)}
+                              {addDaysIso(form.startDate, Number(trialDays))}
                             </span>
                             <span className="text-slate-500">({trialDays} days free)</span>
                           </div>
@@ -513,7 +514,7 @@ export default function GenericSubscriptionsPage() {
                         <div className="flex justify-between gap-3 px-3 py-1.5">
                           <span>First billing</span>
                           <span className="font-medium">{Number(trialDays) > 0 && form.startDate
-                            ? new Date(new Date(form.startDate).getTime() + Number(trialDays) * 86400000).toISOString().slice(0, 10)
+                            ? addDaysIso(form.startDate, Number(trialDays))
                             : form.startDate}</span>
                         </div>
                         {previewNext && (

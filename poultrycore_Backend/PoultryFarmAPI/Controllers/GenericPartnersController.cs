@@ -1,3 +1,4 @@
+using PoultryFarmAPIWeb.Helpers;
 // Partnership & Capital for Generic companies (migrations 545-549).
 //
 // Every figure comes from the database (fngenericpartner_entries and friends);
@@ -1097,8 +1098,9 @@ namespace PoultryFarmAPIWeb.Controllers
             {
                 var (scope, pid) = await ScopeAsync(farmId, project);
                 var f = Text("p_farmid", farmId);
-                var start = from ?? new DateTime(DateTime.UtcNow.Year, 1, 1);
-                var end = to ?? DateTime.UtcNow.Date;
+                var companyToday = await this.CompanyTodayAsync(farmId);
+                var start = from ?? new DateTime(companyToday.Year, 1, 1);
+                var end = to ?? companyToday;
                 string json = name switch
                 {
                     "positions" => await _db.JsonAsync("spgenericpartner_list", f, Text("p_scope", scope), Int("p_projectid", pid), Date("p_asof", to)),

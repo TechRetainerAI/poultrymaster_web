@@ -32,16 +32,19 @@ import { createStaff, deleteStaff, getStaff, upsertAttendance, type GenericStaff
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 
+import { companyToday } from "@/lib/regional/business-time"
+// The company's own currency and decimals (Generic regional settings, 587).
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 const ROLES: GenericStaffRole[] = [
   "Owner", "Manager", "Accountant", "Cashier", "Salesperson",
   "InventoryOfficer", "Cleaner", "Security", "Driver", "ServiceProvider", "Other",
 ]
 const SALARY_TYPES: GenericStaffSalaryType[] = ["Daily", "Weekly", "Monthly", "Commission", "Mixed"]
 const ATT_STATUS: GenericAttendanceStatus[] = ["Present", "Absent", "Late", "HalfDay", "OffDay"]
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => companyToday()
 
 function fmt(n: number) {
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: "GHS", maximumFractionDigits: 2 }).format(n)
+  return formatCompanyMoney(n)
 }
 
 export default function GenericStaffPage() {

@@ -26,6 +26,7 @@ import {
   addRepairPart, deleteRepairPart,
 } from "@/lib/api/generic-electronics"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function RepairsPage() {
   return <Suspense fallback={null}><Repairs /></Suspense>
 }
@@ -127,8 +128,8 @@ function Repairs() {
         totalcharge: parseFloat(form.totalcharge) || 0,
         amountpaid: parseFloat(form.amountpaid) || 0,
         estimateddate: form.estimateddate || null,
-        completeddate: (form.status === "Ready" || form.status === "Collected") ? new Date().toISOString().slice(0, 10) : null,
-        collecteddate: form.status === "Collected" ? new Date().toISOString().slice(0, 10) : null,
+        completeddate: (form.status === "Ready" || form.status === "Collected") ? companyToday() : null,
+        collecteddate: form.status === "Collected" ? companyToday() : null,
       }
       if (editing) {
         await updateRepair(editing.genericelectronicsrepairid, data)

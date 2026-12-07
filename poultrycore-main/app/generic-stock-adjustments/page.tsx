@@ -33,6 +33,7 @@ import {
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
+import { companyToday } from "@/lib/regional/business-time"
 const STATUS_FILTERS = ["All", "Draft", "Submitted", "Approved", "Rejected"] as const
 
 function badgeClass(s: string) {
@@ -68,7 +69,7 @@ function GenericStockAdjustmentsPageInner() {
     adjustmentType: "Increase" as "Increase" | "Decrease",
     quantity: "0",
     reason: "",
-    adjustmentDate: new Date().toISOString().slice(0, 10),
+    adjustmentDate: companyToday(),
     notes: "",
   })
 
@@ -120,7 +121,7 @@ function GenericStockAdjustmentsPageInner() {
         await submitStockAdjustment(created.genericStockAdjustmentId)
         toast({ title: `Adjustment #${created.genericStockAdjustmentId} created and submitted.` })
         setOpen(false)
-        setForm({ genericProductId: "", adjustmentType: "Increase", quantity: "0", reason: "", adjustmentDate: new Date().toISOString().slice(0, 10), notes: "" })
+        setForm({ genericProductId: "", adjustmentType: "Increase", quantity: "0", reason: "", adjustmentDate: companyToday(), notes: "" })
         await load()
       }
     } catch (e: any) {

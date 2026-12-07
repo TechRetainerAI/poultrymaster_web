@@ -23,6 +23,7 @@ import {
   getWarranties, createWarranty, updateWarranty, claimWarranty, deleteWarranty,
 } from "@/lib/api/generic-electronics"
 
+import { companyToday } from "@/lib/regional/business-time"
 export default function WarrantyPage() {
   return <Suspense fallback={null}><Warranties /></Suspense>
 }
@@ -44,7 +45,7 @@ interface WarrantyForm {
 
 const emptyForm: WarrantyForm = {
   devicename: "", imei: "", warrantytype: "Shop",
-  startdate: new Date().toISOString().slice(0, 10),
+  startdate: companyToday(),
   enddate: "", coveragenotes: "", maxclaims: "1",
 }
 
