@@ -19,7 +19,7 @@ import { SortableHeader, sortData, type SortDirection } from "@/components/ui/so
 import { usePagination } from "@/hooks/use-pagination"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
-  ArrowLeft, Boxes, TrendingUp, TrendingDown, ArrowUpDown, Download, Plus, Eye, Undo2, AlertTriangle,
+  ArrowLeft, ArrowRightLeft, Boxes, TrendingUp, TrendingDown, ArrowUpDown, Download, Plus, Eye, Undo2, AlertTriangle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -41,6 +41,8 @@ import { ManualMovementDialog } from "@/components/generic/stock-movements/manua
 import { ReverseMovementDialog } from "@/components/generic/stock-movements/reverse-movement-dialog"
 import { MovementDetailsDialog } from "@/components/generic/stock-movements/movement-details-dialog"
 import { fmtQty } from "@/components/generic/stock-movements/impact-panel"
+import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
+import { TransferDetailsDialog } from "@/components/generic/stock-movements/transfer-details-dialog"
 
 const DEFAULT = defaultReportRange()
 
@@ -57,6 +59,8 @@ const MOVE_COLORS: Record<string, string> = {
   OpeningStock: "bg-slate-200 text-slate-800",
   Return: "bg-violet-100 text-violet-700",
   Transfer: "bg-indigo-100 text-indigo-700",
+  ProjectTransfer: "bg-indigo-100 text-indigo-700",
+  ProjectTransferReversal: "bg-slate-200 text-slate-800",
 }
 const MOVE_COLOR_FALLBACK = "bg-slate-200 text-slate-800"
 
@@ -69,7 +73,7 @@ const STATUS_TONE: Record<string, string> = {
 /** What the type column shows: manual movements by their operation and reason. */
 function typeLabel(r: StockMovementRow): string {
   if (r.status === "Reversal") return "Reversal"
-  if (r.isManual && r.reasonLabel) return r.reasonLabel
+  if ((r.isManual || r.isTransfer) && r.reasonLabel) return r.reasonLabel
   return r.movementType
 }
 
@@ -118,6 +122,11 @@ export default function GenericStockMovementsPage() {
   const [detailRow, setDetailRow] = useState<StockMovementRow | null>(null)
   const [reverseId, setReverseId] = useState<number | null>(null)
   const [focusId, setFocusId] = useState<number | null>(null)
+  // 589: transfers between projects
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [transferPrefill, setTransferPrefill] = useState<TransferPrefill | null>(null)
+  const [transferId, setTransferId] = useState<number | null>(null)
+  const [transferReversing, setTransferReversing] = useState(false)
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -188,6 +197,8 @@ export default function GenericStockMovementsPage() {
   const totals = useMemo(() => {
     let inQty = 0, outQty = 0, inVal = 0, outVal = 0, manual = 0, lossExpense = 0, reversed = 0
     for (const r of filtered) {
+      // a transfer moves ownership only: company stock and value unchanged
+      if (r.isTransfer) continue
       if (r.quantity > 0) { inQty += r.quantity; inVal += Math.abs(r.acquisitionValue ?? r.totalCostValue ?? 0) }
       else { outQty += Math.abs(r.quantity); outVal += Math.abs(r.acquisitionValue ?? r.totalCostValue ?? 0) }
       if (r.isManual) manual++
@@ -245,7 +256,16 @@ export default function GenericStockMovementsPage() {
     exportTableToPdf(opts)
   }
 
-  const reversible = (r: StockMovementRow) => canReverse && r.isManual && r.status === "Active"
+  const reversible = (r: StockMovementRow) => canReverse && (r.isManual || r.isTransfer) && r.status === "Active"
+  // transfer rows open the transfer, not the movement
+  const view = (r: StockMovementRow) => {
+    if (r.isTransfer && r.transferId) { setTransferReversing(false); setTransferId(r.transferId) } else setDetailRow(r)
+  }
+  const reverse = (r: StockMovementRow) => {
+    if (r.isTransfer && r.transferId) { setTransferReversing(true); setTransferId(r.transferId) } else setReverseId(r.genericStockMovementId)
+  }
+  const qtyText = (r: StockMovementRow) =>
+    r.isTransfer ? `${fmtQty(r.transferQuantity ?? 0)} moved` : `${r.quantity >= 0 ? "+" : "−"}${fmtQty(Math.abs(r.quantity))}`
   const valueOf = (r: StockMovementRow) => {
     const v = r.acquisitionValue ?? r.totalCostValue
     return v == null ? "—" : gh(Math.abs(v))
@@ -283,6 +303,11 @@ export default function GenericStockMovementsPage() {
               {showProject && (
                 <Button size="sm" variant="outline" onClick={() => router.push("/generic-stock-by-project")}>
                   <Boxes className="h-4 w-4 mr-1" /> Stock by project
+                </Button>
+              )}
+              {canCreate && showProject && (
+                <Button size="sm" variant="outline" onClick={() => { setTransferPrefill(null); setTransferOpen(true) }}>
+                  <ArrowRightLeft className="h-4 w-4 mr-1" /> Transfer stock
                 </Button>
               )}
               {canCreate && (
@@ -377,7 +402,7 @@ export default function GenericStockMovementsPage() {
                     </div>
                   )}
                   highlights={(r: StockMovementRow) => [
-                    { label: r.quantity >= 0 ? "In" : "Out", value: `${r.quantity >= 0 ? "+" : "−"}${fmtQty(Math.abs(r.quantity))}`, accent: r.quantity >= 0 ? "emerald" : "rose" },
+                    { label: r.isTransfer ? "Transfer" : r.quantity >= 0 ? "In" : "Out", value: r.isTransfer ? `${qtyText(r)} · ${r.transferFrom} → ${r.transferTo}` : qtyText(r), accent: r.isTransfer ? "blue" : r.quantity >= 0 ? "emerald" : "rose" },
                     { label: "Balance", value: fmtQty(r.runningBalance), accent: "blue" as const },
                     ...(r.recognizedExpense ? [{ label: "P&L", value: gh(r.recognizedExpense), accent: "rose" as const }] : []),
                   ]}
@@ -389,9 +414,9 @@ export default function GenericStockMovementsPage() {
                     { label: "Notes", value: r.notes ?? "—" },
                     { label: "", value: (
                       <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setDetailRow(r)}><Eye className="h-4 w-4 mr-1" />View</Button>
+                        <Button size="sm" variant="outline" onClick={() => view(r)}><Eye className="h-4 w-4 mr-1" />View</Button>
                         {reversible(r) && (
-                          <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => setReverseId(r.genericStockMovementId)}>
+                          <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => reverse(r)}>
                             <Undo2 className="h-4 w-4 mr-1" />Reverse
                           </Button>
                         )}
@@ -442,8 +467,9 @@ export default function GenericStockMovementsPage() {
                                 {r.needsValuation && <span className="ml-1 text-[11px] text-amber-700">cost unknown</span>}
                                 {!r.isManual && r.reason && <div className="mt-0.5 truncate text-xs text-slate-500" title={r.reason}>{r.reason}</div>}
                               </TableCell>
-                              <TableCell className={cn("text-right tabular-nums font-medium", r.quantity >= 0 ? "text-emerald-700" : "text-red-600")}>
-                                {r.quantity >= 0 ? "+" : "−"}{fmtQty(Math.abs(r.quantity))}
+                              <TableCell className={cn("text-right tabular-nums font-medium", r.isTransfer ? "text-indigo-700" : r.quantity >= 0 ? "text-emerald-700" : "text-red-600")}>
+                                {qtyText(r)}
+                                {r.isTransfer && <div className="text-[11px] font-normal text-slate-500">{r.transferFrom} → {r.transferTo}</div>}
                               </TableCell>
                               <TableCell className="text-right tabular-nums">{fmtQty(r.runningBalance)}</TableCell>
                               <TableCell className="text-right tabular-nums">{valueOf(r)}</TableCell>
@@ -454,12 +480,12 @@ export default function GenericStockMovementsPage() {
                               <TableCell>{r.status && <Badge className={STATUS_TONE[r.status]}>{r.status}</Badge>}</TableCell>
                               <TableCell className="text-sm text-slate-600">{r.createdBy ?? "—"}</TableCell>
                               <TableCell className="text-right whitespace-nowrap">
-                                <Button size="icon" variant="ghost" className="h-8 w-8" title="View" onClick={() => setDetailRow(r)}>
+                                <Button size="icon" variant="ghost" className="h-8 w-8" title="View" onClick={() => view(r)}>
                                   <Eye className="h-4 w-4" />
                                 </Button>
                                 {reversible(r) && (
-                                  <Button size="icon" variant="ghost" className="h-8 w-8 text-rose-600" title="Reverse movement"
-                                          onClick={() => setReverseId(r.genericStockMovementId)}>
+                                  <Button size="icon" variant="ghost" className="h-8 w-8 text-rose-600" title={r.isTransfer ? "Reverse transfer" : "Reverse movement"}
+                                          onClick={() => reverse(r)}>
                                     <Undo2 className="h-4 w-4" />
                                   </Button>
                                 )}
@@ -477,7 +503,8 @@ export default function GenericStockMovementsPage() {
         </main>
       </div>
 
-      <ManualMovementDialog open={manualOpen} onOpenChange={setManualOpen} products={products} onPosted={() => void load()} />
+      <ManualMovementDialog open={manualOpen} onOpenChange={setManualOpen} products={products} onPosted={() => void load()}
+                            onTransfer={showProject ? (p) => { setTransferPrefill(p); setTransferOpen(true) } : undefined} />
       <MovementDetailsDialog
         row={detailRow}
         onClose={() => setDetailRow(null)}
@@ -485,6 +512,9 @@ export default function GenericStockMovementsPage() {
         onReverse={(id) => { setDetailRow(null); setReverseId(id) }}
       />
       <ReverseMovementDialog movementId={reverseId} onClose={() => setReverseId(null)} onReversed={() => void load()} />
+      <TransferStockDialog open={transferOpen} onOpenChange={setTransferOpen} products={products} prefill={transferPrefill} onPosted={() => void load()} />
+      <TransferDetailsDialog transferId={transferId} startReversing={transferReversing} canReverse={canReverse}
+                             onClose={() => setTransferId(null)} onReversed={() => void load()} />
     </div>
   )
 }

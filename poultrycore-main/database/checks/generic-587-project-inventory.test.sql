@@ -267,7 +267,7 @@ BEGIN
     END IF;
     IF NOT pg_temp.c587_fails(format($q$SELECT spgenericcostlayer_reassign(%L, %s, 'General', NULL, 'test', '587-check')$q$,
                                      f, (SELECT genericcostlayerid FROM genericcostlayers WHERE referencetype = 'Purchase' AND referenceid = p2)),
-                              '%stock transfer%') THEN
+                              '%ransfer%') THEN
         RAISE EXCEPTION 'FAIL 8d: used project stock was re-attributed instead of needing a transfer';
     END IF;
     RAISE NOTICE 'ok 8 Unassigned stock can be given its owner; purchased stock follows its line';

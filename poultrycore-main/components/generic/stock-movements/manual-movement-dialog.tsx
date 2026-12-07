@@ -51,11 +51,13 @@ type CostChoice = "Actual" | "Estimated" | "ProductDefault" | "Unknown" | "Zero"
 const today = () => new Date().toISOString().slice(0, 10)
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
 
-export function ManualMovementDialog({ open, onOpenChange, products, onPosted }: {
+export function ManualMovementDialog({ open, onOpenChange, products, onPosted, onTransfer }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   products: GenericProduct[]
   onPosted: (result: MovementImpact) => void
+  /** 589: the chosen project does not hold enough -- offer to transfer stock to it first */
+  onTransfer?: (prefill: { productId: number; to: ScopeValue; quantity: number | null }) => void
 }) {
   const { toast } = useToast()
   const gh = useFmt()
@@ -82,6 +84,7 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted }:
   const [impact, setImpact] = useState<MovementImpact | null>(null)
   const [busy, setBusy] = useState<"preview" | "post" | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [errorCode, setErrorCode] = useState<string | null>(null)
   const requestKey = useRef(newKey())
 
   const product = useMemo(() => products.find((p) => String(p.genericProductId) === productId) ?? null, [products, productId])
@@ -102,12 +105,12 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted }:
     if (!open) return
     setOp("Remove"); setProductId(""); setQuantity(""); setCounted(""); setReasonCode(""); setExplanation("")
     setNotes(""); setDate(today()); setCostChoice("ProductDefault"); setUnitCost(""); setRecognition("NotRecognized")
-    setSources(null); setSourceQty({}); setImpact(null); setError(null); requestKey.current = newKey()
+    setSources(null); setSourceQty({}); setImpact(null); setError(null); setErrorCode(null); requestKey.current = newKey()
     setScope("all"); setSplit(false); setSplitRows([])
   }, [open])
 
   // any change invalidates the preview
-  useEffect(() => { setImpact(null); setError(null) },
+  useEffect(() => { setImpact(null); setError(null); setErrorCode(null) },
     [op, productId, quantity, counted, reasonCode, explanation, date, costChoice, unitCost, recognition, sourceQty, scope, split, splitRows])
 
   // 587: a removal defaults to "All projects"; an addition has no default (the owner is a real choice)
@@ -199,17 +202,17 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted }:
 
   async function review() {
     const input = buildInput()
-    if (typeof input === "string") { setError(input); return }
-    setBusy("preview"); setError(null)
+    if (typeof input === "string") { setError(input); setErrorCode(null); return }
+    setBusy("preview"); setError(null); setErrorCode(null)
     try { setImpact(await previewManualMovement(input)) }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); setErrorCode(e instanceof StockMoveError ? e.code : null) }
     finally { setBusy(null) }
   }
 
   async function post() {
     const input = buildInput()
     if (typeof input === "string" || !impact) return
-    setBusy("post"); setError(null)
+    setBusy("post"); setError(null); setErrorCode(null)
     try {
       const res = await postManualMovement({ ...input, expectedFingerprint: impact.fingerprint })
       toast({
@@ -223,7 +226,7 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted }:
       onOpenChange(false)
     } catch (e) {
       const code = e instanceof StockMoveError ? e.code : null
-      setError(e instanceof Error ? e.message : String(e))
+      setError(e instanceof Error ? e.message : String(e)); setErrorCode(code)
       if (code === "ImpactChanged") { setImpact(null); void review() }
     } finally { setBusy(null) }
   }
@@ -403,7 +406,17 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted }:
             </FormField>
           </FormSection>
 
-          {error && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {error && (
+            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <p>{error}</p>
+              {errorCode === "ScopeShort" && onTransfer && product && (scope === "general" || scope.startsWith("p:")) && !split && (
+                <Button size="sm" variant="outline" className="mt-2 border-blue-200 bg-white text-blue-700"
+                        onClick={() => { onTransfer({ productId: product.genericProductId, to: scope, quantity: Number(quantity) || null }); onOpenChange(false) }}>
+                  Transfer stock to it first
+                </Button>
+              )}
+            </div>
+          )}
           {impact && (
             <div className="rounded-lg border border-purple-200 bg-purple-50/40 p-3">
               <ImpactPanel impact={impact} title={impact.approvalRequired ? "Impact once approved" : "Financial impact preview"} />

@@ -16,6 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { usePermissions } from "@/hooks/use-permissions"
 import { StockByProjectView } from "@/components/generic/stock-movements/stock-by-project-view"
+import { getProducts, type GenericProduct } from "@/lib/api/generic"
 
 export default function GenericStockByProjectPage() {
   const router = useRouter()
@@ -23,6 +24,10 @@ export default function GenericStockByProjectPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const { can } = usePermissions()
   const canEdit = can("generic.stock.edit" as any)
+  const canTransfer = can("generic.stock.create" as any)
+  const canReverse = can("generic.stock.reverse" as any)
+  const [products, setProducts] = useState<GenericProduct[]>([])
+  useEffect(() => { if (canTransfer) getProducts().then(setProducts).catch(() => {}) }, [canTransfer])
   const [productId, setProductId] = useState<number | null | undefined>(undefined)
 
   useEffect(() => {
@@ -61,7 +66,7 @@ export default function GenericStockByProjectPage() {
           </div>
 
           {productId !== undefined && (
-            <StockByProjectView canEdit={canEdit} initialProductId={productId} onProductChange={onProductChange} />
+            <StockByProjectView canEdit={canEdit} canTransfer={canTransfer} canReverse={canReverse} products={products} initialProductId={productId} onProductChange={onProductChange} />
           )}
         </main>
       </div>

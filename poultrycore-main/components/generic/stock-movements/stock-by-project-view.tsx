@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react"
-import { Loader2, PencilLine } from "lucide-react"
+import { ArrowRightLeft, Loader2, PencilLine } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,9 @@ import {
 } from "@/lib/api/generic-stock-movements"
 import { fmtQty, SectionLabel } from "./impact-panel"
 import { ScopeFields, scopeFromValue, type ScopeValue } from "./scope-fields"
+import { TransferStockDialog, type TransferPrefill } from "./transfer-stock-dialog"
+import { TransferDetailsDialog } from "./transfer-details-dialog"
+import type { GenericProduct } from "@/lib/api/generic"
 
 const TONE: Record<string, string> = {
   Project: "border-indigo-200 bg-indigo-50 text-indigo-800",
@@ -48,8 +51,12 @@ function ScopeChips({ i }: { i: StockByScope }) {
   )
 }
 
-export function StockByProjectView({ canEdit, initialProductId, onProductChange }: {
+export function StockByProjectView({ canEdit, canTransfer = false, canReverse = false, products = [], initialProductId, onProductChange }: {
   canEdit: boolean
+  /** 589: transfer stock between projects (generic.stock.create) */
+  canTransfer?: boolean
+  canReverse?: boolean
+  products?: GenericProduct[]
   /** open this item first (from ?product=) */
   initialProductId?: number | null
   onProductChange?: (productId: number | null) => void
@@ -66,6 +73,8 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
   const [to, setTo] = useState<ScopeValue>("")
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
+  const [transfer, setTransfer] = useState<TransferPrefill | null>(null)
+  const [transferId, setTransferId] = useState<number | null>(null)
 
   useEffect(() => {
     getStockByScope().then(setItems).catch((e) => { setError(e?.message ?? String(e)); setItems([]) })
@@ -94,6 +103,11 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
       getStockByScope().then(setItems).catch(() => {})
     } catch (e: any) { setError(e?.message ?? String(e)) }
     finally { setBusy(false) }
+  }
+
+  function refresh() {
+    getStockByScope().then(setItems).catch(() => {})
+    if (item) void openItem(item.productId)
   }
 
   const shown = useMemo(() => {
@@ -184,6 +198,7 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
                           <th className="px-2.5 py-1.5 text-right font-medium">Quantity</th>
                           <th className="px-2.5 py-1.5 text-right font-medium">Acquisition value</th>
                           <th className="px-2.5 py-1.5 text-right font-medium">Not yet expensed</th>
+                          {canTransfer && <th className="px-2.5 py-1.5" />}
                         </tr>
                       </thead>
                       <tbody>
@@ -193,6 +208,17 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(s.quantity)}</td>
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{gh(s.acquisitionValue)}</td>
                             <td className="px-2.5 py-1.5 text-right tabular-nums">{gh(s.deferredValue)}</td>
+                            {canTransfer && (
+                              <td className="px-2.5 py-1.5 text-right">
+                                {s.quantity > 0 && (
+                                  <Button size="sm" variant="ghost" className="h-7 text-blue-700"
+                                          onClick={() => setTransfer({ productId: item.productId,
+                                            from: s.scopeKind === "Project" ? `p:${s.projectId}` : s.scopeKind === "General" ? "general" : "unassigned" })}>
+                                    <ArrowRightLeft className="mr-1 h-3.5 w-3.5" /> Transfer
+                                  </Button>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -210,7 +236,7 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
                   <SectionLabel>Stock sources</SectionLabel>
                   <div className="space-y-1.5">
                     {(item.layers ?? []).map((l) => {
-                      const correctable = canEdit && (l.scopeKind === "Unassigned" || (l.untouched && l.referenceType !== "Purchase"))
+                      const correctable = canEdit && !l.transferId && (l.scopeKind === "Unassigned" || (l.untouched && l.referenceType !== "Purchase"))
                       return (
                         <div key={l.layerId} className="rounded-md border bg-white px-2.5 py-2 text-sm">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -227,6 +253,13 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
                           <div className="mt-0.5 text-xs text-slate-600">
                             {fmtQty(l.remaining)} of {fmtQty(l.original)} {item.unit} left @ {gh(l.unitCost)}
                             {l.originalScope !== l.scope && <> · originally {l.originalScope}</>}
+                            {l.transferId && (
+                              <> · transferred from {l.transferredFrom}{" "}
+                                <button type="button" className="text-blue-600 hover:underline" onClick={() => setTransferId(l.transferId!)}>
+                                  {l.transferReference}
+                                </button>
+                              </>
+                            )}
                           </div>
                           {fix?.layerId === l.layerId && (
                             <div className="mt-2 space-y-2 rounded-md border border-blue-200 bg-blue-50/40 p-2">
@@ -255,6 +288,9 @@ export function StockByProjectView({ canEdit, initialProductId, onProductChange 
           </CardContent>
         </Card>
       </div>
+      <TransferStockDialog open={transfer != null} onOpenChange={(o) => { if (!o) setTransfer(null) }} products={products}
+                           prefill={transfer} onPosted={refresh} />
+      <TransferDetailsDialog transferId={transferId} canReverse={canReverse} onClose={() => setTransferId(null)} onReversed={refresh} />
     </div>
   )
 }

@@ -97,6 +97,12 @@ export interface StockMovementRow {
   costSource: string | null
   needsValuation: boolean
   recognitionStatus: string | null
+  /** 589: a transfer between projects (quantity 0: company stock unchanged) */
+  isTransfer?: boolean
+  transferId?: number | null
+  transferFrom?: string | null
+  transferTo?: string | null
+  transferQuantity?: number | null
   /** 587: per-scope change (a movement touching three projects is one row with three parts). */
   scopes?: { scopeKind: ScopeKind; projectId: number | null; scope: string; quantity: number; value: number; recognized: number }[]
 }
@@ -308,6 +314,10 @@ export interface ScopeLayer {
   scope: string
   originalScope: string
   untouched: boolean
+  /** 589: stock that arrived by transfer */
+  transferId?: number | null
+  transferReference?: string | null
+  transferredFrom?: string | null
 }
 export interface StockByScope {
   productId: number
@@ -380,6 +390,97 @@ export function getStockByScope(productId?: number | null): Promise<StockByScope
 /** A recording correction: Unassigned stock, or an untouched layer entered under the wrong scope. Not a transfer. */
 export const reassignLayerScope = (layerId: number, kind: "General" | "Project", projectId: number | null, reason: string) =>
   call<StockByScope[]>("PUT", `${base()}/layers/${layerId}/scope`, { kind, projectId, reason })
+
+// ---------------------------------------------------------------- 589 transfers
+export interface TransferScope { kind: ScopeKind; projectId?: number | null }
+export interface StockTransferInput {
+  productId: number
+  from: TransferScope
+  to: { kind: "General" | "Project"; projectId?: number | null }
+  quantity: number
+  date?: string | null
+  reason: string
+  notes?: string | null
+  /** omit for costing order (FIFO / LIFO / HIFO within the source) */
+  sourceLayers?: { layerId: number; quantity: number }[] | null
+  /** move the already-expensed part of the cost with the stock (two non-cash rows, net 0) */
+  moveExpensedCost?: boolean
+  requestKey?: string | null
+  expectedFingerprint?: string | null
+}
+export interface StockTransferLine {
+  sourceLayerId: number
+  newLayerId: number
+  wholeLayer: boolean
+  source: string
+  acquired: string | null
+  quantity: number
+  unitCost: number
+  cost: number
+  deferredCost: number
+  alreadyExpensed: number
+}
+export interface TransferReversalState {
+  found: boolean
+  eligible: boolean
+  blockers: ReversalBlocker[]
+  dependencies: (Omit<Dependency, "movementId"> & { movementId: number | null })[]
+}
+export interface StockTransfer {
+  transferId: number | null
+  reference: string | null
+  productId: number
+  productName: string
+  unit: string
+  fromScopeKind: ScopeKind
+  fromProjectId: number | null
+  fromScope: string
+  toScopeKind: "General" | "Project"
+  toProjectId: number | null
+  toScope: string
+  quantity: number
+  acquisitionValue: number
+  deferredValue: number
+  alreadyExpensed: number
+  moveExpensedCost: boolean
+  expenseMoved: number
+  method: string
+  transferDate: string
+  reason: string
+  notes: string | null
+  status: "Active" | "Reversed"
+  movementId: number | null
+  reversalMovementId: number | null
+  reversedAt: string | null
+  reversedBy: string | null
+  reversalReason: string | null
+  createdBy: string | null
+  createdAt: string
+  cashImpact: number
+  revenueImpact: number
+  expenseImpact: number
+  payableImpact: number
+  receivableImpact: number
+  companyStockChange: number
+  lines: StockTransferLine[]
+  fingerprint: string
+  preview?: boolean
+  duplicate?: boolean
+  /** preview only: what the source holds now */
+  fromAvailable?: number
+  reversal?: TransferReversalState
+  state?: TransferReversalState
+}
+
+export const getStockTransfers = (productId?: number | null) =>
+  call<StockTransfer[]>("GET", `${base()}/transfers${productId ? `?productId=${productId}` : ""}`)
+export const getStockTransfer = (transferId: number) => call<StockTransfer>("GET", `${base()}/transfers/${transferId}`)
+export const previewStockTransfer = (input: StockTransferInput) => call<StockTransfer>("POST", `${base()}/transfers/preview`, input)
+export const postStockTransfer = (input: StockTransferInput) => call<StockTransfer>("POST", `${base()}/transfers`, input)
+export const previewTransferReversal = (transferId: number) =>
+  call<StockTransfer>("POST", `${base()}/transfers/${transferId}/reverse`, { preview: true })
+export const reverseStockTransfer = (transferId: number, reason: string) =>
+  call<StockTransfer>("POST", `${base()}/transfers/${transferId}/reverse`, { reason, preview: false })
 
 // Setting: require approval for manual inventory adjustments (Financial Settings).
 const costing = "/generic-company/costing"
