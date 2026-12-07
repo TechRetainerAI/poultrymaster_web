@@ -22,6 +22,7 @@
 // the user types into a line, changing the amount re-spreads it oldest first, so
 // paying less than the whole never leaves the grid over-allocated.
 
+import { getSaleOptions as getLivestockSaleOptions } from "@/lib/api/livestock"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
 import { FORM_DIALOG_CONTENT, FORM_DIALOG_PRIMARY, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
@@ -98,7 +99,7 @@ export function RecordPaymentDialog({
   // 424 / 426: water customer and supplier payments too.
   // 449: Generic supplier payments too. 488: and Generic customer payments (the rest
   // goes to the customer's credit, genericcustomercredits).
-  const allowUnallocated = module === "poultry" || module === "water" || module === "generic"
+  const allowUnallocated = module === "poultry" || module === "water" || module === "generic" || module === "livestock"
   const creditWord = isCustomer ? "customer credit" : "supplier credit"
   const docWord = isCustomer ? "sale" : "purchase"
   const { isAdmin } = usePermissions()
@@ -147,9 +148,20 @@ export function RecordPaymentDialog({
           "Other",
         ]))
         .catch(() => setDynamicSaleTypes(["Other"]))
+    } else if (module === "livestock") {
+      // 604: the animals the farm keeps and its own produce (milk, eggs, ...).
+      getLivestockSaleOptions()
+        .then((o) => setDynamicSaleTypes([
+          ...Array.from(new Set([
+            ...o.groups.map((g) => g.speciesName).filter(Boolean),
+            ...o.products.filter((x) => x.category === "Produce").map((x) => x.name),
+          ])),
+          "Other",
+        ]))
+        .catch(() => setDynamicSaleTypes(["Other"]))
     }
   }, [open, module, remainderAsOldDebt, dynamicSaleTypes])
-  const saleTypeOptions = (module === "water" || module === "generic") ? (dynamicSaleTypes ?? ["Other"]) : SALE_PRODUCT_OPTIONS
+  const saleTypeOptions = (module === "water" || module === "generic" || module === "livestock") ? (dynamicSaleTypes ?? ["Other"]) : SALE_PRODUCT_OPTIONS
   const [saleTypeOther, setSaleTypeOther] = useState("")
   // "Payment for an earlier sale": on Profit & Loss unless the income was
   // already recorded (owner / admin only -- it is a P&L exclusion).

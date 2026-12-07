@@ -22,7 +22,7 @@ import { getSuppliers } from "@/lib/api/supplier"
 import { getUserContext } from "@/lib/api/config"
 import { listPoultryCashAccounts } from "@/lib/api/poultry-finance"
 import type { PartyBalanceRow } from "@/lib/api/balances"
-import { creditModule, isGenericCompany, listCreditCashAccounts, listCreditCustomers, listCreditSuppliers, supplierCreditModule } from "@/lib/api/credit-module"
+import { creditModule, isGenericCompany, isLivestockCompany, listCreditCashAccounts, listCreditCustomers, listCreditSuppliers, supplierCreditModule } from "@/lib/api/credit-module"
 
 export function RecordCustomerPaymentButton({ onPosted }: { onPosted: () => void }) {
   return <RecordPartyPaymentButton side="customer" onPosted={onPosted} />
@@ -47,7 +47,9 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
     // 449: Generic supplier payments -- generic suppliers and cash accounts.
     // 488: and Generic customer payments -- generic customers and cash accounts.
     const generic = isGenericCompany()
-    const people: Promise<{ id: number; name: string }[]> = isCustomer && (water || generic)
+    // 592/594: livestock customers, suppliers and cash accounts.
+    const livestock = isLivestockCompany()
+    const people: Promise<{ id: number; name: string }[]> = isCustomer && (water || generic || livestock)
       ? listCreditCustomers()
       : isCustomer
       ? getCustomers(userId, farmId).then((r: any) => {
@@ -55,7 +57,7 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
           return (Array.isArray(list) ? list : [])
             .map((c: any) => ({ id: Number(c.customerId ?? c.id), name: String(c.name ?? c.customerName ?? "") }))
         })
-      : water || generic
+      : water || generic || livestock
       ? listCreditSuppliers()
       : getSuppliers(userId, farmId).then((r) => (r?.data ?? []).map((x) => ({ id: Number(x.supplierId), name: String(x.name ?? "") })))
     people
@@ -65,7 +67,7 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
       .catch(() => setCustomers([]))
     if (water && isCustomer) { setCashAccounts([]); return }
     // 426: water supplier payments post cash from a water account
-    ;(water || generic ? listCreditCashAccounts() : listPoultryCashAccounts())
+    ;(water || generic || livestock ? listCreditCashAccounts() : listPoultryCashAccounts())
       .then((accounts) => setCashAccounts(accounts
         .filter((a) => a.isActive)
         .map((a) => ({
@@ -128,7 +130,7 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
       <RecordPaymentDialog
         open={!!party}
         onOpenChange={(o) => { if (!o) setParty(null) }}
-        module={isGenericCompany() ? "generic" : creditModule() === "Water" ? "water" : "poultry"}
+        module={isGenericCompany() ? "generic" : isLivestockCompany() ? "livestock" : creditModule() === "Water" ? "water" : "poultry"}
         side={side}
         party={party}
         cashAccounts={cashAccounts}
@@ -136,6 +138,8 @@ export function RecordPartyPaymentButton({ side, onPosted }: { side: "customer" 
         // 383/384: money not applied can pay an old debt on Profit & Loss (customer: only when ticked, with a sale type).
         // 488: Generic customers now get the same overpayment handling as Poultry
         // (Keep as Customer Credit vs Payment for an Earlier Sale).
+        // 604: Livestock too, both sides, as Poultry (customer: Keep as Customer
+        // Credit vs Payment for an Earlier Sale; supplier: an earlier debt unless kept as credit).
         remainderAsOldDebt
         onPosted={() => { setParty(null); onPosted() }}
       />

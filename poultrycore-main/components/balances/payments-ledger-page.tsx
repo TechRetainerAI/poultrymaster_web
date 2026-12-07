@@ -111,7 +111,7 @@ export function payableTypeLabel(t: string | null | undefined): string {
 export interface PaymentsLedgerPageProps {
   module: BalanceModule
   /** Company type this page belongs to; other types are redirected away. */
-  companyType: "Poultry" | "Water" | "Generic" | "Restaurant" | "Hotel"
+  companyType: "Poultry" | "Water" | "Generic" | "Restaurant" | "Hotel" | "Livestock"
   /** Header icon colour. Optional; defaults to amber as before. */
   iconClassName?: string
   /** Route to a supplier's profile. */

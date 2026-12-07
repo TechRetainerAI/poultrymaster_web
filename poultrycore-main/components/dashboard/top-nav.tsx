@@ -638,7 +638,7 @@ function LivestockTopNav({ permissions, onOpenAlerts, alertCount, quickLinkHrefs
         {navSectionHasRows(nav.setup) && (
           <NavMegaMenu label="Setup" icon={Settings} title="Setup"
             blurb="Pens, animal groups, species, products, delivery, customers and your team."
-            groups={nav.setup} columns={2} widthRem={32} layout="grid" accent="amber" />
+            groups={nav.setup} columns={3} widthRem={41} layout="grid" accent="amber" />
         )}
         {navSectionHasRows(nav.operations) && (
           <NavMegaMenu label="Operations" icon={Factory} title="Operations"
@@ -653,6 +653,14 @@ function LivestockTopNav({ permissions, onOpenAlerts, alertCount, quickLinkHrefs
         {navSectionHasRows(nav.analytics) && (
           <NavMegaMenu label="Trackers" icon={BarChart3} title="Trackers" blurb="Day-to-day trackers."
             groups={nav.analytics} columns={1} widthRem={19} layout="grid" accent="amber" />
+        )}
+        {/* Poultry's Reports menu, beside Trackers. */}
+        {permissions.featureAccess.canViewReports && navSectionHasRows(nav.reports) && (
+          <NavMegaMenu label="Reports" icon={BarChart3} title="Reports"
+            blurb="Money, production, feed, animals, health and dashboards."
+            viewAll={{ href: "/livestock/reports", label: "View all reports →" }}
+            triggerActiveHrefs={["/livestock/reports"]}
+            groups={nav.reports} columns={4} widthRem={58} accent="amber" />
         )}
         {navSectionHasRows(nav.tools) && (
           <NavMegaMenu label="Tools" icon={Wrench} title="Tools"

@@ -53,6 +53,32 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> GroupSummary(int groupId, [FromQuery] string farmId)
             => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockreport_groupsummary", Text("p_farmid", farmId), Int("p_groupid", groupId))));
 
+        // ---- 605: poultry's reports for livestock ----
+
+        /// <summary>Day x group: head, eggs, milk, deaths, culls, feed; and the farm's money per day.</summary>
+        [HttpGet("daily")]
+        public Task<IActionResult> Daily([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to, [FromQuery] int? groupId)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockrpt_daily", Text("p_farmid", farmId),
+                Date("p_from", from), Date("p_to", to), Int("p_groupid", groupId))));
+
+        /// <summary>Each animal purchase: bought, placed, waiting, and what became of its groups.</summary>
+        [HttpGet("animal-purchases")]
+        public Task<IActionResult> AnimalPurchases([FromQuery] string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Read(farmId, async () => JsonText(await Db.JsonAsync("splivestockrpt_purchases", Text("p_farmid", farmId),
+                Date("p_from", from), Date("p_to", to))));
+
+        [HttpGet("cost-per-output")]
+        public Task<IActionResult> CostPerOutput([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
+            => Period("splivestockrpt_costoutput", farmId, from, to);
+
+        [HttpGet("expense-summary")]
+        public Task<IActionResult> ExpenseSummary([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
+            => Period("splivestockrpt_expenses", farmId, from, to);
+
+        [HttpGet("monthly")]
+        public Task<IActionResult> Monthly([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
+            => Period("splivestockrpt_monthly", farmId, from, to);
+
         /// <summary>kind: Deaths | Eggs | Milk | Feed | Head; month: any date in the month.</summary>
         [HttpGet("tracker")]
         public Task<IActionResult> Tracker([FromQuery] string farmId, [FromQuery] DateTime month, [FromQuery] string kind)

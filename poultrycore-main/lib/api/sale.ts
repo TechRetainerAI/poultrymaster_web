@@ -1053,13 +1053,14 @@ export interface SaleApprovalInfo {
 export type PendingSaleStatus = "Waiting" | "Approving" | "Approved" | "Rejected" | "Withdrawn"
 
 /** 528: the same approval step serves Poultry (api/Sale) and Water (api/Water/sales). */
-export type SalesModule = "poultry" | "water"
-const approvalBase = (m: SalesModule) => (m === "water" ? "Water/sales" : "Sale")
+export type SalesModule = "poultry" | "water" | "livestock"
+// 593: livestock answers the same approval routes under api/Livestock/sales.
+const approvalBase = (m: SalesModule) => (m === "water" ? "Water/sales" : m === "livestock" ? "Livestock/sales" : "Sale")
 
 export interface PendingSale {
   pendingSaleId: number
-  /** single / group = a poultry request; water = a water request. */
-  kind: "single" | "group" | "water"
+  /** single / group = a poultry request; water = a water request; livestock (593). */
+  kind: "single" | "group" | "water" | "livestock"
   /** The request exactly as it will be posted (SaleInput or SaleGroupInput). */
   payload: any
   saleDate: string | null

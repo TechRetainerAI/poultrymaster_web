@@ -882,7 +882,7 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
                 once it has a page in it. */}
             {navSectionHasRows(livestockNav!.setup) && renderMenu("Setup", Settings, livestockNav!.setup, "menu:livestockSetup", {
               blurb: "Pens, animal groups, species, products, delivery, customers and your team.",
-              columns: 2,
+              columns: 3,
             })}
             <div className="space-y-1">
               {navSectionHasRows(livestockNav!.operations) && renderMenu("Operations", Factory, livestockNav!.operations, "menu:livestockOps", {
@@ -892,6 +892,12 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
               {navSectionHasRows(livestockNav!.salesMoney) && renderSalesMoneyMenus(livestockNav!.salesMoney, "livestock")}
               {navSectionHasRows(livestockNav!.analytics) && renderMenu("Trackers", BarChart3, livestockNav!.analytics, "menu:livestockAnalytics", {
                 blurb: "Day-to-day trackers.", columns: 1,
+              })}
+              {permissions.featureAccess.canViewReports && navSectionHasRows(livestockNav!.reports) && renderMenu("Reports", BarChart3, livestockNav!.reports, "menu:livestockReports", {
+                blurb: "Money, production, feed, animals, health and dashboards.",
+                columns: 3,
+                viewAll: { href: "/livestock/reports", label: "View all reports →" },
+                activeHrefs: ["/livestock/reports"],
               })}
               {navSectionHasRows(livestockNav!.tools) && renderMenu("Tools", Wrench, livestockNav!.tools, "menu:livestockTools", {
                 blurb: "Jobs across many groups at once, and the farm's checks.",

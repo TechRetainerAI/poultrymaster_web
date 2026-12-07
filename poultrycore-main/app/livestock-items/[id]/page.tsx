@@ -23,7 +23,7 @@ import {
 
 const TYPE_LABEL: Record<StockMovementType, string> = {
   Opening: "Opening stock", StockIn: "Stock in", Purchase: "Purchase", Usage: "Used", Adjustment: "Count correction",
-  Produced: "Mixed", Loss: "Lost", Collected: "Collected"
+  Produced: "Mixed", Loss: "Lost", Collected: "Collected", InternalUse: "Internal use"
 }
 
 export default function LivestockItemPage() {
