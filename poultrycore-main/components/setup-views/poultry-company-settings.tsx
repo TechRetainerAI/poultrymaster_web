@@ -25,7 +25,7 @@ import { fetchFarmSettings, updateFarmCurrency, useFarmSettingsStore } from "@/l
 import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useSetupDirty, useSetupEmbedded, SetupTaskBar } from "@/components/setup/setup-embed"
-import { CompanyTimeZoneField } from "@/components/settings/company-timezone-field"
+import { BusinessTimeZoneSection, type BusinessTimeZoneHandle } from "@/components/settings/business-timezone-section"
 import {
   getPoultryCompanyProfile, setupPoultryCompany, updatePoultryCompanyProfile,
   POULTRY_BUSINESS_TYPES, POULTRY_HOUSING_SYSTEMS, POULTRY_HOUSING_LABELS,
@@ -175,7 +175,11 @@ export function CompanySettingsForm() {
     setCur(c); setSavedCur(c)
   }, [loading, curLoading, saved.defaultCurrency])
 
-  const dirty = !loading && !curLoading && (!same(form, base) || !same(cur, savedCur))
+  // The time zone section saves through this form's Save (Generic's structure, user 7 Dec).
+  const tzRef = useRef<BusinessTimeZoneHandle>(null)
+  const [tzDirty, setTzDirty] = useState(false)
+  const dirty = !loading && !curLoading && (!same(form, base) || !same(cur, savedCur) || tzDirty)
+  const discard = () => { setForm(base); setCur(savedCur); tzRef.current?.reset() }
   useSetupDirty(dirty)
   const ro = !canEdit
   const embedded = useSetupEmbedded()
@@ -192,6 +196,8 @@ export function CompanySettingsForm() {
       if (updated) apply(updated)
       const next = { ...cur, symbol }
       setCur(next); setSavedCur(next)
+      // Last, after the company row exists: validated and confirmed by the server.
+      await tzRef.current?.save()
       toast({ title: created ? "Poultry Company set up" : "Company settings saved", description: created ? "Default cash accounts seeded." : undefined })
     } catch (e: any) {
       // Keep what was typed so the user can fix it and try again.
@@ -254,11 +260,11 @@ export function CompanySettingsForm() {
           </div>
         </section>
 
-        {/* Currency & time zone */}
+        {/* Currency */}
         <section className="space-y-4 py-8">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Currency &amp; time zone</h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">How money is shown on amounts, and the time zone your days and reports follow.</p>
+            <h3 className="text-sm font-semibold text-slate-900">Currency</h3>
+            <p className="mt-1 text-sm leading-relaxed text-slate-500">How money is shown on amounts.</p>
           </div>
           <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5"><Label htmlFor="farm-currency">Currency</Label>
@@ -275,10 +281,16 @@ export function CompanySettingsForm() {
               <Switch checked={cur.show} disabled={ro} onCheckedChange={(v) => setCur({ ...cur, show: v })} id="show-symbol" />
               <span className="text-sm font-medium text-slate-700">Show symbol on amounts</span>
             </label>
-            {/* Saves itself with its own button (it validates the zone and marks it
-                confirmed), so it is not part of this form's unsaved changes. */}
-            <CompanyTimeZoneField className="sm:col-span-2 lg:col-span-4" />
           </div>
+        </section>
+
+        {/* Time zone (laid out like Generic's; saved by this form's Save) */}
+        <section className="space-y-4 py-8">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Time zone</h3>
+            <p className="mt-1 text-sm leading-relaxed text-slate-500">Decides which day new records fall on, and where Today and daily and period reports start and end.</p>
+          </div>
+          <BusinessTimeZoneSection ref={tzRef} readOnly={ro} onDirtyChange={setTzDirty} />
         </section>
 
         {/* Notes */}
@@ -295,12 +307,12 @@ export function CompanySettingsForm() {
       {!ro && embedded && (
         <SetupTaskBar tasks={[
           { id: "save", label: saving ? "Saving…" : "Save company settings", icon: Save, primary: true, onClick: submit, disabled: !dirty || saving },
-          { id: "discard", label: "Discard", icon: Undo2, onClick: () => { setForm(base); setCur(savedCur) }, disabled: saving, hidden: !dirty },
+          { id: "discard", label: "Discard", icon: Undo2, onClick: discard, disabled: saving, hidden: !dirty },
         ]} />
       )}
       {!ro && !embedded && (
         <SaveBar dirty={dirty} saving={saving} onSave={submit}
-          onDiscard={() => { setForm(base); setCur(savedCur) }} label="Save company settings" />
+          onDiscard={discard} label="Save company settings" />
       )}
     </div>
   )
