@@ -114,6 +114,9 @@ export const KIND_LABELS: Record<string, string> = {
   Transfer: "Transfer between partners",
   LoanToPartner: "Loan to partner",
   LoanRepayment: "Loan repaid by partner",
+  // 581/582
+  DistributionRepayment: "Profit distribution repayment",
+  RecoveryOffset: "Offset between scopes",
 }
 
 /** The explanations shown beside each figure (spec §35). */

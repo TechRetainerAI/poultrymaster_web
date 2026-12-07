@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
+import { invalidateGenericModules } from "@/hooks/use-generic-modules"
 import { useFmt } from "@/lib/currency"
 import {
   getSharingMode, previewSharingMode, setSharingMode,
@@ -60,6 +61,7 @@ export function SharingModeSection({ canEdit }: { canEdit: boolean }) {
     try {
       const r = await setSharingMode(choice, reason.trim() || undefined)
       toast({ title: `${sharingModeLabel(r.mode)} is on`, description: r.effectiveFrom ? `From ${r.effectiveFrom}. No money moved.` : "No change." })
+      invalidateGenericModules()   // 586: the Profit allocations menu item follows the mode
       await load()
     } catch (e: any) {
       toast({ title: "Not changed", description: e?.message ?? String(e), variant: "destructive" })

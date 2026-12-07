@@ -155,8 +155,12 @@ BEGIN
     END;
     IF NOT ok THEN RAISE EXCEPTION 'FAIL 3: a profit distribution above eligible (even with a reason) was accepted'; END IF;
     PERFORM spgenericpartner_recordmovement(f, c, 'Drawing', 30000, acct, d2::timestamp, 'Bank', NULL, '567 advance', TRUE, 'Advance agreed', '567-check');
-    IF pg_temp.c567_el(f, c) <> -6000 THEN RAISE EXCEPTION 'FAIL 3: after a 30,000 drawing C eligible % (expected -6000)', pg_temp.c567_el(f, c); END IF;
-    RAISE NOTICE 'ok 3  distribution above eligible refused; a Drawing (advance) with a reason allowed (C now -6,000)';
+    -- 580: eligibility never goes below 0; the signed deficit is "undistributed"
+    IF pg_temp.c567_el(f, c) <> 0 OR (SELECT undistributed FROM fngenericpartner_sharing(f) WHERE partnerid = c) <> -6000 THEN
+        RAISE EXCEPTION 'FAIL 3: after a 30,000 drawing C eligible % undistributed % (expected 0 / -6000)', pg_temp.c567_el(f, c),
+            (SELECT undistributed FROM fngenericpartner_sharing(f) WHERE partnerid = c);
+    END IF;
+    RAISE NOTICE 'ok 3  distribution above eligible refused; a Drawing (advance) with a reason allowed (C undistributed -6,000, eligible 0)';
 
     -- 4 -----------------------------------------------------------------------
     SELECT count(*) INTO n0 FROM genericcashtransactions WHERE farmid = f;

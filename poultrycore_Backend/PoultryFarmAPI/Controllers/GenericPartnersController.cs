@@ -126,7 +126,26 @@ namespace PoultryFarmAPIWeb.Controllers
         {
             if (string.IsNullOrWhiteSpace(project) || project.Equals("all", StringComparison.OrdinalIgnoreCase)) return ("all", null);
             if (project.Equals("general", StringComparison.OrdinalIgnoreCase)) return ("general", null);
-            return int.TryParse(project, out var id) && id > 0 ? ("project", id) : ("all", null);
+            // 586: an unreadable project filter is refused, never read as "All projects"
+            if (int.TryParse(project, out var id) && id > 0) return ("project", id);
+            throw new ScopeException($"\"{project}\" is not a project filter. Use all, general or a project id.");
+        }
+
+        /// <summary>
+        /// 586: the explicit financial scope, with a selected project checked to
+        /// belong to this company (fngenericproject_require raises a readable error).
+        /// </summary>
+        private async Task<(string Scope, int? ProjectId)> ScopeAsync(string farmId, string? project)
+        {
+            var sc = Scope(project);
+            if (sc.ProjectId.HasValue)
+                await _db.ExecAsync("fngenericproject_require", Text("p_farmid", farmId), Int("p_projectid", sc.ProjectId));
+            return sc;
+        }
+
+        private sealed class ScopeException : Exception
+        {
+            public ScopeException(string message) : base(message) { }
         }
 
         /// <summary>Company check, actor check, refusals as readable 400s.</summary>
@@ -143,6 +162,10 @@ namespace PoultryFarmAPIWeb.Controllers
             catch (PostgresException ex) when (ex.SqlState is "P0001" or "23514" or "23505")
             {
                 return BadRequest(new { message = ex.MessageText });
+            }
+            catch (ScopeException ex)
+            {
+                return BadRequest(new { message = ex.Message });
             }
         }
 
@@ -178,7 +201,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> List(string farmId, [FromQuery] string? project, [FromQuery] DateTime? asOf)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 var json = await _db.JsonAsync("spgenericpartner_list", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_asof", asOf));
                 return JsonText(await MaybeStripMoney(farmId, json));
@@ -188,7 +211,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Get(string farmId, int id, [FromQuery] string? project)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 var json = await MaybeStripMoney(farmId, await _db.JsonAsync("spgenericpartner_list",
                     Text("p_farmid", farmId), Text("p_scope", scope), Int("p_projectid", pid), Date("p_asof", null)));
                 var node = JsonNode.Parse(json);
@@ -240,7 +263,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Dashboard(string farmId, [FromQuery] string? project, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_dashboard", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_from", from), Date("p_to", to)));
             });
@@ -251,17 +274,25 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Sharing(string farmId, [FromQuery] string? project, [FromQuery] DateTime? asOf)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_sharing", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_asof", asOf), Text("p_mode", null)));
             });
+
+        // 586: one row per scope (General + each project): net P&L, partner shares,
+        // approved, distributed, eligibility, restrictions; company totals under
+        // both distribution bases and the reconciliation to the P&L. Non-posting.
+        [HttpGet("partner-balances/scope-summary")]
+        public Task<IActionResult> ScopeSummary(string farmId, [FromQuery] DateTime? asOf)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_scopesummary",
+                Text("p_farmid", farmId), Date("p_asof", asOf))));
 
         [HttpGet("partner-balances/transactions")]
         public Task<IActionResult> Transactions(string farmId, [FromQuery] string? project, [FromQuery] DateTime? from,
             [FromQuery] DateTime? to, [FromQuery] int? partnerId, [FromQuery] string? kinds)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_transactions", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_from", from), Date("p_to", to), Int("p_partnerid", partnerId), Texts("p_kinds", Kinds(kinds))));
             });
@@ -272,7 +303,7 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] DateTime? to, [FromQuery] string? direction)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_movements", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_from", from), Date("p_to", to), Text("p_direction", direction)));
             });
@@ -290,7 +321,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Performance(string farmId, [FromQuery] string? project, [FromQuery] DateTime from, [FromQuery] DateTime to)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_performance", Text("p_farmid", farmId), Text("p_scope", scope),
                     Int("p_projectid", pid), Date("p_from", from), Date("p_to", to)));
             });
@@ -316,7 +347,7 @@ namespace PoultryFarmAPIWeb.Controllers
         private Task<IActionResult> StatementCore(string farmId, int partnerId, string? project, DateTime? from, DateTime? to, string? kinds)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_statement", Text("p_farmid", farmId), Int("p_partnerid", partnerId),
                     Text("p_scope", scope), Int("p_projectid", pid), Date("p_from", from), Date("p_to", to), Texts("p_kinds", Kinds(kinds))));
             });
@@ -548,7 +579,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Allocations(string farmId, [FromQuery] string? project)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_allocations", Text("p_farmid", farmId),
                     Text("p_scope", scope), Int("p_projectid", pid)));
             });
@@ -631,7 +662,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Distributions(string farmId, [FromQuery] string? project)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 return JsonText(await _db.JsonAsync("spgenericpartner_distributions", Text("p_farmid", farmId),
                     Text("p_scope", scope), Int("p_projectid", pid)));
             });
@@ -827,6 +858,226 @@ namespace PoultryFarmAPIWeb.Controllers
                 return NoContent();
             });
 
+        // ============================================================ recovery (580-585)
+        // All routes sit under existing prefixes, so they need no new IAM keys:
+        // GET = view, POST = create, PUT = edit, .../post|authorize|approve = approve
+        // (moves cash / makes an obligation binding), .../reverse|void|unwind = reverse.
+
+        /// <summary>Per-partner, per-scope overdistribution / reserve / obligation picture + alerts.</summary>
+        [HttpGet("partner-distributions/recovery")]
+        public Task<IActionResult> Recovery(string farmId, [FromQuery] string? project, [FromQuery] int? partnerId)
+            => Run(farmId, false, async _ =>
+            {
+                var (scope, pid) = await ScopeAsync(farmId, project);
+                return JsonText(await _db.JsonAsync("spgenericpartner_recovery", Text("p_farmid", farmId), Text("p_scope", scope),
+                    Int("p_projectid", pid), Int("p_partnerid", partnerId)));
+            });
+
+        /// <summary>Every distribution received, with repayments and requests against it.</summary>
+        [HttpGet("partner-distributions/history")]
+        public Task<IActionResult> DistributionHistory(string farmId, [FromQuery] int? partnerId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_distributionhistory",
+                Text("p_farmid", farmId), Int("p_partnerid", partnerId))));
+
+        /// <summary>Interim / Final on a draft run (Final needs the scope's financial review before approval).</summary>
+        [HttpPost("partner-distributions/{id:int}/classification")]
+        public Task<IActionResult> SetDistributionClass(string farmId, int id, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_setdistributionclass", Text("p_farmid", farmId), Int("p_id", id),
+                    Text("p_class", Str(body, "classification")), Text("p_by", by));
+                return NoContent();
+            });
+
+        [HttpGet("partner-distributions/repayments")]
+        public Task<IActionResult> Repayments(string farmId, [FromQuery] string? project, [FromQuery] int? partnerId)
+            => Run(farmId, false, async _ =>
+            {
+                var (scope, pid) = await ScopeAsync(farmId, project);
+                return JsonText(await _db.JsonAsync("spgenericpartner_repayments", Text("p_farmid", farmId), Text("p_scope", scope),
+                    Int("p_projectid", pid), Int("p_partnerid", partnerId)));
+            });
+
+        /// <summary>Impact preview and validation; the post runs exactly this.</summary>
+        [HttpPost("partner-distributions/repayments/preview")]
+        public Task<IActionResult> RepaymentPreview(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_repaymentpreview",
+                Text("p_farmid", farmId), Jsonb("p_data", Raw(body)))));
+
+        /// <summary>Record a repayment: real cash in, posted at once ("post" = approve permission).</summary>
+        [HttpPost("partner-distributions/repayments/post")]
+        public Task<IActionResult> RecordRepayment(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by => Ok(new
+            {
+                entryId = await _db.IntAsync("spgenericpartner_recordrepayment", Text("p_farmid", farmId),
+                    Jsonb("p_data", Raw(body)), Text("p_by", by)),
+            }));
+
+        [HttpPost("partner-distributions/repayments/{id:int}/reverse")]
+        public Task<IActionResult> ReverseRepayment(string farmId, int id, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.IntAsync("spgenericpartner_reverserepayment", Text("p_farmid", farmId), Int("p_entryid", id),
+                    Text("p_reason", Str(body, "reason")), Text("p_by", by));
+                return NoContent();
+            });
+
+        [HttpGet("partner-distributions/requests")]
+        public Task<IActionResult> RecoveryRequests(string farmId, [FromQuery] string? project, [FromQuery] int? partnerId)
+            => Run(farmId, false, async _ =>
+            {
+                var (scope, pid) = await ScopeAsync(farmId, project);
+                return JsonText(await _db.JsonAsync("spgenericpartner_recoveryrequests", Text("p_farmid", farmId), Text("p_scope", scope),
+                    Int("p_projectid", pid), Int("p_partnerid", partnerId)));
+            });
+
+        [HttpPost("partner-distributions/requests")]
+        public Task<IActionResult> CreateRecoveryRequest(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by => Ok(new
+            {
+                requestId = await _db.IntAsync("spgenericpartner_saverecoveryrequest", Text("p_farmid", farmId), Int("p_id", null),
+                    Jsonb("p_data", Raw(body)), Text("p_by", by)),
+            }));
+
+        [HttpPost("partner-distributions/requests/{id:int}/update")]
+        public Task<IActionResult> EditRecoveryRequest(string farmId, int id, [FromBody] JsonElement body)
+            => Run(farmId, true, async by => Ok(new
+            {
+                requestId = await _db.IntAsync("spgenericpartner_saverecoveryrequest", Text("p_farmid", farmId), Int("p_id", id),
+                    Jsonb("p_data", Raw(body)), Text("p_by", by)),
+            }));
+
+        /// <summary>Partner's answer: Requested (send a draft) / Acknowledged / Disputed.</summary>
+        [HttpPost("partner-distributions/requests/{id:int}/status")]
+        public Task<IActionResult> RecoveryRequestStatus(string farmId, int id, [FromBody] JsonElement body)
+        {
+            var status = Str(body, "status");
+            if (status is not ("Requested" or "Acknowledged" or "Disputed"))
+                return Task.FromResult<IActionResult>(BadRequest(new { message = "Choose Requested, Acknowledged or Disputed." }));
+            return SetRequestStatus(farmId, id, status, body);
+        }
+
+        /// <summary>Make it a binding obligation (Authorized), or close it by an authorised alternative (Resolved).</summary>
+        [HttpPost("partner-distributions/requests/{id:int}/authorize")]
+        public Task<IActionResult> AuthorizeRecoveryRequest(string farmId, int id, [FromBody] JsonElement body)
+        {
+            var status = Str(body, "status") ?? "Authorized";
+            if (status is not ("Authorized" or "Resolved"))
+                return Task.FromResult<IActionResult>(BadRequest(new { message = "Choose Authorize or Resolve." }));
+            return SetRequestStatus(farmId, id, status, body);
+        }
+
+        [HttpPost("partner-distributions/requests/{id:int}/void")]
+        public Task<IActionResult> CancelRecoveryRequest(string farmId, int id, [FromBody] JsonElement body)
+            => SetRequestStatus(farmId, id, "Cancelled", body);
+
+        private Task<IActionResult> SetRequestStatus(string farmId, int id, string status, JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_setrequeststatus", Text("p_farmid", farmId), Int("p_id", id), Text("p_status", status),
+                    Text("p_reason", Str(body, "reason")), Text("p_authref", Str(body, "authorizationRef")), Text("p_by", by));
+                return NoContent();
+            });
+
+        [HttpGet("partner-distributions/offsets")]
+        public Task<IActionResult> Offsets(string farmId, [FromQuery] int? partnerId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_offsets",
+                Text("p_farmid", farmId), Int("p_partnerid", partnerId))));
+
+        [HttpPost("partner-distributions/offsets/preview")]
+        public Task<IActionResult> OffsetPreview(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_offsetpreview",
+                Text("p_farmid", farmId), Jsonb("p_data", Raw(body)))));
+
+        [HttpPost("partner-distributions/offsets/post")]
+        public Task<IActionResult> RecordOffset(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by => Ok(new
+            {
+                offsetId = await _db.IntAsync("spgenericpartner_recordoffset", Text("p_farmid", farmId),
+                    Jsonb("p_data", Raw(body)), Text("p_by", by)),
+            }));
+
+        [HttpPost("partner-distributions/offsets/{id:int}/reverse")]
+        public Task<IActionResult> ReverseOffset(string farmId, int id, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_reverseoffset", Text("p_farmid", farmId), Int("p_id", id),
+                    Text("p_reason", Str(body, "reason")), Text("p_by", by));
+                return NoContent();
+            });
+
+        /// <summary>Partner Contribution Summary (the dialog); exports go through partner-reports/contributions/export.</summary>
+        [HttpGet("partner-balances/contribution-summary")]
+        public Task<IActionResult> ContributionSummary(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to,
+            [FromQuery] int? partnerId, [FromQuery] string? project, [FromQuery] bool? includeOpening)
+            => Run(farmId, false, async _ => JsonText(await ContributionSummaryJson(farmId, from, to, partnerId, project, includeOpening)));
+
+        private async Task<string> ContributionSummaryJson(string farmId, DateTime? from, DateTime? to, int? partnerId, string? project, bool? includeOpening)
+        {
+            var (scope, pid) = await ScopeAsync(farmId, project);
+            return await _db.JsonAsync("spgenericpartner_contributionsummary", Text("p_farmid", farmId), Date("p_from", from), Date("p_to", to),
+                Int("p_partnerid", partnerId), Text("p_scope", scope), Int("p_projectid", pid), Bool("p_includeopening", includeOpening ?? true));
+        }
+
+        // ---- policy, reserves, review
+
+        [HttpGet("partnership-settings/distribution-policy")]
+        public Task<IActionResult> DistributionPolicy(string farmId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_policyhistory", Text("p_farmid", farmId))));
+
+        [HttpPut("partnership-settings/distribution-policy")]
+        public Task<IActionResult> SetDistributionPolicy(string farmId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.IntAsync("spgenericpartner_setpolicy", Text("p_farmid", farmId), Jsonb("p_data", Raw(body)), Text("p_by", by));
+                return JsonText(await _db.JsonAsync("spgenericpartner_policyhistory", Text("p_farmid", farmId)));
+            });
+
+        /// <summary>Project reserve: NONE / PERCENT / COMPLETION, or INHERIT (null).</summary>
+        [HttpPut("partner-projects/{projectId:int}/reserve")]
+        public Task<IActionResult> SetProjectReserve(string farmId, int projectId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_setprojectreserve", Text("p_farmid", farmId), Int("p_projectid", projectId),
+                    Text("p_mode", Str(body, "reserveMode")), Num("p_pct", DecOf(body, "reservePct")), Text("p_reason", Str(body, "reason")),
+                    Text("p_by", by));
+                return NoContent();
+            });
+
+        /// <summary>Reserve / offset terms of a DRAFT agreement.</summary>
+        [HttpPut("partner-agreements/{id:int}/terms")]
+        public Task<IActionResult> SetAgreementTerms(string farmId, int id, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_setagreementterms", Text("p_farmid", farmId), Int("p_agreementid", id),
+                    Jsonb("p_data", Raw(body)), Text("p_by", by));
+                return NoContent();
+            });
+
+        // projectId 0 = General company activities
+        [HttpGet("partner-projects/{projectId:int}/review")]
+        public Task<IActionResult> ReviewPreview(string farmId, int projectId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_reviewpreview",
+                Text("p_farmid", farmId), Int("p_projectid", projectId == 0 ? null : projectId))));
+
+        /// <summary>Settle the scope's result ("confirm" = approve permission).</summary>
+        [HttpPost("partner-projects/{projectId:int}/review/confirm")]
+        public Task<IActionResult> ReviewScope(string farmId, int projectId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by => Ok(new
+            {
+                reviewId = await _db.IntAsync("spgenericpartner_reviewscope", Text("p_farmid", farmId),
+                    Int("p_projectid", projectId == 0 ? null : projectId), Jsonb("p_data", Raw(body)), Text("p_by", by)),
+            }));
+
+        [HttpPost("partner-projects/{projectId:int}/review/unwind")]
+        public Task<IActionResult> ReopenReview(string farmId, int projectId, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericpartner_reopenreview", Text("p_farmid", farmId),
+                    Int("p_projectid", projectId == 0 ? null : projectId), Text("p_reason", Str(body, "reason")), Text("p_by", by));
+                return NoContent();
+            });
+
         // ============================================================ reports
 
         /// <summary>Report data under the Partnership Reports permission. /export is the same data for exports.</summary>
@@ -844,7 +1095,7 @@ namespace PoultryFarmAPIWeb.Controllers
             int? partnerId, string? kinds)
             => Run(farmId, false, async _ =>
             {
-                var (scope, pid) = Scope(project);
+                var (scope, pid) = await ScopeAsync(farmId, project);
                 var f = Text("p_farmid", farmId);
                 var start = from ?? new DateTime(DateTime.UtcNow.Year, 1, 1);
                 var end = to ?? DateTime.UtcNow.Date;
@@ -865,6 +1116,7 @@ namespace PoultryFarmAPIWeb.Controllers
                         Date("p_from", start), Date("p_to", end)),
                     "dashboard" => await _db.JsonAsync("spgenericpartner_dashboard", f, Text("p_scope", scope), Int("p_projectid", pid),
                         Date("p_from", from), Date("p_to", to)),
+                    "contributions" => await ContributionSummaryJson(farmId, from, to, partnerId, project, true),
                     _ => "",
                 };
                 return json == "" ? NotFound(new { message = "Unknown report." }) : JsonText(json);

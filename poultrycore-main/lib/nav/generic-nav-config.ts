@@ -402,7 +402,8 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-partners?action=withdrawal",       "Record withdrawal",       ArrowUpCircle, p),
       item("/generic-partners?tab=agreements",          "Profit agreements",       FileSignature, p),
       item("/generic-partners?tab=sharing",             "Profit sharing",          PieChart, p),
-      item("/generic-partners?tab=allocations",         "Profit allocations",      ClipboardCheck, p),
+      // 586: allocation runs are a Formal-sharing workflow; hidden under Automatic (and while unknown)
+      item("/generic-partners?tab=allocations",         "Profit allocations",      ClipboardCheck, p && modules.partnerSharingMode === "FORMAL"),
       item("/generic-partners?tab=distributions",       "Profit distributions",    Banknote, p),
       item("/generic-partners/compare",                 "Compare partners",        Columns3, p),
       item("/generic-partners?tab=statements",          "Partner statements",      FileText, p),
