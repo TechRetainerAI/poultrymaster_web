@@ -36,8 +36,8 @@ if (-not (Test-Path $Psql)) { throw "psql not found at $Psql" }
 if (-not (Test-Path $MigrationsDir)) { throw "Migrations dir not found: $MigrationsDir" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$files  = @('590_Enock_GenericProjectSales.postgres.sql', '591_Enock_GenericSaleReturns.postgres.sql',
-            '592_Enock_GenericProjectPaymentsAndFlows.postgres.sql', '593_Enock_GenericProjectDownstream.postgres.sql')
+$files  = @('608_Enock_GenericProjectSales.postgres.sql', '609_Enock_GenericSaleReturns.postgres.sql',
+            '610_Enock_GenericProjectPaymentsAndFlows.postgres.sql', '611_Enock_GenericProjectDownstream.postgres.sql')
 if ($Only) { $files = @($files | Where-Object { $Only -contains $_ }); if (-not $files) { throw 'Nothing matches -Only.' } }
 $checks = @('generic-500-purchase-reversal.test.sql', 'generic-520-expense-purchase-correction.test.sql', 'generic-521-purchase-mirror-lock.test.sql', 'generic-555-costing-foundation.test.sql', 'generic-557-cost-recognition.test.sql', 'generic-559-cost-expense-rows.test.sql', 'generic-565-cost-recognition-adjustments.test.sql', 'generic-573-purchase-list-detail.test.sql', 'generic-574-inventory-movements.test.sql', 'generic-587-project-inventory.test.sql', 'generic-589-project-stock-transfers.test.sql',
             'generic-608-project-sales.test.sql', 'generic-609-sale-returns.test.sql',

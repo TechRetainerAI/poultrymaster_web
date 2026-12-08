@@ -1,5 +1,5 @@
 -- =============================================================================
--- Checks for 591_Enock_GenericSaleReturns -- return items against the actual
+-- Checks for 609_Enock_GenericSaleReturns -- return items against the actual
 -- sale line. Self-contained: own transaction, ROLLS BACK.
 --
 --  1 the spec example: laptops C1 3 @5,000 + C2 2 @5,500, header discount
@@ -14,7 +14,7 @@
 -- =============================================================================
 BEGIN;
 
-CREATE FUNCTION pg_temp.c591_prod(p_farm text, p_name text, p_cost numeric)
+CREATE FUNCTION pg_temp.c609_prod(p_farm text, p_name text, p_cost numeric)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v_id integer;
 BEGIN
@@ -24,7 +24,7 @@ BEGIN
     RETURN v_id;
 END $$;
 
-CREATE FUNCTION pg_temp.c591_buy(p_farm text, p_sup integer, p_prod integer, p_qty numeric, p_cost numeric, p_project integer)
+CREATE FUNCTION pg_temp.c609_buy(p_farm text, p_sup integer, p_prod integer, p_qty numeric, p_cost numeric, p_project integer)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_id integer;
 BEGIN
@@ -36,16 +36,16 @@ BEGIN
     PERFORM spgenericproject_attach(p_farm, 'Purchase', v_id, jsonb_build_object('projectId', p_project), '609-check');
 END $$;
 
-CREATE FUNCTION pg_temp.c591_qty(p_farm text, p_prod integer, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
+CREATE FUNCTION pg_temp.c609_qty(p_farm text, p_prod integer, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT public.fngenericstock_scopeqty(p_farm, p_prod, 'Project', p_proj);
 $$;
 
-CREATE FUNCTION pg_temp.c591_pnl(p_farm text, p_proj integer, p_section text) RETURNS numeric LANGUAGE sql AS $$
+CREATE FUNCTION pg_temp.c609_pnl(p_farm text, p_proj integer, p_section text) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(x.amount), 0) FROM fngenericproject_pnl(p_farm, current_date - 30, current_date + 1) x
     WHERE x.projectid = p_proj AND x.section = p_section;
 $$;
 
-CREATE FUNCTION pg_temp.c591_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
+CREATE FUNCTION pg_temp.c609_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     EXECUTE p_sql;
     RETURN false;
@@ -73,9 +73,9 @@ BEGIN
     SELECT genericcashaccountid INTO acct FROM genericcashaccounts WHERE farmid = f ORDER BY genericcashaccountid LIMIT 1;
     UPDATE genericcashaccounts SET allownegativebalance = true WHERE genericcashaccountid = acct;
 
-    lap := pg_temp.c591_prod(f, '609 Laptop', 3000);
-    PERFORM pg_temp.c591_buy(f, sup, lap, 10, 3000, c1);
-    PERFORM pg_temp.c591_buy(f, sup, lap, 10, 3500, c2);
+    lap := pg_temp.c609_prod(f, '609 Laptop', 3000);
+    PERFORM pg_temp.c609_buy(f, sup, lap, 10, 3000, c1);
+    PERFORM pg_temp.c609_buy(f, sup, lap, 10, 3500, c2);
 
     -- ---- 1 the spec example
     s := spgenericsale_insert(f, (now() AT TIME ZONE 'utc'), cust, NULL, 'CreditSale', NULL, NULL, 1000, 1600, 0, NULL, NULL, NULL, '609', '609-check',
@@ -87,12 +87,12 @@ BEGIN
     PERFORM spgenericsale_approve(s, f, '609-check');
     SELECT min(genericsaleitemid), max(genericsaleitemid) INTO it1, it2 FROM genericsaleitems WHERE genericsaleid = s;
     SELECT currentbalance INTO bal0 FROM genericcustomers WHERE genericcustomerid = cust;
-    v0 := pg_temp.c591_pnl(f, c1, 'revenue');
+    v0 := pg_temp.c609_pnl(f, c1, 'revenue');
 
     r := spgenericsale_return(f, s, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('saleItemId', it2, 'quantity', 1)),
                                                        'handling', 'Credit', 'reason', 'Customer changed mind'), '609-check');
-    IF pg_temp.c591_qty(f, lap, c2) <> 9 OR pg_temp.c591_qty(f, lap, c1) <> 7 THEN
-        RAISE EXCEPTION 'FAIL 1a: after the return C2 % (9) / C1 % (7)', pg_temp.c591_qty(f, lap, c2), pg_temp.c591_qty(f, lap, c1);
+    IF pg_temp.c609_qty(f, lap, c2) <> 9 OR pg_temp.c609_qty(f, lap, c1) <> 7 THEN
+        RAISE EXCEPTION 'FAIL 1a: after the return C2 % (9) / C1 % (7)', pg_temp.c609_qty(f, lap, c2), pg_temp.c609_qty(f, lap, c1);
     END IF;
     IF (r->>'revenueAmount')::numeric <> 5288.46 OR (r->>'taxAmount')::numeric <> 338.46 OR (r->>'creditAmount')::numeric <> 5626.92 THEN
         RAISE EXCEPTION 'FAIL 1b: return money % / % / % (5,288.46 / 338.46 / 5,626.92)', r->>'revenueAmount', r->>'taxAmount', r->>'creditAmount';
@@ -106,8 +106,8 @@ BEGIN
     END IF;
     SELECT COALESCE(SUM(x.amount), 0) INTO v FROM fngenericproject_pnl(f, current_date - 30, current_date + 1) x
     WHERE x.projectid = c2 AND x.keytype = 'SaleReturnLine';
-    IF v <> -5288.46 OR pg_temp.c591_pnl(f, c1, 'revenue') <> v0 THEN
-        RAISE EXCEPTION 'FAIL 1e: C2 returns revenue % (-5,288.46); C1 revenue moved % -> %', v, v0, pg_temp.c591_pnl(f, c1, 'revenue');
+    IF v <> -5288.46 OR pg_temp.c609_pnl(f, c1, 'revenue') <> v0 THEN
+        RAISE EXCEPTION 'FAIL 1e: C2 returns revenue % (-5,288.46); C1 revenue moved % -> %', v, v0, pg_temp.c609_pnl(f, c1, 'revenue');
     END IF;
     RAISE NOTICE 'ok 1 a return goes back to the project it was sold from, at its own figures';
 
@@ -116,10 +116,10 @@ BEGIN
     r := spgenericsale_return(f, s, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('saleItemId', it1, 'quantity', 1)),
                                                        'handling', 'Credit', 'reason', 'Preview only'), '609-check', true);
     IF (r->>'preview')::boolean IS NOT TRUE OR (SELECT count(*) FROM genericsalereturns WHERE genericsaleid = s) <> n
-       OR pg_temp.c591_qty(f, lap, c1) <> 7 THEN
+       OR pg_temp.c609_qty(f, lap, c1) <> 7 THEN
         RAISE EXCEPTION 'FAIL 2a: preview left something behind';
     END IF;
-    IF NOT pg_temp.c591_fails(format($q$SELECT spgenericsale_return(%L, %s, '{"lines": [{"saleItemId": %s, "quantity": 2}], "handling": "Credit", "reason": "too many"}', '609-check')$q$, f, s, it2),
+    IF NOT pg_temp.c609_fails(format($q$SELECT spgenericsale_return(%L, %s, '{"lines": [{"saleItemId": %s, "quantity": 2}], "handling": "Credit", "reason": "too many"}', '609-check')$q$, f, s, it2),
                               'ReturnTooMuch:%') THEN
         RAISE EXCEPTION 'FAIL 2b: returned more than was left on the line';
     END IF;
@@ -128,11 +128,11 @@ BEGIN
     -- ---- 3 damaged
     r := spgenericsale_return(f, s, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('saleItemId', it2, 'quantity', 1, 'condition', 'Damaged')),
                                                        'handling', 'Credit', 'reason', 'Arrived broken'), '609-check');
-    IF pg_temp.c591_qty(f, lap, c2) <> 9
+    IF pg_temp.c609_qty(f, lap, c2) <> 9
        OR NOT EXISTS (SELECT 1 FROM genericexpenses e JOIN genericstockadjustments a ON a.genericstockadjustmentid = e.sourceid
                       WHERE e.sourcetype = 'GenericStockLossCost' AND e.costscopekey = 'P:' || c2 AND NOT e.isdeleted AND e.amount = 3500
                         AND e.farmid = f AND e.createdat >= (now() AT TIME ZONE 'utc') - interval '1 minute') THEN
-        RAISE EXCEPTION 'FAIL 3: damaged return not written off in C2 (C2 stock %)', pg_temp.c591_qty(f, lap, c2);
+        RAISE EXCEPTION 'FAIL 3: damaged return not written off in C2 (C2 stock %)', pg_temp.c609_qty(f, lap, c2);
     END IF;
     RAISE NOTICE 'ok 3 a damaged return is a loss of its own project';
 
@@ -142,7 +142,7 @@ BEGIN
     PERFORM spgenericproject_attach(f, 'Sale', w, jsonb_build_object('lines', jsonb_build_array(jsonb_build_array(jsonb_build_object('projectId', c1)))), '609-check');
     PERFORM spgenericsale_approve(w, f, '609-check');
     SELECT currentbalance INTO cash0 FROM genericcashaccounts WHERE genericcashaccountid = acct;
-    IF NOT pg_temp.c591_fails(format($q$SELECT spgenericsale_return(%L, %s, '{"lines": [{"saleItemId": %s, "quantity": 1}], "handling": "Credit", "reason": "walk in"}', '609-check')$q$,
+    IF NOT pg_temp.c609_fails(format($q$SELECT spgenericsale_return(%L, %s, '{"lines": [{"saleItemId": %s, "quantity": 1}], "handling": "Credit", "reason": "walk in"}', '609-check')$q$,
                                      f, w, (SELECT genericsaleitemid FROM genericsaleitems WHERE genericsaleid = w)), '%walk-in%') THEN
         RAISE EXCEPTION 'FAIL 4a: a walk-in sale was credited to no one';
     END IF;
@@ -154,7 +154,7 @@ BEGIN
     RAISE NOTICE 'ok 4 a walk-in return is refunded from cash, once';
 
     -- ---- 5 no whole reversal after a return
-    IF NOT pg_temp.c591_fails(format($q$SELECT spgenericsale_reverse(%L, %s, 'Wrong quantity', NULL, '{}', NULL, NULL, '609-check')$q$, f, s), '%SaleHasReturns%') THEN
+    IF NOT pg_temp.c609_fails(format($q$SELECT spgenericsale_reverse(%L, %s, 'Wrong quantity', NULL, '{}', NULL, NULL, '609-check')$q$, f, s), '%SaleHasReturns%') THEN
         RAISE EXCEPTION 'FAIL 5: a sale with returns was reversed whole';
     END IF;
     RAISE NOTICE 'ok 5 a sale with returns is finished by returning the rest';

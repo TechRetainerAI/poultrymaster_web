@@ -17,7 +17,7 @@ import { useFmt, useFmtShort } from "@/lib/currency"
 import type { Dashboard, Partner } from "@/lib/api/generic-partners"
 import { BALANCE_NOT_CASH, GLOSSARY } from "@/lib/generic/partner-math"
 import { Hint, Kpi } from "./shared"
-import { ScopeSummaryCard } from "./scope-summary"
+import { ScopeSummaryCard, useScopeSummary } from "./scope-summary"
 
 /** Reference categorical palette (dataviz palette.md), fixed order — never cycled. */
 const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -47,6 +47,10 @@ export function OverviewTab({ dash, partners, onOpenPartner, formal, onOpenScope
     .filter((r) => r.share > 0).sort((a, b) => b.share - a.share)
 
   const cashShort = dash && dash.liquidity.cash < (k?.undistributedProfit ?? 0)
+  // the company-wide P&L (all scopes), shared with the scope summary card below
+  const summary = useScopeSummary(dash)
+  const companyPnl = summary.data?.company.netPnl
+  const undistributed = k?.undistributedProfit ?? 0
 
   return (
     <div className="space-y-4">
@@ -55,10 +59,13 @@ export function OverviewTab({ dash, partners, onOpenPartner, formal, onOpenScope
         <Kpi label="Capital contributed" value={fmt(k?.capitalContributed ?? 0)} hint={GLOSSARY.capitalContributed} />
         <Kpi label="Capital withdrawn" value={fmt(k?.capitalWithdrawn ?? 0)} hint="Capital taken back out, including settlements to leaving partners." />
         <Kpi label="Net capital" value={fmt(k?.netCapital ?? 0)} hint={GLOSSARY.netCapital} />
+        <Kpi label="Company net P&L" value={companyPnl == null ? (summary.loading ? "…" : "—") : fmt(companyPnl)}
+          tone={companyPnl == null ? "muted" : companyPnl < 0 ? "bad" : "good"} hint="The authoritative Generic P&L for the company, all scopes together." />
         <Kpi label={formal ? "Profit allocated" : "Calculated profit share"} value={fmt(k?.profitAllocated ?? 0)} hint={formal ? GLOSSARY.profitAllocated : "Net profit share of every scope that made a profit, by its agreement. Calculated from the P&L; moves no money."} tone="good" />
         <Kpi label={formal ? "Losses allocated" : "Calculated loss share"} value={fmt(k?.lossAllocated ?? 0)} hint={formal ? GLOSSARY.lossAllocated : "Net loss share of every scope that made a loss. Calculated from the P&L; moves no money."} tone={(k?.lossAllocated ?? 0) > 0 ? "bad" : undefined} />
         <Kpi label="Profit distributed" value={fmt(k?.profitDistributed ?? 0)} hint={GLOSSARY.profitDistributed} />
-        <Kpi label="Undistributed profit" value={fmt(k?.undistributedProfit ?? 0)} hint={GLOSSARY.undistributedProfit} />
+        <Kpi label="Undistributed profit" value={fmt(undistributed)} hint={GLOSSARY.undistributedProfit}
+          tone={undistributed > 0 ? "good" : undistributed < 0 ? "bad" : undefined} />
         <Kpi label="Partner account balances" value={fmt(k?.accountBalances ?? 0)} hint={GLOSSARY.balance} />
         <Kpi label="Loans owed to partners" value={fmt(k?.loansFromPartners ?? 0)} hint={GLOSSARY.loans} />
         <Kpi label="Loans owed by partners" value={fmt(k?.loansToPartners ?? 0)} hint={GLOSSARY.loans} />
@@ -69,7 +76,7 @@ export function OverviewTab({ dash, partners, onOpenPartner, formal, onOpenScope
         {formal && <Kpi label="Allocations needing a correction" value={String(k?.driftCount ?? 0)} tone={k?.driftCount ? "warn" : "muted"} hint="Approved allocations whose figures changed afterwards (a corrected sale, a reversed expense...). See Profit Allocations." />}
       </div>
 
-      <ScopeSummaryCard onOpenScope={onOpenScope} refreshKey={dash} />
+      <ScopeSummaryCard onOpenScope={onOpenScope} summary={summary} />
 
       {cashShort && (
         <div className="flex gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">

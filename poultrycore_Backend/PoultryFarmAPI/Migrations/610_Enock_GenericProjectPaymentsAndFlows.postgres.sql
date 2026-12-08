@@ -1,5 +1,5 @@
 -- =============================================================================
--- 592_Enock_GenericProjectPaymentsAndFlows
+-- 610_Enock_GenericProjectPaymentsAndFlows
 -- Round 4 of project-aware inventory (spec Parts 14, 16, 18).
 --  * paying ONE project's part of a sale or purchase (spec 61 / 72): a
 --    payment's amount on a document may be split explicitly between that
@@ -11,17 +11,20 @@
 -- No stock, cost or money moves; with no splits every figure is identical.
 -- =============================================================================
 
-CREATE OR REPLACE FUNCTION pg_temp.p592_patch(p_fn regprocedure, p_pairs text[])
+CREATE OR REPLACE FUNCTION pg_temp.p610_patch(p_fn regprocedure, p_pairs text[])
 RETURNS void LANGUAGE plpgsql AS $$
-DECLARE v_src text; i integer; v_n integer;
+DECLARE v_src text; i integer; v_n integer; v_old text; v_new text;
 BEGIN
     v_src := replace(pg_get_functiondef(p_fn), E'\r\n', E'\n');
+    -- the file may arrive with CRLF line ends (PowerShell apply script): normalise anchors too
     FOR i IN 1 .. array_length(p_pairs, 1) / 2 LOOP
-        v_n := (length(v_src) - length(replace(v_src, p_pairs[2*i-1], ''))) / NULLIF(length(p_pairs[2*i-1]), 0);
+        v_old := replace(p_pairs[2*i-1], E'\r\n', E'\n');
+        v_new := replace(p_pairs[2*i], E'\r\n', E'\n');
+        v_n := (length(v_src) - length(replace(v_src, v_old, ''))) / NULLIF(length(v_old), 0);
         IF v_n IS DISTINCT FROM 1 THEN
-            RAISE EXCEPTION '610 patch of %: anchor % found % times: %', p_fn, i, v_n, left(p_pairs[2*i-1], 120);
+            RAISE EXCEPTION '610 patch of %: anchor % found % times: %', p_fn, i, v_n, left(v_old, 120);
         END IF;
-        v_src := replace(v_src, p_pairs[2*i-1], p_pairs[2*i]);
+        v_src := replace(v_src, v_old, v_new);
     END LOOP;
     EXECUTE v_src;
 END $$;
@@ -156,7 +159,7 @@ $$;
 DO $$
 BEGIN
     -- project cash: an explicitly split payment follows its split
-    PERFORM pg_temp.p592_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p610_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
         E'            SELECT ss.projectid, ca.amountapplied * ss.share AS amount\n            FROM customerpaymentallocation ca JOIN sale_share ss ON ss.keyid = ca.saleid\n            WHERE ca.module = ''generic'' AND ca.farmid = p_farmid AND ca.paymentid = p.genericcustomerpaymentid\n              AND ca.status IN (''Posted'', ''Reversed'')\n',
         E'            SELECT ss.projectid, ca.amountapplied * ss.share AS amount\n            FROM customerpaymentallocation ca JOIN sale_share ss ON ss.keyid = ca.saleid\n            WHERE ca.module = ''generic'' AND ca.farmid = p_farmid AND ca.paymentid = p.genericcustomerpaymentid\n              AND ca.status IN (''Posted'', ''Reversed'')\n'
         || E'              AND NOT EXISTS (SELECT 1 FROM genericpaymentprojectsplits sp WHERE sp.farmid = p_farmid AND sp.side = ''Customer''\n'
@@ -185,7 +188,7 @@ BEGIN
 
     -- project receivables / payables: a document's project parts move by the
     -- difference an explicit split made (zero without splits)
-    PERFORM pg_temp.p592_patch('public.fngenericproject_balances(text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p610_patch('public.fngenericproject_balances(text)'::regprocedure, ARRAY[
         E'    ), parts AS (\n        SELECT d.rn, s.projectid, round(d.amount * s.share, 2) AS amount FROM d JOIN dshare s USING (rn)\n    )',
         E'    ), corr AS (\n'
         || E'        -- 610: per document and project, (paid by explicit split) - (what proportional would have said),\n'
@@ -218,7 +221,7 @@ BEGIN
     ]);
 
     -- Customer / Supplier Balances: each project's open amount, not only its share
-    PERFORM pg_temp.p592_patch('public.spgenericproject_openbalances(text, text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p610_patch('public.spgenericproject_openbalances(text, text)'::regprocedure, ARRAY[
         E'                     AND ks.keyid = d.documentid), ''[]''::jsonb))\n',
         E'                     AND ks.keyid = d.documentid), ''[]''::jsonb),\n'
         || E'               -- 610: what each project still owes / is owed on it (explicit payment splits included)\n'

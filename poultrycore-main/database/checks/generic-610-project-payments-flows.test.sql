@@ -1,5 +1,5 @@
 -- =============================================================================
--- Checks for 592_Enock_GenericProjectPaymentsAndFlows. Self-contained, ROLLS BACK.
+-- Checks for 610_Enock_GenericProjectPaymentsAndFlows. Self-contained, ROLLS BACK.
 --
 --  1 the spec example: one sale, C1 10,500 + C2 5,500 = 16,000. A payment of
 --    8,000 with no split follows the lines: C1 owes 5,250, C2 2,750 (unchanged
@@ -15,7 +15,7 @@
 -- =============================================================================
 BEGIN;
 
-CREATE FUNCTION pg_temp.c592_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
+CREATE FUNCTION pg_temp.c610_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     EXECUTE p_sql;
     RETURN false;
@@ -24,7 +24,7 @@ EXCEPTION WHEN OTHERS THEN
     RETURN true;
 END $$;
 
-CREATE FUNCTION pg_temp.c592_owed(p_farm text, p_type text, p_doc integer, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
+CREATE FUNCTION pg_temp.c610_owed(p_farm text, p_type text, p_doc integer, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(b.amount), 0) FROM fngenericproject_balances(p_farm) b
     WHERE b.documenttype = p_type AND b.documentid = p_doc AND b.projectid IS NOT DISTINCT FROM p_proj;
 $$;
@@ -57,13 +57,13 @@ BEGIN
         jsonb_build_array(jsonb_build_object('projectId', c1)), jsonb_build_array(jsonb_build_object('projectId', c2)))), '610-check');
     PERFORM spgenericsale_approve(s, f, '610-check');
     pay := spgenericcustomerpayment_record(f, cust, 8000, jsonb_build_array(jsonb_build_object('saleid', s, 'amount', 8000)), 'Cash', NULL, acct, NULL, NULL, 'CustomerBalances', '610-check');
-    IF pg_temp.c592_owed(f, 'Sale', s, c1) <> 5250 OR pg_temp.c592_owed(f, 'Sale', s, c2) <> 2750 THEN
-        RAISE EXCEPTION 'FAIL 1a: proportional payment C1 % (5,250) / C2 % (2,750)', pg_temp.c592_owed(f, 'Sale', s, c1), pg_temp.c592_owed(f, 'Sale', s, c2);
+    IF pg_temp.c610_owed(f, 'Sale', s, c1) <> 5250 OR pg_temp.c610_owed(f, 'Sale', s, c2) <> 2750 THEN
+        RAISE EXCEPTION 'FAIL 1a: proportional payment C1 % (5,250) / C2 % (2,750)', pg_temp.c610_owed(f, 'Sale', s, c1), pg_temp.c610_owed(f, 'Sale', s, c2);
     END IF;
     pay2 := spgenericcustomerpayment_record(f, cust, 2750, jsonb_build_array(jsonb_build_object('saleid', s, 'amount', 2750)), 'Cash', NULL, acct, NULL, NULL, 'CustomerBalances', '610-check');
     r := spgenericpayment_setprojectsplit(f, 'Customer', pay2, s, jsonb_build_array(jsonb_build_object('projectId', c2, 'amount', 2750)), '610-check');
-    IF pg_temp.c592_owed(f, 'Sale', s, c2) <> 0 OR pg_temp.c592_owed(f, 'Sale', s, c1) <> 5250 THEN
-        RAISE EXCEPTION 'FAIL 1b: after paying C2''s part C1 % (5,250) / C2 % (0)', pg_temp.c592_owed(f, 'Sale', s, c1), pg_temp.c592_owed(f, 'Sale', s, c2);
+    IF pg_temp.c610_owed(f, 'Sale', s, c2) <> 0 OR pg_temp.c610_owed(f, 'Sale', s, c1) <> 5250 THEN
+        RAISE EXCEPTION 'FAIL 1b: after paying C2''s part C1 % (5,250) / C2 % (0)', pg_temp.c610_owed(f, 'Sale', s, c1), pg_temp.c610_owed(f, 'Sale', s, c2);
     END IF;
     SELECT COALESCE(SUM(k.share), 0) INTO v FROM fngenericproject_keyshares(f) k WHERE k.keytype = 'CustomerPaymentCash' AND k.keyid = pay2 AND k.projectid = c2;
     IF abs(v - 1) > 0.000001 THEN RAISE EXCEPTION 'FAIL 1c: the C2-only payment is % C2 (want all of it)', v; END IF;
@@ -75,13 +75,13 @@ BEGIN
     RAISE NOTICE 'ok 1 a payment can pay one project''s part; without a split it follows the lines';
 
     -- ---- 2 validation
-    IF NOT pg_temp.c592_fails(format($q$SELECT spgenericpayment_setprojectsplit(%L, 'Customer', %s, %s, '[{"projectId": %s, "amount": 1000}]', 'x')$q$, f, pay, s, c1), '%add up to%')
-       OR NOT pg_temp.c592_fails(format($q$SELECT spgenericpayment_setprojectsplit(%L, 'Customer', %s, %s, '[{"projectId": %s, "amount": 8000}]', 'x')$q$, f, pay, s, c2), '%owed only%') THEN
+    IF NOT pg_temp.c610_fails(format($q$SELECT spgenericpayment_setprojectsplit(%L, 'Customer', %s, %s, '[{"projectId": %s, "amount": 1000}]', 'x')$q$, f, pay, s, c1), '%add up to%')
+       OR NOT pg_temp.c610_fails(format($q$SELECT spgenericpayment_setprojectsplit(%L, 'Customer', %s, %s, '[{"projectId": %s, "amount": 8000}]', 'x')$q$, f, pay, s, c2), '%owed only%') THEN
         RAISE EXCEPTION 'FAIL 2a: an invalid split was accepted';
     END IF;
     PERFORM spgenericpayment_setprojectsplit(f, 'Customer', pay2, s, '[]'::jsonb, '610-check');
-    IF pg_temp.c592_owed(f, 'Sale', s, c1) <> round(5250 - 2750 * 10500.0 / 16000, 2) THEN
-        RAISE EXCEPTION 'FAIL 2b: removing the split did not go back to proportional (C1 %)', pg_temp.c592_owed(f, 'Sale', s, c1);
+    IF pg_temp.c610_owed(f, 'Sale', s, c1) <> round(5250 - 2750 * 10500.0 / 16000, 2) THEN
+        RAISE EXCEPTION 'FAIL 2b: removing the split did not go back to proportional (C1 %)', pg_temp.c610_owed(f, 'Sale', s, c1);
     END IF;
     RAISE NOTICE 'ok 2 splits must add up and fit what each project owed';
 
@@ -98,8 +98,8 @@ BEGIN
     spay := spgenericsupplierpayment_record(f, sup, 6000, jsonb_build_array(jsonb_build_object('documenttype', 'Purchase', 'documentid', pu, 'amount', 6000)),
                                             'Cash', NULL, acct, NULL, NULL, 'SupplierBalances', '610-check');
     PERFORM spgenericpayment_setprojectsplit(f, 'Supplier', spay, pu, jsonb_build_array(jsonb_build_object('projectId', c2, 'amount', 6000)), '610-check');
-    IF pg_temp.c592_owed(f, 'Purchase', pu, c2) <> 0 OR pg_temp.c592_owed(f, 'Purchase', pu, c1) <> 24000 THEN
-        RAISE EXCEPTION 'FAIL 3: supplier payable C1 % (24,000) / C2 % (0)', pg_temp.c592_owed(f, 'Purchase', pu, c1), pg_temp.c592_owed(f, 'Purchase', pu, c2);
+    IF pg_temp.c610_owed(f, 'Purchase', pu, c2) <> 0 OR pg_temp.c610_owed(f, 'Purchase', pu, c1) <> 24000 THEN
+        RAISE EXCEPTION 'FAIL 3: supplier payable C1 % (24,000) / C2 % (0)', pg_temp.c610_owed(f, 'Purchase', pu, c1), pg_temp.c610_owed(f, 'Purchase', pu, c2);
     END IF;
     RAISE NOTICE 'ok 3 a supplier payment can pay one project''s part';
 
