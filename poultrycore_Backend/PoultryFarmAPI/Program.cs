@@ -344,7 +344,9 @@ builder.Services.AddSingleton<IPlatformPaymentProvider>(sp => new StripePlatform
 builder.Services.AddScoped<PlatformBillingService>(sp => new PlatformBillingService(
     connectionString,
     sp.GetRequiredService<IPlatformPaymentProvider>(),
-    sp.GetRequiredService<ILogger<PlatformBillingService>>()));
+    sp.GetRequiredService<ILogger<PlatformBillingService>>(),
+    sp.GetRequiredService<PoultryFarmAPIWeb.Business.IEmailService>(),
+    sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddScoped<IPlatformBillingService>(sp => sp.GetRequiredService<PlatformBillingService>());
 // The ADMIN APP surface shares the same instance: one config loader, one
 // evaluation path, one discount/credit pipeline (admin-app spec).
