@@ -17,6 +17,12 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
+// 608: a stock line sells one project's stock (or General); warn on shortage, offer a transfer
+import { SaleLineStockScope } from "@/components/generic/sales/sale-line-stock-scope"
+import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
+import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
+import { lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
+import { splitRuleMessage } from "@/lib/api/generic-project-sales"
 import { ArrowLeft, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useGenericModules } from "@/hooks/use-generic-modules"
@@ -164,11 +170,40 @@ export default function NewGenericSalePage() {
   const { enabled: projectsEnabled } = useProjectsEnabled()
   const [projectId, setProjectId] = useState<number | null>(null)
   useEffect(() => { setProjectId(projectIdFromQuery(window.location.search)) }, [])
+  // 608: what each project / General holds, per item (only with projects on)
+  const [scopeStock, setScopeStock] = useState<StockByScope[]>([])
+  const [transferPrefill, setTransferPrefill] = useState<TransferPrefill | null>(null)
+  const loadScopeStock = useCallback(() => {
+    if (!projectsEnabled) { setScopeStock([]); return }
+    getStockByScope().then(setScopeStock).catch(() => setScopeStock([]))
+  }, [projectsEnabled])
+  useEffect(() => { loadScopeStock() }, [loadScopeStock])
   // 485: Correct sale / Edit & repost -- /generic-sales/new?corrects=<reversed sale>
   // opens this form filled in from that sale; saving links the two.
   const [corrects, setCorrects] = useState<GenericSale | null>(null)
   // 530: /generic-sales/new?edit=<draft sale> edits that Draft in place.
   const [editing, setEditing] = useState<GenericSale | null>(null)
+
+  // 608: a tracked product line is a stock line: one scope, checked against what it holds
+  const isStockLine = (r: Row) => r.itemType === "Product" && !!r.genericProductId
+    && products.find((p) => p.genericProductId === r.genericProductId)?.trackInventory !== false
+  const holdingsOf = useCallback((productId: number) => scopeStock.find((x) => x.productId === productId)?.scopes, [scopeStock])
+  const unitOf = (productId?: number) => scopeStock.find((x) => x.productId === productId)?.unit
+    ?? products.find((p) => p.genericProductId === productId)?.unitOfMeasure ?? "units"
+  const scopeShortages = useMemo<Shortage[]>(() => {
+    if (!projectsEnabled || scopeStock.length === 0) return []
+    return shortages(rows.map((r, index) => ({
+      index, productId: r.genericProductId ?? 0, scope: lineScope(r.projects, projectId),
+      baseQuantity: isStockLine(r) ? r.quantity * (r.unitFactor || 1) : 0,
+    })), holdingsOf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, projectId, scopeStock, projectsEnabled, products, holdingsOf])
+  const shortageFor = (idx: number) => scopeShortages.find((x) => x.lines.includes(idx)) ?? null
+  const openTransfer = (sh: Shortage) => setTransferPrefill({
+    productId: sh.productId,
+    to: sh.scope.kind === "Project" ? `p:${sh.scope.projectId}` : "general",
+    quantity: Math.round((sh.needed - sh.available) * 10000) / 10000,
+  })
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -484,7 +519,7 @@ export default function NewGenericSalePage() {
         router.push(`/generic-sales/${created.genericSaleId}`)
       }
     } catch (e: any) {
-      toast({ title: editing ? "Could not save the sale" : "Could not create sale", description: e?.message ?? String(e), variant: "destructive" })
+      toast({ title: editing ? "Could not save the sale" : "Could not create sale", description: splitRuleMessage(e?.message ?? String(e)).text, variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -637,9 +672,14 @@ export default function NewGenericSalePage() {
                                     </SelectContent>
                                   </Select>
                                 )}
+                                {isStockLine(r) ? (
+                                  <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
+                                    holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />
+                                ) : (
                                 <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                   headerProjectId={projectId} description={r.description || products.find((p) => p.genericProductId === r.genericProductId)?.productName || ""}
                                   wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitPrice - r.discountAmount} unit={r.saleUnit} />
+                                )}
                               </TableCell>
                               <TableCell>
                                 {r.itemType === "Product" && unitOpts.length > 0 ? (
@@ -717,9 +757,14 @@ export default function NewGenericSalePage() {
                               ) : (
                                 <Input className="h-9" value={r.description} onChange={(e) => updateRow(idx, { description: e.target.value })} placeholder="Service description" />
                               )}
+                              {isStockLine(r) ? (
+                                <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
+                                  holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />
+                              ) : (
                               <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                 headerProjectId={projectId} description={r.description || products.find((p) => p.genericProductId === r.genericProductId)?.productName || ""}
                                 wholeQuantity={r.quantity} wholeAmount={r.quantity * r.unitPrice - r.discountAmount} unit={r.saleUnit} />
+                              )}
                             </div>
                             <Button size="icon" variant="ghost" className="shrink-0" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
                               <X className="h-4 w-4 text-rose-600" />
@@ -895,6 +940,9 @@ export default function NewGenericSalePage() {
               </div>
             </div>
           )}
+          {/* 608: move stock into the project a line sells from */}
+          <TransferStockDialog open={transferPrefill !== null} onOpenChange={(o) => { if (!o) setTransferPrefill(null) }}
+            products={products} prefill={transferPrefill} onPosted={() => loadScopeStock()} />
         </main>
       </div>
 

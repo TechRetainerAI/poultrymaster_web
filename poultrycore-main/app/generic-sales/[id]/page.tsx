@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen, Layers } from "lucide-react"
+import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen, Layers, PackageOpen } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -24,6 +24,9 @@ import { approveSale, cancelSale, getSale, reopenSale, type GenericSale } from "
 import { ReverseSaleDialog } from "@/components/sales/reverse-sale-dialog"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
 import { usePermissions } from "@/hooks/use-permissions"
+// 609: return some items against the sale's own lines (partial returns)
+import { ReturnSaleItemsDialog } from "@/components/generic/sales/return-sale-items-dialog"
+import { getSaleReturnable, splitRuleMessage, type SaleReturn } from "@/lib/api/generic-project-sales"
 import { getGenericSaleReversal } from "@/lib/api/generic-sale-reversal"
 import type { SaleReversalRecord } from "@/lib/api/sale"
 import { getUserContext } from "@/lib/api/config"
@@ -73,6 +76,8 @@ export default function GenericSaleDetailPage() {
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returns, setReturns] = useState<SaleReturn[]>([])
   // 558: Transaction effects (stock cost and what this sale put on the P&L)
   const [effectsOpen, setEffectsOpen] = useState(false)
   const permissions = usePermissions()
@@ -102,6 +107,7 @@ export default function GenericSaleDetailPage() {
       ])
       setReversal(r?.success && r.data ? r.data : null)
       setInvoiceLookup(inv)
+      setReturns(s?.status === "Approved" ? (await getSaleReturnable(id).catch(() => null))?.returns ?? [] : [])
     } catch (e: any) {
       toast({ title: "Could not load sale", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
@@ -155,7 +161,8 @@ export default function GenericSaleDetailPage() {
       }
       await load()
     } catch (e: any) {
-      toast({ title: "Approve failed", description: e?.message ?? String(e), variant: "destructive" })
+      // 608: "ScopeShort: Contract 1 has only 6 ..." -- show the sentence, not the code
+      toast({ title: "Approve failed", description: splitRuleMessage(e?.message ?? String(e)).text, variant: "destructive" })
     } finally { setActing(false) }
   }
 
@@ -291,6 +298,9 @@ export default function GenericSaleDetailPage() {
                       <Button variant="outline" disabled={acting} onClick={() => { setReverseMode("correct"); setReverseOpen(true) }}>
                         <RotateCcw className="h-4 w-4 mr-1" /> Correct sale
                       </Button>
+                      <Button variant="outline" disabled={acting} onClick={() => setReturnOpen(true)}>
+                        <PackageOpen className="h-4 w-4 mr-1" /> Return items
+                      </Button>
                       <Button variant="outline" disabled={acting} onClick={() => { setReverseMode("reverse"); setReverseOpen(true) }}>
                         <Undo2 className="h-4 w-4 mr-1" /> Reverse
                       </Button>
@@ -405,6 +415,27 @@ export default function GenericSaleDetailPage() {
                     </CardContent>
                   </Card>
 
+                  {/* 609: returns recorded against this sale */}
+                  {returns.length > 0 && (
+                    <Card>
+                      <CardHeader className="pb-1"><CardTitle className="text-xs uppercase tracking-wide text-slate-500">Returns</CardTitle></CardHeader>
+                      <CardContent className="text-sm space-y-2">
+                        {returns.map((r) => (
+                          <div key={r.returnId ?? r.reference} className="border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                            <div className="flex justify-between gap-2">
+                              <strong>{r.reference}</strong>
+                              <span>{fmt(r.creditAmount)} {r.handling === "Refund" ? "refunded" : "credited"}</span>
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {fmtBusinessDate(r.date)} · {r.lines.map((l) => `${l.quantity} × ${l.description}${l.condition === "Damaged" ? " (damaged)" : ""}`).join(", ")}
+                            </div>
+                            {r.reason && <div className="text-xs text-slate-500">{r.reason}</div>}
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  )}
+
                   {/* 483: which project / contract each line belongs to; change or split it here. */}
                   <ProjectAssignmentCard documentType="Sale" documentId={sale.genericSaleId}
                     note="Payments on this sale follow its project automatically."
@@ -463,6 +494,11 @@ export default function GenericSaleDetailPage() {
               </div>
             </DialogContent>
           </Dialog>
+
+          {sale && (
+            <ReturnSaleItemsDialog open={returnOpen} onOpenChange={setReturnOpen} saleId={sale.genericSaleId}
+              onPosted={() => { void load() }} />
+          )}
 
           <TransactionEffectsDialog type="Sale" id={sale?.genericSaleId ?? null} open={effectsOpen} onOpenChange={setEffectsOpen}
         title={sale ? `Sale #${sale.genericSaleId}` : undefined}

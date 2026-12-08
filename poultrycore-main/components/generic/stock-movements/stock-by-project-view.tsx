@@ -23,6 +23,7 @@ import {
   getStockByScope, reassignLayerScope, type ScopeLayer, type StockByScope,
 } from "@/lib/api/generic-stock-movements"
 import { fmtQty, SectionLabel } from "./impact-panel"
+import { getScopeFlows, type ScopeFlow } from "@/lib/api/generic-project-sales"
 import { ScopeFields, scopeFromValue, type ScopeValue } from "./scope-fields"
 import { TransferStockDialog, type TransferPrefill } from "./transfer-stock-dialog"
 import { TransferDetailsDialog } from "./transfer-details-dialog"
@@ -75,6 +76,8 @@ export function StockByProjectView({ canEdit, canTransfer = false, canReverse = 
   const [busy, setBusy] = useState(false)
   const [transfer, setTransfer] = useState<TransferPrefill | null>(null)
   const [transferId, setTransferId] = useState<number | null>(null)
+  // 610: how each scope's stock came and went
+  const [flows, setFlows] = useState<ScopeFlow[] | null>(null)
 
   useEffect(() => {
     getStockByScope().then(setItems).catch((e) => { setError(e?.message ?? String(e)); setItems([]) })
@@ -85,6 +88,8 @@ export function StockByProjectView({ canEdit, canTransfer = false, canReverse = 
   async function openItem(productId: number) {
     setError(null); setFix(null); setLoadingItem(true)
     onProductChange?.(productId)
+    setFlows(null)
+    getScopeFlows(productId).then(setFlows).catch(() => setFlows([]))
     try { setItem((await getStockByScope(productId))[0] ?? null) }
     catch (e: any) { setError(e?.message ?? String(e)) }
     finally { setLoadingItem(false) }
@@ -231,6 +236,45 @@ export function StockByProjectView({ canEdit, canTransfer = false, canReverse = 
                     </p>
                   )}
                 </section>
+
+                {flows && flows.length > 0 && (
+                  <section>
+                    <SectionLabel>Stock flow by project ({item.unit})</SectionLabel>
+                    <div className="overflow-x-auto rounded-md border bg-white">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 text-[11px] text-slate-500">
+                          <tr>
+                            <th className="px-2.5 py-1.5 text-left font-medium">Project / scope</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Acquired</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Transferred in</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Transferred out</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Sold</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Used</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Lost / adjusted</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Returned to supplier</th>
+                            <th className="px-2.5 py-1.5 text-right font-medium">Holds now</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {flows.map((f) => (
+                            <tr key={`${f.scopeKind}-${f.projectId ?? ""}`} className="border-t">
+                              <td className="px-2.5 py-1.5 font-medium">{f.scope}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.acquired)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.transferredIn)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.transferredOut)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.sold)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.used)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.lost)}</td>
+                              <td className="px-2.5 py-1.5 text-right tabular-nums">{fmtQty(f.returnedToSupplier)}</td>
+                              <td className="px-2.5 py-1.5 text-right font-semibold tabular-nums">{fmtQty(f.held)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">Sold and used are net of returns. Acquired + transferred in = transferred out + sold + used + lost + returned + holds now.</p>
+                  </section>
+                )}
 
                 <section>
                   <SectionLabel>Stock sources</SectionLabel>

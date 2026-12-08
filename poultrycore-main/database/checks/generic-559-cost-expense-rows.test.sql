@@ -57,7 +57,11 @@ CREATE FUNCTION pg_temp.c559_costrow(p_farm text, p_src text, p_id integer) RETU
 $$;
 CREATE FUNCTION pg_temp.c559_pl(p_farm text, p_line text, p_keytype text, p_keyid integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(l.amount), 0) FROM fngenericpnl_lines(p_farm, DATE '2000-01-01', current_date + 1) l
-    WHERE l.line = p_line AND l.keytype = p_keytype AND l.keyid = p_keyid;
+    WHERE l.line = p_line
+      AND ((l.keytype = p_keytype AND l.keyid = p_keyid)
+           -- 608: a sale's cost row with a project / scope is keyed by its own expense row
+           OR (p_keytype = 'Sale' AND l.keytype = 'Expense'
+               AND l.keyid IN (SELECT e.genericexpenseid FROM genericexpenses e WHERE e.sourcetype = 'GenericSaleCost' AND e.sourceid = p_keyid)));
 $$;
 
 DO $$
