@@ -6,7 +6,7 @@
 // server calculation (spgenericpartner_sharing); this page only adds up what
 // it returns. The agreements themselves live on the Profit Agreements tab.
 
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { AlertTriangle, ChevronDown, ChevronRight, Info, Loader2, Settings2 } from "lucide-react"
 import {
@@ -17,7 +17,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useFmt, useFmtShort } from "@/lib/currency"
-import { getPartnerSharing, type PartnerSharing, type PartnerSharingRow } from "@/lib/api/generic-partners"
+import { getPartnerSharing, type PartnerSharing, type PartnerSharingRow, type SharingAgreementUsed } from "@/lib/api/generic-partners"
+import { AGREEMENT_SOURCE_LABEL, isProjectFilter, sharingAgreementSource } from "@/lib/generic/partner-agreements"
 import { partnerColor } from "./overview"
 import { Kpi } from "./shared"
 import { sharingModeLabel } from "./sharing-mode"
@@ -32,9 +33,14 @@ export function ProfitSharingTab({ scope, onOpenPartner }: { scope: string; onOp
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<Set<number>>(new Set())
 
+  // 612: a response for a scope the user has already left never replaces the current one
+  const latest = useRef(0)
   useEffect(() => {
+    const ticket = ++latest.current
     setData(null); setError(null)
-    getPartnerSharing({ project: scope }).then(setData).catch((e) => setError(e?.message ?? String(e)))
+    getPartnerSharing({ project: scope })
+      .then((d) => { if (ticket === latest.current) setData(d) })
+      .catch((e) => { if (ticket === latest.current) setError(e?.message ?? String(e)) })
   }, [scope])
 
   const rows = data?.partners ?? []
@@ -102,6 +108,9 @@ export function ProfitSharingTab({ scope, onOpenPartner }: { scope: string; onOp
           </div>
         </div>
       )}
+
+      <ApplicableAgreement scope={scope} data={data} />
+      {scope === "all" && projects.length > 0 && <ScopeBreakdown data={data} />}
 
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">Partners</CardTitle></CardHeader>
@@ -267,6 +276,123 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
     <Card>
       <CardHeader className="pb-2"><CardTitle className="text-base">{title}</CardTitle></CardHeader>
       <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+// ------------------------------------------------------------ 612: which agreement was used
+
+const ratioText = (a: SharingAgreementUsed) =>
+  (a.lines ?? []).map((l) => `${l.partnerName}: ${pctText(l.profitPct, false)} profit share, ${pctText(l.lossPct, false)} loss share`).join(" · ")
+const ratioShort = (a: SharingAgreementUsed) =>
+  (a.lines ?? []).map((l) => `${l.partnerName} ${Number(l.profitPct ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}/${Number(l.lossPct ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`).join(" · ")
+const periodText = (a: SharingAgreementUsed) =>
+  a.effectiveFrom ? `effective ${a.effectiveFrom}${a.effectiveTo ? ` to ${a.effectiveTo}` : " (until replaced)"}` : ""
+
+/** The agreement(s) the server calculation actually applied to this scope -- never chosen here. */
+function ApplicableAgreement({ scope, data }: { scope: string; data: PartnerSharing }) {
+  const fmt = useFmt()
+  const used = data.agreements ?? []
+  const source = sharingAgreementSource(scope, used)
+  const scopeLabel = scope === "all" ? "All Projects — Entire Company" : scope === "general" ? "General Company Activities"
+    : data.byProjectNet?.[0]?.project ?? "Selected project"
+  const tone = source === "ProjectSpecific" ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+    : source === "None" ? "border-amber-300 bg-amber-50 text-amber-800"
+    : source === "Multiple" ? "border-slate-300 bg-slate-50 text-slate-700" : "border-emerald-300 bg-emerald-50 text-emerald-800"
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex flex-wrap items-center gap-2">
+          Applicable agreement <Badge variant="outline" className={tone}>{AGREEMENT_SOURCE_LABEL[source]}</Badge>
+        </CardTitle>
+        <p className="text-xs text-slate-500">Scope: {scopeLabel}. The figures on this tab were calculated with exactly these agreements.</p>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {used.length === 0 && (
+          <p className="text-slate-600">
+            {isProjectFilter(scope) ? "No applicable profit agreement exists for this project." : "No approved agreement covers this scope."}
+            {" "}Its result is unassigned until one is approved on the <Link className="underline" href="/generic-partners?tab=agreements">Profit Agreements</Link> tab.
+          </p>
+        )}
+        {used.length === 1 && (
+          <div className="space-y-1">
+            <p><b>{used[0].number} — {used[0].name}</b>{used[0].version ? ` · version ${used[0].version}` : ""}{periodText(used[0]) ? ` · ${periodText(used[0])}` : ""}</p>
+            <p className="text-slate-600">{ratioText(used[0])}</p>
+          </div>
+        )}
+        {used.length > 1 && (
+          <>
+            <p className="text-slate-600">
+              {scope === "all"
+                ? "Varies by project — each scope is shared by its own agreement, then the results are added up."
+                : "Multiple agreements applied over time; each one covered its own days."}
+            </p>
+            <div className="overflow-x-auto">
+              <Table className="text-sm">
+                <TableHeader><TableRow><TableHead>Agreement</TableHead><TableHead>Applies to</TableHead><TableHead>Period</TableHead><TableHead>Ratios (profit/loss %)</TableHead><TableHead className="text-right">Days</TableHead><TableHead className="text-right">Result covered</TableHead></TableRow></TableHeader>
+                <TableBody>{used.map((a) => (
+                  <TableRow key={a.agreementId}>
+                    <TableCell className="whitespace-nowrap">{a.number} — {a.name}{a.version ? ` (v${a.version})` : ""}</TableCell>
+                    <TableCell>{a.scope === "Project" ? `Project-specific · ${a.projectLabel ?? ""}` : "Company"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs">{a.effectiveFrom ?? "—"}{a.effectiveTo ? ` – ${a.effectiveTo}` : " →"}</TableCell>
+                    <TableCell className="text-xs">{ratioShort(a)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{a.days}</TableCell>
+                    <TableCell className="text-right tabular-nums">{fmt(a.result)}</TableCell>
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** All Projects: each scope's net P&L, its agreement and each partner's share -- the total is their sum, never re-shared. */
+function ScopeBreakdown({ data }: { data: PartnerSharing }) {
+  const fmt = useFmt()
+  const scopes = useMemo(() => data.byProjectNet ?? [], [data])
+  const partners = useMemo(() => {
+    const m = new Map<number, string>()
+    for (const s of scopes) for (const p of s.partners ?? []) m.set(p.partnerId, p.name)
+    return Array.from(m, ([partnerId, name]) => ({ partnerId, name }))
+  }, [scopes])
+  const share = (s: (typeof scopes)[number], id: number) => s.partners?.find((p) => p.partnerId === id)?.estimated ?? 0
+  const varies = new Set(scopes.flatMap((s) => (s.agreements ?? []).map((a) => a.agreementId))).size > 1
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">By scope</CardTitle>
+        <p className="text-xs text-slate-500">Each project and General is shared by its own agreement. A partner&apos;s total is the sum of these columns — not a contractual percentage.</p>
+      </CardHeader>
+      <CardContent className="overflow-x-auto p-0">
+        <Table className="text-sm">
+          <TableHeader><TableRow>
+            <TableHead>Scope</TableHead><TableHead>Agreement</TableHead><TableHead>Ratios (profit/loss %)</TableHead><TableHead className="text-right">Net P&amp;L</TableHead>
+            {partners.map((p) => <TableHead key={p.partnerId} className="text-right">{p.name}</TableHead>)}
+          </TableRow></TableHeader>
+          <TableBody>{scopes.map((s) => (
+            <TableRow key={s.projectId ?? "general"}>
+              <TableCell className="whitespace-nowrap">{s.project}</TableCell>
+              <TableCell className="text-xs">
+                {(s.agreements ?? []).length === 0 ? <span className="text-amber-700">None — unassigned</span>
+                  : (s.agreements ?? []).map((a) => <div key={a.agreementId}>{a.number} {a.scope === "Project" ? "(project)" : s.projectId != null ? "(inherited)" : "(company)"}</div>)}
+                {!!s.unassigned && (s.agreements ?? []).length > 0 && <div className="text-amber-700">{fmt(s.unassigned)} unassigned</div>}
+              </TableCell>
+              <TableCell className="text-xs">{(s.agreements ?? []).map((a) => <div key={a.agreementId}>{ratioShort(a)}</div>)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(s.result)}</TableCell>
+              {partners.map((p) => <TableCell key={p.partnerId} className="text-right tabular-nums">{fmt(share(s, p.partnerId))}</TableCell>)}
+            </TableRow>
+          ))}</TableBody>
+          <TableFooter><TableRow className="font-semibold">
+            <TableCell>Entire company</TableCell>
+            <TableCell className="text-xs font-normal">{varies ? "Varies by project" : ""}</TableCell><TableCell />
+            <TableCell className="text-right tabular-nums">{fmt(scopes.reduce((t, s) => t + s.result, 0))}</TableCell>
+            {partners.map((p) => <TableCell key={p.partnerId} className="text-right tabular-nums">{fmt(scopes.reduce((t, s) => t + share(s, p.partnerId), 0))}</TableCell>)}
+          </TableRow></TableFooter>
+        </Table>
+      </CardContent>
     </Card>
   )
 }

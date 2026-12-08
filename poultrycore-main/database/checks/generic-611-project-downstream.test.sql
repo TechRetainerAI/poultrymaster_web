@@ -1,5 +1,5 @@
 -- =============================================================================
--- Checks for 593_Enock_GenericProjectDownstream. Self-contained, ROLLS BACK.
+-- Checks for 611_Enock_GenericProjectDownstream. Self-contained, ROLLS BACK.
 --  1 a sale of C1 laptops (3 @5,000, cost 3,000) then 1 returned: Financial
 --    Activity shows the return as -5,000 revenue wholly on C1, and the C1 cost
 --    event wholly on C1

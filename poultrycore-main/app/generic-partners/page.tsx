@@ -170,7 +170,7 @@ function PartnersPage() {
             </TabsContent>
             <TabsContent value="withdrawals"><MovementsTab rows={outMoves} direction="out" onChanged={load} onRecord={() => setRecord("CapitalWithdrawal")} /></TabsContent>
             {/* 568: the rules (Profit Agreements) and their results (Profit Sharing) are separate tabs */}
-            <TabsContent value="agreements"><AgreementsTab partners={partners} onChanged={load} /></TabsContent>
+            <TabsContent value="agreements"><AgreementsTab partners={partners} filter={scope} onChanged={load} /></TabsContent>
             <TabsContent value="sharing"><ProfitSharingTab scope={scope} onOpenPartner={(id) => router.push(`/generic-partners/${id}${scope !== "all" ? `?project=${scope}` : ""}`)} /></TabsContent>
             {formal === true && <TabsContent value="allocations"><AllocationsTab scope={scope} onChanged={load} /></TabsContent>}
             <TabsContent value="distributions"><DistributionsTab scope={scope} partners={partners} onChanged={load} /></TabsContent>

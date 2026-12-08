@@ -3,7 +3,7 @@
 // Partners & Capital — Partners register, Profit Sharing agreements, Project
 // participation, Statements and History.
 
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { ProfitSharingTab } from "./profit-sharing"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -21,11 +21,13 @@ import { useFmt } from "@/lib/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
 import {
-  approveAgreement, cancelAgreement, getForecast, listPartners, getPartnerHistory, getProjectPartnership, getStatement, listAgreements,
+  approveAgreement, cancelAgreement, getForecast, listPartners, getPartnerHistory, getProjectPartnership, getStatement, listAgreementsFor,
   saveProjectPartnership,
-  type Agreement, type Forecast, type HistoryRow, type Partner, type ProjectPartnership, type Statement,
+  type Agreement, type AgreementsForScope, type Forecast, type HistoryRow, type Partner, type ProjectPartnership, type Statement,
 } from "@/lib/api/generic-partners"
 import { BALANCE_NOT_CASH, KIND_LABELS } from "@/lib/generic/partner-math"
+import { AGREEMENT_SOURCE_LABEL, AGREEMENT_STATE_LABEL, isProjectFilter, newAgreementDefaults, relationText, scopeExplanation } from "@/lib/generic/partner-agreements"
+import { Badge } from "@/components/ui/badge"
 import { AgreementDialog, PartnerDialog, PartnerStatusDialog, ReasonDialog } from "./dialogs"
 import { ExportButtons, Hint, ImpactDialog, Kpi, PartnerSelect, PartnerScopeFilter, StatusBadge, usePartnerAccess, usePartnershipsEnabled, yearStartIso, todayIso } from "./shared"
 
@@ -96,52 +98,104 @@ export function PartnersTab({ partners, onChanged, openRegister, onRegisterOpene
 
 // ============================================================ agreements
 
-export function AgreementsTab({ partners, projectId, onChanged }: { partners: Partner[]; projectId?: number | null; onChanged: () => void }) {
+export function AgreementsTab({ partners, filter, projectId, onChanged }: {
+  partners: Partner[]
+  /** 612: the page's project filter -- "all", "general" or a project id */
+  filter?: string
+  /** older callers: one project's agreements */
+  projectId?: number | null
+  onChanged: () => void
+}) {
   const { toast } = useToast()
   const access = usePartnerAccess()
-  const [rows, setRows] = useState<Agreement[]>([])
+  const scopeFilter = filter ?? (projectId ? String(projectId) : "all")
+  const [data, setData] = useState<AgreementsForScope | null>(null)
+  const [loading, setLoading] = useState(true)
   const [dialog, setDialog] = useState<{ agreement?: Agreement | null; supersede?: Agreement | null } | null>(null)
   const [reason, setReason] = useState<ReasonState>(null)
   const [busy, setBusy] = useState<number | null>(null)
-  const load = () => listAgreements(projectId ? { scope: "Project", projectId } : {}).then(setRows).catch((e) => toast({ title: "Could not load agreements", description: errText(e), variant: "destructive" }))
-  useEffect(() => { load() }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 612: a response for a filter the user has already left never replaces the current one
+  const latest = useRef(0)
+  const load = () => {
+    const ticket = ++latest.current
+    setLoading(true)
+    listAgreementsFor(scopeFilter)
+      .then((d) => { if (ticket === latest.current) setData(d) })
+      .catch((e) => { if (ticket === latest.current) toast({ title: "Could not load agreements", description: errText(e), variant: "destructive" }) })
+      .finally(() => { if (ticket === latest.current) setLoading(false) })
+  }
+  useEffect(() => { setData(null); load() }, [scopeFilter]) // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => { load(); onChanged() }
-  const today = todayIso()
+  const rows = data?.agreements ?? []
+  const isProject = isProjectFilter(scopeFilter)
+  const defaults = newAgreementDefaults(scopeFilter)
+  const explanation = data ? scopeExplanation(scopeFilter, data.currentSource, data.projectMode) : null
+  const needsOwn = !!data && isProject && data.currentSource === "None"
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2">
         <p className="text-sm text-slate-600 max-w-2xl">
           Ownership, profit share and loss share are set separately. Contributions never change them; a change is a new version from a later date,
-          and profit already allocated keeps the ratios it was allocated with.
+          and profit already allocated keeps the ratios it was allocated with. A project&apos;s own approved agreement always governs that project;
+          projects without one use the company agreement.
         </p>
         {access.agreements && <Button onClick={() => setDialog({})}><Plus className="h-4 w-4 mr-1" />New agreement</Button>}
       </div>
-      {rows.length === 0 && <Card><CardContent className="py-6 text-center text-sm text-slate-500">No agreements yet. Profit can't be allocated until one is approved.</CardContent></Card>}
+      {data && data.currentSource && (
+        <div className="flex flex-wrap items-center gap-2 rounded border bg-white p-2 text-sm">
+          <span className="text-slate-500">Applicable agreement:</span>
+          {(() => {
+            const cur = rows.find((a) => a.agreementId === data.currentAgreementId)
+            return cur ? <b>{cur.agreementNumber} — {cur.name}</b> : <b>None</b>
+          })()}
+          <Badge variant="outline" className={data.currentSource === "ProjectSpecific" ? "border-indigo-300 bg-indigo-50 text-indigo-800" : data.currentSource === "None" ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800"}>
+            {AGREEMENT_SOURCE_LABEL[data.currentSource]}
+          </Badge>
+          {explanation && <span className="text-xs text-slate-500">{explanation}</span>}
+          {loading && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+        </div>
+      )}
+      {!data && loading && <div className="flex items-center gap-2 p-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>}
+      {data && rows.length === 0 && (
+        <Card><CardContent className="py-6 text-center text-sm text-slate-500 space-y-2">
+          {needsOwn
+            ? <p>No applicable profit agreement exists for this project. Its profit stays unassigned until one is approved.</p>
+            : <p>No agreements yet. Profit can&apos;t be allocated until one is approved.</p>}
+          {access.agreements && <Button size="sm" variant="outline" onClick={() => setDialog({})}><Plus className="h-4 w-4 mr-1" />New agreement</Button>}
+        </CardContent></Card>
+      )}
       {rows.map((a) => {
-        const inForce = a.status === "Approved" && a.effectiveFrom <= today && (!a.effectiveTo || a.effectiveTo >= today)
+        const current = a.state === "Current"
         return (
-          <Card key={a.agreementId} className={inForce ? "border-emerald-300" : ""}>
+          <Card key={a.agreementId} className={current ? "border-emerald-300" : a.state === "Historical" || a.state === "Cancelled" ? "opacity-80" : ""}>
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  {a.agreementNumber} · {a.name} <StatusBadge status={a.status} />{inForce && <span className="text-xs text-emerald-700">in force today</span>}
+                <CardTitle className="text-base flex flex-wrap items-center gap-2">
+                  {a.agreementNumber} · {a.name} <StatusBadge status={a.status} />
+                  <Badge variant="outline" className={current ? "border-emerald-300 bg-emerald-50 text-emerald-800" : a.state === "Upcoming" || a.state === "Pending" ? "border-sky-300 bg-sky-50 text-sky-800" : "text-slate-500"}>
+                    {AGREEMENT_STATE_LABEL[a.state]}
+                  </Badge>
+                  {a.relation === "Inherited" && <Badge variant="outline" className="border-slate-300 text-slate-600">Inherited from Company Agreement</Badge>}
                 </CardTitle>
                 <div className="flex gap-1">
-                  {a.status === "Draft" && access.agreements && <Button variant="outline" size="sm" onClick={() => setDialog({ agreement: a })}>Edit</Button>}
-                  {a.status === "Draft" && access.approveAgreements && <Button size="sm" disabled={busy === a.agreementId} onClick={async () => {
+                  {a.status === "Draft" && access.agreements && a.relation !== "Inherited" && <Button variant="outline" size="sm" onClick={() => setDialog({ agreement: a })}>Edit</Button>}
+                  {a.status === "Draft" && access.approveAgreements && a.relation !== "Inherited" && <Button size="sm" disabled={busy === a.agreementId} onClick={async () => {
                     setBusy(a.agreementId)
                     try { const r = await approveAgreement(a.agreementId); toast({ title: "Agreement approved", description: r.ended?.length ? `Ended: ${r.ended.join(", ")} (the day before this one starts).` : undefined }); refresh() }
                     catch (e) { toast({ title: "Could not approve", description: errText(e), variant: "destructive" }) } finally { setBusy(null) }
                   }}>{busy === a.agreementId && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Approve</Button>}
-                  {a.status === "Draft" && <Button variant="ghost" size="sm" onClick={() => setReason({ title: "Cancel this draft agreement?", confirm: "Cancel", run: async (r) => { await cancelAgreement(a.agreementId, r); refresh() } })}>Cancel</Button>}
-                  {a.status === "Approved" && access.agreements && <Button variant="outline" size="sm" onClick={() => setDialog({ supersede: a })}>New version</Button>}
+                  {a.status === "Draft" && a.relation !== "Inherited" && <Button variant="ghost" size="sm" onClick={() => setReason({ title: "Cancel this draft agreement?", confirm: "Cancel", run: async (r) => { await cancelAgreement(a.agreementId, r); refresh() } })}>Cancel</Button>}
+                  {a.status === "Approved" && access.agreements && a.relation !== "Inherited" && <Button variant="outline" size="sm" onClick={() => setDialog({ supersede: a })}>New version</Button>}
                 </div>
               </div>
               <p className="text-xs text-slate-500">
-                {a.scope === "Company" ? "Whole company" : a.projectLabel} · {a.method === "Fixed" ? "Fixed percentages" : a.method === "Ratio" ? "Ratio" : `By capital (${a.contributionBasis}${a.basisCutoff ? ` at ${a.basisCutoff}` : ""})`}
+                {a.scope === "Company" ? (a.relation === "Inherited" ? relationText("Inherited") : "Whole company") : relationText(a.relation, a.projectLabel)} · {a.method === "Fixed" ? "Fixed percentages" : a.method === "Ratio" ? "Ratio" : `By capital (${a.contributionBasis}${a.basisCutoff ? ` at ${a.basisCutoff}` : ""})`}
                 {" · "}from {a.effectiveFrom}{a.effectiveTo ? ` to ${a.effectiveTo}` : " (until replaced)"} · version {a.version}
                 {a.approvedBy && ` · approved by ${a.approvedBy}`}
               </p>
+              {!!a.notParticipating?.length && (
+                <p className="text-xs text-amber-700">Not recorded as participants of this project: {a.notParticipating.join(", ")}. Check the agreement or the project&apos;s participants.</p>
+              )}
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <Table>
@@ -158,7 +212,7 @@ export function AgreementsTab({ partners, projectId, onChanged }: { partners: Pa
         )
       })}
       <AgreementDialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)} partners={partners} agreement={dialog?.agreement} supersede={dialog?.supersede}
-        scope={projectId ? "Project" : "Company"} projectId={projectId ?? null} onSaved={refresh} />
+        scope={defaults.scope} projectId={defaults.projectId} onSaved={refresh} />
       <ReasonDialog state={reason} onOpenChange={(o) => !o && setReason(null)} />
     </div>
   )
@@ -194,7 +248,11 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
   }
   if (!d) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
   const current = d.agreements.find((a) => a.agreementId === d.currentAgreementId)
-  const modeText = d.mode === "Custom" ? "Shared by this project's own agreement" : d.mode === "None" ? "No separate project allocation — shared in company runs only" : "Shared by the company agreement"
+  // 612: the words follow the agreement that actually governs today (server-resolved), not only the mode
+  const modeText = current?.scope === "Project" ? "Shared by this project's own agreement"
+    : d.mode === "None" ? "No separate project allocation — shared in company runs only"
+    : d.mode === "Custom" && !current ? "Needs its own agreement"
+    : "Shared by the company agreement (inherited)"
   const committed = d.commitments.reduce((s, c) => s + c.committed, 0), contributed = d.commitments.reduce((s, c) => s + c.contributed, 0)
   return (
     <div className="space-y-4">
@@ -209,7 +267,7 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
         <CardHeader className="pb-2 flex-row items-center justify-between">
           <div>
             <CardTitle className="text-base">How this project's profit is shared</CardTitle>
-            <p className="text-xs text-slate-500">{modeText}{current ? ` · in force: ${current.agreementNumber} ${current.name}` : d.mode === "Custom" ? " · no approved project agreement yet" : ""}</p>
+            <p className="text-xs text-slate-500">{modeText}{current ? ` · in force: ${current.agreementNumber} ${current.name}` : d.mode === "Custom" ? " · no applicable profit agreement exists for this project" : ""}</p>
           </div>
           {access.projects && !editing && <Button variant="outline" size="sm" onClick={startEdit}>Edit participants</Button>}
         </CardHeader>
@@ -219,8 +277,8 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
               <Select value={mode} onValueChange={(v) => setMode(v as any)}>
                 <SelectTrigger className="max-w-md"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Inherit">Use the company agreement</SelectItem>
-                  <SelectItem value="Custom">Use this project's own agreement</SelectItem>
+                  <SelectItem value="Inherit">Company agreement, unless this project has its own</SelectItem>
+                  <SelectItem value="Custom">This project needs its own agreement</SelectItem>
                   <SelectItem value="None">No separate project allocation</SelectItem>
                 </SelectContent>
               </Select>
@@ -291,7 +349,8 @@ export function ProjectPartnersPanel({ projectId, partners, onChanged }: { proje
           )}
         </CardContent>
       </Card>
-      {d.mode === "Custom" && <AgreementsTab partners={partners} projectId={projectId} onChanged={load} />}
+      {/* 612: this project's own agreements and the company versions it inherited, whatever the mode */}
+      <AgreementsTab partners={partners} filter={String(projectId)} onChanged={load} />
     </div>
   )
 }
