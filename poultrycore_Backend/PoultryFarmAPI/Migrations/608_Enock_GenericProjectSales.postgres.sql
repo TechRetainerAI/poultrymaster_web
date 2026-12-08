@@ -1,5 +1,5 @@
 -- =============================================================================
--- 590_Enock_GenericProjectSales
+-- 608_Enock_GenericProjectSales
 -- Round 3 of project-aware inventory (spec Parts 11-13): a sale line sells its
 -- OWN project's stock, and its cost of goods sold lands in that project.
 --
@@ -24,7 +24,7 @@
 -- Live bodies are patched by asserted replace on LF-normalised text.
 -- =============================================================================
 
-CREATE OR REPLACE FUNCTION pg_temp.p590_patch(p_fn regprocedure, p_pairs text[])
+CREATE OR REPLACE FUNCTION pg_temp.p608_patch(p_fn regprocedure, p_pairs text[])
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_src text; i integer; v_n integer;
 BEGIN
@@ -196,7 +196,7 @@ END $$;
 -- ---------------------------------------------------------------- approve
 DO $$
 BEGIN
-    PERFORM pg_temp.p590_patch('public.spgenericsale_approve(integer, text, text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericsale_approve(integer, text, text)'::regprocedure, ARRAY[
         E'    -- Cash pre-flight\n',
         E'    -- 608: every stock line sells its own project''s stock (all lines together).\n    PERFORM public.fngenericsale_scopecheck(p_farmid, p_genericsaleid);\n    -- Cash pre-flight\n',
         E'        reason, createdby, approvedby, approvedat\n    )\n    SELECT p_farmid, i.genericproductid, v_saledate, ''SaleOut'',',
@@ -308,20 +308,20 @@ END $$;
 DO $$
 BEGIN
     -- route sale cost to the per-scope writer
-    PERFORM pg_temp.p590_patch('public.spgenericcost_syncexpense(text, text, integer, text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericcost_syncexpense(text, text, integer, text)'::regprocedure, ARRAY[
         E'        RETURN public.spgenericcost_synclossexpenses(p_farmid, p_sourceid, p_by);\n    END IF;\n',
         E'        RETURN public.spgenericcost_synclossexpenses(p_farmid, p_sourceid, p_by);\n    END IF;\n    -- 608: cost of goods sold is one row per project / scope of the sale.\n    IF p_sourcetype = ''GenericSaleCost'' THEN\n        RETURN public.spgenericcost_syncsaleexpenses(p_farmid, p_sourceid, p_by);\n    END IF;\n'
     ]);
     -- P&L: a scoped cost-of-goods row is its own key (its project), not the sale's revenue split
-    PERFORM pg_temp.p590_patch('public.fngenericpnl_lines(text, date, date)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.fngenericpnl_lines(text, date, date)'::regprocedure, ARRAY[
         E'           CASE e.sourcetype WHEN ''GenericSaleCost'' THEN ''Sale'' WHEN ''GenericDeliveryCost'' THEN ''General'' ELSE ''Expense'' END,\n           CASE e.sourcetype WHEN ''GenericSaleCost'' THEN e.sourceid WHEN ''GenericDeliveryCost'' THEN NULL::int ELSE e.genericexpenseid END,',
         E'           CASE WHEN e.sourcetype = ''GenericSaleCost'' AND e.costscopekey IS NULL THEN ''Sale'' WHEN e.sourcetype = ''GenericDeliveryCost'' THEN ''General'' ELSE ''Expense'' END,   -- 608\n           CASE WHEN e.sourcetype = ''GenericSaleCost'' AND e.costscopekey IS NULL THEN e.sourceid WHEN e.sourcetype = ''GenericDeliveryCost'' THEN NULL::int ELSE e.genericexpenseid END,'
     ]);
-    PERFORM pg_temp.p590_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
         E'e.sourcetype IN (''GenericStockLossCost'', ''GenericStockLossCostReversal'', ''GenericStockTransferCost'', ''GenericStockTransferCostReversal'')\n          AND e.costscopekey LIKE ''P:%''',
         E'e.sourcetype IN (''GenericStockLossCost'', ''GenericStockLossCostReversal'', ''GenericStockTransferCost'', ''GenericStockTransferCostReversal'', ''GenericSaleCost'')\n          AND e.costscopekey LIKE ''P:%'''
     ]);
-    PERFORM pg_temp.p590_patch('public.spgenericproject_labels(text, text, integer[])'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericproject_labels(text, text, integer[])'::regprocedure, ARRAY[
         E'''GenericStockTransferCost'', ''GenericStockTransferCostReversal'')',
         E'''GenericStockTransferCost'', ''GenericStockTransferCostReversal'', ''GenericSaleCost'')'
     ]);
@@ -360,7 +360,7 @@ DECLARE v_src text; v_n integer;
 BEGIN
     -- Expenses page project column: a scoped cost row names its own project,
     -- not every project of the sale.
-    PERFORM pg_temp.p590_patch('public.spgenericproject_labels(text, text, integer[])'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericproject_labels(text, text, integer[])'::regprocedure, ARRAY[
         E'                                              WHEN ''GenericInternalUsageCost'' THEN ''InternalUsage'' END\n        WHERE p_sourcetype = ''Expense'' AND e.farmid = p_farmid AND e.sourcetype IS NOT NULL\n',
         E'                                              WHEN ''GenericInternalUsageCost'' THEN ''InternalUsage'' END\n        WHERE p_sourcetype = ''Expense'' AND e.farmid = p_farmid AND e.sourcetype IS NOT NULL\n          AND NOT (e.sourcetype = ''GenericSaleCost'' AND e.costscopekey IS NOT NULL)   -- 608\n'
     ]);
@@ -375,14 +375,14 @@ BEGIN
     EXECUTE v_src;
 
     -- Financial Activity project view: stock cost events follow their row's project.
-    PERFORM pg_temp.p590_patch('public.spgenericproject_activityshares(text, date, date)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericproject_activityshares(text, date, date)'::regprocedure, ARRAY[
         E'                 WHEN e.sourcetype = ''Expense'' THEN ''Expense''\n',
         E'                 WHEN e.sourcetype IN (''Expense'', ''StockCost'') THEN ''Expense''   -- 608: StockCost = the expense row\n'
     ]);
 
     -- One scope per STOCK line (round-1 decision), for sales and purchases.
     -- Placed after the "nothing changed" return, so re-saving an old split line still works.
-    PERFORM pg_temp.p590_patch('public.spgenericproject_allocate(text, text, integer, integer, jsonb, text, text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p608_patch('public.spgenericproject_allocate(text, text, integer, integer, jsonb, text, text)'::regprocedure, ARRAY[
         E'    PERFORM fngenericproject_assertenabled(p_farmid);\n',
         E'    PERFORM fngenericproject_assertenabled(p_farmid);\n\n    -- 608: a stock line belongs to ONE scope: one project at 100 %, or none (General).\n    IF p_sourcetype IN (''SaleLine'', ''PurchaseLine'')\n       AND (jsonb_array_length(v_new) > 1 OR (jsonb_array_length(v_new) = 1 AND v_total < 0.999999))\n       AND EXISTS (SELECT 1 FROM genericsaleitems i JOIN genericproducts p ON p.genericproductid = i.genericproductid\n                   WHERE p_sourcetype = ''SaleLine'' AND i.genericsaleitemid = p_lineid AND i.itemtype = ''Product'' AND p.trackinventory\n                   UNION ALL\n                   SELECT 1 FROM genericpurchaseitems i JOIN genericproducts p ON p.genericproductid = i.genericproductid\n                   WHERE p_sourcetype = ''PurchaseLine'' AND i.genericpurchaseitemid = p_lineid AND p.trackinventory) THEN\n        RAISE EXCEPTION ''StockLineSplit: %: a stock line belongs to one project or to General. Add the item once per project instead of splitting it.'', v_size.label\n            USING ERRCODE = ''P0001'';\n    END IF;\n'
     ]);

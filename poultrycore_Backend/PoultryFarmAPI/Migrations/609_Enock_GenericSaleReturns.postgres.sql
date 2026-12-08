@@ -1,5 +1,5 @@
 -- =============================================================================
--- 591_Enock_GenericSaleReturns
+-- 609_Enock_GenericSaleReturns
 -- Spec Part 17: return items against the ACTUAL sale line.
 --  * "Return items" on an approved sale: pick lines and quantities. Each line's
 --    stock goes back into the very layers (and so the project) that line's own
@@ -18,7 +18,7 @@
 --  * a sale with returns is not reversed whole or reopened: return the rest.
 -- =============================================================================
 
-CREATE OR REPLACE FUNCTION pg_temp.p591_patch(p_fn regprocedure, p_pairs text[])
+CREATE OR REPLACE FUNCTION pg_temp.p609_patch(p_fn regprocedure, p_pairs text[])
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_src text; i integer; v_n integer;
 BEGIN
@@ -95,14 +95,14 @@ WHERE x.genericstockmovementid = m.genericstockmovementid;
 DO $$
 BEGIN
     -- the approval stamps each SaleOut with its line
-    PERFORM pg_temp.p591_patch('public.spgenericsale_approve(integer, text, text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p609_patch('public.spgenericsale_approve(integer, text, text)'::regprocedure, ARRAY[
         E'        consumescopekind, consumeprojectid, consumefallback\n    )',
         E'        consumescopekind, consumeprojectid, consumefallback, genericsaleitemid\n    )',
         E'           sc.scopekind, sc.projectid, COALESCE(sc.fallback, false)\n',
         E'           sc.scopekind, sc.projectid, COALESCE(sc.fallback, false), i.genericsaleitemid\n'
     ]);
     -- a line return restores only what THAT line drew
-    PERFORM pg_temp.p591_patch('public.fngenericcost_restore(genericstockmovements, numeric)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p609_patch('public.fngenericcost_restore(genericstockmovements, numeric)'::regprocedure, ARRAY[
         E'          AND  a.kind IN (''Draw'', ''Provisional'')\n',
         E'          AND  a.kind IN (''Draw'', ''Provisional'')\n          AND  (p_m.restoresmovementid IS NULL OR a.consumermovementid = p_m.restoresmovementid)   -- 609\n'
     ]);
@@ -359,7 +359,7 @@ CREATE TRIGGER trg_genericsale_returnguard BEFORE UPDATE OF status ON genericsal
 DO $$
 BEGIN
     -- 'Sales returns': one revenue line per returned line, on the line's project
-    PERFORM pg_temp.p591_patch('public.fngenericpnl_lines(text, date, date)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p609_patch('public.fngenericpnl_lines(text, date, date)'::regprocedure, ARRAY[
         E'           day, ref, description, revenue, ''Sale'', genericsaleid, NULL::int, NULL::int FROM sales\n    UNION ALL\n',
         E'           day, ref, description, revenue, ''Sale'', genericsaleid, NULL::int, NULL::int FROM sales\n    UNION ALL\n'
         || E'    -- 609: items returned from an approved sale take their revenue back, per line\n'
@@ -372,7 +372,7 @@ BEGIN
         || E'      AND r.returndate >= p_start AND r.returndate < p_finish + 1 AND rl.revenueamount <> 0\n'
         || E'    UNION ALL\n'
     ]);
-    PERFORM pg_temp.p591_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p609_patch('public.fngenericproject_keyshares(text)'::regprocedure, ARRAY[
         E'    SELECT ''Sale'', keyid, NULL::int, projectid, share, ''Direct'' FROM sale_share\n',
         E'    SELECT ''Sale'', keyid, NULL::int, projectid, share, ''Direct'' FROM sale_share\n'
         || E'    -- 609: a returned line follows that line''s own project split\n'

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Checks for 590_Enock_GenericProjectSales -- a sale line sells its own
+-- Checks for 608_Enock_GenericProjectSales -- a sale line sells its own
 -- project's stock and its cost of goods sold lands in that project.
 -- Self-contained: own transaction, ROLLS BACK.
 --
@@ -17,7 +17,7 @@
 -- =============================================================================
 BEGIN;
 
-CREATE FUNCTION pg_temp.c590_prod(p_farm text, p_name text, p_cost numeric, p_opening numeric DEFAULT 0)
+CREATE FUNCTION pg_temp.c608_prod(p_farm text, p_name text, p_cost numeric, p_opening numeric DEFAULT 0)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v_id integer;
 BEGIN
@@ -27,7 +27,7 @@ BEGIN
     RETURN v_id;
 END $$;
 
-CREATE FUNCTION pg_temp.c590_buy(p_farm text, p_sup integer, p_prod integer, p_qty numeric, p_cost numeric, p_project integer)
+CREATE FUNCTION pg_temp.c608_buy(p_farm text, p_sup integer, p_prod integer, p_qty numeric, p_cost numeric, p_project integer)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v_id integer;
 BEGIN
@@ -43,7 +43,7 @@ BEGIN
 END $$;
 
 -- p_lines: [{"p": productId | "s": serviceId, "q": qty, "u": price, "proj": [splits] | null}]
-CREATE FUNCTION pg_temp.c590_sale(p_farm text, p_cust integer, p_lines jsonb, p_hdisc numeric DEFAULT 0, p_approve boolean DEFAULT true)
+CREATE FUNCTION pg_temp.c608_sale(p_farm text, p_cust integer, p_lines jsonb, p_hdisc numeric DEFAULT 0, p_approve boolean DEFAULT true)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE v_id integer;
 BEGIN
@@ -65,16 +65,16 @@ BEGIN
     RETURN v_id;
 END $$;
 
-CREATE FUNCTION pg_temp.c590_qty(p_farm text, p_prod integer, p_kind text, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
+CREATE FUNCTION pg_temp.c608_qty(p_farm text, p_prod integer, p_kind text, p_proj integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT public.fngenericstock_scopeqty(p_farm, p_prod, p_kind, p_proj);
 $$;
 
-CREATE FUNCTION pg_temp.c590_pnl(p_farm text, p_proj integer, p_section text) RETURNS numeric LANGUAGE sql AS $$
+CREATE FUNCTION pg_temp.c608_pnl(p_farm text, p_proj integer, p_section text) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(x.amount), 0) FROM fngenericproject_pnl(p_farm, current_date - 30, current_date + 1) x
     WHERE x.projectid = p_proj AND x.section = p_section;
 $$;
 
-CREATE FUNCTION pg_temp.c590_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
+CREATE FUNCTION pg_temp.c608_fails(p_sql text, p_like text) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     EXECUTE p_sql;
     RETURN false;
@@ -100,29 +100,29 @@ BEGIN
     SELECT genericprojectid INTO c2 FROM genericprojects WHERE farmid = f AND name = '608 Contract 2';
 
     -- ---- 1 the spec example
-    lap   := pg_temp.c590_prod(f, '608 Laptop', 3000);
-    maize := pg_temp.c590_prod(f, '608 Maize', 45);
-    PERFORM pg_temp.c590_buy(f, sup, lap, 6, 3000, c1);
-    PERFORM pg_temp.c590_buy(f, sup, lap, 8, 3500, c2);
-    PERFORM pg_temp.c590_buy(f, sup, maize, 200, 45, c1);
-    s := pg_temp.c590_sale(f, cust, jsonb_build_array(
+    lap   := pg_temp.c608_prod(f, '608 Laptop', 3000);
+    maize := pg_temp.c608_prod(f, '608 Maize', 45);
+    PERFORM pg_temp.c608_buy(f, sup, lap, 6, 3000, c1);
+    PERFORM pg_temp.c608_buy(f, sup, lap, 8, 3500, c2);
+    PERFORM pg_temp.c608_buy(f, sup, maize, 200, 45, c1);
+    s := pg_temp.c608_sale(f, cust, jsonb_build_array(
             jsonb_build_object('p', lap,   'q', 3,   'u', 5000, 'proj', jsonb_build_array(jsonb_build_object('projectId', c1))),
             jsonb_build_object('p', lap,   'q', 2,   'u', 5500, 'proj', jsonb_build_array(jsonb_build_object('projectId', c2))),
             jsonb_build_object('p', maize, 'q', 100, 'u', 60,   'proj', jsonb_build_array(jsonb_build_object('projectId', c1)))));
-    IF pg_temp.c590_qty(f, lap, 'Project', c1) <> 3 OR pg_temp.c590_qty(f, lap, 'Project', c2) <> 6
-       OR pg_temp.c590_qty(f, maize, 'Project', c1) <> 100 THEN
+    IF pg_temp.c608_qty(f, lap, 'Project', c1) <> 3 OR pg_temp.c608_qty(f, lap, 'Project', c2) <> 6
+       OR pg_temp.c608_qty(f, maize, 'Project', c1) <> 100 THEN
         RAISE EXCEPTION 'FAIL 1a: stock after the sale C1 laptops % (3), C2 laptops % (6), C1 maize % (100)',
-            pg_temp.c590_qty(f, lap, 'Project', c1), pg_temp.c590_qty(f, lap, 'Project', c2), pg_temp.c590_qty(f, maize, 'Project', c1);
+            pg_temp.c608_qty(f, lap, 'Project', c1), pg_temp.c608_qty(f, lap, 'Project', c2), pg_temp.c608_qty(f, maize, 'Project', c1);
     END IF;
     IF (SELECT amount FROM genericexpenses WHERE sourcetype = 'GenericSaleCost' AND sourceid = s AND costscopekey = 'P:' || c1 AND NOT isdeleted) <> 13500
        OR (SELECT amount FROM genericexpenses WHERE sourcetype = 'GenericSaleCost' AND sourceid = s AND costscopekey = 'P:' || c2 AND NOT isdeleted) <> 7000
        OR (SELECT count(*) FROM genericexpenses WHERE sourcetype = 'GenericSaleCost' AND sourceid = s AND NOT isdeleted) <> 2 THEN
         RAISE EXCEPTION 'FAIL 1b: cost of goods sold rows are not 13,500 on C1 and 7,000 on C2';
     END IF;
-    IF pg_temp.c590_pnl(f, c1, 'revenue') <> 21000 OR pg_temp.c590_pnl(f, c2, 'revenue') <> 11000
-       OR pg_temp.c590_pnl(f, c1, 'direct') <> 13500 OR pg_temp.c590_pnl(f, c2, 'direct') <> 7000 THEN
+    IF pg_temp.c608_pnl(f, c1, 'revenue') <> 21000 OR pg_temp.c608_pnl(f, c2, 'revenue') <> 11000
+       OR pg_temp.c608_pnl(f, c1, 'direct') <> 13500 OR pg_temp.c608_pnl(f, c2, 'direct') <> 7000 THEN
         RAISE EXCEPTION 'FAIL 1c: project P&L C1 % / % (21,000 / 13,500), C2 % / % (11,000 / 7,000)',
-            pg_temp.c590_pnl(f, c1, 'revenue'), pg_temp.c590_pnl(f, c1, 'direct'), pg_temp.c590_pnl(f, c2, 'revenue'), pg_temp.c590_pnl(f, c2, 'direct');
+            pg_temp.c608_pnl(f, c1, 'revenue'), pg_temp.c608_pnl(f, c1, 'direct'), pg_temp.c608_pnl(f, c2, 'revenue'), pg_temp.c608_pnl(f, c2, 'direct');
     END IF;
     IF (SELECT totalamount FROM genericsales WHERE genericsaleid = s) <> 32000 THEN
         RAISE EXCEPTION 'FAIL 1d: one sale of 32,000 expected';
@@ -130,7 +130,7 @@ BEGIN
     RAISE NOTICE 'ok 1 each line sells its own project''s stock; revenue and cost land per project';
 
     -- ---- 2 header discount spread by line amount
-    s2 := pg_temp.c590_sale(f, cust, jsonb_build_array(
+    s2 := pg_temp.c608_sale(f, cust, jsonb_build_array(
             jsonb_build_object('p', lap,   'q', 1,   'u', 5000, 'proj', jsonb_build_array(jsonb_build_object('projectId', c1))),
             jsonb_build_object('p', lap,   'q', 2,   'u', 5500, 'proj', jsonb_build_array(jsonb_build_object('projectId', c2))),
             jsonb_build_object('p', maize, 'q', 100, 'u', 160,  'proj', jsonb_build_array(jsonb_build_object('projectId', c1)))), 3200);
@@ -143,34 +143,34 @@ BEGIN
     RAISE NOTICE 'ok 2 the header discount follows each line''s amount';
 
     -- ---- 3 two lines against the same project stock
-    phone := pg_temp.c590_prod(f, '608 Phone', 100);
-    PERFORM pg_temp.c590_buy(f, sup, phone, 6, 100, c1);
-    PERFORM pg_temp.c590_buy(f, sup, phone, 10, 100, c2);
-    IF NOT pg_temp.c590_fails(format($q$SELECT pg_temp.c590_sale(%L, %s, '[{"p": %s, "q": 4, "u": 200, "proj": [{"projectId": %s}]}, {"p": %s, "q": 4, "u": 200, "proj": [{"projectId": %s}]}]')$q$,
+    phone := pg_temp.c608_prod(f, '608 Phone', 100);
+    PERFORM pg_temp.c608_buy(f, sup, phone, 6, 100, c1);
+    PERFORM pg_temp.c608_buy(f, sup, phone, 10, 100, c2);
+    IF NOT pg_temp.c608_fails(format($q$SELECT pg_temp.c608_sale(%L, %s, '[{"p": %s, "q": 4, "u": 200, "proj": [{"projectId": %s}]}, {"p": %s, "q": 4, "u": 200, "proj": [{"projectId": %s}]}]')$q$,
                                      f, cust, phone, c1, phone, c1), 'ScopeShort:%needs 8 (2 lines)%') THEN
         RAISE EXCEPTION 'FAIL 3: 4 + 4 against 6 was not refused as one request';
     END IF;
     RAISE NOTICE 'ok 3 repeated lines are checked together';
 
     -- ---- 4 General lines: never project stock, Unassigned history yes
-    IF NOT pg_temp.c590_fails(format($q$SELECT pg_temp.c590_sale(%L, %s, '[{"p": %s, "q": 1, "u": 200}]')$q$, f, cust, phone), 'ScopeShort:%') THEN
+    IF NOT pg_temp.c608_fails(format($q$SELECT pg_temp.c608_sale(%L, %s, '[{"p": %s, "q": 1, "u": 200}]')$q$, f, cust, phone), 'ScopeShort:%') THEN
         RAISE EXCEPTION 'FAIL 4a: a General line took project stock';
     END IF;
-    tab := pg_temp.c590_prod(f, '608 Tablet', 50, 5);     -- opening stock in a project company = Unassigned
-    s2 := pg_temp.c590_sale(f, cust, jsonb_build_array(jsonb_build_object('p', tab, 'q', 2, 'u', 80)));
-    IF pg_temp.c590_qty(f, tab, 'Unassigned', NULL) <> 3
+    tab := pg_temp.c608_prod(f, '608 Tablet', 50, 5);     -- opening stock in a project company = Unassigned
+    s2 := pg_temp.c608_sale(f, cust, jsonb_build_array(jsonb_build_object('p', tab, 'q', 2, 'u', 80)));
+    IF pg_temp.c608_qty(f, tab, 'Unassigned', NULL) <> 3
        OR NOT EXISTS (SELECT 1 FROM genericexpenses WHERE sourcetype = 'GenericSaleCost' AND sourceid = s2 AND costscopekey = 'U' AND NOT isdeleted) THEN
-        RAISE EXCEPTION 'FAIL 4b: a General line did not sell Unassigned history (left %)', pg_temp.c590_qty(f, tab, 'Unassigned', NULL);
+        RAISE EXCEPTION 'FAIL 4b: a General line did not sell Unassigned history (left %)', pg_temp.c608_qty(f, tab, 'Unassigned', NULL);
     END IF;
     RAISE NOTICE 'ok 4 General sells General, then Unassigned, never a project''s stock';
 
     -- ---- 5 split stock line refused, service split allowed
-    IF NOT pg_temp.c590_fails(format($q$SELECT pg_temp.c590_sale(%L, %s, '[{"p": %s, "q": 2, "u": 200, "proj": [{"projectId": %s, "share": 0.5}, {"projectId": %s, "share": 0.5}]}]', 0, false)$q$,
+    IF NOT pg_temp.c608_fails(format($q$SELECT pg_temp.c608_sale(%L, %s, '[{"p": %s, "q": 2, "u": 200, "proj": [{"projectId": %s, "share": 0.5}, {"projectId": %s, "share": 0.5}]}]', 0, false)$q$,
                                      f, cust, phone, c1, c2), 'StockLineSplit:%') THEN
         RAISE EXCEPTION 'FAIL 5a: a stock line was split between projects';
     END IF;
     INSERT INTO genericservices (farmid, servicename, defaultprice, isactive, isdeleted) VALUES (f, '608 Installation', 100, true, false) RETURNING genericserviceid INTO svc;
-    s2 := pg_temp.c590_sale(f, cust, jsonb_build_array(
+    s2 := pg_temp.c608_sale(f, cust, jsonb_build_array(
             jsonb_build_object('s', svc, 'q', 1, 'u', 1000,
                                'proj', jsonb_build_array(jsonb_build_object('projectId', c1, 'share', 0.5), jsonb_build_object('projectId', c2, 'share', 0.5)))));
     IF (SELECT status FROM genericsales WHERE genericsaleid = s2) <> 'Approved' THEN RAISE EXCEPTION 'FAIL 5b: split service sale not approved'; END IF;
@@ -178,10 +178,10 @@ BEGIN
 
     -- ---- 6 reversal
     r := spgenericsale_reverse(f, s, 'Wrong quantity', NULL, '{}'::jsonb, NULL, NULL, '608-check');
-    IF pg_temp.c590_qty(f, lap, 'Project', c1) <> 5 OR pg_temp.c590_qty(f, lap, 'Project', c2) <> 6
-       OR pg_temp.c590_qty(f, maize, 'Project', c1) <> 100 THEN   -- sale 2 still holds 100
+    IF pg_temp.c608_qty(f, lap, 'Project', c1) <> 5 OR pg_temp.c608_qty(f, lap, 'Project', c2) <> 6
+       OR pg_temp.c608_qty(f, maize, 'Project', c1) <> 100 THEN   -- sale 2 still holds 100
         RAISE EXCEPTION 'FAIL 6a: reversal did not return each line''s stock to its project (C1 laptops % want 5, C2 % want 6)',
-            pg_temp.c590_qty(f, lap, 'Project', c1), pg_temp.c590_qty(f, lap, 'Project', c2);
+            pg_temp.c608_qty(f, lap, 'Project', c1), pg_temp.c608_qty(f, lap, 'Project', c2);
     END IF;
     IF EXISTS (SELECT 1 FROM genericexpenses WHERE sourcetype = 'GenericSaleCost' AND sourceid = s AND NOT isdeleted) THEN
         RAISE EXCEPTION 'FAIL 6b: cost rows of a reversed sale remain';
@@ -189,7 +189,7 @@ BEGIN
     RAISE NOTICE 'ok 6 reversal restores each project''s stock and takes its cost back';
 
     -- ---- 7 labels and Financial Activity follow the row's own project
-    s2 := pg_temp.c590_sale(f, cust, jsonb_build_array(
+    s2 := pg_temp.c608_sale(f, cust, jsonb_build_array(
             jsonb_build_object('p', lap, 'q', 1, 'u', 5000, 'proj', jsonb_build_array(jsonb_build_object('projectId', c1))),
             jsonb_build_object('p', lap, 'q', 1, 'u', 5500, 'proj', jsonb_build_array(jsonb_build_object('projectId', c2)))));
     IF spgenericproject_labels(f, 'Expense',

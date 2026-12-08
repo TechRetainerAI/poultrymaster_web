@@ -1,5 +1,5 @@
 -- =============================================================================
--- 593_Enock_GenericProjectDownstream
+-- 611_Enock_GenericProjectDownstream
 -- Round 5 of project-aware inventory (spec Parts 20-24): downstream readers.
 -- What 587-610 already route through fngenericproject_pnl / keyshares (project
 -- P&L, summary, compare, reconcile, partner result lines, net sharing) needs
@@ -13,7 +13,7 @@
 --    project pages.
 -- =============================================================================
 
-CREATE OR REPLACE FUNCTION pg_temp.p593_patch(p_fn regprocedure, p_pairs text[])
+CREATE OR REPLACE FUNCTION pg_temp.p611_patch(p_fn regprocedure, p_pairs text[])
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_src text; i integer; v_n integer;
 BEGIN
@@ -30,7 +30,7 @@ END $$;
 
 DO $$
 BEGIN
-    PERFORM pg_temp.p593_patch('public.fngenericfa_events(text, date, date)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p611_patch('public.fngenericfa_events(text, date, date)'::regprocedure, ARRAY[
         E'          AND  s.saledate::date BETWEEN p_from AND p_to\n        UNION ALL\n',
         E'          AND  s.saledate::date BETWEEN p_from AND p_to\n        UNION ALL\n'
         || E'        -- ---- 609 sale returns: revenue taken back, per returned line ------------\n'
@@ -49,7 +49,7 @@ BEGIN
         E'               WHEN ''SaleRevenue'' THEN ''Sale''\n',
         E'               WHEN ''SaleRevenue'' THEN ''Sale''\n               WHEN ''SaleReturn'' THEN ''Sale return''\n'
     ]);
-    PERFORM pg_temp.p593_patch('public.spgenericproject_activityshares(text, date, date)'::regprocedure, ARRAY[
+    PERFORM pg_temp.p611_patch('public.spgenericproject_activityshares(text, date, date)'::regprocedure, ARRAY[
         E'                 WHEN e.sourcetype IN (''Receipt'', ''ReceiptReversal'') THEN ''CustomerPaymentCash''\n',
         E'                 WHEN e.sourcetype IN (''Receipt'', ''ReceiptReversal'') THEN ''CustomerPaymentCash''\n                 WHEN e.sourcetype = ''SaleReturn'' THEN ''SaleReturnLine''   -- 611\n'
     ]);
