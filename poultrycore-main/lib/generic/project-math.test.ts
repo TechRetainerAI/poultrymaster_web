@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  buildAssignment, checkSplit, filterToParam, paramToFilter, projectIdFromQuery, projectPart, reconciles, splitEvenly, toSplits,
+  buildAssignment, checkSplit, documentProjectPart, filterToParam, paramToFilter, projectIdFromQuery, projectPart, reconciles, splitEvenly, toSplits,
 } from "./project-math"
 
 describe("project filter value", () => {
@@ -54,6 +54,10 @@ describe("toSplits / buildAssignment", () => {
     expect(buildAssignment(7, [null, [{ projectId: 8, quantity: 2 }]])).toEqual({
       lines: [[{ projectId: 7, share: 1 }], [{ projectId: 8, quantity: 2 }]],
     })
+  })
+  it("608: an empty line split means General even when the header names a project", () => {
+    expect(buildAssignment(7, [[], null])).toEqual({ lines: [null, [{ projectId: 7, share: 1 }]] })
+    expect(buildAssignment(null, [[], null])).toEqual({ projectId: null })
   })
 })
 
@@ -115,5 +119,18 @@ describe("splitEvenly", () => {
   it("passes a split that checks out", () => {
     const out = splitEvenly([{ projectId: 1, value: 0 }, { projectId: 2, value: 0 }, { projectId: 3, value: 0 }], "amount", 1000)
     expect(checkSplit(out, "amount", 1000).ok).toBe(true)
+  })
+})
+
+describe("610 documentProjectPart", () => {
+  const shares = [{ projectId: 1, share: 10500 / 16000 }, { projectId: 2, share: 5500 / 16000 }]
+  it("uses the exact project amounts when a payment paid one project's part", () => {
+    const amounts = [{ projectId: 1, amount: 5250 }, { projectId: 2, amount: 0 }]
+    expect(documentProjectPart(5250, shares, amounts, { kind: "projects", ids: [2] })).toBe(0)
+    expect(documentProjectPart(5250, shares, amounts, { kind: "projects", ids: [1] })).toBe(5250)
+    expect(documentProjectPart(5250, shares, amounts, { kind: "general" })).toBe(0)
+  })
+  it("falls back to the proportional split", () => {
+    expect(documentProjectPart(1600, shares, undefined, { kind: "projects", ids: [2] })).toBe(550)
   })
 })

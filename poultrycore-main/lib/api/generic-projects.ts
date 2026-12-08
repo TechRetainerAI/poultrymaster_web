@@ -370,6 +370,8 @@ export interface ProjectOpenBalance {
   dueDate?: string | null
   isOverdue: boolean
   projects: { projectId: number; share: number }[]
+  /** 610: what each project still owes / is owed on it (a payment may have paid one project's part) */
+  projectAmounts?: { projectId: number | null; amount: number }[]
 }
 export const getProjectOpenBalances = (side: "customer" | "supplier") =>
   call<ProjectOpenBalance[]>("GET", `${base()}/project-allocations/open-balances${qs({ side })}`)

@@ -116,11 +116,14 @@ export function buildAssignment(
   headerProjectId: number | null | undefined,
   lineSplits?: (ProjectSplit[] | null | undefined)[],
 ): ProjectAssignment | undefined {
-  const anyLine = lineSplits?.some((l) => l && l.length > 0)
+  // 608: an EMPTY array on a line = "General" chosen explicitly (a stock line
+  // that sells General stock while the header names a project); null /
+  // undefined = follows the header.
+  const anyLine = lineSplits?.some((l) => Array.isArray(l) && (l.length > 0 || headerProjectId))
   if (anyLine && lineSplits) {
     return {
       lines: lineSplits.map((l) =>
-        l && l.length > 0 ? l : headerProjectId ? [{ projectId: headerProjectId, share: 1 }] : null),
+        l && l.length > 0 ? l : Array.isArray(l) ? null : headerProjectId ? [{ projectId: headerProjectId, share: 1 }] : null),
     }
   }
   if (headerProjectId === undefined) return undefined
@@ -153,6 +156,25 @@ export function projectPart(amount: number, shares: ProjectShare[] | undefined, 
   const parts = (shares ?? []).map((s) => ({ id: s.projectId, amount: round(amount * s.share) }))
   if (f.kind === "general") return round(amount - parts.reduce((t, p) => t + p.amount, 0))
   return round(parts.filter((p) => f.ids.includes(p.id)).reduce((t, p) => t + p.amount, 0))
+}
+
+/**
+ * 610: a document's part for the filter when the server sent each project's
+ * exact open amount (a payment may have paid one project's part). General is
+ * what the projects do not hold, so the parts always add back to the balance.
+ * Falls back to the proportional split when the amounts are absent.
+ */
+export function documentProjectPart(
+  balance: number,
+  shares: ProjectShare[] | undefined,
+  amounts: { projectId: number | null; amount: number }[] | undefined,
+  f: ProjectFilterValue,
+): number {
+  const exact = (amounts ?? []).filter((a) => a.projectId != null)
+  if (f.kind === "all" || exact.length === 0) return projectPart(balance, shares, f)
+  const projects = exact.reduce((t, a) => t + Number(a.amount), 0)
+  if (f.kind === "general") return round(balance - projects)
+  return round(exact.filter((a) => f.ids.includes(a.projectId!)).reduce((t, a) => t + Number(a.amount), 0))
 }
 
 // ---------------------------------------------------------------- reconciliation

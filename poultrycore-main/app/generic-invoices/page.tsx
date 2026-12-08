@@ -46,6 +46,11 @@ import {
 import { approveSale } from "@/lib/api/generic"
 import { templateLabels } from "@/lib/generic/template-labels"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+// 611: filter invoices by the projects of the sale behind them
+import { ProjectFilter } from "@/components/generic/projects/project-filter"
+import { useProjectLabels } from "@/hooks/use-project-labels"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
+import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
 // =============================================================================
 // Unified row type — merges subscription invoices and document invoices
@@ -178,6 +183,9 @@ export default function GenericInvoicesPage() {
 
   // Filters
   const [search, setSearch] = useState("")
+  const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
+  const saleProjects = useProjectLabels("Sale")
+  const { enabled: projectsOn } = useProjectsEnabled()
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [docStatusFilter, setDocStatusFilter] = useState("All")
@@ -238,9 +246,10 @@ export default function GenericInvoicesPage() {
           .filter(Boolean).join(" ").toLowerCase()
         if (!hay.includes(q)) return false
       }
+      if (projectFilter.kind !== "all" && !(r.saleId != null && saleProjects.matches(r.saleId, projectFilter))) return false
       return true
     })
-  }, [allRows, search])
+  }, [allRows, search, projectFilter, saleProjects])
 
   const sorted = useMemo(
     () => sortData(filtered, sortKey, sortDirection, (r, key) => {
@@ -405,6 +414,12 @@ export default function GenericInvoicesPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                {projectsOn && (
+                  <div className="w-full sm:w-[200px]">
+                    <Label className="text-xs text-slate-500">Project / contract</Label>
+                    <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
+                  </div>
+                )}
                 <div className="flex items-end gap-4 pb-1">
                   <label className="flex items-center gap-1.5 text-sm cursor-pointer">
                     <Checkbox checked={overdueOnly} onCheckedChange={(v) => setOverdueOnly(v === true)} />

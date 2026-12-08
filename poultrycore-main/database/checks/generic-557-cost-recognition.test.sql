@@ -58,7 +58,11 @@ CREATE FUNCTION pg_temp.pl_purchase(p_farm text, p_purchase integer) RETURNS num
 $$;
 CREATE FUNCTION pg_temp.pl_cogs(p_farm text, p_sale integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(l.amount), 0) FROM fngenericpnl_lines(p_farm, DATE '2000-01-01', current_date + 1) l
-    WHERE l.line = 'Cost of goods sold' AND l.keytype IN ('SaleProduct', 'Sale') AND l.keyid = p_sale;   -- 559: 'Sale' = the cost row
+    WHERE l.line = 'Cost of goods sold'
+      AND ((l.keytype IN ('SaleProduct', 'Sale') AND l.keyid = p_sale)   -- 559: 'Sale' = the cost row
+           -- 608: a cost row with a project / scope is keyed by its own expense row
+           OR (l.keytype = 'Expense' AND l.keyid IN (SELECT e.genericexpenseid FROM genericexpenses e
+                                                     WHERE e.sourcetype = 'GenericSaleCost' AND e.sourceid = p_sale)));
 $$;
 CREATE FUNCTION pg_temp.deferred_left(p_farm text, p_prod integer) RETURNS numeric LANGUAGE sql AS $$
     SELECT COALESCE(SUM(deferredremainingcost), 0) FROM genericcostlayers WHERE farmid = p_farm AND genericproductid = p_prod;

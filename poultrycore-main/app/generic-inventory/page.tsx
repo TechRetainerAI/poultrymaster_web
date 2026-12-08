@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -63,6 +63,7 @@ import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
+import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
 
 import { companyToday } from "@/lib/regional/business-time"
 // ---- Shared building blocks (mirrors poultry-supply-purchases) ----------------
@@ -242,6 +243,19 @@ function GenericInventoryPageInner() {
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [purchaseProductFilter, setPurchaseProductFilter] = useState("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
+  // 610: the Items tab follows the project filter -- items that project (or General) holds
+  const [scopeStock, setScopeStock] = useState<StockByScope[] | null>(null)
+  useEffect(() => {
+    if (projectFilter.kind === "all" || scopeStock) return
+    getStockByScope().then(setScopeStock).catch(() => setScopeStock([]))
+  }, [projectFilter, scopeStock])
+  const scopeHeld = useCallback((productId: number): number | null => {
+    if (projectFilter.kind === "all" || !scopeStock) return null
+    const s = scopeStock.find((x) => x.productId === productId)?.scopes ?? []
+    return s.filter((h) => projectFilter.kind === "general" ? h.scopeKind === "General"
+                          : h.scopeKind === "Project" && h.projectId != null && projectFilter.ids.includes(h.projectId))
+            .reduce((t, h) => t + Number(h.quantity || 0), 0)
+  }, [projectFilter, scopeStock])
 
   // ---- Sort ----
   const [itemsSort, setItemsSort] = useState<{ key: string | null; direction: SortDirection }>({ key: null, direction: null })
@@ -371,8 +385,9 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
     if (recognitionFilter === "default") rows = rows.filter((p) => !p.recognitionPolicy)
     else if (recognitionFilter !== "all") rows = rows.filter((p) => p.recognitionPolicy === recognitionFilter)
+    if (projectFilter.kind !== "all" && scopeStock) rows = rows.filter((p) => (scopeHeld(p.genericProductId) ?? 0) > 0)
     return rows
-  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
+  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter, projectFilter, scopeStock, scopeHeld])
 
   // Counts shown in the Item Purpose / Stock Status dropdowns
   const purposeCounts = useMemo(() => {
@@ -683,7 +698,11 @@ function GenericInventoryPageInner() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
-                            <TableCell><StockLevel product={p} /><ReservedStockNote productId={p.genericProductId} reserved={reservedStock} /></TableCell>
+                            <TableCell><StockLevel product={p} /><ReservedStockNote productId={p.genericProductId} reserved={reservedStock} />
+                              {scopeHeld(p.genericProductId) != null && (
+                                <div className="text-xs text-indigo-700">{Number(scopeHeld(p.genericProductId)).toLocaleString()} for this project filter</div>
+                              )}
+                            </TableCell>
                             <TableCell><ItemStatus product={p} /><ExpiryBadge product={p} /></TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                               {p.trackInventory
