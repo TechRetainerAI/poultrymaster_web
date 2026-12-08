@@ -289,13 +289,23 @@ namespace PoultryFarmAPIWeb.Business
                         return new ProviderWebhookEvent(true, "charge.success", reference, session.PaymentIntentId,
                             minor, curr, DateTime.UtcNow, "card", null);
                     }
+                    
                 }
                 // Signature valid, but not a settlement event: acknowledged, no-op.
                 return new ProviderWebhookEvent(true, ev.Type, null, null, 0, "", DateTime.UtcNow, null, null);
             }
             catch (StripeException ex)
             {
+                // Bad/forged signature — reject so the caller returns 400.
                 return new ProviderWebhookEvent(false, "invalid", null, null, 0, "", DateTime.UtcNow, null, ex.Message);
+            }
+            catch (Exception ex)
+            {
+                // The signature was already verified (ConstructEvent checks it before
+                // deserializing), so this is a real Stripe delivery we simply cannot
+                // parse. Acknowledge it (200) rather than let Stripe retry a malformed
+                // payload forever; it carries no settlement we could act on anyway.
+                return new ProviderWebhookEvent(true, "unparseable", null, null, 0, "", DateTime.UtcNow, null, ex.Message);
             }
         }
 
