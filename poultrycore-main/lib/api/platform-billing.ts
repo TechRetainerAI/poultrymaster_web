@@ -54,6 +54,7 @@ export interface BillPreview {
   discountBreakdown?: { id: number; name: string; amount: number }[]
   creditsAvailable?: number
   estimatedCreditApplied?: number
+  amountPaid?: number
   estimatedAmountDue?: number
 }
 
@@ -74,7 +75,18 @@ export interface BillingSummary {
   companies: CompanyBillingRow[]
   preview: BillPreview
   enforcementEnabled: boolean
+  mustSubscribe?: boolean
   savings?: SavingsDetail[]
+}
+
+export interface BillingAccessState {
+  mustSubscribe: boolean
+  enforcementEnabled: boolean
+  status: string
+  trialDaysLeft?: number | null
+  amountDue: number
+  currencyCode: string
+  hasUnpricedCompanies: boolean
 }
 
 export interface PlatformInvoiceLine {
@@ -142,6 +154,11 @@ async function jget<T>(path: string): Promise<T> {
 export async function getBillingSummary(): Promise<BillingSummary> {
   const { userId } = getUserContext()
   return jget<BillingSummary>(`/PlatformBilling/summary?userId=${encodeURIComponent(userId)}`)
+}
+
+export async function getAccessState(): Promise<BillingAccessState> {
+  const { userId } = getUserContext()
+  return jget<BillingAccessState>(`/PlatformBilling/access-state?userId=${encodeURIComponent(userId)}`)
 }
 
 export async function getPlatformInvoices(): Promise<PlatformInvoice[]> {

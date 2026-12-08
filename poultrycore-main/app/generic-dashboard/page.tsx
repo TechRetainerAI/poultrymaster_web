@@ -40,6 +40,7 @@ import { getProduceDashboard, type ProduceDashboard } from "@/lib/api/generic-pr
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
+import { ProjectDashboardCard } from "@/components/generic/projects/project-dashboard-card"
 
 // The company's own currency and decimals (Generic regional settings, 587).
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
@@ -235,6 +236,9 @@ export default function GenericDashboardPage() {
                   icon={AlertTriangle}
                 />
               </div>
+
+              {/* 611: one project's money (renders nothing with projects off) */}
+              <ProjectDashboardCard />
 
               {/* This week + cash accounts */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">

@@ -12,6 +12,7 @@
 import { farmApiUrl, getAuthHeaders, getUserContext } from "./config"
 import { explainHttpError } from "@/lib/api/http-error"
 import type { ProjectAssignment } from "@/lib/api/generic-projects"
+import type { AgreementRelation, AgreementSource, AgreementState } from "@/lib/generic/partner-agreements"
 
 // ---------------------------------------------------------------- types
 
@@ -109,6 +110,13 @@ export const SETTLEMENT_PERIODS: [SettlementPeriod, string][] = [
   ["CUMULATIVE", "Whole agreement period (cumulative)"], ["MONTHLY", "Each month on its own"],
   ["QUARTERLY", "Each quarter on its own"], ["ANNUAL", "Each year on its own"],
 ]
+
+/** 612: an agreement Profit Sharing actually applied, with how many days / how much result it covered */
+export interface SharingAgreementUsed {
+  agreementId: number; number: string; name: string; scope: string; days: number; result: number
+  version?: number; effectiveFrom?: string; effectiveTo?: string | null; projectId?: number | null; projectLabel?: string | null
+  lines?: AgreementLine[]
+}
 
 export interface AgreementLine {
   partnerId: number
@@ -577,6 +585,27 @@ export const getStatement = (partnerId: number, r: Range & { kinds?: string }, f
 
 export const listAgreements = (f: { scope?: "Company" | "Project"; projectId?: number } = {}) =>
   call<Agreement[]>("GET", `${base()}/partner-agreements${qs(f)}`)
+
+/** 612: an agreement as the selected filter sees it */
+export interface ScopedAgreement extends Agreement {
+  relation: AgreementRelation
+  state: AgreementState
+  /** a project agreement naming partners who are not recorded participants of the project */
+  notParticipating?: string[] | null
+}
+/** 612: the Profit Agreements tab for one filter (all / general / project id) */
+export interface AgreementsForScope {
+  scope: "all" | "general" | "project"
+  projectId: number | null
+  today: string
+  projectMode?: "Inherit" | "Custom" | "None" | null
+  currentAgreementId: number | null
+  /** null for All Projects (each scope has its own) */
+  currentSource: Exclude<AgreementSource, "Multiple"> | null
+  agreements: ScopedAgreement[]
+}
+export const listAgreementsFor = (project: string) =>
+  call<AgreementsForScope>("GET", `${base()}/partner-agreements${qs({ project })}`)
 export type AgreementInput = {
   name: string; scope: "Company" | "Project"; projectId?: number | null; method: "Fixed" | "Ratio" | "Contribution"
   contributionBasis?: string | null; basisCutoff?: string | null; effectiveFrom: string; effectiveTo?: string | null
@@ -745,8 +774,10 @@ export interface PartnerSharing {
   companyCapacity?: number
   /** 568: several agreements in scope -> no single percentage */
   percentagesVary?: boolean
-  agreements?: { agreementId: number; number: string; name: string; scope: string; days: number; result: number }[]
-  byProjectNet?: { projectId: number | null; project: string; result: number }[]
+  agreements?: SharingAgreementUsed[]
+  /** 612: each scope's net result, the agreement(s) it used and each partner's share of it */
+  byProjectNet?: { projectId: number | null; project: string; result: number; agreements?: SharingAgreementUsed[]; unassigned?: number
+                   partners?: { partnerId: number; name: string; estimated: number }[] }[]
   monthly?: { month: string; partnerId: number; estimated: number }[]
   totals: Record<"estimated" | "approved" | "retained" | "autoPosted" | "distributed" | "committed" | "drift" | "unallocated"
                 | "estimatedUndistributed" | "formalUndistributed" | "eligible", number>

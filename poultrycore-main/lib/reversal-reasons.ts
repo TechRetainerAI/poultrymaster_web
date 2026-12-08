@@ -46,6 +46,16 @@ export const STOCK_TRANSFER_REASONS: readonly ReasonOption[] = [
 ]
 
 /** 589: reversing a stock transfer between projects. */
+/** 609: items a customer brings back from an approved sale. */
+export const SALE_RETURN_REASONS: readonly ReasonOption[] = [
+  opt("Customer changed their mind"),
+  opt("Damaged or faulty item"),
+  opt("Wrong item supplied"),
+  opt("More than the customer needed"),
+  opt("Project no longer needs it"),
+  opt("Other"),
+]
+
 export const STOCK_TRANSFER_REVERSAL_REASONS: readonly ReasonOption[] = [
   opt("Entered by mistake"),
   opt("Wrong destination project"),

@@ -356,9 +356,20 @@ namespace PoultryFarmAPIWeb.Controllers
         // ============================================================ agreements
 
         [HttpGet("partner-agreements")]
-        public Task<IActionResult> Agreements(string farmId, [FromQuery] string? scope, [FromQuery] int? projectId)
-            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericpartner_agreements",
-                Text("p_farmid", farmId), Text("p_scope", scope), Int("p_projectid", projectId))));
+        public Task<IActionResult> Agreements(string farmId, [FromQuery] string? scope, [FromQuery] int? projectId, [FromQuery] string? project)
+            => Run(farmId, false, async _ =>
+            {
+                // 612: ?project=all|general|<id> -> only that filter's agreements (inherited company
+                // versions marked, current first) plus the governing agreement and its source.
+                if (!string.IsNullOrWhiteSpace(project))
+                {
+                    var (sc, pid) = await ScopeAsync(farmId, project);
+                    return JsonText(await _db.JsonAsync("spgenericpartner_agreementsfor",
+                        Text("p_farmid", farmId), Text("p_scope", sc), Int("p_projectid", pid)));
+                }
+                return JsonText(await _db.JsonAsync("spgenericpartner_agreements",
+                    Text("p_farmid", farmId), Text("p_scope", scope), Int("p_projectid", projectId)));
+            });
 
         [HttpPost("partner-agreements")]
         public Task<IActionResult> CreateAgreement(string farmId, [FromBody] JsonElement body)
@@ -1112,7 +1123,8 @@ namespace PoultryFarmAPIWeb.Controllers
                     "distributions" => await _db.JsonAsync("spgenericpartner_distributions", f, Text("p_scope", scope), Int("p_projectid", pid)),
                     "loans" => await _db.JsonAsync("spgenericpartner_loans", f, Int("p_partnerid", partnerId)),
                     "commitments" => await _db.JsonAsync("spgenericpartner_commitments", f, Int("p_projectid", pid)),
-                    "agreements" => await _db.JsonAsync("spgenericpartner_agreements", f, Text("p_scope", null), Int("p_projectid", pid)),
+                    // 612: the same agreements the Profit Agreements tab shows for this filter
+                    "agreements" => AgreementsOnly(await _db.JsonAsync("spgenericpartner_agreementsfor", f, Text("p_scope", scope), Int("p_projectid", pid))),
                     "reconciliation" => await _db.JsonAsync("spgenericpartner_reconciliation", f, Date("p_from", start), Date("p_to", end)),
                     "performance" => await _db.JsonAsync("spgenericpartner_performance", f, Text("p_scope", scope), Int("p_projectid", pid),
                         Date("p_from", start), Date("p_to", end)),
@@ -1123,5 +1135,13 @@ namespace PoultryFarmAPIWeb.Controllers
                 };
                 return json == "" ? NotFound(new { message = "Unknown report." }) : JsonText(json);
             });
+
+        /// <summary>612: the agreement array of spgenericpartner_agreementsfor (reports keep their array shape).</summary>
+        private static string AgreementsOnly(string json)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("agreements", out var a)
+                ? a.GetRawText() : "[]";
+        }
     }
 }

@@ -32,6 +32,8 @@ import {
   type BalanceModule, type BalanceSide, type PaymentAllocationRow, type PaymentHistoryRow,
 } from "@/lib/api/balances"
 import { fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
+// 610: Generic only -- which project(s) the payment paid
+import { PaymentProjectSplitPanel } from "@/components/generic/projects/payment-project-split-panel"
 
 interface Props {
   open: boolean
@@ -294,6 +296,10 @@ export function PaymentHistoryDialog({
                       {isOpen && (
                         <div className="mt-2 rounded-md bg-slate-50 p-2">
                           {!allocations[row.paymentId] ? loadingAllocation : allocationCards(allocations[row.paymentId])}
+                          {module === "generic" && (
+                            <PaymentProjectSplitPanel side={side === "customer" ? "Customer" : "Supplier"} paymentId={Number(row.paymentId)}
+                              reversed={isReversed} canEdit={canReverse} />
+                          )}
                         </div>
                       )}
                     </div>
@@ -468,6 +474,10 @@ export function PaymentHistoryDialog({
                                         ))}
                                       </TableBody>
                                     </Table>
+                                    {module === "generic" && (
+                                      <PaymentProjectSplitPanel side={side === "customer" ? "Customer" : "Supplier"} paymentId={Number(row.paymentId)}
+                                        reversed={isReversed} canEdit={canReverse} />
+                                    )}
                                   </div>
                                 )}
                               </TableCell>

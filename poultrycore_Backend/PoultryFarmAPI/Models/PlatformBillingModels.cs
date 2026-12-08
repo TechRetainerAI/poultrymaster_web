@@ -132,6 +132,8 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>Unused account credit that will offset the next invoice (admin-app spec 26/27).</summary>
         public decimal CreditsAvailable { get; set; }
         public decimal EstimatedCreditApplied { get; set; }
+        /// <summary>Already paid against THIS period's invoice (manual/offline or online). Reduces AmountDue.</summary>
+        public decimal AmountPaid { get; set; }
         public decimal EstimatedAmountDue { get; set; }
     }
 
@@ -149,6 +151,11 @@ namespace PoultryFarmAPIWeb.Models
         public BillPreviewModel Preview { get; set; } = new();
         /// <summary>False while the master enforcement switch is off — nothing is ever restricted.</summary>
         public bool EnforcementEnabled { get; set; }
+        /// <summary>True when the trial has ended (or the account is PastDue), enforcement is on,
+        /// every company is priced, and a balance is owed — the app should lock to the pay screen
+        /// until they subscribe. Never true for exempt accounts or accounts with any unpriced
+        /// business type (they could not complete checkout, so they are never trapped).</summary>
+        public bool MustSubscribe { get; set; }
         public List<PendingTierChangeModel> PendingTierChanges { get; set; } = new();
         /// <summary>Customer-safe "why is my bill lower" details (customer-app spec 23-26). Never internal notes.</summary>
         public List<SavingsDetailModel> Savings { get; set; } = new();

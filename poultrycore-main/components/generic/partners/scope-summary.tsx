@@ -14,15 +14,27 @@ import { getScopeSummary, type ScopeSummary } from "@/lib/api/generic-partners"
 import { RESTRICTION_TEXT } from "./recovery"
 import { Hint, Kpi, usePartnerAccess } from "./shared"
 
-export function ScopeSummaryCard({ onOpenScope, refreshKey }: { onOpenScope?: (scope: string) => void; refreshKey?: unknown }) {
-  const fmt = useFmt()
-  const access = usePartnerAccess()
+/** The company-wide scope summary, loaded once and shared (Overview scorecards + this card). */
+export function useScopeSummary(refreshKey?: unknown, enabled = true) {
   const [data, setData] = useState<ScopeSummary | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(enabled)
   useEffect(() => {
+    if (!enabled) return
     setLoading(true)
     getScopeSummary().then(setData).catch(() => setData(null)).finally(() => setLoading(false))
-  }, [refreshKey])
+  }, [refreshKey, enabled])
+  return { data, loading }
+}
+
+export function ScopeSummaryCard({ onOpenScope, refreshKey, summary }: {
+  onOpenScope?: (scope: string) => void; refreshKey?: unknown
+  /** already loaded by the page; when given, the card does not fetch again */
+  summary?: { data: ScopeSummary | null; loading: boolean }
+}) {
+  const fmt = useFmt()
+  const access = usePartnerAccess()
+  const own = useScopeSummary(refreshKey, !summary)
+  const { data, loading } = summary ?? own
   if (!access.viewBalances) return null
   if (!data) return loading ? <div className="p-3 text-sm text-slate-500 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Loading scope summary…</div> : null
   const c = data.company

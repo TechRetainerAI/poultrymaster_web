@@ -582,14 +582,16 @@ ${payRows ? `<h1 style="margin-top:28px">Payments received</h1><table><thead><tr
 
             <div className="card">
               <div className="card-toolbar"><h3 className="card-toolbar-title">Next invoice preview — backend-computed</h3></div>
-              <p className="subtle-help">This is the recurring price for the current period, not what is still owed. Payments reduce the invoice balance in the "Invoices &amp; payments" card below, not this figure.</p>
+              <p className="subtle-help">Total is the recurring price for this period. "Due" is what is still owed after any credit and payments already recorded.</p>
               <p>Subtotal <span className="mono">{moneyFmt(insp.preview.subtotal, cur)}</span></p>
               {(insp.preview.discountBreakdown ?? []).map((d: AnyRow) => (
                 <p key={`${d.id}-${d.name}`} className="billing-ok-line">{d.name}: -{moneyFmt(d.amount, cur)}</p>
               ))}
               <p><strong>Total {moneyFmt(insp.preview.total, cur)}</strong>
-                {insp.preview.estimatedCreditApplied > 0 && (
-                  <> · credit -{moneyFmt(insp.preview.estimatedCreditApplied, cur)} · due <strong>{moneyFmt(insp.preview.estimatedAmountDue, cur)}</strong></>
+                {insp.preview.estimatedCreditApplied > 0 && (<> · credit -{moneyFmt(insp.preview.estimatedCreditApplied, cur)}</>)}
+                {insp.preview.amountPaid > 0 && (<> · paid -{moneyFmt(insp.preview.amountPaid, cur)}</>)}
+                {(insp.preview.estimatedCreditApplied > 0 || insp.preview.amountPaid > 0) && (
+                  <> · due <strong>{moneyFmt(insp.preview.estimatedAmountDue, cur)}</strong></>
                 )}</p>
               {preview && (
                 <p className="billing-notice">

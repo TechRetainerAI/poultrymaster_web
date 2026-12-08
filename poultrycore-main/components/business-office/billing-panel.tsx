@@ -57,6 +57,7 @@ import {
 } from "@/lib/api/platform-billing"
 import { PUBLIC_PLANS, plansFromApi, type PublicPlan } from "@/lib/billing/public-pricing"
 import { PlanCard } from "@/components/billing/plan-card"
+import { setBillingLock } from "@/components/auth/subscription-guard"
 
 const RETURN_PATH = "/business-office/billing"
 
@@ -322,6 +323,7 @@ export function BillingPanel() {
         getPlatformPayments(),
       ])
       setSummary(s)
+      setBillingLock(!!s.mustSubscribe)
       setInvoices(inv)
       setPayments(pay)
     } catch (e) {
@@ -475,10 +477,21 @@ export function BillingPanel() {
     )
   })()
   const trialEnded = acct.status === "Trial" && (acct.trialDaysLeft ?? 0) <= 0
-  const canPay = !preview.hasUnpricedCompanies && preview.total > 0
+  const amountDue = preview.estimatedAmountDue ?? preview.total
+  const paidThisPeriod = preview.amountPaid ?? 0
+  const canPay = !preview.hasUnpricedCompanies && amountDue > 0
 
   return (
     <div className="space-y-5">
+      {summary.mustSubscribe && (
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <p className="font-semibold">Your free trial has ended.</p>
+          <p className="mt-0.5">
+            Subscribe to continue using VisibilityCore. Your data is safe and nothing has been deleted —
+            the rest of the app unlocks the moment your payment is confirmed.
+          </p>
+        </div>
+      )}
       {/* Notices — thin, informational, above the fold */}
       {summary.pendingTierChanges?.length > 0 && (
         <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-sm text-indigo-900">
@@ -556,9 +569,9 @@ export function BillingPanel() {
           </div>
 
           <div className="border-t border-slate-100 bg-slate-50/70 p-5 sm:w-80 sm:border-l sm:border-t-0 sm:p-6">
-            <p className="text-sm font-medium text-slate-500">Next bill</p>
+            <p className="text-sm font-medium text-slate-500">{paidThisPeriod > 0 ? "Due now" : "Next bill"}</p>
             <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-slate-900">
-              {money(preview.total, preview.currencyCode)}
+              {money(paidThisPeriod > 0 ? amountDue : preview.total, preview.currencyCode)}
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
               {new Date(preview.periodStart).toLocaleDateString()} –{" "}
@@ -567,6 +580,11 @@ export function BillingPanel() {
                 <span className="text-green-600"> · includes {preview.discountPercent}% discount</span>
               )}
             </p>
+            {paidThisPeriod > 0 && (
+              <p className="mt-1 text-xs text-slate-500">
+                {money(preview.total, preview.currencyCode)} billed · {money(paidThisPeriod, preview.currencyCode)} paid
+              </p>
+            )}
             <Button
               className="mt-4 w-full gap-2"
               onClick={() => void startCheckout()}
@@ -577,7 +595,7 @@ export function BillingPanel() {
               ) : (
                 <CreditCard className="h-4 w-4" />
               )}
-              {verifying ? "Confirming payment…" : "Pay this period"}
+              {verifying ? "Confirming payment…" : amountDue <= 0 ? "Paid in full" : "Pay this period"}
             </Button>
             {preview.hasUnpricedCompanies && (
               <p className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -654,16 +672,24 @@ export function BillingPanel() {
                 {money(preview.total, preview.currencyCode)}
               </span>
             </div>
-            {(preview.estimatedCreditApplied ?? 0) > 0 && (
+            {((preview.estimatedCreditApplied ?? 0) > 0 || paidThisPeriod > 0) && (
               <>
-                <div className="flex items-baseline justify-between text-emerald-700">
-                  <span>Account credit applied</span>
-                  <span className="tabular-nums font-medium">-{money(preview.estimatedCreditApplied!, preview.currencyCode)}</span>
-                </div>
+                {(preview.estimatedCreditApplied ?? 0) > 0 && (
+                  <div className="flex items-baseline justify-between text-emerald-700">
+                    <span>Account credit applied</span>
+                    <span className="tabular-nums font-medium">-{money(preview.estimatedCreditApplied!, preview.currencyCode)}</span>
+                  </div>
+                )}
+                {paidThisPeriod > 0 && (
+                  <div className="flex items-baseline justify-between text-emerald-700">
+                    <span>Paid this period</span>
+                    <span className="tabular-nums font-medium">-{money(paidThisPeriod, preview.currencyCode)}</span>
+                  </div>
+                )}
                 <div className="flex items-baseline justify-between">
                   <span className="font-medium text-slate-900">Amount due</span>
                   <span className="tabular-nums text-lg font-semibold tracking-[-0.02em] text-slate-900">
-                    {money(preview.estimatedAmountDue ?? preview.total, preview.currencyCode)}
+                    {money(amountDue, preview.currencyCode)}
                   </span>
                 </div>
               </>

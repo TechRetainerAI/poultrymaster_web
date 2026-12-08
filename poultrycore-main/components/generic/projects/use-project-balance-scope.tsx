@@ -14,7 +14,7 @@ import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { PROJECT_COLUMN_TITLE, ProjectLabels, useProjectNames } from "@/components/generic/projects/project-column"
 import { getProjectOpenBalances, type ProjectOpenBalance } from "@/lib/api/generic-projects"
-import { ALL_PROJECTS, projectPart, round, type ProjectFilterValue } from "@/lib/generic/project-math"
+import { ALL_PROJECTS, documentProjectPart, round, type ProjectFilterValue } from "@/lib/generic/project-math"
 import type { BalanceStatusFilter, OpenDocumentRow, PartyBalanceRow } from "@/lib/api/balances"
 
 const docKey = (type: string, id: number) => `${type}:${id}`
@@ -74,7 +74,7 @@ export function useProjectBalanceScope(side: "customer" | "supplier") {
             if (f.status === "Overdue") return d.isOverdue
             return true
           })
-          .map((d) => ({ d, amount: projectPart(d.balance, d.projects, filter) }))
+          .map((d) => ({ d, amount: documentProjectPart(d.balance, d.projects, d.projectAmounts, filter) }))
           .filter((x) => x.amount !== 0)
         if (parts.length === 0) return null
         const days = parts.map((x) => (x.d.documentDate ?? "").slice(0, 10)).sort()
@@ -99,7 +99,7 @@ export function useProjectBalanceScope(side: "customer" | "supplier") {
       },
       document: (doc: OpenDocumentRow) => {
         const d = byDoc.get(docKey(doc.documentType, doc.documentId))
-        const amount = projectPart(doc.balance, d?.projects, filter)
+        const amount = documentProjectPart(doc.balance, d?.projects, d?.projectAmounts, filter)
         return amount === 0 ? null : { ...doc, balance: amount }
       },
     }

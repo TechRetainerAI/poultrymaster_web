@@ -12,6 +12,9 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getInventoryValueReport, type GenericInventoryValueReport } from "@/lib/api/generic"
+// 611: the same stock by project / General / Unassigned, valued from its cost layers
+import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
 // The company's own currency and decimals (Generic regional settings, 587).
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
@@ -26,6 +29,23 @@ export default function InventoryValuePage() {
   const { toast } = useToast()
   const [report, setReport] = useState<GenericInventoryValueReport | null>(null)
   const [loading, setLoading] = useState(true)
+  const { enabled: projectsOn } = useProjectsEnabled()
+  const [byScope, setByScope] = useState<StockByScope[] | null>(null)
+  useEffect(() => {
+    if (!projectsOn) return
+    getStockByScope().then(setByScope).catch(() => setByScope(null))
+  }, [projectsOn])
+  const scopeRows = (() => {
+    const m = new Map<string, { scope: string; items: number; value: number; deferred: number; order: number }>()
+    for (const it of byScope ?? []) for (const s of it.scopes) {
+      if (!(s.quantity > 0)) continue
+      const k = `${s.scopeKind}:${s.projectId ?? ""}`
+      const r = m.get(k) ?? { scope: s.scope, items: 0, value: 0, deferred: 0, order: s.scopeKind === "General" ? 0 : s.scopeKind === "Project" ? 1 : 2 }
+      r.items += 1; r.value += Number(s.acquisitionValue || 0); r.deferred += Number(s.deferredValue || 0)
+      m.set(k, r)
+    }
+    return [...m.values()].sort((a, b) => a.order - b.order || a.scope.localeCompare(b.scope))
+  })()
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
@@ -97,6 +117,35 @@ export default function InventoryValuePage() {
                   )}
                 </CardContent>
               </Card>
+
+              {projectsOn && scopeRows.length > 0 && (
+                <Card className="mt-4">
+                  <CardHeader className="pb-2"><CardTitle className="text-base">By project / contract</CardTitle></CardHeader>
+                  <CardContent className="p-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Project / scope</TableHead>
+                          <TableHead className="text-right">Items held</TableHead>
+                          <TableHead className="text-right">Acquisition value</TableHead>
+                          <TableHead className="text-right">Not yet expensed</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {scopeRows.map((r) => (
+                          <TableRow key={r.scope}>
+                            <TableCell className="font-medium">{r.scope}</TableCell>
+                            <TableCell className="text-right">{r.items}</TableCell>
+                            <TableCell className="text-right">{fmt(r.value)}</TableCell>
+                            <TableCell className="text-right">{fmt(r.deferred)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    <p className="px-4 py-2 text-xs text-slate-500">Valued from each item&apos;s own cost records (what it cost), not the product cost price used above.</p>
+                  </CardContent>
+                </Card>
+              )}
             </>
           )}
         </main>

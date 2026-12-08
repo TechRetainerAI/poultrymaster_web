@@ -502,6 +502,21 @@ namespace PoultryFarmAPIWeb.Business
                 PendingTierChanges = await PendingTierChangesAsync(conn, cfg, acct, companies, ps),
             };
             summary.Savings = await CustomerSavingsAsync(conn, acct, summary.Preview);
+
+            // Full-lock enforcement (James, 2026-12-08): once the trial has ended
+            // (or the account is PastDue), lock the app to the pay screen until
+            // they subscribe. Only when enforcement is on, every company is priced
+            // (so checkout can actually complete — "Poultry-only for now" falls out
+            // of this naturally) and a balance is owed. Exempt accounts never lock
+            // (EnforcementEnabled already excludes them).
+            var trialExpired =
+                (acct.Status == "Trial" && acct.TrialEndUtc.HasValue && acct.TrialEndUtc.Value <= DateTime.UtcNow)
+                || acct.Status == "PastDue";
+            summary.MustSubscribe = summary.EnforcementEnabled
+                && trialExpired
+                && !summary.Preview.HasUnpricedCompanies
+                && summary.Preview.EstimatedAmountDue > 0m;
+
             return summary;
         }
 
@@ -512,6 +527,24 @@ namespace PoultryFarmAPIWeb.Business
             var charges = await ComputeChargesAsync(conn, acct, cfg, billable, null);
             var creditsAvailable = await CreditsAvailableAsync(conn, acct.Id, null);
             var estCredit = Math.Min(creditsAvailable, charges.Total);
+
+            // Once THIS period's invoice is issued, its balance is the truth for
+            // what is still owed — it already reflects applied credit and any
+            // payment (manual/offline or online). The recomputed total is only
+            // the recurring price, so without this a recorded payment never
+            // reduced the displayed bill. (James, 2026-12-08.)
+            decimal amountPaid = 0m;
+            decimal? issuedBalance = null;
+            using (var q = new NpgsqlCommand(
+                "SELECT amountpaid, balance FROM platforminvoices WHERE accountid = @A AND periodstart = @S", conn))
+            {
+                q.Parameters.AddWithValue("@A", acct.Id);
+                q.Parameters.AddWithValue("@S", ps);
+                using var r = await q.ExecuteReaderAsync();
+                if (await r.ReadAsync()) { amountPaid = r.GetDecimal(0); issuedBalance = r.GetDecimal(1); }
+            }
+            var amountDue = issuedBalance ?? Math.Max(0m, charges.Total - estCredit);
+
             return new BillPreviewModel
             {
                 Subtotal = charges.Subtotal,
@@ -527,8 +560,9 @@ namespace PoultryFarmAPIWeb.Business
                 PeriodEnd = pe,
                 DiscountBreakdown = charges.Breakdown.Select(b => new DiscountLineModel { Id = b.Id, Name = b.Name, Amount = b.Amount }).ToList(),
                 CreditsAvailable = creditsAvailable,
-                EstimatedCreditApplied = estCredit,
-                EstimatedAmountDue = charges.Total - estCredit,
+                EstimatedCreditApplied = issuedBalance is null ? estCredit : 0m,
+                AmountPaid = amountPaid,
+                EstimatedAmountDue = amountDue,
             };
         }
 
