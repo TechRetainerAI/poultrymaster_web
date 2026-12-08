@@ -91,6 +91,7 @@ import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, loadSingleP
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { companyToday } from "@/lib/regional/business-time"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
+import { getExpensePurchaseProducts, type ExpensePurchaseProducts } from "@/lib/api/generic"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
@@ -254,6 +255,14 @@ function GenericExpensesPageInner() {
   const [payFor, setPayFor] = useState<Row | null>(null)
   const [historyFor, setHistoryFor] = useState<Row | null>(null)
   const [viewFor, setViewFor] = useState<Row | null>(null)
+  // 614: an expense made by a purchase shows what was bought
+  const [viewPurchase, setViewPurchase] = useState<ExpensePurchaseProducts | null | "loading">(null)
+  useEffect(() => {
+    setViewPurchase(null)
+    if (viewFor?.sourceType !== "Purchase") return
+    setViewPurchase("loading")
+    getExpensePurchaseProducts(viewFor.genericExpenseId).then(setViewPurchase).catch(() => setViewPurchase(null))
+  }, [viewFor])
   // Change the project of an approved expense without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
@@ -1458,6 +1467,38 @@ function GenericExpensesPageInner() {
             </DialogHeader>
             <div className="space-y-4">
               {recBlock(viewFor)}
+              {viewPurchase === "loading" && <p className="text-xs text-slate-500">Loading the products purchased…</p>}
+              {viewPurchase && viewPurchase !== "loading" && (
+                <div className="rounded-md border border-slate-200 p-3 text-sm">
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Products purchased</div>
+                      <Link href={`/generic-purchases/${viewPurchase.purchaseId}`} className="text-xs text-blue-700 hover:underline">
+                        {viewPurchase.reference}
+                      </Link>
+                      {viewPurchase.supplier && <span className="text-xs text-slate-500"> · {viewPurchase.supplier}</span>}
+                    </div>
+                    <span className="text-xs text-slate-500">Purchase total {formatCurrency(Number(viewPurchase.total))}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {viewPurchase.lines.map((l) => (
+                      <div key={l.lineId} className="flex items-start justify-between gap-3 border-t pt-2 first:border-t-0 first:pt-0">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-800">{l.product}</div>
+                          <div className="text-xs text-slate-500">
+                            {Number(l.quantity).toLocaleString()} {l.unit ?? ""} × {formatCurrency(Number(l.unitCost))} = {formatCurrency(Number(l.lineTotal))}
+                            {l.tracksStock && l.recognitionPolicy && <> · {policyShortLabel(l.recognitionPolicy)}</>}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className={cn("font-semibold tabular-nums", Number(l.expensed) > 0 ? "text-slate-800" : "text-slate-400")}>{formatCurrency(Number(l.expensed))}</div>
+                          <div className="text-[10px] text-slate-500">{Number(l.expensed) > 0 ? "in this expense" : "expensed when used / sold"}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-slate-500 text-xs">Date</span><p className="font-medium">{fmtDateTime(viewFor.expenseDate, viewFor)}</p></div>
                 <div><span className="text-slate-500 text-xs">Status</span><p><Badge variant="outline">{viewFor.status}</Badge></p></div>

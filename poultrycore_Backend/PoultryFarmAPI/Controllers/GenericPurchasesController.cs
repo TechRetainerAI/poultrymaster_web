@@ -419,6 +419,15 @@ namespace PoultryFarmAPIWeb.Controllers
             return NoContent();
         }
 
+        // 614: the purchase (and its products) an expense "made by a purchase" came from.
+        [HttpGet("{id:int}/purchase-products")]
+        public async Task<IActionResult> PurchaseProducts(string farmId, int id)
+        {
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            return Content(await _expenses.GetPurchaseProductsAsync(id, farmId), "application/json");
+        }
+
         // ---------------------------------------------------------- 504: reversal
         [HttpGet("{id:int}/reversal-preview")]
         public async Task<IActionResult> ReversalPreview(string farmId, int id)
