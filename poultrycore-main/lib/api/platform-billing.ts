@@ -54,6 +54,7 @@ export interface BillPreview {
   discountBreakdown?: { id: number; name: string; amount: number }[]
   creditsAvailable?: number
   estimatedCreditApplied?: number
+  amountPaid?: number
   estimatedAmountDue?: number
 }
 

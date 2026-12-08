@@ -132,6 +132,8 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>Unused account credit that will offset the next invoice (admin-app spec 26/27).</summary>
         public decimal CreditsAvailable { get; set; }
         public decimal EstimatedCreditApplied { get; set; }
+        /// <summary>Already paid against THIS period's invoice (manual/offline or online). Reduces AmountDue.</summary>
+        public decimal AmountPaid { get; set; }
         public decimal EstimatedAmountDue { get; set; }
     }
 
