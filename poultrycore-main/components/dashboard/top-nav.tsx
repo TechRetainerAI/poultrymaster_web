@@ -369,7 +369,8 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
           />
         )}
 
-        {/* Operations — products, inventory, deliveries, stock (2 columns like poultry) */}
+        {/* Operations — one column per group (industry tools, Catalog & Stock,
+            Logistics, Projects & Contracts), up to 4; 16rem per column. */}
         {nav.catalog.length > 0 && (
           <NavMegaMenu
             label="Operations" icon={ShoppingBag}
@@ -378,13 +379,15 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
               ? "Products, inventory, deliveries, and your projects & contracts."
               : "Products, inventory, stock adjustments, deliveries and internal use."}
             groups={nav.catalog}
-            columns={nav.catalog.length > 2 ? 3 : 2} widthRem={nav.catalog.length > 2 ? 50 : 36} layout="grid" accent="emerald"
+            columns={Math.min(4, nav.catalog.length) as 1 | 2 | 3 | 4}
+            widthRem={Math.min(4, nav.catalog.length) * 16} layout="grid" accent="emerald"
           />
         )}
 
         {/* Sales, Expenses & Money — combined mega-menu matching poultry pattern.
-            Three columns: Sales | Expenses | Money, so the user sees
-            all financial pages in one place instead of hunting three dropdowns. */}
+            One column per group: Sales | Expenses | Money | Partnership &
+            Capital (the 4th only when partnerships are on). 16rem per column
+            keeps the longest label ("Supplier Credits & Advances") whole. */}
         <NavMegaMenu
           label="Sales, Expenses & Money" icon={Wallet}
           title="Sales, Expenses & Money"
@@ -392,7 +395,7 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
             ? `${modules.labels.customerPlural}, vendors, expenses, cash flow and payroll.`
             : "Sales, customers, suppliers, expenses, cash flow and payroll."}
           groups={[...nav.salesOrStudents, ...nav.expenses, ...nav.money]}
-          columns={3} widthRem={41} layout="grid" fitColumns accent="emerald"
+          columns={nav.money.length > 1 ? 4 : 3} widthRem={nav.money.length > 1 ? 64 : 48} layout="grid" accent="emerald"
         />
 
         {/* Billing — subscription businesses only */}
