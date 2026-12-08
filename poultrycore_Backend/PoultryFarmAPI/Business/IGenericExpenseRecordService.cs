@@ -16,6 +16,8 @@ namespace PoultryFarmAPIWeb.Business
 
         // 504: reversal (preview -> reverse -> record)
         Task<string> GetReversalPreviewAsync(int id, string farmId);
+        // 614: the purchase and products behind an expense made by a purchase ("null" otherwise)
+        Task<string> GetPurchaseProductsAsync(int id, string farmId);
         Task<string?> GetReversalAsync(int id, string farmId);
         Task<int> ReverseAsync(int id, string farmId, GenericPurchaseReverseRequest req, string? reversedBy);
     }

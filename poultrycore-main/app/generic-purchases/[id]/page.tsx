@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ProjectPage } from "@/components/generic/projects/project-page"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
+import { PurchaseProjectChange } from "@/components/generic/projects/purchase-project-change"
 import { useFmt } from "@/lib/currency"
 import { getPurchase, getProducts, type GenericPurchaseDetail, type GenericProduct } from "@/lib/api/generic"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
@@ -70,12 +71,18 @@ export default function GenericPurchaseDetailPage() {
             </CardContent>
           </Card>
           <div className="space-y-4">
-            <ProjectAssignmentCard documentType="Purchase" documentId={p.genericPurchaseId}
-              note="Bought goods become a project cost only when they are sold or used. Supplier payments follow these lines."
+            {/* 613: an approved purchase changes project through the panel that also moves its stock */}
+            {p.status === "Approved" && !p.purchaseReversalId ? (
+              <Card><CardContent className="space-y-2 p-4">
+                <div className="text-base font-semibold">Project / Contract</div>
+                <PurchaseProjectChange purchaseId={p.genericPurchaseId} />
+              </CardContent></Card>
+            ) : <ProjectAssignmentCard documentType="Purchase" documentId={p.genericPurchaseId}
+              note="Inventory is assigned to the project selected on each line. Supplier payments follow these lines."
               lines={p.items.filter((it) => it.genericPurchaseItemId).map((it) => ({
                 lineId: it.genericPurchaseItemId!, description: it.description || name(it.genericProductId),
                 quantity: it.quantity, amount: it.lineTotal ?? it.quantity * it.unitCost, unit: it.purchaseUnit,
-              }))} />
+              }))} />}
             {p.notes && <Card><CardContent className="p-4 text-sm text-slate-700">{p.notes}</CardContent></Card>}
           </div>
         </div>

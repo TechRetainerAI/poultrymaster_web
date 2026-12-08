@@ -1170,6 +1170,25 @@ export async function updateExpense(id: number, input: GenericExpenseCreateInput
   return putJson<GenericExpense>(`${farmBase()}/expenses/${id}`, withFarmId(input))
 }
 
+/** 614: what an expense "made by a purchase" bought. `expensed` = this line's part of the expense. */
+export interface ExpensePurchaseProducts {
+  purchaseId: number
+  reference: string
+  purchaseDate: string
+  status: string
+  supplier?: string | null
+  total: number
+  lines: {
+    lineId: number; productId: number; product: string; quantity: number; unit?: string | null
+    unitCost: number; lineTotal: number; tracksStock: boolean; recognitionPolicy?: string | null; expensed: number
+  }[]
+}
+
+/** 614: null when the expense was not made by a purchase. */
+export async function getExpensePurchaseProducts(id: number): Promise<ExpensePurchaseProducts | null> {
+  return getJson<ExpensePurchaseProducts | null>(`${farmBase()}/expenses/${id}/purchase-products`)
+}
+
 /** 448: delete. An approved expense gives its cash back and comes off the supplier first. */
 export async function deleteExpense(id: number, reason?: string | null): Promise<void> {
   await postJson(`${farmBase()}/expenses/${id}/delete`, { reason: reason ?? null })

@@ -1,15 +1,14 @@
 "use client"
 
 // "Change project" on an approved expense or purchase, straight from its list.
-// It is the same Project / Contract box as the purchase detail page: it moves or
-// splits which project the record is reported under and keeps the history.
-// Nothing is re-posted, so the record does not have to be reversed first.
+// It moves or splits which project the record is reported under and keeps the
+// history. Nothing is re-posted, so the record does not have to be reversed first.
+// 613: for a purchase, the stock that came from a changed line and is still on
+// hand moves to the new project too (by default) -- see PurchaseProjectChange.
 
-import { useEffect, useState } from "react"
-import { Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { getPurchase, type GenericPurchaseDetail } from "@/lib/api/generic"
 import { ProjectAssignmentCard } from "./project-assignment-card"
+import { PurchaseProjectChange } from "./purchase-project-change"
 
 export type ChangeProjectTarget =
   | { kind: "Expense"; id: number; amount: number; label: string }
@@ -17,31 +16,23 @@ export type ChangeProjectTarget =
   | { kind: "Purchase"; id: number; label: string }
 
 export function ChangeProjectDialog({
-  target, onOpenChange, productName,
+  target, onOpenChange,
 }: {
   target: ChangeProjectTarget | null
-  /** Purchase lines: the product name for a line that has no description. */
+  /** kept for callers; the purchase panel names its own lines */
   productName?: (productId: number) => string | undefined
   /** Called with false when it closes, so the list can reload its Project column. */
   onOpenChange: (open: boolean) => void
 }) {
-  const [purchase, setPurchase] = useState<GenericPurchaseDetail | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    setPurchase(null); setError(null)
-    if (target?.kind !== "Purchase") return
-    getPurchase(target.id).then(setPurchase).catch((e) => setError(e?.message ?? String(e)))
-  }, [target])
-
   return (
     <Dialog open={!!target} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className={target?.kind === "Purchase" ? "max-w-2xl max-h-[90vh] overflow-y-auto" : "max-w-lg max-h-[85vh] overflow-y-auto"}>
         <DialogHeader>
           <DialogTitle>Project / contract — {target?.label}</DialogTitle>
           <DialogDescription>
-            This is approved, but the project can still change. Only the project it is reported under moves;
-            the amounts, cash, stock and supplier balance stay as they are.
+            {target?.kind === "Purchase"
+              ? "This purchase is approved, but its project can still change, line by line. The amounts, cash and the supplier balance stay as they are; the stock still on hand from a changed line moves with it unless you choose otherwise."
+              : "This is approved, but the project can still change. Only the project it is reported under moves; the amounts, cash and balances stay as they are."}
           </DialogDescription>
         </DialogHeader>
         {target?.kind === "Expense" && (
@@ -51,18 +42,7 @@ export function ChangeProjectDialog({
           <ProjectAssignmentCard documentType="PayrollRun" documentId={target.id} amount={target.amount}
             note="The run's wages and the cash paid follow this split on each project's P&L and cash flow." />
         )}
-        {target?.kind === "Purchase" && (
-          error ? <p className="text-sm text-rose-600">{error}</p>
-          : !purchase ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-          : (
-            <ProjectAssignmentCard documentType="Purchase" documentId={purchase.genericPurchaseId}
-              note="Bought goods become a project cost only when they are sold or used. Supplier payments follow these lines."
-              lines={purchase.items.filter((it) => it.genericPurchaseItemId).map((it) => ({
-                lineId: it.genericPurchaseItemId!, description: it.description || productName?.(it.genericProductId) || `Product #${it.genericProductId}`,
-                quantity: it.quantity, amount: it.lineTotal ?? it.quantity * it.unitCost, unit: it.purchaseUnit,
-              }))} />
-          )
-        )}
+        {target?.kind === "Purchase" && <PurchaseProjectChange purchaseId={target.id} />}
       </DialogContent>
     </Dialog>
   )

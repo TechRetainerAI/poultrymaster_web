@@ -627,7 +627,7 @@ export default function NewGenericSalePage() {
                           const line = r.quantity * r.unitPrice - r.discountAmount
                           const unitOpts = getUnitOptions(r)
                           return (
-                            <TableRow key={idx}>
+                            <TableRow key={idx} className="[&>td]:align-top">
                               <TableCell>
                                 <Select value={r.itemType} onValueChange={(v) => {
                                       const type = v as "Product" | "Service"
@@ -704,9 +704,9 @@ export default function NewGenericSalePage() {
                               <TableCell><NumberInput className="h-8 text-right" step="0.001" min="0" value={r.quantity} onChange={(e) => updateRow(idx, { quantity: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.unitPrice} onChange={(e) => updateRow(idx, { unitPrice: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
-                              <TableCell className="text-right font-semibold">{fmt(line)}</TableCell>
+                              <TableCell className="text-right font-semibold leading-8">{fmt(line)}</TableCell>
                               <TableCell>
-                                <Button size="icon" variant="ghost" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
+                                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
                                   <X className="h-4 w-4 text-rose-600" />
                                 </Button>
                               </TableCell>
