@@ -502,6 +502,21 @@ namespace PoultryFarmAPIWeb.Business
                 PendingTierChanges = await PendingTierChangesAsync(conn, cfg, acct, companies, ps),
             };
             summary.Savings = await CustomerSavingsAsync(conn, acct, summary.Preview);
+
+            // Full-lock enforcement (James, 2026-12-08): once the trial has ended
+            // (or the account is PastDue), lock the app to the pay screen until
+            // they subscribe. Only when enforcement is on, every company is priced
+            // (so checkout can actually complete — "Poultry-only for now" falls out
+            // of this naturally) and a balance is owed. Exempt accounts never lock
+            // (EnforcementEnabled already excludes them).
+            var trialExpired =
+                (acct.Status == "Trial" && acct.TrialEndUtc.HasValue && acct.TrialEndUtc.Value <= DateTime.UtcNow)
+                || acct.Status == "PastDue";
+            summary.MustSubscribe = summary.EnforcementEnabled
+                && trialExpired
+                && !summary.Preview.HasUnpricedCompanies
+                && summary.Preview.EstimatedAmountDue > 0m;
+
             return summary;
         }
 

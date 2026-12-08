@@ -2,14 +2,51 @@
 
 import { useEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import { getAccessState } from "@/lib/api/platform-billing"
 
 const PUBLIC_PATH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password"]
-const ALLOWED_UNSUBSCRIBED_PREFIXES = ["/billing", "/help", "/poultry-setup-guide", "/support", "/terms", "/resources", "/profile"]
-// Temporary business override: keep app open while subscription/trial rollout is finalized.
-const TEMP_ALLOW_ALL_ACCESS = true
+
+// When the trial has ended and the account must subscribe (full lock, no grace —
+// James 2026-12-08), these are the ONLY places they may still go: the pay screen
+// itself, legal/help pages, and anything needed to sign out. Every other route
+// is sent to the pay screen until they subscribe.
+const WHEN_LOCKED_ALLOWED = [
+  "/business-office/billing",
+  "/terms",
+  "/privacy",
+  "/help",
+  "/support",
+  "/profile",
+  "/logout",
+]
+
+const LOCK_REDIRECT = "/business-office/billing?subscription=required"
+const FLAG_KEY = "billingMustSubscribe"
+const FLAG_AT_KEY = "billingMustSubscribeAt"
+const TTL_MS = 60_000
+
+// Flip to true only as a break-glass to disable the gate everywhere without a
+// redeploy of the enforcement logic. The real master switch is the backend
+// platformbillingsettings.enforcementenabled — this is a frontend safety valve.
+const FORCE_ALLOW_ALL = false
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
-  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+  return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
+// Module-level guard so concurrent route changes don't fire parallel fetches.
+let inFlight: Promise<void> | null = null
+
+/** Let other code (e.g. the billing panel after a successful payment) refresh or
+ *  clear the cached lock decision so access is restored without a full reload. */
+export function setBillingLock(mustSubscribe: boolean): void {
+  if (typeof window === "undefined") return
+  try {
+    localStorage.setItem(FLAG_KEY, mustSubscribe ? "true" : "false")
+    localStorage.setItem(FLAG_AT_KEY, String(Date.now()))
+  } catch {
+    /* storage unavailable — ignore */
+  }
 }
 
 export function SubscriptionGuard() {
@@ -17,23 +54,42 @@ export function SubscriptionGuard() {
   const router = useRouter()
 
   useEffect(() => {
-    if (typeof window === "undefined") return
-    if (!pathname) return
-    if (TEMP_ALLOW_ALL_ACCESS) return
-
+    if (FORCE_ALLOW_ALL) return
+    if (typeof window === "undefined" || !pathname) return
     if (matchesPrefix(pathname, PUBLIC_PATH_PREFIXES)) return
 
-    const token = localStorage.getItem("auth_token")
+    let token: string | null = null
+    try {
+      token = localStorage.getItem("auth_token")
+    } catch {
+      return
+    }
     if (!token) return
 
-    const isSubscriber = localStorage.getItem("isSubscriber") === "true"
-    if (isSubscriber) return
+    const enforce = () => {
+      if (localStorage.getItem(FLAG_KEY) !== "true") return
+      if (matchesPrefix(pathname, WHEN_LOCKED_ALLOWED)) return
+      router.replace(LOCK_REDIRECT)
+    }
 
-    if (matchesPrefix(pathname, ALLOWED_UNSUBSCRIBED_PREFIXES)) return
+    // Act on the cached decision immediately for a snappy redirect, then refresh
+    // it if stale. A fetch failure never hard-locks the user (fail open).
+    enforce()
 
-    router.replace("/billing?subscription=required")
+    const at = Number(localStorage.getItem(FLAG_AT_KEY) || 0)
+    if (Date.now() - at < TTL_MS || inFlight) return
+    inFlight = getAccessState()
+      .then((s) => {
+        setBillingLock(!!s.mustSubscribe)
+        enforce()
+      })
+      .catch(() => {
+        /* never trap the user on a status-check failure */
+      })
+      .finally(() => {
+        inFlight = null
+      })
   }, [pathname, router])
 
   return null
 }
-

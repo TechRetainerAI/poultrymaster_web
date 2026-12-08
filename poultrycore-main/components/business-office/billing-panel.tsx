@@ -57,6 +57,7 @@ import {
 } from "@/lib/api/platform-billing"
 import { PUBLIC_PLANS, plansFromApi, type PublicPlan } from "@/lib/billing/public-pricing"
 import { PlanCard } from "@/components/billing/plan-card"
+import { setBillingLock } from "@/components/auth/subscription-guard"
 
 const RETURN_PATH = "/business-office/billing"
 
@@ -322,6 +323,7 @@ export function BillingPanel() {
         getPlatformPayments(),
       ])
       setSummary(s)
+      setBillingLock(!!s.mustSubscribe)
       setInvoices(inv)
       setPayments(pay)
     } catch (e) {
@@ -481,6 +483,15 @@ export function BillingPanel() {
 
   return (
     <div className="space-y-5">
+      {summary.mustSubscribe && (
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <p className="font-semibold">Your free trial has ended.</p>
+          <p className="mt-0.5">
+            Subscribe to continue using VisibilityCore. Your data is safe and nothing has been deleted —
+            the rest of the app unlocks the moment your payment is confirmed.
+          </p>
+        </div>
+      )}
       {/* Notices — thin, informational, above the fold */}
       {summary.pendingTierChanges?.length > 0 && (
         <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-sm text-indigo-900">

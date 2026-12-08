@@ -37,6 +37,29 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _svc.GetSummaryAsync(userId));
         }
 
+        /// <summary>
+        /// Lightweight gate for the client subscription guard: does this account
+        /// have to subscribe right now (trial ended + enforcement on + priced +
+        /// balance owed)? Returned on its own so the guard need not parse the
+        /// whole dashboard. (James full-lock, 2026-12-08.)
+        /// </summary>
+        [HttpGet("access-state")]
+        public async Task<ActionResult> AccessState([FromQuery] string userId)
+        {
+            if (string.IsNullOrWhiteSpace(userId)) return BadRequest("userId is required.");
+            var s = await _svc.GetSummaryAsync(userId);
+            return Ok(new
+            {
+                mustSubscribe = s.MustSubscribe,
+                enforcementEnabled = s.EnforcementEnabled,
+                status = s.Account.Status,
+                trialDaysLeft = s.Account.TrialDaysLeft,
+                amountDue = s.Preview.EstimatedAmountDue,
+                currencyCode = s.Preview.CurrencyCode,
+                hasUnpricedCompanies = s.Preview.HasUnpricedCompanies,
+            });
+        }
+
         [HttpGet("invoices")]
         public async Task<ActionResult<List<PlatformInvoiceModel>>> Invoices([FromQuery] string userId)
         {
