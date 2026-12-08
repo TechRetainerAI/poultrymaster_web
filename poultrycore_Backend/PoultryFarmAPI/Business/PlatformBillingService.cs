@@ -46,13 +46,18 @@ namespace PoultryFarmAPIWeb.Business
         private readonly string _cs;
         private readonly IPlatformPaymentProvider _provider;
         private readonly ILogger<PlatformBillingService> _log;
+        private readonly IEmailService _email;
+        private readonly Microsoft.Extensions.Configuration.IConfiguration _config;
 
         public PlatformBillingService(string connectionString, IPlatformPaymentProvider provider,
-            ILogger<PlatformBillingService> log)
+            ILogger<PlatformBillingService> log, IEmailService email,
+            Microsoft.Extensions.Configuration.IConfiguration config)
         {
             _cs = connectionString;
             _provider = provider;
             _log = log;
+            _email = email;
+            _config = config;
         }
 
         // ------------------------------------------------------------------
@@ -517,7 +522,68 @@ namespace PoultryFarmAPIWeb.Business
                 && !summary.Preview.HasUnpricedCompanies
                 && summary.Preview.EstimatedAmountDue > 0m;
 
+            if (summary.MustSubscribe)
+                await NotifyTrialEndedIfNeededAsync(conn, acct, summary.Preview.EstimatedAmountDue);
+
             return summary;
+        }
+
+        /// <summary>
+        /// Send the "your trial has ended — subscribe" email once per lapse, the
+        /// first time an account is found MustSubscribe. There is no scheduler, so
+        /// this fires lazily when the summary / access-state is next read — which is
+        /// exactly when the customer hits the lock. Best-effort: a failure is logged
+        /// and retried on the next read, and never breaks the summary. SettleAsync
+        /// clears the flag on payment so a future lapse notifies again.
+        /// </summary>
+        private async Task NotifyTrialEndedIfNeededAsync(NpgsqlConnection conn, BillingAccountModel acct, decimal amountDue)
+        {
+            try
+            {
+                using (var chk = new NpgsqlCommand(
+                    "SELECT mustsubscribenotifiedutc FROM organizationbillingaccounts WHERE id = @A", conn))
+                {
+                    chk.Parameters.AddWithValue("@A", acct.Id);
+                    var v = await chk.ExecuteScalarAsync();
+                    if (v is not null && v != DBNull.Value) return;   // already notified this lapse
+                }
+
+                var to = acct.BillingEmail;
+                if (string.IsNullOrWhiteSpace(to))
+                {
+                    using var oc = new NpgsqlCommand("SELECT email FROM aspnetusers WHERE id = @U", conn);
+                    oc.Parameters.AddWithValue("@U", acct.OwnerUserId);
+                    to = await oc.ExecuteScalarAsync() as string;
+                }
+                if (string.IsNullOrWhiteSpace(to)) return;
+
+                var baseUrl = (_config["FrontendApp:BaseUrl"] ?? "https://poultrymaster.com").TrimEnd('/');
+                var billingUrl = baseUrl + "/business-office/billing";
+                var hello = string.IsNullOrWhiteSpace(acct.BillingContactName)
+                    ? "Hello,"
+                    : $"Hello {System.Net.WebUtility.HtmlEncode(acct.BillingContactName)},";
+                var subject = "Your VisibilityCore trial has ended — subscribe to continue";
+                var body =
+                    $"<p>{hello}</p>" +
+                    "<p>Your free trial of VisibilityCore has ended. To keep using your account, please subscribe.</p>" +
+                    $"<p><strong>Amount due: {acct.CurrencyCode} {amountDue:N2}</strong></p>" +
+                    $"<p><a href=\"{billingUrl}\">Subscribe now</a></p>" +
+                    "<p>Your data is safe and nothing has been deleted — your account unlocks the moment your payment is confirmed.</p>" +
+                    "<p>— VisibilityCore</p>";
+
+                await _email.SendAsync(new[] { to }, subject, body, isHtml: true);
+
+                using var upd = new NpgsqlCommand(
+                    "UPDATE organizationbillingaccounts SET mustsubscribenotifiedutc = now() WHERE id = @A", conn);
+                upd.Parameters.AddWithValue("@A", acct.Id);
+                await upd.ExecuteNonQueryAsync();
+
+                _log.LogInformation("Trial-ended email sent to {To} for account {Account}", to, acct.Id);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Trial-ended email could not be sent for account {Account}", acct.Id);
+            }
         }
 
         private async Task<BillPreviewModel> BuildPreviewAsync(NpgsqlConnection conn, Config cfg, BillingAccountModel acct,
@@ -1282,6 +1348,7 @@ namespace PoultryFarmAPIWeb.Business
                    SET status = 'Active', provider = @Prov,
                        currentperiodstart = (SELECT periodstart FROM platforminvoices WHERE id = @I),
                        currentperiodend   = (SELECT periodend   FROM platforminvoices WHERE id = @I),
+                       mustsubscribenotifiedutc = NULL,
                        updatedatutc = now() AT TIME ZONE 'utc'
                  WHERE id = @A", conn, (NpgsqlTransaction)tx))
             {
