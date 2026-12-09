@@ -525,7 +525,8 @@ namespace PoultryFarmAPIWeb.Business
             // (EnforcementEnabled already excludes them).
             var trialExpired =
                 (acct.Status == "Trial" && acct.TrialEndUtc.HasValue && acct.TrialEndUtc.Value <= DateTime.UtcNow)
-                || acct.Status == "PastDue";
+                || acct.Status == "PastDue"
+                || acct.Status == "Suspended";   // suspended for non-payment stays locked while a balance is owed
             summary.MustSubscribe = summary.EnforcementEnabled
                 && trialExpired
                 && !summary.Preview.HasUnpricedCompanies
