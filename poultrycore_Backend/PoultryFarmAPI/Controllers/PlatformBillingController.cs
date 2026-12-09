@@ -44,10 +44,18 @@ namespace PoultryFarmAPIWeb.Controllers
         /// whole dashboard. (James full-lock, 2026-12-08.)
         /// </summary>
         [HttpGet("access-state")]
-        public async Task<ActionResult> AccessState([FromQuery] string userId)
+        public async Task<ActionResult> AccessState([FromQuery] string userId, [FromQuery] string? farmId = null)
         {
             if (string.IsNullOrWhiteSpace(userId)) return BadRequest("userId is required.");
-            var s = await _svc.GetSummaryAsync(userId);
+            // Enforce on the ORG that the active company belongs to, so staff of a
+            // locked org are gated too — not only the owner's own session.
+            var effectiveUser = userId;
+            if (!string.IsNullOrWhiteSpace(farmId))
+            {
+                var owner = await _svc.ResolveOwnerForFarmAsync(farmId);
+                if (!string.IsNullOrWhiteSpace(owner)) effectiveUser = owner;
+            }
+            var s = await _svc.GetSummaryAsync(effectiveUser);
             return Ok(new
             {
                 mustSubscribe = s.MustSubscribe,

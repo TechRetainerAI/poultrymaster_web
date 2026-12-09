@@ -20,6 +20,10 @@ namespace PoultryFarmAPIWeb.Business
     public interface IPlatformBillingService
     {
         Task<BillingSummaryModel> GetSummaryAsync(string userId);
+        /// <summary>The org owner that a company belongs to, so billing enforcement
+        /// can be applied org-wide (staff of a locked org are gated too), not just
+        /// to the owner's own session. Null if the farm isn't on any billing account.</summary>
+        Task<string?> ResolveOwnerForFarmAsync(string farmId);
         Task<List<PlatformInvoiceModel>> GetInvoicesAsync(string userId);
         Task<List<PlatformPaymentModel>> GetPaymentsAsync(string userId);
         Task<PricingExplainModel?> ExplainAsync(string userId, string farmId);
@@ -526,6 +530,17 @@ namespace PoultryFarmAPIWeb.Business
                 await NotifyTrialEndedIfNeededAsync(conn, acct, summary.Preview.EstimatedAmountDue);
 
             return summary;
+        }
+
+        public async Task<string?> ResolveOwnerForFarmAsync(string farmId)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return null;
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            using var q = new NpgsqlCommand(
+                "SELECT a.owneruserid FROM companybillingstates c JOIN organizationbillingaccounts a ON a.id = c.accountid WHERE c.farmid = @F LIMIT 1", conn);
+            q.Parameters.AddWithValue("@F", farmId);
+            return await q.ExecuteScalarAsync() as string;
         }
 
         /// <summary>

@@ -157,8 +157,11 @@ export async function getBillingSummary(): Promise<BillingSummary> {
 }
 
 export async function getAccessState(): Promise<BillingAccessState> {
-  const { userId } = getUserContext()
-  return jget<BillingAccessState>(`/PlatformBilling/access-state?userId=${encodeURIComponent(userId)}`)
+  const { userId, farmId } = getUserContext()
+  // Pass the active company so enforcement applies to the ORG it belongs to —
+  // staff of a locked org are gated too, not only the owner's own session.
+  const q = `userId=${encodeURIComponent(userId)}${farmId ? `&farmId=${encodeURIComponent(farmId)}` : ""}`
+  return jget<BillingAccessState>(`/PlatformBilling/access-state?${q}`)
 }
 
 export async function getPlatformInvoices(): Promise<PlatformInvoice[]> {
