@@ -1,5 +1,6 @@
 "use client"
 
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -100,8 +101,8 @@ export default function HotelBookingsPage() {
 
   function openCreate() {
     setEditing(null)
-    const today = new Date().toISOString().slice(0, 10)
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+    const today = companyToday()
+    const tomorrow = companyDaysFromToday(1)
     setForm({ hotelGuestId: guests[0]?.hotelGuestId ?? 0, hotelRoomTypeId: roomTypes[0]?.hotelRoomTypeId ?? 0, hotelRoomId: null, checkInDate: today, checkOutDate: tomorrow, nightlyRate: roomTypes[0]?.baseRate ?? 0, totalAmount: roomTypes[0]?.baseRate ?? 0, numberOfGuests: 1, adults: 1, children: 0, source: "WalkIn" })
     setDialogOpen(true)
   }

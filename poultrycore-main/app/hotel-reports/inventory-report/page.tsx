@@ -16,6 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelInventory, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 export default function InventoryReportPage() {
   const router = useRouter()
@@ -114,10 +115,10 @@ export default function InventoryReportPage() {
       summaryCards: [
         { label: "Total Items", value: `${totalItems}` },
         { label: "Low Stock", value: `${lowStock}` },
-        { label: "Total Value", value: `GH\u20B5${totalValue.toFixed(2)}` },
+        { label: "Total Value", value: fmtMoney(totalValue) },
         { label: "Categories", value: `${categoriesCount}` },
       ],
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
@@ -136,7 +137,7 @@ export default function InventoryReportPage() {
               <Button variant="outline" size="sm" onClick={() => downloadPdf(getPdfConfig())}><FileText className="h-4 w-4 mr-1" />PDF</Button>
               <Button variant="outline" size="sm" onClick={() => setPdfPreviewOpen(true)}><FileText className="h-4 w-4 mr-1" />Preview</Button>
               <ReportEmailButton getConfig={getPdfConfig} title="Inventory Report" filename="inventory-report" propertyName={hotelName} compact />
-              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: "GH\u20B5" }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: companyCurrency().code }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
             </div>
           </div>
 

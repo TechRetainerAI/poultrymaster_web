@@ -8,7 +8,7 @@
  * work.
  */
 
-import { isGenericCompanyActive } from "@/lib/regional/scope"
+import { isRegionalCompanyActive } from "@/lib/regional/scope"
 import { companyToday } from "@/lib/regional/business-time"
 import { genericFirstDayOfWeek } from "@/lib/regional/generic-regional"
 
@@ -61,7 +61,7 @@ function addDays(d: Date, n: number): Date { const x = new Date(d); x.setDate(x.
 // Start of week: Monday, or (Generic companies, migration 587) the company's
 // own first day of week.
 function startOfWeek(d: Date): Date {
-  const first = isGenericCompanyActive() ? genericFirstDayOfWeek() : 1
+  const first = isRegionalCompanyActive() ? genericFirstDayOfWeek() : 1
   const x = new Date(d); const dow = (x.getDay() - first + 7) % 7; return addDays(x, -dow)
 }
 
@@ -71,7 +71,7 @@ function startOfWeek(d: Date): Date {
  * Today as staff on site. Other company types keep the browser date, as before.
  */
 function defaultToday(): Date {
-  if (!isGenericCompanyActive()) return new Date()
+  if (!isRegionalCompanyActive()) return new Date()
   const [y, m, d] = companyToday().split("-").map(Number)
   return new Date(y, m - 1, d)
 }

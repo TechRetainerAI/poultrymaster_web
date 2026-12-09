@@ -42,6 +42,7 @@ import {
 } from "@/lib/api/hotel"
 import { listEligibleHotelEmployeeLoans, hotelLoanTypeLabel } from "@/lib/api/hotel-employee-loans"
 import { fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
+import { fmtMoney } from "@/lib/currency"
 
 /** One of the staff member's open loans on the line being edited. */
 interface LoanRow {
@@ -67,7 +68,7 @@ const STATUS_BADGE: Record<string, string> = {
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank"]
 
 function currency(v: number | null | undefined): string {
-  return `GH\u20B5 ${(Number(v) || 0).toFixed(2)}`
+  return fmtMoney(Number(v) || 0)
 }
 
 function loanDeductionsFor(detail: HotelPayrollRunDetail, itemId: number) {

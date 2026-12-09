@@ -1,4 +1,5 @@
 "use client"
+import { companyToday } from "@/lib/regional/business-time"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -68,7 +69,7 @@ export default function HotelStaffPage() {
   const [saving, setSaving] = useState(false)
   const [filterDept, setFilterDept] = useState("all")
   const [filterStatus, setFilterStatus] = useState<"all" | "active" | "inactive">("all")
-  const emptyForm: StaffForm = { firstName: "", lastName: "", email: "", phone: "", role: "Other", department: "Front Desk", salaryAmount: 0, hireDate: new Date().toISOString().slice(0, 10), isActive: true }
+  const emptyForm: StaffForm = { firstName: "", lastName: "", email: "", phone: "", role: "Other", department: "Front Desk", salaryAmount: 0, hireDate: companyToday(), isActive: true }
   const [form, setForm] = useState<StaffForm>(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<any>(null)
   // What each staff member still owes on loans and advances (staff id -> amount).

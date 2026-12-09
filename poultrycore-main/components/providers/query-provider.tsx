@@ -70,7 +70,8 @@ export function QueryProvider({ children }: QueryProviderProps) {
   // every other company type.
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   useEffect(() => {
-    if (activeFarmId && activeFarmType === 'Generic') void loadGenericRegional()
+    // Hotel and Restaurant too since migration 615 (same settings, own endpoint).
+    if (activeFarmId && (activeFarmType === 'Generic' || activeFarmType === 'Hotel' || activeFarmType === 'Restaurant')) void loadGenericRegional()
   }, [activeFarmId, activeFarmType])
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

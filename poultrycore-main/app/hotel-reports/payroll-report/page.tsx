@@ -16,6 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelPayrollRuns, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 export default function PayrollReportPage() {
   const router = useRouter()
@@ -106,11 +107,11 @@ export default function PayrollReportPage() {
       rows,
       summaryCards: [
         { label: "Total Runs", value: `${totalRuns}` },
-        { label: "Total Gross", value: `GH\u20B5${totalGross.toFixed(2)}` },
-        { label: "Total Deductions", value: `GH\u20B5${totalDeductions.toFixed(2)}` },
-        { label: "Total Net", value: `GH\u20B5${totalNet.toFixed(2)}` },
+        { label: "Total Gross", value: fmtMoney(totalGross) },
+        { label: "Total Deductions", value: fmtMoney(totalDeductions) },
+        { label: "Total Net", value: fmtMoney(totalNet) },
       ],
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
@@ -129,7 +130,7 @@ export default function PayrollReportPage() {
               <Button variant="outline" size="sm" onClick={() => downloadPdf(getPdfConfig())}><FileText className="h-4 w-4 mr-1" />PDF</Button>
               <Button variant="outline" size="sm" onClick={() => setPdfPreviewOpen(true)}><FileText className="h-4 w-4 mr-1" />Preview</Button>
               <ReportEmailButton getConfig={getPdfConfig} title="Payroll Report" filename="payroll-report" propertyName={hotelName} compact />
-              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: "GH\u20B5" }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: companyCurrency().code }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
             </div>
           </div>
 

@@ -526,6 +526,15 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/cars/report"] = "generic.inventory",
             ["generic-company/cars/sales"] = "generic.sales",
             ["generic-company/cars/cheques"] = "generic.sales",
+            // Auto repair garage job cards (616). The board, vehicles and job cards are read by every
+            // member ("~"); billing and taking money sit with Sales, the report with Inventory (like cars).
+            ["generic-company/garage/settings"] = "~generic.setup",
+            ["generic-company/garage/setup"] = "~generic.products",
+            ["generic-company/garage/vehicles"] = "~generic.products",
+            ["generic-company/garage/jobs"] = "~generic.products",
+            ["generic-company/garage/jobs/bill"] = "generic.sales",
+            ["generic-company/garage/jobs/pay"] = "generic.sales",
+            ["generic-company/garage/reports"] = "generic.inventory",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the

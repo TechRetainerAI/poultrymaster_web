@@ -359,6 +359,7 @@ builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFi
 // Company time (298). Cross-vertical on purpose: one company, one business day.
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
 builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
+builder.Services.AddScoped<IHospitalityRegionalSettingsService>(sp => new HospitalityRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that
 // apply to the company's type. A new check is one class + one line here.
@@ -508,6 +509,7 @@ builder.Services.AddScoped<IGenericSchoolService>(sp => new GenericSchoolService
 builder.Services.AddScoped<IGenericPharmacyService>(sp => new GenericPharmacyService(connectionString));   // 515
 builder.Services.AddScoped<IGenericClothingService>(sp => new GenericClothingService(connectionString));   // 528
 builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));               // 553
+builder.Services.AddScoped<IGenericGarageService>(sp => new GenericGarageService(connectionString));         // 616
 builder.Services.AddScoped<IGenericElectronicsService>(sp => new GenericElectronicsService(connectionString)); // 553
 builder.Services.AddScoped<IGenericWholesalerService>(sp => new GenericWholesalerService(connectionString));   // 555
 builder.Services.AddScoped<IGenericBakeryService>(sp => new GenericBakeryService(connectionString));           // 556

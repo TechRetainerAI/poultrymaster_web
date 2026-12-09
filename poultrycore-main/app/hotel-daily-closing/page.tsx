@@ -14,6 +14,7 @@
  * lock the books, so there is nothing to reopen.
  */
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -38,7 +39,7 @@ import {
   type HotelDailyClosing,
 } from "@/lib/api/hotel"
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => companyToday()
 const nice = (iso?: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "—")
 
 /** A saved closing, read whatever case the API returns. */

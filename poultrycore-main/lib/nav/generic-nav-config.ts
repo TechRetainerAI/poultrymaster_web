@@ -18,6 +18,7 @@ import {
   Smartphone, Wrench, Shield, ArrowLeftRight, UserPlus, ArrowDownCircle, ArrowUpCircle, FileSignature,
   BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
+  KanbanSquare, ClipboardPlus,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -221,6 +222,21 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-salon-appointments",  "Appointments",        CalendarCheck),
         item("/generic-salon-stylists",      "Stylists",            Users2),
         item("/generic-salon-reports",       "Salon reports",       BarChart3),
+      ],
+    })
+  }
+  // ---- Garage workshop (616): job cards for cars and motorbikes, board first ----
+  if (industry === "AutoRepair") {
+    catalog.push({
+      key: "catalog-garage",
+      label: "Garage workshop",
+      items: [
+        item("/generic-garage",          "Job board",          KanbanSquare),
+        item("/generic-garage/new",      "Check in a vehicle", ClipboardPlus),
+        item("/generic-garage/vehicles", "Vehicles",           Car),
+        item("/generic-garage/reports",  "Garage reports",     BarChart3),
+        item("/generic-pos",             "Walk-in counter",    ShoppingCart),
+        item("/generic-garage/settings", "Garage settings",    Cog),
       ],
     })
   }
@@ -521,6 +537,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 554: a car dealership's own setup form.
         ...(industry === "CarDealership"
           ? [item("/generic-cars/settings", "Dealership settings", Car, canSee("/generic-cars/settings"))] : []),
+        // 616: a garage's own setup form.
+        ...(industry === "AutoRepair"
+          ? [item("/generic-garage/settings", "Garage settings", Wrench, canSee("/generic-garage/settings"))] : []),
       ]),
     },
     {

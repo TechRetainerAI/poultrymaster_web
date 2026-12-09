@@ -25,7 +25,7 @@ namespace PoultryFarmAPIWeb.Controllers
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "Company ID is required." });
             var deny = HotelAuthHelper.VerifyFarmOwnership(User, farmId); if (deny != null) return deny;
             // Whole days, inclusive; missing dates fall back to the current month; an inverted range is swapped.
-            var today = DateTime.Today;
+            var today = await this.CompanyTodayAsync(farmId);   // the company's day (615), not the server's
             var from = (fromDate ?? new DateTime(today.Year, today.Month, 1)).Date;
             var to = (toDate ?? today).Date;
             if (to < from) (from, to) = (to, from);

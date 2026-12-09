@@ -6,6 +6,7 @@
 // contribution is not a sale and a draw is not an expense: both move cash and
 // show on Cash Flow as financing, neither touches profit (migration 331).
 
+import { companyToday } from "@/lib/regional/business-time"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useState } from "react"
@@ -45,7 +46,7 @@ const TYPE_FILTERS = ["All", "Contribution", "Draw"] as const
 const STATUS_FILTERS = ["All", "Posted", "Reversed"] as const
 
 function today() {
-  return new Date().toISOString().slice(0, 10)
+  return companyToday()
 }
 
 const typeBadge = (t: string) =>

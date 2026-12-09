@@ -1,4 +1,5 @@
 "use client"
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -27,7 +28,7 @@ export default function HotelShiftHandoverPage() {
   const username = useAuthStore((s) => s.user?.username) ?? ""
   const [items, setItems] = useState<any[]>([]); const [staff, setStaff] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false); const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ shiftDate: new Date().toISOString().slice(0, 10), shiftType: "Night", handoverBy: "", handoverTo: "", keyMessages: "", pendingItems: "", vipGuests: "", incidents: "", cashBalance: 0 })
+  const [form, setForm] = useState({ shiftDate: companyToday(), shiftType: "Night", handoverBy: "", handoverTo: "", keyMessages: "", pendingItems: "", vipGuests: "", incidents: "", cashBalance: 0 })
   const [ackTarget, setAckTarget] = useState<any>(null)
 
   useEffect(() => { if (!activeFarmType) return; if (activeFarmType !== "Hotel") { router.replace("/dashboard"); return }; load() }, [activeFarmType, router])
@@ -50,7 +51,7 @@ export default function HotelShiftHandoverPage() {
     <div className="flex h-screen bg-slate-50"><DashboardSidebar onLogout={logout} /><div className="flex-1 flex flex-col min-w-0 overflow-hidden"><DashboardHeader />
       <main className="flex-1 overflow-auto p-4 md:p-6">
         <div className="flex items-center justify-between mb-6"><div className="flex items-center gap-3"><ScrollText className="h-6 w-6 text-violet-600" /><h1 className="text-2xl font-bold">Shift Handover</h1></div>
-          <Button onClick={() => { setForm({ shiftDate: new Date().toISOString().slice(0, 10), shiftType: "Night", handoverBy: username, handoverTo: "", keyMessages: "", pendingItems: "", vipGuests: "", incidents: "", cashBalance: 0 }); setOpen(true) }} className="bg-violet-600 hover:bg-violet-700"><Plus className="h-4 w-4 mr-1" /> New Handover</Button></div>
+          <Button onClick={() => { setForm({ shiftDate: companyToday(), shiftType: "Night", handoverBy: username, handoverTo: "", keyMessages: "", pendingItems: "", vipGuests: "", incidents: "", cashBalance: 0 }); setOpen(true) }} className="bg-violet-600 hover:bg-violet-700"><Plus className="h-4 w-4 mr-1" /> New Handover</Button></div>
 
         {loading ? <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-violet-600" /></div> : (
           <div className="space-y-4">
