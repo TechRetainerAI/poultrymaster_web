@@ -29,7 +29,6 @@ import {
   BookOpen,
   Menu,
   X,
-  HelpCircle,
   Activity,
   Wallet,
   Tag,
@@ -65,7 +64,6 @@ import {
   ClipboardCheck,
   PlayCircle,
   PawPrint,
-  Compass,
   LifeBuoy,
 } from "lucide-react"
 import { InventoryLogo } from "@/components/auth/logo"
@@ -422,8 +420,6 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
     // profit, so it follows the financial flag rather than the settings one.
     ...((!isOtherType && permissions.featureAccess.canViewFinancial)
       ? [{ href: "/poultry-financial-settings", label: "Financial Settings", icon: Coins }] : []),
-    // /help is poultry-specific (flocks, eggs, vaccinations).
-    ...((!isOtherType) ? [{ href: "/help", label: "Help Center", icon: HelpCircle }] : []),
     { href: "/terms", label: "Terms & Conditions", icon: ListTodo },
   ]
 
@@ -1097,13 +1093,11 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
             })
           : renderGroup("System", systemItems, "system")}
 
-        {/* Setup Guide, Help Center, Support Videos -- their own rows right
-            below System so help is one click away, in the SAME order as inside
-            the System menu (lib/nav/poultry-nav-config.ts). Poultry only, since
-            they teach the poultry screens. */}
+        {/* Support and Support Videos -- their own rows right below System so
+            help is one click away, in the SAME order as inside the System menu
+            (lib/nav/poultry-nav-config.ts). Poultry only, since they teach the
+            poultry screens. Setup Guide and Help Center are tabs on /support. */}
         {poultryNav && renderNavItem({ href: "/support", label: "Support", icon: LifeBuoy })}
-        {poultryNav && renderNavItem({ href: "/poultry-setup-guide", label: "Setup Guide", icon: Compass })}
-        {poultryNav && renderNavItem({ href: "/help", label: "Help Center", icon: HelpCircle })}
         {poultryNav && renderNavItem({ href: "/poultry-videos", label: "Support Videos", icon: PlayCircle })}
       </nav>
 

@@ -21,8 +21,10 @@ import type { HelpTone } from "./help-entry-card"
  * off this page.
  */
 export function SetupGuideCard({
-  guide, shots, tone, open, onToggle, matched = [], canOpen, flash = false,
+  guide, shots, tone, open, onToggle, matched = [], canOpen, flash = false, collapsible = true,
 }: {
+  /** False on a page showing one guide on its own: the card stays open, no fold chevron. */
+  collapsible?: boolean
   guide: HelpEntry
   shots: HelpShot[]
   tone: HelpTone
@@ -59,9 +61,9 @@ export function SetupGuideCard({
     >
       <CardContent className="p-0">
         <button
-          className="w-full rounded-xl px-4 py-4 text-left transition-colors hover:bg-slate-50 sm:px-5"
-          onClick={onToggle}
-          aria-expanded={open}
+          className={cn("w-full rounded-xl px-4 py-4 text-left sm:px-5", collapsible ? "transition-colors hover:bg-slate-50" : "cursor-default")}
+          onClick={collapsible ? onToggle : undefined}
+          aria-expanded={collapsible ? open : undefined}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -75,7 +77,7 @@ export function SetupGuideCard({
               </div>
               <div className="font-medium text-slate-900"><Highlighted text={guide.title} matched={matched} /></div>
             </div>
-            {open ? (
+            {!collapsible ? null : open ? (
               <ChevronUp className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
             ) : (
               <ChevronDown className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
