@@ -28,6 +28,7 @@ import { useFmt } from "@/lib/currency"
 import { MoneyStat } from "@/components/restaurant/money-stat"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { EmptyState } from "@/components/restaurant/empty-state"
 import { PageHeader } from "@/components/restaurant/page-header"
 import { PageSkeleton } from "@/components/restaurant/skeleton-loaders"
@@ -93,7 +94,9 @@ export default function RestaurantLoansPage() {
 
   const [loading, setLoading] = useState(true)
   const [loans, setLoans] = useState<RestaurantLoan[]>([])
-  const pg = usePagination(loans)
+  const lenderFilter = useNameFilter(loans, (l) => l.lenderName, { label: "Lender", allLabel: "All lenders" })
+  const visibleLoans = useMemo(() => lenderFilter.apply(loans), [loans, lenderFilter.apply])
+  const pg = usePagination(visibleLoans)
   const [accounts, setAccounts] = useState<CashAccount[]>([])
 
   // New loan
@@ -374,6 +377,8 @@ export default function RestaurantLoansPage() {
               <MoneyStat label="Next payment" value={stats.nextDue ? dateOnly(stats.nextDue) : "—"}
                          hint={stats.overdue > 0 ? `${stats.overdue} overdue` : undefined} accent={stats.overdue > 0 ? "rose" : "slate"} />
             </div>
+
+            {loans.length > 0 && <div className="flex flex-wrap items-end gap-2">{lenderFilter.control}</div>}
 
             {loans.length === 0 ? (
               <Card>

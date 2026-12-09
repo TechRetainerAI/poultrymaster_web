@@ -156,6 +156,32 @@ export function ageAtStartDays(weeks: number, days: number): number {
   return Math.max(0, Math.floor(weeks || 0)) * 7 + Math.max(0, Math.floor(days || 0))
 }
 
+/** Whole days from a start date (yyyy-mm-dd…) to `today`, by calendar date. Negative when it is still to come. */
+export function daysSinceStart(startDate: string | null | undefined, today: Date = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(startDate ?? "")
+  if (!m) return null
+  const start = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const now = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+  return Math.round((now - start) / 86_400_000)
+}
+
+/**
+ * The birds' age today, for the Assign dialog to start from: the age they had
+ * on the start date (0 unless an earlier assignment said otherwise) plus the
+ * days since. Null when there is no usable start date.
+ */
+export function suggestedAgeToday(startDate: string | null | undefined, knownAgeAtStart = 0, today: Date = new Date()): number | null {
+  const since = daysSinceStart(startDate, today)
+  if (since == null) return null
+  return Math.max(0, knownAgeAtStart) + Math.max(0, since)
+}
+
+/** What the plan stores: age today less the days since the start date, never below 0. */
+export function ageAtStartFromToday(ageTodayDays: number, startDate: string | null | undefined, today: Date = new Date()): number {
+  const since = Math.max(0, daysSinceStart(startDate, today) ?? 0)
+  return Math.max(0, Math.floor(ageTodayDays || 0) - since)
+}
+
 export interface MilestoneDraftCheck { title: string; ageUnit: string; ageValue: number; leadTimeDays: number; repeatEveryDays?: number | null }
 
 /** The database's refusals, in its words, so most mistakes are caught before saving. */

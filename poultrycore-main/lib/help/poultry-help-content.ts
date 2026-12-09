@@ -120,10 +120,10 @@ Farm Alerts (the bell in the header) tells you what is still missing.`,
     keywords: ["new flock", "create flock", "birds", "layers", "broilers"],
     body: `Birds arrive as a batch, then go into flocks.
 
-1. Flock Purchases (Batches): "Add Flock Batch" for the birds you bought, with the supplier, number of birds and cost per chick.
+1. Batches (Bird Purchases): "Add Flock Batch" for the birds you bought, with the supplier, number of birds and cost per chick.
 2. Flocks: "Add Flock" (or "Add Multiple Flocks"), assign it to the batch, give it a name, start date, number of birds and house, then "Create Flock".`,
     links: [
-      { label: "Flock Purchases", href: "/flock-batch" },
+      { label: "Batches (Bird Purchases)", href: "/flock-batch" },
       { label: "Flocks", href: "/flocks" },
     ],
   }),
@@ -459,7 +459,7 @@ This is set before buying, in Financial Settings or on the item, never per purch
   term({
     id: "term-batch", category: "Flocks & Birds", title: "Flock batch",
     body: "One purchase of birds, with its supplier and cost. A batch's birds are placed into one or more flocks.",
-    links: [{ label: "Flock Purchases", href: "/flock-batch" }],
+    links: [{ label: "Batches (Bird Purchases)", href: "/flock-batch" }],
   }),
   term({
     id: "term-closeout", category: "Flocks & Birds", title: "Flock closeout",

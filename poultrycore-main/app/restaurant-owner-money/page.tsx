@@ -28,6 +28,7 @@ import { useFmt } from "@/lib/currency"
 import { MoneyStat } from "@/components/restaurant/money-stat"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { EmptyState } from "@/components/restaurant/empty-state"
 import { PageHeader } from "@/components/restaurant/page-header"
 import { PageSkeleton } from "@/components/restaurant/skeleton-loaders"
@@ -67,7 +68,9 @@ export default function RestaurantOwnerMoneyPage() {
 
   const [loading, setLoading] = useState(true)
   const [entries, setEntries] = useState<OwnerMoneyEntry[]>([])
-  const pg = usePagination(entries)
+  const ownerFilter = useNameFilter(entries, (e) => e.ownerName, { label: "Owner", allLabel: "All owners" })
+  const visibleEntries = useMemo(() => ownerFilter.apply(entries), [entries, ownerFilter.apply])
+  const pg = usePagination(visibleEntries)
   const [accounts, setAccounts] = useState<CashAccount[]>([])
   const [dateFrom, setDateFrom] = useState(startOfYear())
   const [dateTo, setDateTo] = useState(todayIso())
@@ -228,6 +231,7 @@ export default function RestaurantOwnerMoneyPage() {
               <Button variant="outline" size="sm" className="h-9" onClick={() => { void load() }}>
                 <CalendarDays className="h-4 w-4 mr-1" /> Load
               </Button>
+              {ownerFilter.control}
             </div>
 
             {/* Stats */}

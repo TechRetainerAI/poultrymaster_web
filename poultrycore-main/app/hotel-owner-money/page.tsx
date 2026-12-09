@@ -27,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { ArrowDownCircle, ArrowUpCircle, Loader2, Undo2, Wallet } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -106,8 +107,9 @@ export default function HotelOwnerMoneyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
 
+  const ownerFilter = useNameFilter(rows, (r) => r.ownerName, { label: "Owner", allLabel: "All owners" })
   const visible = useMemo(() => {
-    let list = rows
+    let list = ownerFilter.apply(rows)
     if (typeFilter !== "All") list = list.filter((r) => r.transactionType === typeFilter)
     if (statusFilter !== "All") list = list.filter((r) => r.status === statusFilter)
     return filterByDateAndSearch(list, {
@@ -115,7 +117,7 @@ export default function HotelOwnerMoneyPage() {
       search,
       searchKeys: ["transactionNumber", "ownerName", "accountName", "referenceNumber", "notes"],
     })
-  }, [rows, typeFilter, statusFilter, search, dateFrom, dateTo])
+  }, [rows, typeFilter, statusFilter, search, dateFrom, dateTo, ownerFilter.apply])
   const pg = usePagination(visible)
 
   const balanceOf = (id: string) =>
@@ -241,6 +243,7 @@ export default function HotelOwnerMoneyPage() {
                 searchPlaceholder="Search number, owner, account, reference or note"
                 dateFrom={dateFrom} setDateFrom={setDateFrom}
                 dateTo={dateTo} setDateTo={setDateTo}
+                extras={ownerFilter.control}
               />
               <div className="flex flex-wrap gap-2 mt-3">
                 {TYPE_FILTERS.map((t) => (

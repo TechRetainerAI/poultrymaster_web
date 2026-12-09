@@ -249,7 +249,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "driver-returns", "Deliveries", "Operations", "Delivery", ["/poultry-driver-returns", "/poultry-deliveries"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("poultry", "driver-report", "Driver Report", "Operations", "Delivery", ["/poultry-driver-report"], "always", { carry: "poultry.driver-returns.view" }),
   // --- Operations: Purchase
-  pg("poultry", "flock-batches", "Flock Purchases (Batches)", "Operations", "Purchase", ["/flock-batch"], "always", { actions: CRUD }),
+  pg("poultry", "flock-batches", "Batches (Bird Purchases)", "Operations", "Purchase", ["/flock-batch"], "always", { actions: CRUD }),
   // --- Sales / Expenses / Money
   ...finance("poultry", {
     "sales": "/sales", "payments": "/poultry-payments", "customer-balances": "/customer-balances", "customer-credits": "/customer-credits",
@@ -292,7 +292,7 @@ const POULTRY: PageDef[] = [
   // --- Tools
   pg("poultry", "farm-setup", "Initial Farm Setup", "Tools", "Tools", ["/poultry-farm-setup"], "admin", { actions: ["create", "edit", "delete"], sensitive: true, carry: "poultry.flocks.edit" }),
   pg("poultry", "flock-closeout", "Flock Closeout", "Tools", "Tools", ["/flock-closeout"], "iam", { actions: ["create", "approve"] }),
-  pg("poultry", "lifecycle", "Flock Lifecycle & Vaccination Planner", "Tools", "Tools", ["/poultry-lifecycle"], "iam", { actions: CRUD }),
+  pg("poultry", "lifecycle", "Vaccination & Farm Activity Schedules", "Tools", "Tools", ["/poultry-lifecycle"], "iam", { actions: CRUD }),
   pg("poultry", "farm-completeness", "Farm Completeness", "Tools", "Tools", ["/poultry-farm-completeness"], "always", { carry: "poultry.production-records.view" }),
   pg("poultry", "feed-distribution", "Distribute Feed", "Tools", "Tools", ["/poultry-feed-distribution"], "always", { actions: ["create", "edit"], carry: "poultry.feed-usage.view" }),
   pg("poultry", "bird-count", "Batch Bird Count", "Tools", "Tools", ["/poultry-batch-bird-count"], "iam", { actions: ["create"] }),
@@ -306,7 +306,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
   pg("poultry", "houses", "Houses", "Setup", "Farm", ["/houses"], "admin", { actions: CRUD }),
-  pg("poultry", "flocks", "Flock Groups", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
+  pg("poultry", "flocks", "Flock", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
   pg("poultry", "financial-settings", "Financial Settings", "Setup", "Finance", ["/poultry-financial-settings"], "admin", { actions: ["edit"], sensitive: true }),
   pg("poultry", "products", "Products", "Setup", "Production", ["/poultry-products"], "admin", { actions: CRUD }),
   pg("poultry", "feed-formulas", "Feed Formulas", "Setup", "Production", ["/poultry-feed-formulas"], "admin", { actions: CRUD }),

@@ -134,36 +134,40 @@ export function distributeEqually(available: number, rows: AllocationRow[]): Dis
 }
 
 /**
- * True when every row's house has a capacity recorded. "Fill by capacity" is
- * meaningless otherwise, so the tool disables it rather than guessing at a
- * number for the houses that have none.
+ * True whenever there is a row to fill. Pens with no capacity recorded do not
+ * block it: they share whatever the pens with a capacity could not take.
  */
-export function canFillByCapacity(rows: AllocationRow[], houses: HouseOccupancy[]): boolean {
-  if (rows.length === 0) return false
-  const byId = new Map(houses.map((h) => [h.houseId, h]))
-  return rows.every((r) => {
-    const house = byId.get(r.houseId)
-    return house != null && availableCapacity(house) != null
-  })
+export function canFillByCapacity(rows: AllocationRow[], _houses?: HouseOccupancy[]): boolean {
+  return rows.length > 0
 }
 
 /**
  * Propose filling each house to its remaining capacity, in grid order, until the
- * birds run out. Proposes only — nothing is saved, and every number stays
- * editable.
+ * birds run out. Pens with no capacity set have no limit to fill to, so the
+ * birds left after that are shared equally across them (remainder to the first
+ * ones, as in distributeEqually). Proposes only — nothing is saved, and every
+ * number stays editable.
  */
 export function fillByCapacity(available: number, rows: AllocationRow[], houses: HouseOccupancy[]): AllocationRow[] {
   const byId = new Map(houses.map((h) => [h.houseId, h]))
   let remaining = Math.max(0, available)
-
-  return rows.map((r) => {
+  const roomOf = (r: AllocationRow) => {
     const house = byId.get(r.houseId)
-    const room = house ? availableCapacity(house) : null
+    return house ? availableCapacity(house) : null
+  }
+
+  const filled = rows.map((r) => {
+    const room = roomOf(r)
     if (room == null) return { ...r, quantity: "" }
     const take = Math.min(room, remaining)
     remaining -= take
     return { ...r, quantity: take > 0 ? String(take) : "" }
   })
+
+  const open = filled.filter((r) => roomOf(r) == null)
+  if (open.length === 0 || remaining <= 0) return filled
+  const shared = new Map(distributeEqually(remaining, open).rows.map((r) => [r.id, r.quantity]))
+  return filled.map((r) => (shared.has(r.id) ? { ...r, quantity: shared.get(r.id)! } : r))
 }
 
 /** Quantity as the server will see it, or undefined when the text is unusable. */

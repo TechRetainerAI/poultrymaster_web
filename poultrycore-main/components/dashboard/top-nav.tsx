@@ -749,10 +749,11 @@ export function TopNavigation() {
                Production on the first row, Finance | Farm | People on the
                second. The order lives in lib/nav/poultry-nav-config.ts and the
                grid fills row by row, so the two must stay in step.
-               "Users & Permissions" is the longest label at 145px in
-               Geist-Medium (the active row's weight), so a column needs 185px:
-               64 + 3x185 + 2x16 = 651px. */
-            columns={3} widthRem={41} layout="grid" accent="orange"
+               "Batches (Bird Purchases)" (Farm group) is the longest label at
+               ~182px in Geist-Medium (the active row's weight), so a column
+               needs ~225px: 64 + 3x225 + 2x16 = 771px -> 48.5rem. Rows
+               `truncate`, so err wide. */
+            columns={3} widthRem={48.5} layout="grid" accent="orange"
           />
 
           <NavMegaMenu
@@ -761,7 +762,7 @@ export function TopNavigation() {
             blurb="Production, flock purchases, deliveries, stock and health."
             groups={nav.operations}
             /* 4 groups over 2 columns = a 2x2 block, and it's those two long
-               labels that set the floor: "Flock Purchases (Batches)" is 184px in
+               labels that set the floor: "Batches (Bird Purchases)" is ~182px in
                Geist-Medium (the active row's weight) and "Inventory & Supply
                Purchases" ~205px, so a column needs ~245px:
                64 + 2x245 + 16 = 570px. Shorten both and this drops to ~27.5rem. */
