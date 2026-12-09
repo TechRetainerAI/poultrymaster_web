@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   CalendarDays,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -16,17 +15,16 @@ import {
   Play,
   PlayCircle,
   RefreshCw,
-  Search,
   Settings,
   Youtube,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { YouTubePlayer } from "@/components/videos/youtube-player"
+import { SuggestSearch, type Suggestion } from "@/components/help/suggest-search"
+import { Highlighted } from "@/components/help/help-entry-card"
+import { cn } from "@/lib/utils"
 import type { ChannelFeed, ChannelVideo } from "@/lib/help/poultry-videos"
 
 async function loadFeed(): Promise<ChannelFeed | null> {
@@ -61,33 +59,18 @@ function viewsLabel(v: ChannelVideo): string {
   return v.views == null ? "" : `${compact.format(v.views)} view${v.views === 1 ? "" : "s"}`
 }
 
-/** Videos this browser has played. Per viewer and best effort, so it lives in localStorage. */
-const WATCHED_KEY = "poultry-videos-watched"
 const AUTOPLAY_KEY = "poultry-videos-autoplay"
-
-function readWatched(): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(WATCHED_KEY) ?? "[]")
-    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : []
-  } catch {
-    return []
-  }
-}
-
-type Filter = "all" | "unwatched" | "watched"
 
 // /poultry-videos is poultry-only through the company-type guard's "/poultry-"
 // prefix, so there is no farm-type redirect here.
 /** The Support Videos content, without the page chrome: /poultry-videos and /support render it. */
 export function SupportVideosView() {
   const [searchQuery, setSearchQuery] = useState("")
-  const [filter, setFilter] = useState<Filter>("all")
   const [currentId, setCurrentId] = useState<string | null>(null)
   // The player loads only once someone presses play, so opening the page
   // does not start a video with sound.
   const [started, setStarted] = useState(false)
   const [autoplayNext, setAutoplayNext] = useState(true)
-  const [watched, setWatched] = useState<string[]>([])
   const [showMore, setShowMore] = useState(false)
   // Theater mode widens the player to the full content width. YouTube picks
   // its resolution mainly from the player's rendered size, so a bigger box
@@ -106,7 +89,6 @@ export function SupportVideosView() {
   const videos = useMemo(() => feed?.videos ?? [], [feed])
 
   useEffect(() => {
-    setWatched(readWatched())
     try {
       if (localStorage.getItem(AUTOPLAY_KEY) === "off") setAutoplayNext(false)
     } catch {
@@ -124,27 +106,12 @@ export function SupportVideosView() {
 
   const current = videos.find((v) => v.id === currentId) ?? null
   const currentIndex = current ? videos.indexOf(current) : -1
-  const watchedSet = useMemo(() => new Set(watched), [watched])
-
-  const markWatched = useCallback((id: string) => {
-    setWatched((prev) => {
-      if (prev.includes(id)) return prev
-      const next = [...prev, id]
-      try {
-        localStorage.setItem(WATCHED_KEY, JSON.stringify(next))
-      } catch {
-        // Not remembered this time; nothing else depends on it.
-      }
-      return next
-    })
-  }, [])
 
   const play = useCallback(
     (id: string) => {
       setCurrentId(id)
       setStarted(true)
       setShowMore(false)
-      markWatched(id)
       const url = new URL(window.location.href)
       url.searchParams.set("v", id)
       window.history.replaceState(null, "", url)
@@ -152,8 +119,19 @@ export function SupportVideosView() {
       const top = playerRef.current?.getBoundingClientRect().top ?? 0
       if (top < 0 || top > window.innerHeight / 2) playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     },
-    [markWatched],
+    [],
   )
+
+  /** Puts a video in the player without starting it (search picks use this). */
+  const cue = useCallback((id: string) => {
+    setCurrentId(id)
+    setStarted(false)
+    setShowMore(false)
+    const url = new URL(window.location.href)
+    url.searchParams.set("v", id)
+    window.history.replaceState(null, "", url)
+    setTimeout(() => playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60)
+  }, [])
 
   const handleEnded = useCallback(() => {
     if (!autoplayNext) return
@@ -170,367 +148,357 @@ export function SupportVideosView() {
     }
   }
 
+  const words = useMemo(() => searchQuery.toLowerCase().split(/\s+/).filter(Boolean), [searchQuery])
   const shown = useMemo(() => {
-    const words = searchQuery.toLowerCase().split(/\s+/).filter(Boolean)
     return videos.filter((v) => {
-      if (filter === "watched" && !watchedSet.has(v.id)) return false
-      if (filter === "unwatched" && watchedSet.has(v.id)) return false
       const text = `${v.title} ${v.description}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
-  }, [videos, searchQuery, filter, watchedSet])
+  }, [videos, words])
+
+  // Suggestions under the search box: the best title matches first. Picking
+  // one puts it in the player, ready to play -- it does not start it.
+  const suggestions: Suggestion[] = useMemo(() => {
+    if (words.length === 0) return []
+    const scored = videos
+      .map((v) => {
+        const title = v.title.toLowerCase()
+        const text = `${title} ${v.description.toLowerCase()}`
+        if (!words.every((w) => text.includes(w))) return null
+        const score = words.reduce((n, w) => n + (title.includes(w) ? 2 : 1), 0)
+        return { v, score }
+      })
+      .filter((x): x is { v: ChannelVideo; score: number } => x !== null)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+    return scored.map(({ v }) => ({
+      key: v.id,
+      group: "Videos",
+      title: v.title,
+      matched: words,
+      sub: [viewsLabel(v), timeAgo(v.published)].filter(Boolean).join(" · "),
+      icon: (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`https://i.ytimg.com/vi/${v.id}/default.jpg`} alt="" className="h-8 w-12 shrink-0 rounded-md object-cover" />
+      ),
+    }))
+  }, [videos, words])
 
   const stats = useMemo(() => {
-    const watchedCount = videos.filter((v) => watchedSet.has(v.id)).length
     const hasViews = videos.some((v) => v.views != null)
     const totalViews = videos.reduce((sum, v) => sum + (v.views ?? 0), 0)
     const monthAgo = Date.now() - 30 * 86_400_000
     const recent = videos.filter((v) => new Date(v.published).getTime() >= monthAgo).length
-    return { watchedCount, hasViews, totalViews, recent, newest: videos[0] }
-  }, [videos, watchedSet])
+    return { hasViews, totalViews, recent, newest: videos[0] }
+  }, [videos])
 
 
   const prev = currentIndex > 0 ? videos[currentIndex - 1] : null
   const next = currentIndex >= 0 ? videos[currentIndex + 1] ?? null : null
-  const watchedPct = videos.length ? Math.round((stats.watchedCount / videos.length) * 100) : 0
+  const youtubeUrl = feed?.playlistUrl || feed?.channelUrl
 
   return (
-          <div className="max-w-[1600px] mx-auto space-y-6">
-            {/* Page Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 bg-red-100 rounded-xl flex items-center justify-center shrink-0">
-                  <PlayCircle className="w-6 h-6 text-red-600" />
-                </div>
-                <div>
-                  <h1 className="text-2xl font-bold text-slate-900">Support Videos</h1>
-                  <p className="text-sm text-slate-600">Step-by-step guide videos to help you get the most out of the system.</p>
+    <div className="w-full space-y-8">
+      {/* ------------------------------------------------ hero */}
+      <section className="relative z-30 rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-rose-50/70 px-6 py-8 sm:px-10 sm:py-10">
+        <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_15rem] lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="space-y-4">
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Support Videos</h1>
+            <p className="max-w-xl text-sm leading-relaxed text-slate-600">
+              Short videos that show each job in the system from start to finish. Search for what you want to do, or pick one from the playlist.
+            </p>
+            {videos.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1">
+                  <Film className="h-3.5 w-3.5 text-red-600" /> {videos.length} video{videos.length === 1 ? "" : "s"}
+                </span>
+                {stats.newest && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1">
+                    <CalendarDays className="h-3.5 w-3.5 text-amber-600" /> Latest {timeAgo(stats.newest.published).toLowerCase()}
+                    {stats.recent > 0 && <span className="text-slate-400">· {stats.recent} new this month</span>}
+                  </span>
+                )}
+                {stats.hasViews && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1">
+                    <Eye className="h-3.5 w-3.5 text-blue-600" /> {compact.format(stats.totalViews)} views
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="flex max-w-xl flex-col gap-3 pt-1 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <SuggestSearch
+                  size="lg"
+                  query={searchQuery}
+                  onQueryChange={setSearchQuery}
+                  suggestions={suggestions}
+                  onPick={(sg) => {
+                    setSearchQuery("")
+                    cue(sg.key)
+                  }}
+                  placeholder="e.g. record a sale"
+                  label="Search videos"
+                  emptyText="No video matches yet. Try other words."
+                />
+              </div>
+            </div>
+            {youtubeUrl && (
+              <a
+                href={youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-red-700 hover:underline"
+              >
+                <Youtube className="h-4 w-4" /> {feed?.playlistUrl ? "Open the playlist on YouTube" : "Visit our YouTube channel"}
+              </a>
+            )}
+          </div>
+          <VideoArt className="hidden w-full md:block" />
+        </div>
+      </section>
+
+      {isLoading ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <Skeleton className="aspect-video w-full rounded-2xl" />
+          <div className="space-y-3">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex gap-3">
+                <Skeleton className="aspect-video w-40 shrink-0 rounded-lg" />
+                <div className="flex-1 space-y-2 py-1">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-3 w-1/2" />
                 </div>
               </div>
-              {(feed?.playlistUrl || feed?.channelUrl) && (
-                <Button asChild variant="outline" size="sm" className="self-start sm:self-auto">
-                  <a href={feed.playlistUrl || feed.channelUrl} target="_blank" rel="noopener noreferrer">
-                    <Youtube className="w-4 h-4 mr-2 text-red-600" /> {feed.playlistUrl ? "Open on YouTube" : "Visit our channel"}
-                  </a>
-                </Button>
+            ))}
+          </div>
+        </div>
+      ) : isError ? (
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white py-16 text-center">
+          <p className="font-medium text-slate-700">The videos could not be loaded</p>
+          <p className="text-sm text-slate-500">Check your internet connection and try again.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={cn("mr-2 h-4 w-4", isFetching && "animate-spin")} /> Try again
+          </Button>
+        </div>
+      ) : videos.length === 0 ? (
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-white py-16 text-center">
+          <PlayCircle className="mx-auto h-10 w-10 text-slate-300" />
+          <p className="font-medium text-slate-700">No videos yet</p>
+          <p className="text-sm text-slate-500">New videos will show here as soon as we post them.</p>
+        </div>
+      ) : (
+        /* Watch area: player on the left, playlist on the right. Theater
+           mode gives the player the full width (a bigger player = a sharper
+           picture) and drops the playlist below it. */
+        <div
+          className={cn(
+            "grid items-start gap-6",
+            theater ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]",
+          )}
+        >
+          <div className="min-w-0 scroll-mt-6 space-y-4" ref={playerRef}>
+            {/* Controls above the player, like the setup guide's Next. */}
+            {current && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+                <span className="inline-flex items-center gap-2 text-sm text-slate-600">
+                  <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                    Video {currentIndex + 1} of {videos.length}
+                  </span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={!prev} onClick={() => prev && play(prev.id)}>
+                    <ChevronLeft className="mr-1 h-4 w-4" /> Previous
+                  </Button>
+                  <Button size="sm" className="bg-red-600 text-white hover:bg-red-700" disabled={!next} onClick={() => next && play(next.id)}>
+                    Next <ChevronRight className="ml-1 h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTheater((t) => !t)}
+                    aria-pressed={theater}
+                    title={theater ? "Exit theater mode" : "Theater mode (bigger, sharper picture)"}
+                  >
+                    {theater ? <Minimize2 className="h-4 w-4 sm:mr-1" /> : <Maximize2 className="h-4 w-4 sm:mr-1" />}
+                    <span className="hidden sm:inline">{theater ? "Shrink" : "Theater"}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div
+              className={cn(
+                "aspect-video overflow-hidden rounded-2xl bg-black shadow-sm",
+                theater && "mx-auto w-full max-w-[min(100%,142vh)]",
               )}
+            >
+              {current && started ? (
+                <YouTubePlayer key={current.id} videoId={current.id} title={current.title} onEnded={handleEnded} />
+              ) : current ? (
+                <button
+                  type="button"
+                  onClick={() => play(current.id)}
+                  className="group relative h-full w-full focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500"
+                  aria-label={`Play ${current.title}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`https://i.ytimg.com/vi/${current.id}/hqdefault.jpg`} alt="" className="h-full w-full object-cover opacity-90" />
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/25 transition-colors group-hover:bg-black/35">
+                    <span className="flex h-16 w-24 items-center justify-center rounded-2xl bg-red-600 shadow-lg transition-colors group-hover:bg-red-700">
+                      <Play className="h-9 w-9 fill-white text-white" />
+                    </span>
+                    <span className="rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white">Press to play</span>
+                  </span>
+                </button>
+              ) : null}
             </div>
 
-            {isLoading ? (
+            {current && (
               <>
-                <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-                  {Array.from({ length: 4 }, (_, i) => (
-                    <Skeleton key={i} className="h-24 rounded-xl" />
-                  ))}
-                </div>
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-                  <Skeleton className="aspect-video w-full rounded-xl" />
-                  <div className="space-y-3">
-                    {Array.from({ length: 5 }, (_, i) => (
-                      <div key={i} className="flex gap-3">
-                        <Skeleton className="w-40 aspect-video rounded-lg shrink-0" />
-                        <div className="flex-1 space-y-2 py-1">
-                          <Skeleton className="h-4 w-full" />
-                          <Skeleton className="h-3 w-1/2" />
-                        </div>
-                      </div>
-                    ))}
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-semibold leading-snug text-slate-900">{current.title}</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {[viewsLabel(current), uploadedOn(current.published)].filter(Boolean).join(" · ")}
+                    </p>
                   </div>
-                </div>
-              </>
-            ) : isError ? (
-              <Card>
-                <CardContent className="py-16 text-center space-y-3">
-                  <p className="font-medium text-slate-700">The videos could not be loaded</p>
-                  <p className="text-sm text-slate-500">Check your internet connection and try again.</p>
-                  <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                    <RefreshCw className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`} /> Try again
+                  <Button asChild variant="ghost" size="sm" className="shrink-0 self-start text-slate-600">
+                    <a href={`https://www.youtube.com/watch?v=${current.id}`} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="mr-1 h-4 w-4" /> Watch on YouTube
+                    </a>
                   </Button>
-                </CardContent>
-              </Card>
-            ) : videos.length === 0 ? (
-              <Card>
-                <CardContent className="py-16 text-center space-y-2">
-                  <PlayCircle className="w-10 h-10 text-slate-300 mx-auto" />
-                  <p className="font-medium text-slate-700">No videos yet</p>
-                  <p className="text-sm text-slate-500">New videos will show here as soon as we post them.</p>
-                </CardContent>
-              </Card>
-            ) : (
-              <>
-                {/* Dashboard */}
-                <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-                  <StatCard icon={Film} tone="bg-red-50 text-red-600" label="Videos" value={String(videos.length)} sub="In the playlist" />
-                  <Card className="py-0">
-                    <CardContent className="p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm text-slate-500">Watched</p>
-                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                          <CheckCircle2 className="w-4 h-4" />
-                        </div>
-                      </div>
-                      <p className="text-2xl font-bold text-slate-900">
-                        {stats.watchedCount} <span className="text-base font-normal text-slate-500">of {videos.length}</span>
-                      </p>
-                      <Progress value={watchedPct} className="h-1.5" />
-                    </CardContent>
-                  </Card>
-                  <StatCard
-                    icon={Eye}
-                    tone="bg-blue-50 text-blue-600"
-                    label="Total views"
-                    value={stats.hasViews ? compact.format(stats.totalViews) : "—"}
-                    sub="Across all videos"
-                  />
-                  <StatCard
-                    icon={CalendarDays}
-                    tone="bg-amber-50 text-amber-600"
-                    label="Latest video"
-                    value={stats.newest ? timeAgo(stats.newest.published) : "—"}
-                    sub={`${stats.recent} new in the last 30 days`}
-                  />
                 </div>
 
-                {/* Watch area: player on the left, playlist on the right.
-                    In theater mode the player spans the full width and the
-                    playlist drops below it (a larger player = higher quality). */}
-                <div
-                  className={`grid gap-6 items-start ${
-                    theater
-                      ? "grid-cols-1"
-                      : "lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]"
-                  }`}
-                >
-                  <div className="space-y-4 min-w-0 scroll-mt-20" ref={playerRef}>
-                    <div
-                      className={`aspect-video bg-black rounded-xl overflow-hidden shadow-sm ${
-                        theater ? "mx-auto w-full max-w-[min(100%,142vh)]" : ""
-                      }`}
-                    >
-                      {current && started ? (
-                        <YouTubePlayer key={current.id} videoId={current.id} title={current.title} onEnded={handleEnded} />
-                      ) : current ? (
-                        <button
-                          type="button"
-                          onClick={() => play(current.id)}
-                          className="group relative w-full h-full focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500"
-                          aria-label={`Play ${current.title}`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={`https://i.ytimg.com/vi/${current.id}/hqdefault.jpg`}
-                            alt=""
-                            className="w-full h-full object-cover opacity-90"
-                          />
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
-                            <span className="w-20 h-14 rounded-2xl bg-red-600 group-hover:bg-red-700 flex items-center justify-center shadow-lg transition-colors">
-                              <Play className="w-8 h-8 text-white fill-white" />
-                            </span>
-                          </span>
-                        </button>
-                      ) : null}
-                    </div>
-
-                    {current && (
-                      <>
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <h2 className="text-xl font-semibold text-slate-900 leading-snug">{current.title}</h2>
-                            <p className="text-sm text-slate-500 mt-1">
-                              {[viewsLabel(current), uploadedOn(current.published)].filter(Boolean).join(" · ")}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Button variant="outline" size="sm" className="rounded-full" disabled={!prev} onClick={() => prev && play(prev.id)}>
-                              <ChevronLeft className="w-4 h-4 mr-1" /> Previous
-                            </Button>
-                            <Button variant="outline" size="sm" className="rounded-full" disabled={!next} onClick={() => next && play(next.id)}>
-                              Next <ChevronRight className="w-4 h-4 ml-1" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="rounded-full"
-                              onClick={() => setTheater((t) => !t)}
-                              aria-pressed={theater}
-                              title={theater ? "Exit theater mode" : "Theater mode (bigger, sharper picture)"}
-                            >
-                              {theater ? <Minimize2 className="w-4 h-4 sm:mr-1" /> : <Maximize2 className="w-4 h-4 sm:mr-1" />}
-                              <span className="hidden sm:inline">{theater ? "Shrink" : "Theater"}</span>
-                            </Button>
-                            <Button asChild variant="outline" size="sm" className="rounded-full">
-                              <a href={`https://www.youtube.com/watch?v=${current.id}`} target="_blank" rel="noopener noreferrer">
-                                <ExternalLink className="w-4 h-4 sm:mr-1" />
-                                <span className="hidden sm:inline">YouTube</span>
-                              </a>
-                            </Button>
-                          </div>
-                        </div>
-
-                        {/* Honest quality tip: YouTube controls the resolution and
-                            ignores any request from our code to pin it, so we point
-                            viewers at the player's own Quality menu instead. */}
-                        <div className="flex items-start gap-2 rounded-xl bg-amber-50 text-amber-800 p-3 text-sm">
-                          <Settings className="w-4 h-4 mt-0.5 shrink-0" />
-                          <p>
-                            Picture blurry? Tap the <span className="font-semibold">gear</span> (<Settings className="inline w-3.5 h-3.5 -mt-0.5" />) on the video, then
-                            {" "}<span className="font-semibold">Quality → 720p</span> or higher. For the sharpest picture, use
-                            {" "}<span className="font-semibold">Theater</span> or full screen.
-                          </p>
-                        </div>
-
-                        {current.description && (
-                          <div className="rounded-xl bg-slate-100 p-4 text-sm text-slate-700">
-                            <p className={`whitespace-pre-line ${showMore ? "" : "line-clamp-3"}`}>{current.description}</p>
-                            {current.description.length > 200 || current.description.split("\n").length > 3 ? (
-                              <button
-                                type="button"
-                                onClick={() => setShowMore((s) => !s)}
-                                className="mt-2 font-semibold text-slate-900 hover:underline"
-                              >
-                                {showMore ? "Show less" : "...more"}
-                              </button>
-                            ) : null}
-                          </div>
-                        )}
-                      </>
-                    )}
+                {current.description && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                    <p className={cn("whitespace-pre-line", !showMore && "line-clamp-3")}>{current.description}</p>
+                    {current.description.length > 200 || current.description.split("\n").length > 3 ? (
+                      <button type="button" onClick={() => setShowMore((s) => !s)} className="mt-2 font-semibold text-slate-900 hover:underline">
+                        {showMore ? "Show less" : "...more"}
+                      </button>
+                    ) : null}
                   </div>
+                )}
 
-                  {/* Playlist */}
-                  <Card className="py-0 gap-0 overflow-hidden lg:sticky lg:top-4">
-                    <div className="p-4 border-b space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 flex items-center gap-2">
-                            <ListVideo className="w-4 h-4 text-red-600" /> Playlist
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {currentIndex >= 0 ? `${currentIndex + 1} / ${videos.length}` : `${videos.length} videos`}
-                          </p>
-                        </div>
-                        <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-                          Autoplay
-                          <Switch checked={autoplayNext} onCheckedChange={toggleAutoplay} aria-label="Play the next video automatically" />
-                        </label>
-                      </div>
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <Input
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search videos"
-                          className="pl-9 bg-white"
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        {(
-                          [
-                            ["all", "All"],
-                            ["unwatched", "Not watched"],
-                            ["watched", "Watched"],
-                          ] as const
-                        ).map(([key, label]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => setFilter(key)}
-                            className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                              filter === key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="max-h-[70vh] lg:max-h-[calc(100vh-14rem)] overflow-y-auto p-2">
-                      {shown.length === 0 ? (
-                        <p className="text-center text-sm text-slate-500 py-10">No videos match.</p>
-                      ) : (
-                        shown.map((v) => {
-                          const isCurrent = v.id === currentId
-                          const seen = watchedSet.has(v.id)
-                          return (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => play(v.id)}
-                              aria-current={isCurrent ? "true" : undefined}
-                              className={`group w-full flex gap-3 p-2 rounded-lg text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
-                                isCurrent ? "bg-red-50" : "hover:bg-slate-100"
-                              }`}
-                            >
-                              <div className="relative w-40 shrink-0 aspect-video rounded-lg overflow-hidden bg-slate-200">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`}
-                                  alt=""
-                                  loading="lazy"
-                                  className="w-full h-full object-cover"
-                                />
-                                {isCurrent ? (
-                                  <span className="absolute inset-0 bg-black/50 flex items-center justify-center text-[11px] font-semibold text-white uppercase tracking-wide">
-                                    {started ? "Now playing" : "Up next"}
-                                  </span>
-                                ) : (
-                                  <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-black/25 transition-opacity">
-                                    <Play className="w-7 h-7 text-white fill-white drop-shadow" />
-                                  </span>
-                                )}
-                                {seen && !isCurrent && (
-                                  <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white flex items-center gap-1">
-                                    <CheckCircle2 className="w-3 h-3" /> Watched
-                                  </span>
-                                )}
-                              </div>
-                              <div className="min-w-0 py-0.5">
-                                <p className={`text-sm font-semibold leading-snug line-clamp-2 ${isCurrent ? "text-red-700" : "text-slate-900"}`}>
-                                  {v.title}
-                                </p>
-                                <p className="text-xs text-slate-500 mt-1">
-                                  {[viewsLabel(v), timeAgo(v.published)].filter(Boolean).join(" · ")}
-                                </p>
-                              </div>
-                            </button>
-                          )
-                        })
-                      )}
-                    </div>
-                  </Card>
-                </div>
+                {/* YouTube picks the resolution and ignores requests from our
+                    code to pin it, so point viewers at the player's own menu. */}
+                <p className="flex items-start gap-2 text-xs text-slate-500">
+                  <Settings className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Picture blurry? Tap the <span className="font-semibold text-slate-700">gear</span> on the video, then{" "}
+                    <span className="font-semibold text-slate-700">Quality → 720p</span> or higher. Theater or full screen gives the sharpest picture.
+                  </span>
+                </p>
               </>
             )}
           </div>
+
+          {/* ------------------------------------------------ playlist */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="space-y-3 border-b border-slate-200 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold text-slate-900">
+                  <ListVideo className="h-4 w-4 text-red-600" /> Playlist
+                </p>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                  Autoplay next
+                  <Switch checked={autoplayNext} onCheckedChange={toggleAutoplay} aria-label="Play the next video automatically" />
+                </label>
+              </div>
+              {words.length > 0 && (
+                <p className="flex items-center justify-between text-xs text-slate-500">
+                  <span>
+                    {shown.length} match{shown.length === 1 ? "" : "es"} for &ldquo;{searchQuery.trim()}&rdquo;
+                  </span>
+                  <button type="button" onClick={() => setSearchQuery("")} className="font-medium text-red-700 hover:underline">
+                    Clear
+                  </button>
+                </p>
+              )}
+            </div>
+
+            <ol className="max-h-[70vh] overflow-y-auto p-2 lg:max-h-[calc(100vh-12rem)]">
+              {shown.length === 0 ? (
+                <li className="py-10 text-center text-sm text-slate-500">No videos match.</li>
+              ) : (
+                shown.map((v) => {
+                  const isCurrent = v.id === currentId
+                  const n = videos.indexOf(v) + 1
+                  return (
+                    <li key={v.id}>
+                      <button
+                        type="button"
+                        onClick={() => play(v.id)}
+                        aria-current={isCurrent ? "true" : undefined}
+                        className={cn(
+                          "group flex w-full items-start gap-3 rounded-xl p-2 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500",
+                          isCurrent ? "bg-red-50 ring-1 ring-red-200" : "hover:bg-slate-100",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+                            isCurrent ? "bg-red-600 text-white" : "bg-slate-100 text-slate-500",
+                          )}
+                        >
+                          {n}
+                        </span>
+                        <div className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-slate-200">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" className="h-full w-full object-cover" />
+                          {isCurrent ? (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-[11px] font-semibold uppercase tracking-wide text-white">
+                              {started ? "Now playing" : "Up next"}
+                            </span>
+                          ) : (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
+                              <Play className="h-7 w-7 fill-white text-white drop-shadow" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0 py-0.5">
+                          <p className={cn("line-clamp-2 text-sm font-semibold leading-snug", isCurrent ? "text-red-700" : "text-slate-900")}>
+                            <Highlighted text={v.title} matched={words} />
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">{[viewsLabel(v), timeAgo(v.published)].filter(Boolean).join(" · ")}</p>
+                        </div>
+                      </button>
+                    </li>
+                  )
+                })
+              )}
+            </ol>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
-function StatCard({
-  icon: Icon,
-  tone,
-  label,
-  value,
-  sub,
-}: {
-  icon: typeof Film
-  tone: string
-  label: string
-  value: string
-  sub: string
-}) {
+/**
+ * The hero picture: a video window with a play button and a progress bar, in
+ * the page's red. Inline so it costs no download.
+ * Decorative only.
+ */
+function VideoArt({ className }: { className?: string }) {
   return (
-    <Card className="py-0">
-      <CardContent className="p-4 space-y-1">
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-slate-500">{label}</p>
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${tone}`}>
-            <Icon className="w-4 h-4" />
-          </div>
-        </div>
-        <p className="text-2xl font-bold text-slate-900">{value}</p>
-        <p className="text-xs text-slate-500">{sub}</p>
-      </CardContent>
-    </Card>
+    <svg viewBox="0 0 280 210" className={className} aria-hidden="true">
+      <circle cx="145" cy="105" r="92" className="fill-rose-100/60" />
+      {/* window */}
+      <rect x="50" y="36" width="180" height="128" rx="12" className="fill-white stroke-slate-200" strokeWidth="2" />
+      <rect x="62" y="48" width="156" height="88" rx="8" className="fill-slate-800" />
+      {/* play button */}
+      <rect x="118" y="76" width="44" height="32" rx="9" className="fill-red-600" />
+      <path d="M134 84 l14 8 l-14 8 z" className="fill-white" />
+      {/* progress */}
+      <rect x="62" y="146" width="156" height="6" rx="3" className="fill-slate-200" />
+      <rect x="62" y="146" width="96" height="6" rx="3" className="fill-red-500" />
+      <circle cx="158" cy="149" r="5" className="fill-white stroke-red-500" strokeWidth="2" />
+      {/* playlist cards */}
+      <rect x="196" y="12" width="66" height="22" rx="6" className="fill-white stroke-slate-200" strokeWidth="1.5" />
+      <rect x="201" y="17" width="20" height="12" rx="3" className="fill-slate-300" />
+      <rect x="226" y="19" width="30" height="3.5" rx="1.75" className="fill-slate-300" />
+      <rect x="226" y="25" width="20" height="3.5" rx="1.75" className="fill-slate-200" />
+    </svg>
   )
 }

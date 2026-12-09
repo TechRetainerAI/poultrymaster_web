@@ -17,9 +17,9 @@ import {
   Calculator,
   Sprout,
   Activity, AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Bell, Bird, BookOpen, Box, Boxes,
-  Building2, CreditCard, DollarSign, Egg, Factory, FileText, HelpCircle, History, Hourglass,
+  Building2, CreditCard, DollarSign, Egg, Factory, FileText, History, Hourglass,
   Coins, HandCoins, ListTodo, Package, PackageMinus, Pill, Receipt, Scale, Settings, ShoppingCart, Truck, User, UserCog, Users,
-  Users2, Wallet, Wheat, PiggyBank, TrendingUp, Sparkles, ClipboardCheck, CalendarCheck, Flag, Repeat, Skull, PlayCircle, Drumstick, ClipboardList, Compass, LifeBuoy,
+  Users2, Wallet, Wheat, PiggyBank, TrendingUp, Sparkles, ClipboardCheck, CalendarCheck, Flag, Repeat, Skull, PlayCircle, Drumstick, ClipboardList, LifeBuoy,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
@@ -550,8 +550,8 @@ function buildPoultryNavConfigUnfiltered(
           { id: "audit-logs",  title: "Activity Log",        icon: Activity,   href: "/audit-logs", visible: featureAccess.canViewActivityLog },
           { id: "resources",   title: "Resources",           icon: BookOpen,   href: "/resources" },
           { id: "support",     title: "Support",             icon: LifeBuoy,   href: "/support" },
-          { id: "setup-guide", title: "Setup Guide",         icon: Compass,    href: "/poultry-setup-guide" },
-          { id: "help",        title: "Help Center",         icon: HelpCircle, href: "/help" },
+          // Setup Guide and Help Center are tabs on /support (their old URLs
+          // still work), so they have no rows of their own.
           { id: "videos",      title: "Support Videos",      icon: PlayCircle, href: "/poultry-videos" },
           { id: "terms",       title: "Terms & Conditions",  icon: ListTodo,   href: "/terms" },
         ],

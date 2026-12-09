@@ -25,15 +25,18 @@ export function HelpShots({ shots, title }: { shots: HelpShot[]; title: string }
         {shots.map((s, i) => (
           <li key={s.src}>
             <div className="mb-1.5 flex gap-2.5 text-sm text-slate-700">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-semibold text-white">
-                {i + 1}
+              <span className="mt-0.5 inline-flex h-5 shrink-0 items-center rounded-full bg-indigo-600 px-2 text-[11px] font-semibold text-white">
+                Step {i + 1}
               </span>
               <span>{s.caption}</span>
             </div>
             <button
               type="button"
               onClick={() => setOpen(i)}
-              className="group relative block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              // As wide as the page allows, never wider than the picture itself:
+              // stretching a screenshot past its own pixels makes it blurry.
+              style={{ maxWidth: s.width }}
+              className="group relative mx-auto block w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
               aria-label={`Enlarge step ${i + 1}: ${s.caption}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- static, pre-sized JPEGs; next/image adds nothing here */}
@@ -64,7 +67,7 @@ export function HelpShots({ shots, title }: { shots: HelpShot[]; title: string }
               <DialogDescription className="text-sm text-slate-600">{current.caption}</DialogDescription>
               <div className="max-h-[75vh] overflow-auto rounded-md border border-slate-200">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={current.src} alt={current.caption} width={current.width} height={current.height} className="h-auto w-full" />
+                <img src={current.src} alt={current.caption} width={current.width} height={current.height} style={{ maxWidth: current.width }} className="mx-auto h-auto w-full" />
               </div>
               {shots.length > 1 && (
                 <div className="flex justify-between">

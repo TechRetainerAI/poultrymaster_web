@@ -36,6 +36,10 @@ const USER = process.env.HELP_SHOTS_USER
 const PASS = process.env.HELP_SHOTS_PASS
 const COMPANY = process.env.HELP_SHOTS_COMPANY
 const VIEWPORT = { width: 1366, height: 820 }
+// Pixels per screen point. 2 = "retina" pictures: the manifest still records
+// the size in points, so the page shows them at the same size, twice as sharp.
+// HELP_SHOTS_SCALE=1 for the old, smaller files.
+const SCALE = Number(process.env.HELP_SHOTS_SCALE) || 2
 const onlyArg = process.argv.find((a) => a.startsWith("--only="))
 const ONLY = onlyArg ? new Set(onlyArg.slice(7).split(",").map((s) => s.trim()).filter(Boolean)) : null
 
@@ -380,7 +384,7 @@ async function captureEntry(context, id, shots) {
       const out = path.join(OUT_DIR, file)
       await markSensitive(page)
       const mask = [page.locator("[data-help-mask]"), ...(s.mask ?? []).map((t) => (t.css ? page.locator(t.css) : locate(page, t)))]
-      const shotOpts = { path: out, type: "jpeg", quality: 82, mask, maskColor: "#cbd5e1" }
+      const shotOpts = { path: out, type: "jpeg", quality: 88, mask, maskColor: "#cbd5e1" }
       let size
       if (s.area === "dialog") {
         const dialog = page.getByRole("dialog").locator("visible=true").last()
@@ -431,7 +435,7 @@ async function main() {
 
   // Playwright's own Chromium if installed, otherwise the machine's Chrome.
   const browser = await chromium.launch().catch(() => chromium.launch({ channel: "chrome" }))
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, locale: "en-GB" })
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE, locale: "en-GB" })
   await context.addInitScript((css) => {
     const add = () => { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s) }
     if (document.head) add(); else document.addEventListener("DOMContentLoaded", add)
