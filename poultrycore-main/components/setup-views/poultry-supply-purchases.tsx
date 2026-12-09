@@ -326,7 +326,8 @@ function PoultryRawMaterialsPageInner() {
   const [recalcOpen, setRecalcOpen] = useState(false)
 
   // Per-tab column sort (label click cycles asc → desc → off).
-  const [itemsSort, setItemsSort] = useState<{ key: string | null; direction: SortDirection }>({ key: null, direction: null })
+  // Most stock first, so the items the farm actually holds lead the list.
+  const [itemsSort, setItemsSort] = useState<{ key: string | null; direction: SortDirection }>({ key: "currentQuantity", direction: "desc" })
   const [purchasesSort, setPurchasesSort] = useState<{ key: string | null; direction: SortDirection }>({ key: null, direction: null })
   const [usageSort, setUsageSort] = useState<{ key: string | null; direction: SortDirection }>({ key: null, direction: null })
 
@@ -655,8 +656,37 @@ function PoultryRawMaterialsPageInner() {
   }
   async function confirmDeleteItem() {
     if (!deleteItemTarget) return
-    try { await deletePoultryRawMaterialItem(deleteItemTarget.poultryRawMaterialItemId); toast({ title: "Item removed" }); setDeleteItemTarget(null); await load() }
+    // The server deletes an item with no purchases or usage, and only marks an
+    // item that has them Inactive. The void response does not say which, so the
+    // fresh list decides the message.
+    const id = deleteItemTarget.poultryRawMaterialItemId
+    try {
+      await deletePoultryRawMaterialItem(id)
+      setDeleteItemTarget(null)
+      const after = await listPoultryRawMaterialItems().catch(() => null)
+      const stillThere = after?.some((x) => x.poultryRawMaterialItemId === id)
+      toast(stillThere
+        ? { title: "Item made inactive", description: "It has purchases, so it was kept. Use Activate to bring it back." }
+        : { title: "Item deleted" })
+      await load()
+    }
     catch (e: any) { toast({ title: "Delete failed", description: e?.message, variant: "destructive" }) }
+  }
+  const [activatingItemId, setActivatingItemId] = useState<number | null>(null)
+  async function activateItem(i: PoultryRawMaterialItem) {
+    setActivatingItemId(i.poultryRawMaterialItemId)
+    try {
+      await updatePoultryRawMaterialItem(i.poultryRawMaterialItemId, {
+        itemName: i.itemName, category: i.category, unitOfMeasure: i.unitOfMeasure ?? "",
+        purchaseUnitOfMeasure: i.purchaseUnitOfMeasure?.trim() || null,
+        minimumStockAlert: i.minimumStockAlert, isActive: true, notes: i.notes ?? null,
+        usageMethod: i.usageMethod ?? "FIFO",
+        costRecognitionOverride: i.costRecognitionOverride ?? null, setCostRecognitionOverride: true,
+      })
+      toast({ title: "Item activated" })
+      await load()
+    } catch (e: any) { toast({ title: "Could not activate", description: e?.message, variant: "destructive" }) }
+    finally { setActivatingItemId(null) }
   }
 
   // ---- Purchase CRUD ----
@@ -701,7 +731,14 @@ function PoultryRawMaterialsPageInner() {
         </IconAction>
       )}
       <IconAction label="Edit item" onClick={() => openEditItem(i)}><Pencil className="w-4 h-4" /></IconAction>
-      <IconAction label="Delete item" onClick={() => setDeleteItemTarget(i)}><Trash2 className="w-4 h-4 text-red-500" /></IconAction>
+      {i.isActive ? (
+        <IconAction label="Delete item (made inactive if it has purchases)" onClick={() => setDeleteItemTarget(i)}><Trash2 className="w-4 h-4 text-red-500" /></IconAction>
+      ) : (
+        <Button variant="outline" size="sm" className="h-7 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+          disabled={activatingItemId === i.poultryRawMaterialItemId} onClick={() => activateItem(i)}>
+          {activatingItemId === i.poultryRawMaterialItemId ? <Loader2 className="w-3 h-3 animate-spin" /> : "Activate"}
+        </Button>
+      )}
     </>
   )
   // A feed-production lot belongs to its batch: editing or deleting it here
@@ -1354,7 +1391,7 @@ function PoultryRawMaterialsPageInner() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDeleteDialog open={!!deleteItemTarget} onOpenChange={(o) => !o && setDeleteItemTarget(null)} onConfirm={confirmDeleteItem} title="Remove item?" description={`Remove "${deleteItemTarget?.itemName}"? If it has purchase/usage history it will be deactivated instead.`} />
+      <ConfirmDeleteDialog open={!!deleteItemTarget} onOpenChange={(o) => !o && setDeleteItemTarget(null)} onConfirm={confirmDeleteItem} title="Delete item?" description={`Delete "${deleteItemTarget?.itemName}"? If it has purchases or usage it will be made Inactive instead, and you can Activate it again later.`} />
       <ReversePurchaseDialog
         open={reversePurchaseTarget != null}
         module="poultry"

@@ -71,7 +71,7 @@ export function PlannerTab({
     return (
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <Empty title="No vaccination schedule yet"
-          body="Schedules are kept on Flock Lifecycle: make a plan (or add the national schedule there), set each step's age, then assign it to a batch or flock. The dates appear here automatically, worked out from each flock's placement date and age."
+          body="Schedules are kept on Vaccination & Farm Activity Schedules: make a plan (or add the national schedule there), set each step's age, then assign it to a batch or flock. The dates appear here automatically, worked out from each flock's placement date and age."
           action={<Button asChild size="sm"><Link href="/poultry-lifecycle?tab=plans">Create vaccination schedule</Link></Button>} />
       </div>
     )

@@ -48,6 +48,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { Banknote, HandCoins, Loader2, Plus, Undo2 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -159,9 +160,10 @@ export default function WaterLoansPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
 
+  const lenderFilter = useNameFilter(loans, (l) => l.lenderName, { label: "Lender", allLabel: "All lenders" })
   const visible = useMemo(
-    () => (status === "All" ? loans : loans.filter((l) => l.status === status)),
-    [loans, status],
+    () => lenderFilter.apply(status === "All" ? loans : loans.filter((l) => l.status === status)),
+    [loans, status, lenderFilter.apply],
   )
   const pg = usePagination(visible)
 
@@ -278,7 +280,8 @@ export default function WaterLoansPage() {
                   accent={(summary?.overdueLoans ?? 0) > 0 ? "rose" : "slate"} />
           </div>
 
-          <div className="flex flex-wrap gap-2 mb-4">
+          <div className="flex flex-wrap items-end gap-2 mb-4">
+            <div className="mr-2">{lenderFilter.control}</div>
             {STATUS_FILTERS.map((s) => (
               <Button key={s} size="sm" variant={status === s ? "default" : "outline"}
                       onClick={() => setStatus(s)}>{s}</Button>
