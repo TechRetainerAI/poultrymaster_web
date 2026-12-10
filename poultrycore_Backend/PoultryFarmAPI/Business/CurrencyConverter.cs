@@ -10,6 +10,9 @@ namespace PoultryFarmAPIWeb.Business
 
         /// <summary>Convert an amount between currencies; returns null if no rate is available.</summary>
         Task<decimal?> ConvertAsync(decimal amount, string from, string to);
+
+        /// <summary>Every currency the live feed can price in (ISO codes, sorted). Never hard-coded.</summary>
+        Task<IReadOnlyList<string>> SupportedCurrenciesAsync();
     }
 
     /// <summary>
@@ -51,6 +54,15 @@ namespace PoultryFarmAPIWeb.Business
         {
             var rate = await GetRateAsync(from, to);
             return rate > 0 ? amount * rate : (decimal?)null;
+        }
+
+        public async Task<IReadOnlyList<string>> SupportedCurrenciesAsync()
+        {
+            var table = await GetTableAsync("GHS");
+            var set = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "GHS" };
+            if (table != null)
+                foreach (var k in table.Keys) set.Add(k.ToUpperInvariant());
+            return set.ToList();
         }
 
         private async Task<Dictionary<string, decimal>?> GetTableAsync(string baseCurrency)
