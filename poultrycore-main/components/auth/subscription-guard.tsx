@@ -67,13 +67,17 @@ export function SubscriptionGuard() {
     if (!token) return
 
     const enforce = () => {
-      if (localStorage.getItem(FLAG_KEY) !== "true") return
+      // Lock ONLY on a FRESH positive answer from the backend — never on a stale
+      // cached flag. So a paid/cleared account is never held behind an old "trial
+      // ended" screen, and the lock can't flicker from page to page. One global
+      // source of truth: the live access-state, re-confirmed within the TTL.
+      const fresh = Date.now() - Number(localStorage.getItem(FLAG_AT_KEY) || 0) < TTL_MS
+      if (!fresh || localStorage.getItem(FLAG_KEY) !== "true") return
       if (matchesPrefix(pathname, WHEN_LOCKED_ALLOWED)) return
       router.replace(LOCK_REDIRECT)
     }
 
-    // Act on the cached decision immediately for a snappy redirect, then refresh
-    // it if stale. A fetch failure never hard-locks the user (fail open).
+    // Act on a fresh cached decision immediately, then refresh if stale.
     enforce()
 
     const at = Number(localStorage.getItem(FLAG_AT_KEY) || 0)
@@ -84,7 +88,9 @@ export function SubscriptionGuard() {
         enforce()
       })
       .catch(() => {
-        /* never trap the user on a status-check failure */
+        // Fail OPEN: a status-check failure clears the lock rather than keeping a
+        // stale "true" that would trap a paid customer on the pay screen.
+        setBillingLock(false)
       })
       .finally(() => {
         inFlight = null
