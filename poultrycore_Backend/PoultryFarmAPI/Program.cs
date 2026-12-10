@@ -338,16 +338,19 @@ builder.Services.AddHttpClient();
 // converts the total to USD for the card charge at PLATFORM_GHS_PER_USD and
 // reports the original GHS amount back to settlement, so the invoice is credited
 // in full. The Paystack provider class is kept for when a Paystack market reopens.
+builder.Services.AddSingleton<PoultryFarmAPIWeb.Business.ICurrencyConverter, PoultryFarmAPIWeb.Business.CurrencyConverter>();
 builder.Services.AddSingleton<IPlatformPaymentProvider>(sp => new StripePlatformProvider(
     builder.Configuration["STRIPE_SECRET_KEY"] ?? builder.Configuration["StripeSettings:PrivateKey"] ?? "",
     builder.Configuration["STRIPE_PLATFORM_WEBHOOK_SECRET"] ?? builder.Configuration["StripeSettings:PlatformWHSecret"] ?? "",
-    decimal.TryParse(builder.Configuration["PLATFORM_GHS_PER_USD"], out var platformGhsPerUsd) ? platformGhsPerUsd : 12m));
+    decimal.TryParse(builder.Configuration["PLATFORM_GHS_PER_USD"], out var platformGhsPerUsd) ? platformGhsPerUsd : 12m,
+    fx: sp.GetRequiredService<PoultryFarmAPIWeb.Business.ICurrencyConverter>()));
 builder.Services.AddScoped<PlatformBillingService>(sp => new PlatformBillingService(
     connectionString,
     sp.GetRequiredService<IPlatformPaymentProvider>(),
     sp.GetRequiredService<ILogger<PlatformBillingService>>(),
     sp.GetRequiredService<PoultryFarmAPIWeb.Business.IEmailService>(),
-    sp.GetRequiredService<IConfiguration>()));
+    sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<PoultryFarmAPIWeb.Business.ICurrencyConverter>()));
 builder.Services.AddScoped<IPlatformBillingService>(sp => sp.GetRequiredService<PlatformBillingService>());
 // The ADMIN APP surface shares the same instance: one config loader, one
 // evaluation path, one discount/credit pipeline (admin-app spec).

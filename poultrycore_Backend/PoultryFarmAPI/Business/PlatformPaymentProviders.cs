@@ -167,26 +167,36 @@ namespace PoultryFarmAPIWeb.Business
         private readonly string _webhookSecret;
         private readonly decimal _ghsPerUsd;
         private readonly string _chargeCurrency;   // lower-case, e.g. "usd"
+        private readonly ICurrencyConverter? _fx;
 
-        public StripePlatformProvider(string secretKey, string webhookSecret, decimal ghsPerUsd, string? chargeCurrency = "usd")
+        public StripePlatformProvider(string secretKey, string webhookSecret, decimal ghsPerUsd, string? chargeCurrency = "usd", ICurrencyConverter? fx = null)
         {
             _secret = secretKey ?? "";
             _webhookSecret = webhookSecret ?? "";
             _ghsPerUsd = ghsPerUsd > 0 ? ghsPerUsd : 12m;
             _chargeCurrency = string.IsNullOrWhiteSpace(chargeCurrency) ? "usd" : chargeCurrency.Trim().ToLowerInvariant();
+            _fx = fx;
             if (!string.IsNullOrWhiteSpace(_secret)) StripeConfiguration.ApiKey = _secret;
         }
 
         public string Name => "stripe";
         public bool IsConfigured => !string.IsNullOrWhiteSpace(_secret);
 
-        /// <summary>Invoice minor units (e.g. GHS pesewas) -> charge-currency minor units (USD cents).</summary>
-        private long ToChargeMinor(long invoiceMinor, string invoiceCurrency)
+        /// <summary>Invoice minor units -> charge-currency (USD) minor units. GHS keeps the
+        /// deliberate fixed PLATFORM_GHS_PER_USD rate; any other currency converts at the
+        /// live FX rate so a customer billed in NGN/EUR/… is charged the right USD amount.</summary>
+        private async Task<long> ToChargeMinorAsync(long invoiceMinor, string invoiceCurrency)
         {
             if (string.Equals(invoiceCurrency, _chargeCurrency, StringComparison.OrdinalIgnoreCase))
-                return invoiceMinor;                       // already the charge currency
-            // GHS and USD are both 2-decimal: USD cents = GHS pesewas / (GHS per USD).
-            return (long)Math.Round(invoiceMinor / _ghsPerUsd, MidpointRounding.AwayFromZero);
+                return invoiceMinor;                       // already the charge currency (USD)
+            if (string.Equals(invoiceCurrency, "GHS", StringComparison.OrdinalIgnoreCase))
+                return (long)Math.Round(invoiceMinor / _ghsPerUsd, MidpointRounding.AwayFromZero);
+            if (_fx != null)
+            {
+                var rate = await _fx.GetRateAsync(invoiceCurrency, _chargeCurrency);   // USD per 1 unit
+                if (rate > 0) return (long)Math.Round(invoiceMinor * rate, MidpointRounding.AwayFromZero);
+            }
+            return 0;   // no rate available -> caller surfaces "charge amount is zero" rather than guess
         }
 
         public async Task<ProviderCheckout> CreateCheckoutAsync(
@@ -195,7 +205,7 @@ namespace PoultryFarmAPIWeb.Business
         {
             try
             {
-                var chargeMinor = ToChargeMinor(amountMinor, currency);
+                var chargeMinor = await ToChargeMinorAsync(amountMinor, currency);
                 if (chargeMinor <= 0) return new ProviderCheckout(false, null, "Converted charge amount is zero.");
 
                 var meta = new Dictionary<string, string>
