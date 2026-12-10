@@ -300,6 +300,8 @@ export function BillingPanel() {
   // spec 11-16) so admins edit copy/prices without deploys; the static ladder
   // is only the offline fallback. Vertical follows the org's first company.
   const [planCards, setPlanCards] = useState<PublicPlan[]>(PUBLIC_PLANS)
+  // Which market's currency the plan tiles are shown in ("" = the account's own market).
+  const [priceMarket, setPriceMarket] = useState("")
   const [contexts, setContexts] = useState<PricingContext[]>([])
   const [context, setContext] = useState<PricingContext | null>(null)
   // The explorer toggle is DISPLAY ONLY (spec 5): it never touches the
@@ -358,14 +360,14 @@ export function BillingPanel() {
 
   useEffect(() => {
     if (!context) return
-    getPublicPricing(summary?.account.marketCode ?? "GH", context.billingProfileCode, context.businessTemplateCode ?? undefined)
+    getPublicPricing(priceMarket || summary?.account.marketCode || "GH", context.billingProfileCode, context.businessTemplateCode ?? undefined)
       .then((api) => {
         const mapped = plansFromApi(api)
         if (mapped.length > 0) setPlanCards(mapped)
       })
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [context, summary?.account?.marketCode])
+  }, [context, summary?.account?.marketCode, priceMarket])
 
   const openCycleDialog = async () => {
     const target = summary?.account.billingCycle === "annual" ? "monthly" : "annual"
@@ -749,6 +751,18 @@ export function BillingPanel() {
                 ))}
               </select>
             </div>
+            <div className="flex items-center gap-2 text-sm text-slate-600">
+              <span className="hidden sm:inline">Currency</span>
+              <select
+                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-sm"
+                value={priceMarket || acct.marketCode}
+                onChange={(e) => setPriceMarket(e.target.value)}
+              >
+                <option value="GH">Ghana — GHS</option>
+                <option value="NG">Nigeria — NGN</option>
+                <option value="US">United States — USD</option>
+              </select>
+            </div>
             <div className="inline-flex rounded-full bg-slate-100 p-0.5">
               {(["monthly", "annual"] as const).map((cy) => (
                 <button
@@ -782,7 +796,7 @@ export function BillingPanel() {
                 plan={p}
                 cycle={explorerCycle}
                 cta={
-                  p.code === "enterprise" ? (
+                  p.monthlyGhs === null ? (
                     <a
                       href="https://techretainer.com/contact/"
                       target="_blank"

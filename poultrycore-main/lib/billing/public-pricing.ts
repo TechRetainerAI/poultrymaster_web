@@ -10,13 +10,15 @@
 // support tiers or commercial promises that don't exist.
 
 export interface PublicPlan {
-  code: "starter" | "growth" | "business" | "enterprise"
+  code: "starter" | "growth" | "business" | "enterprise" | "scale"
   name: string
   blurb: string
-  /** Monthly GHS price per company, or null = request a price. */
+  /** Monthly price per company in `currency`, or null = request a price. */
   monthlyGhs: number | null
   /** Configured annual price; null/undefined = annual not available (never 12x monthly). */
   annualGhs?: number | null
+  /** ISO currency of the prices (GHS base, or the selected market's currency). Defaults to GHS. */
+  currency?: string
   scaleLine: string
   features: string[]
   highlight?: boolean
@@ -118,7 +120,9 @@ export function plansFromApi(api: PublicPricing): PublicPlan[] {
     blurb: c.headline || "",
     monthlyGhs: c.monthlyPrice ?? null,
     annualGhs: c.annualPrice ?? null,
-    scaleLine: c.tierCode === "enterprise" ? "Custom contract" : scaleLine(c.minValue, c.maxValue, api.metricPlural),
+    currency: api.currencyCode,
+    // A priced tier is never "custom" — show its real metric range.
+    scaleLine: c.monthlyPrice == null ? "Custom contract" : scaleLine(c.minValue, c.maxValue, api.metricPlural),
     features: c.featureBullets,
     highlight: c.isMostPopular,
   }))

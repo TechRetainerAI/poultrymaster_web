@@ -17,6 +17,7 @@ export function PlanCard({ plan, cta, cycle = "monthly" }: { plan: PublicPlan; c
   const annual = cycle === "annual"
   const annualSavings =
     plan.annualGhs != null && plan.monthlyGhs != null ? plan.monthlyGhs * 12 - plan.annualGhs : null
+  const ccy = plan.currency ?? "GHS"
   return (
     <div className="relative flex">
       {hl && (
@@ -47,23 +48,23 @@ export function PlanCard({ plan, cta, cycle = "monthly" }: { plan: PublicPlan; c
             <>
               <p className="flex items-baseline gap-1">
                 <span className={`text-4xl font-semibold tabular-nums tracking-[-0.02em] ${hl ? "text-white" : "text-slate-900"}`}>
-                  GHS {plan.annualGhs!.toLocaleString()}
+                  {ccy} {plan.annualGhs!.toLocaleString()}
                 </span>
                 <span className={`text-sm ${hl ? "text-indigo-200" : "text-slate-400"}`}>/year per company</span>
               </p>
               <p className={`mt-1 text-xs ${hl ? "text-indigo-200" : "text-slate-500"}`}>
-                Equivalent to GHS {(plan.annualGhs! / 12).toLocaleString(undefined, { maximumFractionDigits: 2 })}/month
+                Equivalent to {ccy} {(plan.annualGhs! / 12).toLocaleString(undefined, { maximumFractionDigits: 2 })}/month
               </p>
               {annualSavings != null && annualSavings > 0 && (
                 <p className={`mt-0.5 text-xs font-medium ${hl ? "text-emerald-200" : "text-emerald-700"}`}>
-                  Save GHS {annualSavings.toLocaleString()}/year
+                  Save {ccy} {annualSavings.toLocaleString()}/year
                 </p>
               )}
             </>
           ) : (
             <p className="flex items-baseline gap-1">
               <span className={`text-4xl font-semibold tabular-nums tracking-[-0.02em] ${hl ? "text-white" : "text-slate-900"}`}>
-                GHS {plan.monthlyGhs.toLocaleString()}
+                {ccy} {plan.monthlyGhs.toLocaleString()}
               </span>
               <span className={`text-sm ${hl ? "text-indigo-200" : "text-slate-400"}`}>/mo per company</span>
             </p>
