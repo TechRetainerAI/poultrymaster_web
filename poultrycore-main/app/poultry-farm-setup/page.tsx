@@ -1104,7 +1104,7 @@ export default function PoultryFarmSetupPage() {
                     <p className="text-sm text-slate-500">
                       Prefer to do it yourself?{" "}
                       <Link href="/flock-batch" className="text-blue-600 hover:underline">Set Up Manually</Link>{" "}
-                      using Flock Purchases, Houses and Flock Groups.
+                      using Batches (Bird Purchases), Houses and Flock.
                     </p>
                   </div>
                 )}
@@ -1118,13 +1118,13 @@ export default function PoultryFarmSetupPage() {
                         Nothing to reconstruct — these birds start their life here. Use the ordinary workflow:
                       </p>
                       <ol className="list-decimal list-inside space-y-1 text-slate-700">
-                        <li>Record the purchase in <b>Flock Purchases</b>.</li>
+                        <li>Record the purchase in <b>Batches (Bird Purchases)</b>.</li>
                         <li>Add your houses/pens if you have not already — the batch tool can do it for you.</li>
                         <li>Use <b>Divide Into Flocks</b> to spread the batch across your pens.</li>
                       </ol>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => router.push("/flock-batch")}>
-                          Go to Flock Purchases
+                          Go to Batches (Bird Purchases)
                         </Button>
                         <Button variant="outline" onClick={() => router.push("/houses")}>Go to Houses</Button>
                         <Button variant="ghost" onClick={() => navigate("choose")}>Back</Button>
@@ -1444,7 +1444,7 @@ export default function PoultryFarmSetupPage() {
                                     checked={!b.isHistorical}
                                     onSelect={() => patchBatch(i, { isHistorical: false })}
                                     title="I am buying these birds now"
-                                    detail="A real purchase happening now. Posts exactly as Flock Purchases would — expense, supplier balance and cash."
+                                    detail="A real purchase happening now. Posts exactly as Batches (Bird Purchases) would — expense, supplier balance and cash."
                                   />
                                 </div>
                               )}
@@ -1869,7 +1869,7 @@ export default function PoultryFarmSetupPage() {
                                 ))}
                                 <p className="px-3 py-2 text-xs text-slate-500">
                                   Shown for context. Change these on the{" "}
-                                  <Link href="/flocks" className="text-blue-600 hover:underline">Flock Groups</Link> page.
+                                  <Link href="/flocks" className="text-blue-600 hover:underline">Flock</Link> page.
                                 </p>
                               </div>
                             )}
@@ -2982,9 +2982,9 @@ function CompletedPanel({ status, opening, batchRecon, onSetUpMore }: {
           </div>
           <p className="text-sm text-slate-600">
             Day-to-day work happens on{" "}
-            <Link href="/flock-batch" className="text-blue-600 hover:underline">Flock Purchases</Link>,{" "}
+            <Link href="/flock-batch" className="text-blue-600 hover:underline">Batches (Bird Purchases)</Link>,{" "}
             <Link href="/houses" className="text-blue-600 hover:underline">Houses</Link>,{" "}
-            <Link href="/flocks" className="text-blue-600 hover:underline">Flock Groups</Link> and{" "}
+            <Link href="/flocks" className="text-blue-600 hover:underline">Flock</Link> and{" "}
             <Link href="/production-records" className="text-blue-600 hover:underline">Production Records</Link>.
           </p>
         </CardContent>

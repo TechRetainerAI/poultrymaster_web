@@ -213,6 +213,9 @@ namespace PoultryFarmAPIWeb.Business
         public Task<string> GetReversalPreviewAsync(int id, string farmId)
             => ScalarJsonAsync("SELECT spgenericexpense_reversalpreview(p_farmid => @FarmId::text, p_expenseid => @Id::int)::text", farmId, id);
 
+        public Task<string> GetPurchaseProductsAsync(int id, string farmId)
+            => ScalarJsonAsync("SELECT fngenericexpense_purchaseproducts(p_farmid => @FarmId::text, p_expenseid => @Id::int)::text", farmId, id);
+
         public async Task<string?> GetReversalAsync(int id, string farmId)
         {
             var json = await ScalarJsonAsync("SELECT spgenericexpense_reversalget(p_farmid => @FarmId::text, p_expenseid => @Id::int)::text", farmId, id);

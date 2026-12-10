@@ -111,6 +111,17 @@ function stockStatus(p: GenericProduct) {
   return { label: "In stock", className: "bg-emerald-100 text-emerald-800" }
 }
 
+const STOCK_STATUS_OPTIONS = ["In stock", "Low stock", "Out of stock", "Not tracked", "Inactive"]
+
+/** Expiry bucket for the Expiry filter; null when the item has no expiry date. */
+function expiryState(p: GenericProduct): "expired" | "soon" | "ok" | null {
+  if (!p.trackExpiry || !p.expiryDate) return null
+  const days = (new Date(p.expiryDate).getTime() - Date.now()) / 86_400_000
+  if (days < 0) return "expired"
+  if (days <= 30) return "soon"
+  return "ok"
+}
+
 // =============================================================================
 // Tabs config
 // =============================================================================
@@ -189,6 +200,11 @@ export default function GenericProductsPage() {
   useGlobalSearchPrefill(setSearch)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabKey>("all")
+  // Extra list filters: stock status (same labels as the Stock Status column),
+  // unit, and expiry ("" = any).
+  const [filterStatus, setFilterStatus] = useState("")
+  const [filterUnit, setFilterUnit] = useState("")
+  const [filterExpiry, setFilterExpiry] = useState<"" | "expired" | "soon" | "ok">("")
 
   // Dialog state
   const [open, setOpen] = useState(false)
@@ -463,11 +479,29 @@ export default function GenericProductsPage() {
         p.genericProductCategoryId === Number(filterCategory)
       )
     }
+    if (filterStatus) filtered = filtered.filter((p) => stockStatus(p).label === filterStatus)
+    if (filterUnit) filtered = filtered.filter((p) => (p.unitOfMeasure ?? "").trim().toLowerCase() === filterUnit)
+    if (filterExpiry) filtered = filtered.filter((p) => expiryState(p) === filterExpiry)
     return filterByDateAndSearch(filtered, {
       search,
       searchKeys: ["productName", "sku", "categoryName", "description"],
     })
-  }, [rows, search, activeTab, filterCategory])
+  }, [rows, search, activeTab, filterCategory, filterStatus, filterUnit, filterExpiry])
+
+  // Options for the Unit filter: the units the items actually use.
+  const unitFilterOptions = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const p of rows) {
+      const u = (p.unitOfMeasure ?? "").trim()
+      if (u && !m.has(u.toLowerCase())) m.set(u.toLowerCase(), u)
+    }
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [rows])
+  const anyExpiry = useMemo(() => rows.some((p) => p.trackExpiry && p.expiryDate), [rows])
+  const filtersOn = activeTab !== "all" || !!filterCategory || !!filterStatus || !!filterUnit || !!filterExpiry || !!search
+  const clearFilters = () => {
+    setActiveTab("all"); setFilterCategory(""); setFilterStatus(""); setFilterUnit(""); setFilterExpiry(""); setSearch("")
+  }
 
   // Tab counts
   const tabCounts = useMemo(() => {
@@ -709,38 +743,33 @@ export default function GenericProductsPage() {
             <GenericServicesTab hideNewButton newRequest={serviceRequest} onNewHandled={() => setServiceRequest(0)} />
           ) : (
           <>
-          {/* Physical Item sub-tabs, search and category: one strip, one background. */}
-          {/* Two parts on one line from lg up: the filter buttons (which wrap among
-              themselves if space runs out) and the search + category beside them. */}
-          <div className="mb-4 flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm lg:flex-row lg:items-center">
-            <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
-            {TABS.map((tab) => {
-              const Icon = tab.icon
-              const isActive = activeTab === tab.key
-              return (
-                <button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{tab.label}</span>
-                  <span className={`ml-1 text-xs px-1.5 py-0.5 rounded-full ${
-                    isActive ? "bg-blue-500 text-white" : "bg-slate-100 text-slate-600"
-                  }`}>
-                    {tabCounts[tab.key]}
-                  </span>
-                </button>
-              )
-            })}
-            </div>
+          {/* Physical Item filter, search and category: one strip, one background.
+              The item-type filter is a dropdown (icon + label + count per option). */}
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
+            <Select value={activeTab} onValueChange={(v) => setActiveTab(v as TabKey)}>
+              <SelectTrigger className="h-9 w-full bg-white sm:w-80 sm:shrink-0" aria-label="Show items">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TABS.map((tab) => {
+                  const Icon = tab.icon
+                  return (
+                    <SelectItem key={tab.key} value={tab.key}>
+                      <span className="flex items-center gap-2">
+                        <Icon className="h-4 w-4 text-slate-500" />
+                        <span>{tab.label}</span>
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                          {tabCounts[tab.key]}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  )
+                })}
+              </SelectContent>
+            </Select>
           {!loading && rows.length > 0 && (
-            <div className="flex w-full items-center gap-1.5 lg:min-w-0 lg:flex-1">
-              <div className="relative min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <div className="relative min-w-[12rem] flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input value={search} onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search items" title="Search by name, SKU, category or description" className="h-9 bg-white pl-8" />
@@ -759,6 +788,44 @@ export default function GenericProductsPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+              <Select value={filterStatus || "__all__"} onValueChange={(v) => setFilterStatus(v === "__all__" ? "" : v)}>
+                <SelectTrigger className="h-9 w-36 shrink-0 bg-white" aria-label="Stock status">
+                  <SelectValue placeholder="All stock status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All stock status</SelectItem>
+                  {STOCK_STATUS_OPTIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {unitFilterOptions.length > 1 && (
+                <Select value={filterUnit || "__all__"} onValueChange={(v) => setFilterUnit(v === "__all__" ? "" : v)}>
+                  <SelectTrigger className="h-9 w-32 shrink-0 bg-white" aria-label="Unit">
+                    <SelectValue placeholder="All units" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">All units</SelectItem>
+                    {unitFilterOptions.map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+              {anyExpiry && (
+                <Select value={filterExpiry || "__all__"} onValueChange={(v) => setFilterExpiry(v === "__all__" ? "" : v as "expired" | "soon" | "ok")}>
+                  <SelectTrigger className="h-9 w-40 shrink-0 bg-white" aria-label="Expiry">
+                    <SelectValue placeholder="Any expiry" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Any expiry</SelectItem>
+                    <SelectItem value="expired">Expired</SelectItem>
+                    <SelectItem value="soon">Expires within 30 days</SelectItem>
+                    <SelectItem value="ok">Not expiring soon</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+              {filtersOn && (
+                <Button variant="ghost" size="sm" className="h-9 shrink-0 text-slate-600" onClick={clearFilters}>
+                  Clear
+                </Button>
               )}
             </div>
           )}

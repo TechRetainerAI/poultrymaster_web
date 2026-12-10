@@ -369,7 +369,8 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
           />
         )}
 
-        {/* Operations — products, inventory, deliveries, stock (2 columns like poultry) */}
+        {/* Operations — one column per group (industry tools, Catalog & Stock,
+            Logistics, Projects & Contracts), up to 4; 16rem per column. */}
         {nav.catalog.length > 0 && (
           <NavMegaMenu
             label="Operations" icon={ShoppingBag}
@@ -378,13 +379,15 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
               ? "Products, inventory, deliveries, and your projects & contracts."
               : "Products, inventory, stock adjustments, deliveries and internal use."}
             groups={nav.catalog}
-            columns={nav.catalog.length > 2 ? 3 : 2} widthRem={nav.catalog.length > 2 ? 50 : 36} layout="grid" accent="emerald"
+            columns={Math.min(4, nav.catalog.length) as 1 | 2 | 3 | 4}
+            widthRem={Math.min(4, nav.catalog.length) * 16} layout="grid" accent="emerald"
           />
         )}
 
         {/* Sales, Expenses & Money — combined mega-menu matching poultry pattern.
-            Three columns: Sales | Expenses | Money, so the user sees
-            all financial pages in one place instead of hunting three dropdowns. */}
+            One column per group: Sales | Expenses | Money | Partnership &
+            Capital (the 4th only when partnerships are on). 16rem per column
+            keeps the longest label ("Supplier Credits & Advances") whole. */}
         <NavMegaMenu
           label="Sales, Expenses & Money" icon={Wallet}
           title="Sales, Expenses & Money"
@@ -392,7 +395,7 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
             ? `${modules.labels.customerPlural}, vendors, expenses, cash flow and payroll.`
             : "Sales, customers, suppliers, expenses, cash flow and payroll."}
           groups={[...nav.salesOrStudents, ...nav.expenses, ...nav.money]}
-          columns={3} widthRem={41} layout="grid" fitColumns accent="emerald"
+          columns={nav.money.length > 1 ? 4 : 3} widthRem={nav.money.length > 1 ? 64 : 48} layout="grid" accent="emerald"
         />
 
         {/* Billing — subscription businesses only */}
@@ -746,10 +749,11 @@ export function TopNavigation() {
                Production on the first row, Finance | Farm | People on the
                second. The order lives in lib/nav/poultry-nav-config.ts and the
                grid fills row by row, so the two must stay in step.
-               "Users & Permissions" is the longest label at 145px in
-               Geist-Medium (the active row's weight), so a column needs 185px:
-               64 + 3x185 + 2x16 = 651px. */
-            columns={3} widthRem={41} layout="grid" accent="orange"
+               "Batches (Bird Purchases)" (Farm group) is the longest label at
+               ~182px in Geist-Medium (the active row's weight), so a column
+               needs ~225px: 64 + 3x225 + 2x16 = 771px -> 48.5rem. Rows
+               `truncate`, so err wide. */
+            columns={3} widthRem={48.5} layout="grid" accent="orange"
           />
 
           <NavMegaMenu
@@ -758,7 +762,7 @@ export function TopNavigation() {
             blurb="Production, flock purchases, deliveries, stock and health."
             groups={nav.operations}
             /* 4 groups over 2 columns = a 2x2 block, and it's those two long
-               labels that set the floor: "Flock Purchases (Batches)" is 184px in
+               labels that set the floor: "Batches (Bird Purchases)" is ~182px in
                Geist-Medium (the active row's weight) and "Inventory & Supply
                Purchases" ~205px, so a column needs ~245px:
                64 + 2x245 + 16 = 570px. Shorten both and this drops to ~27.5rem. */

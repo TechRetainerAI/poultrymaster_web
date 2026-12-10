@@ -50,6 +50,32 @@ export function defaultFlockType(breed: string | null | undefined, businessType?
   return "Layer"
 }
 
+const LAYER_BREEDS = new Set(
+  BREED_CATALOG.filter((g) => g.group === "Layers" || g.group === "White layers")
+    .flatMap((g) => g.breeds).map(breedKey),
+)
+
+/**
+ * A breed that only makes sense as a laying bird: the catalog's layer groups,
+ * the common layer strains by name, or a breed typed as just "Layer(s)".
+ */
+export function isLayerBreed(breed: string | null | undefined): boolean {
+  const key = breedKey(breed)
+  if (!key) return false
+  return LAYER_BREEDS.has(key) || /(layer|isa|lohmann|hy-?line|bovan|shaver|dekalb|leghorn|babcock|nera)/.test(key)
+}
+
+/**
+ * The type of the birds in a batch, read from the batch's breed: a broiler
+ * breed is Broiler, a layer breed is Layer (even on a Broilers farm), and only
+ * a breed that says neither falls back to the company's business type.
+ */
+export function flockTypeFromBatch(breed: string | null | undefined, businessType?: string | null): FlockType {
+  if (isBroilerBreed(breed)) return "Broiler"
+  if (isLayerBreed(breed)) return "Layer"
+  return defaultFlockType(breed, businessType)
+}
+
 interface FlockLike {
   flockType?: string | null
   closedDate?: string | null

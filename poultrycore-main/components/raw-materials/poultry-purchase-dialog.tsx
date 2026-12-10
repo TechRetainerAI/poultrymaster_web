@@ -226,7 +226,7 @@ export function PoultryPurchaseDialog({
       supplierId: f.supplierId || null,
       purchaseDate: f.purchaseDate,
       quantity: f.quantity,
-      unitCost: f.quantity > 0 ? Number((total / f.quantity).toFixed(4)) : f.unitCost,
+      unitCost: f.quantity > 0 ? Number((total / f.quantity).toFixed(6)) : f.unitCost,
       totalCost: total,
       productionUnit: f.productionUnit || null,
       productionUnitsPerPurchaseUnit: f.productionUnitsPerPurchaseUnit || null,

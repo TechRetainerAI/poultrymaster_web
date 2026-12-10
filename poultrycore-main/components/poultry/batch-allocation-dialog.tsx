@@ -27,7 +27,7 @@ import { BulkHouseDialog } from "@/components/poultry/bulk-house-dialog"
 import { getUserContext } from "@/lib/utils/user-context"
 import { useToast } from "@/hooks/use-toast"
 import { FlockTypeSelect } from "@/components/poultry/flock-type-select"
-import { defaultFlockType, type FlockType } from "@/lib/poultry/flock-type"
+import { flockTypeFromBatch, type FlockType } from "@/lib/poultry/flock-type"
 import { usePoultryBusinessType, useRefreshPoultryEggFeatures } from "@/hooks/use-poultry-egg-features"
 
 // "Divide Into Flocks" — take one purchased batch and spread it across pens,
@@ -128,6 +128,8 @@ export function BatchAllocationDialog({
     setServerErrors({})
     setResult(null)
     setDistributionNote("")
+    // Back to automatic, so the type follows the batch, not the last pick.
+    setFlockType("")
     if (batchId) void loadContext(batchId)
   }, [open, batchId, loadContext])
 
@@ -167,6 +169,7 @@ export function BatchAllocationDialog({
     setStep("allocate")
     setSelectedHouseIds([])
     setRows([])
+    setFlockType("")
     await loadContext(id)
   }
 
@@ -224,7 +227,13 @@ export function BatchAllocationDialog({
   const runFillByCapacity = () => {
     setRows(fillByCapacity(availableBirds, rows, houses))
     setServerErrors({})
-    setDistributionNote("Each pen filled to its remaining capacity, in order, until the birds ran out. Edit any row.")
+    const anyWithout = rows.some((r) => {
+      const h = houses.find((x) => x.houseId === r.houseId)
+      return !h || availableCapacity(h) == null
+    })
+    setDistributionNote(anyWithout
+      ? "Pens with a capacity were filled to their free space first; the birds left over were shared equally across the pens with no capacity set."
+      : "Each pen filled to its remaining capacity, in order, until the birds ran out.")
   }
 
   const fillDisabled = !canFillByCapacity(rows, houses)
@@ -258,7 +267,8 @@ export function BatchAllocationDialog({
         batchId: batch.batchId,
         source: source ?? "Batch Allocation Tool",
         allocations: toPayloadItems(rows),
-        flockType: flockType || undefined,
+        // Send the type on screen, so the flocks get what the user saw.
+        flockType: flockType || flockTypeFromBatch(batch.breed, businessType),
       })
 
       if (!res.success) {
@@ -408,7 +418,7 @@ export function BatchAllocationDialog({
                 <div className="space-y-2 max-w-md">
                   <Label className="text-sm font-medium text-slate-700">Flock type</Label>
                   <FlockTypeSelect
-                    value={flockType || defaultFlockType(batch.breed, businessType)}
+                    value={flockType || flockTypeFromBatch(batch.breed, businessType)}
                     automatic={!flockType}
                     disabled={saving}
                     onChange={setFlockType}
@@ -501,16 +511,11 @@ export function BatchAllocationDialog({
                           onClick={runFillByCapacity}
                           disabled={fillDisabled}
                           className="gap-1"
-                          title={fillDisabled ? "Every selected pen needs a capacity for this" : undefined}
+                          title="Fill pens with a capacity to their free space; share the rest across pens with none"
                         >
                           <Wand2 className="w-4 h-4" />
                           Fill by Capacity
                         </Button>
-                        {fillDisabled && rows.length > 0 && (
-                          <span className="text-xs text-slate-500">
-                            Fill by Capacity needs a capacity on every selected pen.
-                          </span>
-                        )}
                       </div>
 
                       {distributionNote && (

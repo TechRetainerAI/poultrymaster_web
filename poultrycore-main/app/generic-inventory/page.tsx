@@ -63,7 +63,11 @@ import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
-import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
+import { type StockByScope } from "@/lib/api/generic-stock-movements"
+// 613: what each project / General holds comes from the cost layers; Inventory Details
+import { getScopeStock, heldInScope } from "@/lib/api/generic-inventory-visibility"
+import { InventoryDetailsDialog } from "@/components/generic/inventory-details-dialog"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
 import { companyToday } from "@/lib/regional/business-time"
 // ---- Shared building blocks (mirrors poultry-supply-purchases) ----------------
@@ -203,6 +207,9 @@ const PURPOSES: Record<ItemPurpose, { label: string; match: (p: GenericProduct) 
   internal: { label: "Use Internally", match: (p) => p.canUseInternally === true || (p.canUseInternally == null && p.itemType === "SupplyItem") },
 }
 
+/** 613: a product as the selected project scope sees it (see viewProducts). */
+type ViewProduct = GenericProduct & { companyStock: number; stockValue: number }
+
 // URL-reflected tabs
 const TABS = ["items", "purchases", "adjustments", "recognition"] as const
 type TabKey = (typeof TABS)[number]
@@ -243,19 +250,18 @@ function GenericInventoryPageInner() {
   const [purchaseStatusFilter, setPurchaseStatusFilter] = useState<"all" | "Draft" | "Approved" | "Cancelled">("all")
   const [purchaseProductFilter, setPurchaseProductFilter] = useState("all")
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
-  // 610: the Items tab follows the project filter -- items that project (or General) holds
+  // 613: the Items tab follows the project filter. In stock, stock value, status, low
+  // stock, sorting, counts and the stock cards use what the selected scope HOLDS now
+  // (its remaining cost layers), not purchases made under it. Loaded whenever
+  // Projects & Contracts is on, and again after anything that moves stock.
+  const { enabled: projectsEnabled } = useProjectsEnabled()
   const [scopeStock, setScopeStock] = useState<StockByScope[] | null>(null)
-  useEffect(() => {
-    if (projectFilter.kind === "all" || scopeStock) return
-    getStockByScope().then(setScopeStock).catch(() => setScopeStock([]))
-  }, [projectFilter, scopeStock])
-  const scopeHeld = useCallback((productId: number): number | null => {
-    if (projectFilter.kind === "all" || !scopeStock) return null
-    const s = scopeStock.find((x) => x.productId === productId)?.scopes ?? []
-    return s.filter((h) => projectFilter.kind === "general" ? h.scopeKind === "General"
-                          : h.scopeKind === "Project" && h.projectId != null && projectFilter.ids.includes(h.projectId))
-            .reduce((t, h) => t + Number(h.quantity || 0), 0)
-  }, [projectFilter, scopeStock])
+  const loadScopeStock = useCallback(async () => {
+    if (!projectsEnabled) { setScopeStock(null); return }
+    try { setScopeStock(await getScopeStock()) } catch { setScopeStock(null) }
+  }, [projectsEnabled])
+  useEffect(() => { void loadScopeStock() }, [loadScopeStock])
+  const [detailsFor, setDetailsFor] = useState<number | null>(null)
 
   // ---- Sort ----
   const [itemsSort, setItemsSort] = useState<{ key: string | null; direction: SortDirection }>({ key: null, direction: null })
@@ -308,6 +314,7 @@ function GenericInventoryPageInner() {
 
   async function load() {
     setLoading(true)
+    void loadScopeStock()
     try {
       const [ps, purs, sups, cas] = await Promise.all([
         getProducts(),
@@ -348,6 +355,27 @@ function GenericInventoryPageInner() {
     return Array.from(set).sort()
   }, [products])
 
+  // 613: each product as the selected scope sees it. currentStock = what the scope holds,
+  // stockValue = its remaining acquisition value; companyStock keeps the company figure.
+  // All projects = the company stock; its value is the cost layers (plus any recorded
+  // stock no layer explains, at cost price). Without projects: unchanged.
+  const viewProducts = useMemo<ViewProduct[]>(() => {
+    const rows = new Map((scopeStock ?? []).map((r) => [r.productId, r]))
+    return products.map((p) => {
+      const company = p.currentStock ?? 0
+      const plain = { ...p, companyStock: company, stockValue: company * (p.costPrice ?? 0) }
+      if (!projectsEnabled || !scopeStock || !p.trackInventory) return plain
+      const row = rows.get(p.genericProductId)
+      if (projectFilter.kind === "all") {
+        if (!row) return plain
+        return { ...plain, stockValue: Number(row.acquisitionValue || 0) + Math.max(Number(row.notOnLayers || 0), 0) * (p.costPrice ?? 0) }
+      }
+      const held = heldInScope(row, projectFilter)
+      return { ...plain, currentStock: held.quantity, stockValue: held.value }
+    })
+  }, [products, scopeStock, projectsEnabled, projectFilter])
+  const scoped = projectsEnabled && projectFilter.kind !== "all"
+
   const stockStatus = (p: GenericProduct) => {
     if (!p.trackInventory) return "untracked" as const
     const s = p.currentStock ?? 0
@@ -358,24 +386,24 @@ function GenericInventoryPageInner() {
   }
 
   const stats = useMemo(() => {
-    let total = products.length, low = 0, out = 0, inactive = 0, trackedValue = 0
-    for (const p of products) {
+    let total = viewProducts.length, low = 0, out = 0, inactive = 0, trackedValue = 0
+    for (const p of viewProducts) {
       const st = stockStatus(p)
       if (st === "low") low++
       else if (st === "out") out++
       if (!p.isActive) inactive++
-      if (p.trackInventory) trackedValue += (p.currentStock ?? 0) * (p.costPrice ?? 0)
+      if (p.trackInventory) trackedValue += p.stockValue
     }
     const approvedPurchases = purchases.filter((p) => p.status === "Approved")
     const purchaseTotal = approvedPurchases.reduce((s, p) => s + (p.totalAmount ?? 0), 0)
     const paidTotal = approvedPurchases.reduce((s, p) => s + (p.amountPaid ?? 0), 0)
     const outstanding = approvedPurchases.reduce((s, p) => s + (p.balance ?? 0), 0)
     return { total, low, out, inactive, trackedValue, purchaseTotal, paidTotal, outstanding }
-  }, [products, purchases])
+  }, [viewProducts, purchases])
 
   // ---- Filtered items ----
   const filteredItems = useMemo(() => {
-    let rows = filterByDateAndSearch(products, { search, searchKeys: ["productName", "sku", "barcode", "categoryName"] })
+    let rows = filterByDateAndSearch(viewProducts, { search, searchKeys: ["productName", "sku", "barcode", "categoryName"] })
     if (itemTypeFilter !== "all") rows = rows.filter(PURPOSES[itemTypeFilter].match)
     if (categoryFilter !== "all") rows = rows.filter((p) => p.categoryName === categoryFilter)
     if (unitFilter !== "all") rows = rows.filter((p) => p.unitOfMeasure === unitFilter)
@@ -385,9 +413,10 @@ function GenericInventoryPageInner() {
     else if (stockFilter === "in") rows = rows.filter((p) => p.isActive && stockStatus(p) === "ok")
     if (recognitionFilter === "default") rows = rows.filter((p) => !p.recognitionPolicy)
     else if (recognitionFilter !== "all") rows = rows.filter((p) => p.recognitionPolicy === recognitionFilter)
-    if (projectFilter.kind !== "all" && scopeStock) rows = rows.filter((p) => (scopeHeld(p.genericProductId) ?? 0) > 0)
+    // 613: products the scope holds none of stay listed (status Out of stock); the
+    // stock status filter is the way to narrow the list.
     return rows
-  }, [products, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter, projectFilter, scopeStock, scopeHeld])
+  }, [viewProducts, search, itemTypeFilter, categoryFilter, unitFilter, stockFilter, recognitionFilter])
 
   // Counts shown in the Item Purpose / Stock Status dropdowns
   const purposeCounts = useMemo(() => {
@@ -395,7 +424,7 @@ function GenericInventoryPageInner() {
     for (const p of products) for (const k of PURPOSE_KEYS) if (PURPOSES[k].match(p)) c[k]++
     return c
   }, [products])
-  const inStockCount = useMemo(() => products.filter((p) => p.isActive && stockStatus(p) === "ok").length, [products])
+  const inStockCount = useMemo(() => viewProducts.filter((p) => p.isActive && stockStatus(p) === "ok").length, [viewProducts])
 
   // ---- Filtered purchases ----
   const filteredPurchases = useMemo(() => {
@@ -515,6 +544,11 @@ function GenericInventoryPageInner() {
   // ---- Item row actions ----
   const itemActions = (p: GenericProduct) => (
     <>
+      {p.trackInventory && (
+        <IconAction label="View inventory details" onClick={() => setDetailsFor(p.genericProductId)}>
+          <Eye className="w-4 h-4 text-slate-600" />
+        </IconAction>
+      )}
       <IconAction label="Adjust stock" onClick={() => { setAdjForm({ ...adjForm, genericProductId: String(p.genericProductId) }); setAdjOpen(true) }}>
         <ArrowUpCircle className="w-4 h-4 text-emerald-600" />
       </IconAction>
@@ -580,15 +614,15 @@ function GenericInventoryPageInner() {
               <>
                 {/* KPI cards */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <Kpi icon={<Box className="w-4 h-4 text-blue-600" />} label="Stock value"
+                  <Kpi icon={<Box className="w-4 h-4 text-blue-600" />} label={scoped ? "Stock value (this filter)" : "Stock value"}
                     value={gh(stats.trackedValue)}
-                    sub={`${stats.total} product${stats.total === 1 ? "" : "s"} total`} />
+                    sub={scoped ? "held by the selected project / contract" : `${stats.total} product${stats.total === 1 ? "" : "s"} total`} />
                   <Kpi icon={<AlertTriangle className={cn("w-4 h-4", stats.low > 0 ? "text-amber-600" : "text-slate-400")} />} label="Low stock"
                     value={stats.low.toLocaleString()} tone={stats.low > 0 ? "warn" : undefined}
                     sub={stats.low > 0 ? "need restocking · view" : "all stocked"}
                     onClick={stats.low > 0 ? () => { setStockFilter("low"); selectTab("items") } : undefined} />
                   <Kpi icon={<ShoppingCart className="w-4 h-4 text-emerald-600" />} label="Purchases"
-                    value={gh(stats.purchaseTotal)} sub={`Paid ${gh(stats.paidTotal)}`} />
+                    value={gh(stats.purchaseTotal)} sub={scoped ? `All projects · paid ${gh(stats.paidTotal)}` : `Paid ${gh(stats.paidTotal)}`} />
                   <Kpi icon={<Wallet className={cn("w-4 h-4", stats.outstanding > 0 ? "text-red-600" : "text-slate-400")} />} label="Outstanding"
                     value={gh(stats.outstanding)} tone={stats.outstanding > 0 ? "bad" : "good"}
                     sub={stats.outstanding > 0 ? "owed to suppliers · view" : "nothing owed"}
@@ -663,6 +697,13 @@ function GenericInventoryPageInner() {
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
                     </>} />
 
+                    {scoped && (
+                      <p className="rounded-md border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+                        In stock, stock value and status show what the selected project / contract holds now (after sales, use,
+                        losses and transfers). Low-stock alerts use each item&apos;s company-wide minimum. Click a quantity for the full breakdown.
+                      </p>
+                    )}
+
                     {/* Desktop table */}
                     <div className="hidden md:block overflow-x-auto"><Table>
                       <TableHeader><TableRow>
@@ -698,15 +739,22 @@ function GenericInventoryPageInner() {
                               </Badge>
                             </TableCell>
                             <TableCell className="text-sm text-slate-600 whitespace-nowrap">{p.unitOfMeasure ?? "—"}</TableCell>
-                            <TableCell><StockLevel product={p} /><ReservedStockNote productId={p.genericProductId} reserved={reservedStock} />
-                              {scopeHeld(p.genericProductId) != null && (
-                                <div className="text-xs text-indigo-700">{Number(scopeHeld(p.genericProductId)).toLocaleString()} for this project filter</div>
+                            <TableCell>
+                              {p.trackInventory ? (
+                                <button type="button" className="rounded text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                  onClick={() => setDetailsFor(p.genericProductId)} title="Inventory details">
+                                  <StockLevel product={p} />
+                                </button>
+                              ) : <StockLevel product={p} />}
+                              <ReservedStockNote productId={p.genericProductId} reserved={reservedStock} />
+                              {scoped && p.trackInventory && (
+                                <div className="text-[11px] text-slate-500">of {p.companyStock.toLocaleString()} company-wide</div>
                               )}
                             </TableCell>
                             <TableCell><ItemStatus product={p} /><ExpiryBadge product={p} /></TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                               {p.trackInventory
-                                ? <div className="font-medium">{gh((p.currentStock ?? 0) * (p.costPrice ?? 0))}</div>
+                                ? <div className="font-medium">{gh(p.stockValue)}</div>
                                 : <span className="text-slate-400">—</span>}
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-right">{itemActions(p)}</TableCell>
@@ -726,10 +774,13 @@ function GenericInventoryPageInner() {
                               ["Category", p.categoryName ?? "Uncategorized"],
                               ["Cost Recognition", p.recognitionPolicy === "DEFERRED" ? "Deferred" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "Expense at purchase" : "Company default"],
                               ["Units", p.unitOfMeasure ?? "—"],
-                              ["In stock", p.trackInventory ? `${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim() : "n/a"],
+                              ["In stock", p.trackInventory ? (
+                                <button key="stock" type="button" className="font-medium text-blue-700 underline-offset-2 hover:underline" onClick={() => setDetailsFor(p.genericProductId)}>
+                                  {`${(p.currentStock ?? 0).toLocaleString()} ${p.unitOfMeasure ?? ""}`.trim()}{scoped ? ` of ${p.companyStock.toLocaleString()}` : ""}
+                                </button>) : "n/a"],
                               ["Min alert", p.trackInventory ? (p.minimumStockAlert ?? 0).toLocaleString() : "—"],
                               ["Cost", gh(p.costPrice)],
-                              ["Stock value", p.trackInventory ? gh((p.currentStock ?? 0) * (p.costPrice ?? 0)) : "—"],
+                              ["Stock value", p.trackInventory ? gh(p.stockValue) : "—"],
                             ]}
                             actions={itemActions(p)} />
                         ))}
@@ -1095,9 +1146,10 @@ function GenericInventoryPageInner() {
         </DialogContent>
       </Dialog>
 
+      <InventoryDetailsDialog productId={detailsFor} projectFilter={projectFilter} onClose={() => setDetailsFor(null)} />
       <ChangeProjectDialog target={projectFor}
         productName={(id) => products.find((x) => x.genericProductId === id)?.productName}
-        onOpenChange={(o) => { if (!o) { setProjectFor(null); void purchaseProjects.reload() } }} />
+        onOpenChange={(o) => { if (!o) { setProjectFor(null); void purchaseProjects.reload(); void loadScopeStock() } }} />
 
       {/* Reverse an approved purchase (500) */}
       <ChangeCostRecognitionDialog

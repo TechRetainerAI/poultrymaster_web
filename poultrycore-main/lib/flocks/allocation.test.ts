@@ -115,10 +115,22 @@ describe("fillByCapacity", () => {
     expect(rows.map((r) => r.quantity)).toEqual(["1200", ""])
   })
 
-  it("proposes nothing for a pen with no capacity recorded", () => {
+  it("gives pens with no capacity what the capacity pens could not take", () => {
     const houses = [house(1, "Pen 1", null), house(2, "Pen 2", 2000)]
     const rows = fillByCapacity(3000, buildRows("B3", houses), houses)
-    expect(rows.map((r) => r.quantity)).toEqual(["", "2000"])
+    expect(rows.map((r) => r.quantity)).toEqual(["1000", "2000"])
+  })
+
+  it("shares the birds equally when no pen has a capacity", () => {
+    const houses = [house(1, "Pen 1", null), house(2, "Pen 2", null), house(3, "Pen 3", null)]
+    const rows = fillByCapacity(5600, buildRows("B3", houses), houses)
+    expect(rows.map((r) => r.quantity)).toEqual(["1867", "1867", "1866"])
+  })
+
+  it("leaves no-capacity pens empty when the capacity pens take every bird", () => {
+    const houses = [house(1, "Pen 1", null), house(2, "Pen 2", 2000)]
+    const rows = fillByCapacity(1500, buildRows("B3", houses), houses)
+    expect(rows.map((r) => r.quantity)).toEqual(["", "1500"])
   })
 })
 
@@ -127,9 +139,9 @@ describe("canFillByCapacity", () => {
     expect(canFillByCapacity(buildRows("B3", SIX_PENS), SIX_PENS)).toBe(true)
   })
 
-  it("is unavailable when capacity information is incomplete", () => {
+  it("is available even when some pens have no capacity", () => {
     const houses = [house(1, "Pen 1", null), house(2, "Pen 2", 2000)]
-    expect(canFillByCapacity(buildRows("B3", houses), houses)).toBe(false)
+    expect(canFillByCapacity(buildRows("B3", houses), houses)).toBe(true)
   })
 
   it("is unavailable with no rows", () => {

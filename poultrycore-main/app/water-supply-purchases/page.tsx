@@ -948,8 +948,8 @@ function WaterRawMaterialsPageInner() {
               // Spec #12: Quantity + Total Purchase Cost are the inputs.
               // Purchase Unit Cost is SYSTEM CALCULATED = Total / Quantity.
               // We keep unitCost in sync so it persists with the purchase.
-              const setQty   = (q: number) => setPurchaseForm({ ...purchaseForm, quantity: q, unitCost: q > 0 ? Number((total / q).toFixed(4)) : 0 })
-              const setTotal = (t: number) => setPurchaseForm({ ...purchaseForm, totalPurchaseCost: t, unitCost: qty > 0 ? Number((t / qty).toFixed(4)) : 0 })
+              const setQty   = (q: number) => setPurchaseForm({ ...purchaseForm, quantity: q, unitCost: q > 0 ? Number((total / q).toFixed(6)) : 0 })
+              const setTotal = (t: number) => setPurchaseForm({ ...purchaseForm, totalPurchaseCost: t, unitCost: qty > 0 ? Number((t / qty).toFixed(6)) : 0 })
               const unitCost = qty > 0 ? total / qty : 0
               // Production conversion (persisted, migration 116). Both derived:
               //   Production-Level Quantity  = unitsPerPurchase × Purchase Quantity

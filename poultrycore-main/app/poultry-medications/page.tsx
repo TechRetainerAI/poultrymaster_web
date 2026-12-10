@@ -280,7 +280,7 @@ function MedicationsPage() {
                     <Panel title="Vaccinations due" right={<button className="text-xs text-violet-700 hover:underline" onClick={() => setTab("planner")}>Planner</button>}>
                       {dueToday.length === 0 ? (
                         <Empty title={plan.length ? "Nothing due today" : "No vaccination schedule yet"}
-                          body={plan.length ? (upcoming.length ? `${upcoming.length} coming up in the next two weeks.` : undefined) : "Assign a vaccination plan to your batches on Flock Lifecycle."}
+                          body={plan.length ? (upcoming.length ? `${upcoming.length} coming up in the next two weeks.` : undefined) : "Assign a vaccination plan to your batches on Vaccination & Farm Activity Schedules."}
                           action={!plan.length ? <Button asChild size="sm" variant="outline"><Link href="/poultry-lifecycle?tab=plans">Create vaccination schedule</Link></Button> : undefined} />
                       ) : (
                         <ul className="divide-y divide-slate-100">

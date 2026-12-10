@@ -86,7 +86,7 @@ export function LifecycleRemindersCard() {
 
         <Button asChild size="sm" variant="outline">
           <Link href="/poultry-lifecycle">
-            {tasks.length > SHOW ? `See all ${tasks.length}` : "Open Flock Lifecycle"}
+            {tasks.length > SHOW ? `See all ${tasks.length}` : "Open Vaccination & Farm Activity Schedules"}
           </Link>
         </Button>
       </CardContent>

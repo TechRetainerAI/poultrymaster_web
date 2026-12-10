@@ -321,6 +321,7 @@ builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new Gener
 builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
 builder.Services.AddScoped<IGenericStockMovementService>(sp => new GenericStockMovementService(connectionString));   // 574 stock movements
 builder.Services.AddScoped<IGenericProjectSalesService>(sp => new GenericProjectSalesService(connectionString));   // 608-611 project sales, returns, payment splits
+builder.Services.AddScoped<IGenericInventoryVisibilityService>(sp => new GenericInventoryVisibilityService(connectionString));   // 613 inventory details, purchase project change
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
 builder.Services.AddScoped<IGenericPayRunService>(sp => new GenericPayRunService(connectionString));                     // 451
 builder.Services.AddScoped<IGenericPayrollTemplateService>(sp => new GenericPayrollTemplateService(connectionString));   // 451

@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FORM_DIALOG_PRIMARY, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { FormField, FormSection } from "@/components/ui/form-section"
 import { PromptDialog } from "@/components/ui/prompt-dialog"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { LoanRepaymentDialog } from "@/components/cash/loan-repayment-dialog"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useLogout } from "@/hooks/use-logout"
@@ -64,7 +65,9 @@ export default function LivestockLoansPage() {
     try { const [l, s] = await Promise.all([listLoans(), getLoanSummary()]); setRows(l); setSummary(s) } catch (e: any) { toast({ title: "Could not load", description: e?.message ?? String(e), variant: "destructive" }); setRows([]) }
   }, [toast])
   useEffect(() => { load(); listCashAccounts().then(setAccounts).catch(() => {}) }, [load])
-  const shown = useMemo(() => (rows ?? []).filter((l) => status === "all" || l.status === status), [rows, status])
+  const allLoans = useMemo(() => rows ?? [], [rows])
+  const lenderFilter = useNameFilter(allLoans, (l) => l.lender, { label: "Lender", allLabel: "All lenders" })
+  const shown = useMemo(() => lenderFilter.apply(allLoans.filter((l) => status === "all" || l.status === status)), [allLoans, status, lenderFilter.apply])
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -86,7 +89,8 @@ export default function LivestockLoansPage() {
             <Stat label="Cost of borrowing" value={fmt(summary?.costOfBorrowing ?? 0)} hint="Interest and fees" />
             <Stat label="Next payment" value={summary?.nextPayment ? formatDateShort(summary.nextPayment) : "—"} />
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-end gap-1.5">
+            <div className="mr-2">{lenderFilter.control}</div>
             {(["all", "Active", "PaidOff", "Draft", "Cancelled"] as const).map((s) => (
               <Button key={s} size="sm" variant={status === s ? "default" : "outline"} className={status === s ? "bg-amber-700 hover:bg-amber-800" : ""} onClick={() => setStatus(s)}>
                 {s === "all" ? "All" : s === "PaidOff" ? "Paid off" : s}
