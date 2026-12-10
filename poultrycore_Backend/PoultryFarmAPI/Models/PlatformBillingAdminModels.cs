@@ -19,6 +19,8 @@ namespace PoultryFarmAPIWeb.Models
         public string Status { get; set; } = string.Empty;
         public string BillingCycle { get; set; } = string.Empty;
         public int CompanyCount { get; set; }
+        /// <summary>A company name on this org, so the picker reads as an organization, not a person.</summary>
+        public string? PrimaryCompanyName { get; set; }
     }
 
     /// <summary>Spec 31/32 — the support inspector for one organization.</summary>

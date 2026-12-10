@@ -130,11 +130,17 @@ namespace PoultryFarmAPIWeb.Business
                 SELECT a.id, a.owneruserid, u.email,
                        COALESCE(NULLIF(TRIM(CONCAT(u.firstname,' ',u.lastname)), ''), u.username),
                        a.orgcode, a.billingmarketcode, a.currencycode, a.status, a.billingcycle,
-                       (SELECT COUNT(*) FROM userfarms uf WHERE uf.userid = a.owneruserid)
+                       (SELECT COUNT(*) FROM companybillingstates cbs WHERE cbs.accountid = a.id),
+                       (SELECT f.name FROM companybillingstates cbs
+                          JOIN farms f ON f.farmid = cbs.farmid
+                         WHERE cbs.accountid = a.id AND COALESCE(f.isdeleted, false) = false
+                         ORDER BY cbs.farmid LIMIT 1)
                   FROM organizationbillingaccounts a
                   LEFT JOIN aspnetusers u ON u.id = a.owneruserid
                  WHERE @S = '' OR u.email ILIKE '%' || @S || '%' OR a.orgcode ILIKE '%' || @S || '%'
                     OR CONCAT(u.firstname,' ',u.lastname) ILIKE '%' || @S || '%'
+                    OR EXISTS (SELECT 1 FROM companybillingstates cbs JOIN farms f ON f.farmid = cbs.farmid
+                               WHERE cbs.accountid = a.id AND f.name ILIKE '%' || @S || '%')
                  ORDER BY a.id DESC LIMIT 100", conn);
             q.Parameters.AddWithValue("@S", search ?? "");
             using var r = await q.ExecuteReaderAsync();
@@ -151,6 +157,7 @@ namespace PoultryFarmAPIWeb.Business
                     Status = r.GetString(7),
                     BillingCycle = r.GetString(8),
                     CompanyCount = r.GetInt32(9),
+                    PrimaryCompanyName = r.IsDBNull(10) ? null : r.GetString(10),
                 });
             return list;
         }
