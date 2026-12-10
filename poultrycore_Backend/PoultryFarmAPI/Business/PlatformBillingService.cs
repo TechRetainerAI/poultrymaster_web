@@ -57,16 +57,18 @@ namespace PoultryFarmAPIWeb.Business
         private readonly ILogger<PlatformBillingService> _log;
         private readonly IEmailService _email;
         private readonly Microsoft.Extensions.Configuration.IConfiguration _config;
+        private readonly ICurrencyConverter _fx;
 
         public PlatformBillingService(string connectionString, IPlatformPaymentProvider provider,
             ILogger<PlatformBillingService> log, IEmailService email,
-            Microsoft.Extensions.Configuration.IConfiguration config)
+            Microsoft.Extensions.Configuration.IConfiguration config, ICurrencyConverter fx)
         {
             _cs = connectionString;
             _provider = provider;
             _log = log;
             _email = email;
             _config = config;
+            _fx = fx;
         }
 
         // ------------------------------------------------------------------
@@ -140,6 +142,51 @@ namespace PoultryFarmAPIWeb.Business
                 await r.NextResultAsync();
                 while (await r.ReadAsync()) settings[r.GetString(0)] = r.GetString(1);
             }
+
+            // Multi-currency (James, 2026-12-09): if this market has no price book of
+            // its own, fall back to the GH/GHS base book and convert every price to
+            // the market's currency at the live FX rate. So switching market
+            // (GH→NG→US→…) reprices automatically, no per-country price book needed.
+            if (entries.Count == 0 && !string.Equals(marketCode, "GH", StringComparison.OrdinalIgnoreCase)
+                && markets.TryGetValue(marketCode, out var mkt))
+            {
+                var targetCcy = mkt.Item2;   // this market's currency code
+                var baseEntries = new List<PriceEntry>();
+                using (var bc = new NpgsqlCommand(@"
+                    SELECT e.id, e.tiercode, e.profilecode, e.currencycode, e.monthlyprice, e.annualprice, e.taxinclusive
+                      FROM pricebookentries e JOIN pricebooks b ON b.id = e.pricebookid
+                     WHERE b.marketcode = 'GH' AND b.active AND e.active
+                       AND CURRENT_DATE >= b.effectivefrom AND (b.effectiveto IS NULL OR CURRENT_DATE <= b.effectiveto)
+                       AND CURRENT_DATE >= e.effectivefrom AND (e.effectiveto IS NULL OR CURRENT_DATE <= e.effectiveto)", conn))
+                using (var br = await bc.ExecuteReaderAsync())
+                {
+                    while (await br.ReadAsync())
+                        baseEntries.Add(new PriceEntry(br.GetInt64(0), br.GetString(1),
+                            br.IsDBNull(2) ? null : br.GetString(2), br.GetString(3), br.GetDecimal(4),
+                            br.IsDBNull(5) ? null : br.GetDecimal(5), br.GetBoolean(6)));
+                }
+                if (baseEntries.Count > 0)
+                {
+                    if (string.Equals(targetCcy, "GHS", StringComparison.OrdinalIgnoreCase))
+                        entries = baseEntries;
+                    else
+                    {
+                        var rate = await _fx.GetRateAsync("GHS", targetCcy);
+                        if (rate > 0)
+                            entries = baseEntries.Select(e => e with
+                            {
+                                CurrencyCode = targetCcy,
+                                MonthlyPrice = PlatformBillingRules.Money(e.MonthlyPrice * rate),
+                                AnnualPrice = e.AnnualPrice.HasValue
+                                    ? PlatformBillingRules.Money(e.AnnualPrice.Value * rate)
+                                    : (decimal?)null,
+                            }).ToList();
+                        // Rate unavailable → leave entries empty so those companies read
+                        // PricingNotConfigured rather than show a wrong converted price.
+                    }
+                }
+            }
+
             return new Config(markets, tiers, profiles, rules, entries, discounts, settings);
         }
 
