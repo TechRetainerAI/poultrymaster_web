@@ -347,7 +347,13 @@ export function BillingPanel() {
   // (spec 4); remembered for the page session only.
   useEffect(() => {
     if (!summary || context || contexts.length === 0) return
-    const first = summary.companies[0]
+    // Default to a BILLED business type (resolved price), not just the first
+    // company — otherwise owner and staff can land on different, sometimes
+    // unpriced, types (e.g. a "needs attention" Water company).
+    const billed = ["resolved", "customprice", "grandfathered"]
+    const first =
+      summary.companies.find((c) => billed.includes((c.pricingStatus || "").toLowerCase())) ??
+      summary.companies[0]
     const match = first
       ? contexts.find((x) =>
           first.companyFamily.toLowerCase() === "generic"
