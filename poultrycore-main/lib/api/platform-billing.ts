@@ -460,10 +460,17 @@ export async function getCyclePreview(cycle: "monthly" | "annual"): Promise<Cycl
 
 /** Anonymous — the public pricing page uses it before any login exists. */
 export async function getPublicPricing(
-  market = "GH", profile = "POULTRY_BIRDS", template?: string
+  market = "GH", profile = "POULTRY_BIRDS", template?: string, currency?: string
 ): Promise<PublicPricing> {
-  const qs = `market=${encodeURIComponent(market)}&profile=${encodeURIComponent(profile)}${template ? `&template=${encodeURIComponent(template)}` : ""}`
+  const qs = `market=${encodeURIComponent(market)}&profile=${encodeURIComponent(profile)}${template ? `&template=${encodeURIComponent(template)}` : ""}${currency ? `&currency=${encodeURIComponent(currency)}` : ""}`
   const res = await fetch(farmApiUrl(`/PlatformBilling/public-pricing?${qs}`))
   if (!res.ok) throw new Error(`Pricing not available (${res.status})`)
   return (await res.json()) as PublicPricing
+}
+
+/** The currencies the pricing can be shown in — from the live FX feed, not hard-coded. */
+export async function getCurrencies(): Promise<string[]> {
+  const res = await fetch(farmApiUrl(`/PlatformBilling/currencies`))
+  if (!res.ok) throw new Error(`Currencies not available (${res.status})`)
+  return (await res.json()) as string[]
 }

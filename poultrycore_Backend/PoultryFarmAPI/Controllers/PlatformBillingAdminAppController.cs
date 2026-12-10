@@ -291,15 +291,22 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         private readonly IPlatformBillingAdminService _admin;
         private readonly IPlatformBillingService _svc;
-        public PlatformBillingPublicController(IPlatformBillingAdminService admin, IPlatformBillingService svc)
-        { _admin = admin; _svc = svc; }
+        private readonly ICurrencyConverter _fx;
+        public PlatformBillingPublicController(IPlatformBillingAdminService admin, IPlatformBillingService svc, ICurrencyConverter fx)
+        { _admin = admin; _svc = svc; _fx = fx; }
+
+        /// <summary>Every currency the pricing can be shown in — from the live FX feed, not hard-coded.</summary>
+        [HttpGet("currencies")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Currencies() => Ok(await _fx.SupportedCurrenciesAsync());
 
         [HttpGet("public-pricing")]
         [AllowAnonymous]   // the marketing pricing page, before anyone signs in
         public async Task<IActionResult> PublicPricing([FromQuery] string market = "GH",
-            [FromQuery] string profile = "POULTRY_BIRDS", [FromQuery] string? template = null)
+            [FromQuery] string profile = "POULTRY_BIRDS", [FromQuery] string? template = null,
+            [FromQuery] string? currency = null)
         {
-            var m = await _admin.GetPublicPricingAsync(market, profile, template);
+            var m = await _admin.GetPublicPricingAsync(market, profile, template, currency);
             return m is null ? NotFound("No presentation is configured for that profile.") : Ok(m);
         }
 

@@ -51,7 +51,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<(bool Ok, string Message, long Id)> AdminCreateEnterpriseContractAsync(AdminContractBody body, string actorId);
 
         /// <summary>Customer-facing plan cards: presentation + current prices, template fallback included.</summary>
-        Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode);
+        Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode, string? currency = null);
         /// <summary>The pricing-context selector's options (customer-app spec 3), from presentation config.</summary>
         Task<List<PricingContextModel>> GetPricingContextsAsync();
     }
@@ -1147,7 +1147,7 @@ namespace PoultryFarmAPIWeb.Business
         // ------------------------------------------------------------------
         // Customer-facing plan cards (spec 11-16): presentation + prices.
         // ------------------------------------------------------------------
-        public async Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode)
+        public async Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode, string? currency = null)
         {
             using var conn = new NpgsqlConnection(_cs);
             await conn.OpenAsync();
@@ -1230,6 +1230,24 @@ namespace PoultryFarmAPIWeb.Business
                     MinValue = rule?.MinValue,
                     MaxValue = rule?.MaxValue,
                 });
+            }
+
+            // "All currencies" (James): convert the resolved prices to any requested
+            // currency at the live FX rate, so a customer can preview in their own
+            // currency without a per-country price book.
+            if (!string.IsNullOrWhiteSpace(currency)
+                && !string.Equals(currency, model.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            {
+                var rate = await _fx.GetRateAsync(model.CurrencyCode, currency);
+                if (rate > 0)
+                {
+                    foreach (var p in model.Plans)
+                    {
+                        if (p.MonthlyPrice.HasValue) p.MonthlyPrice = PlatformBillingRules.Money(p.MonthlyPrice.Value * rate);
+                        if (p.AnnualPrice.HasValue) p.AnnualPrice = PlatformBillingRules.Money(p.AnnualPrice.Value * rate);
+                    }
+                    model.CurrencyCode = currency.Trim().ToUpperInvariant();
+                }
             }
             return model;
         }

@@ -49,6 +49,7 @@ import {
   type CompanyBillingRow,
   type MarketChangePreview,
   getPublicPricing,
+  getCurrencies,
   getPricingContexts,
   getCyclePreview,
   type PricingContext,
@@ -300,8 +301,9 @@ export function BillingPanel() {
   // spec 11-16) so admins edit copy/prices without deploys; the static ladder
   // is only the offline fallback. Vertical follows the org's first company.
   const [planCards, setPlanCards] = useState<PublicPlan[]>(PUBLIC_PLANS)
-  // Which market's currency the plan tiles are shown in ("" = the account's own market).
-  const [priceMarket, setPriceMarket] = useState("")
+  // Currency the plan tiles are shown in ("" = the account's own currency). Loaded live.
+  const [priceCurrency, setPriceCurrency] = useState("")
+  const [currencies, setCurrencies] = useState<string[]>([])
   const [contexts, setContexts] = useState<PricingContext[]>([])
   const [context, setContext] = useState<PricingContext | null>(null)
   // The explorer toggle is DISPLAY ONLY (spec 5): it never touches the
@@ -341,6 +343,7 @@ export function BillingPanel() {
 
   useEffect(() => {
     getPricingContexts().then(setContexts).catch(() => {})
+    getCurrencies().then(setCurrencies).catch(() => {})
   }, [])
 
   // Default pricing context = a business type already in the organization
@@ -366,14 +369,14 @@ export function BillingPanel() {
 
   useEffect(() => {
     if (!context) return
-    getPublicPricing(priceMarket || summary?.account.marketCode || "GH", context.billingProfileCode, context.businessTemplateCode ?? undefined)
+    getPublicPricing(summary?.account.marketCode || "GH", context.billingProfileCode, context.businessTemplateCode ?? undefined, priceCurrency || undefined)
       .then((api) => {
         const mapped = plansFromApi(api)
         if (mapped.length > 0) setPlanCards(mapped)
       })
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [context, summary?.account?.marketCode, priceMarket])
+  }, [context, summary?.account?.marketCode, priceCurrency])
 
   const openCycleDialog = async () => {
     const target = summary?.account.billingCycle === "annual" ? "monthly" : "annual"
@@ -761,12 +764,12 @@ export function BillingPanel() {
               <span className="hidden sm:inline">Currency</span>
               <select
                 className="h-8 rounded-md border border-slate-200 bg-white px-2 text-sm"
-                value={priceMarket || acct.marketCode}
-                onChange={(e) => setPriceMarket(e.target.value)}
+                value={priceCurrency || acct.currencyCode}
+                onChange={(e) => setPriceCurrency(e.target.value)}
               >
-                <option value="GH">Ghana — GHS</option>
-                <option value="NG">Nigeria — NGN</option>
-                <option value="US">United States — USD</option>
+                {(currencies.length ? currencies : [acct.currencyCode]).map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
             </div>
             <div className="inline-flex rounded-full bg-slate-100 p-0.5">
