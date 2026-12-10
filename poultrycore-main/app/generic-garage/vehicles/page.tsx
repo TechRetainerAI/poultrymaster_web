@@ -12,6 +12,7 @@ import { Bike, Car, ClipboardPlus, Loader2, Pencil, Search, Trash2 } from "lucid
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
+import { useGarageConfirm } from "@/components/generic/garage/garage-confirm"
 import { Card, F, GarageShell, NativeSelect, StageBadge } from "@/components/generic/garage/garage-shell"
 import {
   deleteGarageVehicle, getGarageVehicle, getGarageVehicles, saveGarageVehicle,
@@ -28,6 +29,7 @@ type Edit = { vehicleId: number; vehicleType: VehicleType; plateNumber: string; 
 
 function Vehicles() {
   const { toast } = useToast()
+  const [ask, confirmCard] = useGarageConfirm()
   const params = useSearchParams()
   const [list, setList] = useState<GarageVehicle[] | null>(null)
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
@@ -66,13 +68,15 @@ function Vehicles() {
     } catch (e: any) { toast({ title: "Could not save", description: e?.message, variant: "destructive" }) }
   }
   const remove = async (v: GarageVehicle) => {
-    if (!confirm(`Remove ${v.plateNumber} from the register?`)) return
+    if (!(await ask({ tone: "danger", title: `Remove ${v.plateNumber}?`, confirmLabel: "Remove vehicle", cancelLabel: "Keep it",
+      message: "The vehicle comes off the register. A vehicle with job cards cannot be removed; its history stays." }))) return
     try { await deleteGarageVehicle(v.vehicleId); if (openId === v.vehicleId) setOpenId(null); load() }
     catch (e: any) { toast({ title: "Could not remove", description: e?.message, variant: "destructive" }) }
   }
 
   return (
     <GarageShell title="Vehicles" subtitle="Every car and motorbike that has been to the garage, with its service history">
+      {confirmCard}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />

@@ -3,10 +3,10 @@
 // Garage -> Job ticket (migration 616): one job card, the whole repair in one screen.
 //   Header     customer & vehicle (car / motorbike, plate, VIN, mileage), comeback / warranty,
 //              the three papers (job card, estimate, bill).
-//   Stages     where the job is, and the moves allowed from here (the server decides them):
-//              Checked in -> Diagnosing -> Waiting for approval -> In repair <-> Waiting for parts
-//              -> Quality check -> Ready -> Delivered (or Cancelled, with a reason).
-//              "Start repair" from Waiting for approval records the customer's approval.
+//   Stages     one step at a time (components/generic/garage/job-stage-panel.tsx, 10 Dec): Checked in ->
+//              Inspection -> Estimate -> Approval -> In repair (<-> waiting for parts) -> Quality check ->
+//              Ready & pay -> Completed (or Cancelled, with a reason). Each step shows its own form and
+//              a Next button that works once the step is done; the server still checks every move.
 //   Intake     complaint, diagnosis, condition, items left, fuel, mileage, promised date, mechanic.
 //   Work       Services & labour (a service package or fixed price, or hours x rate, a mechanic
 //              per task and a done tick; outside work with its cost) and Parts (from stock with
@@ -36,7 +36,10 @@ import {
   type GenericCashAccount, type GenericProduct, type GenericService, type GenericStaff, type GenericSupplier,
 } from "@/lib/api/generic"
 import { ensureSupplier } from "@/lib/generic/car-actions"
-import { FUEL_LEVELS, LINE_TYPES, MOVE_WORDS, OPEN_STAGES, PAY_METHODS, num, stageOf, vehicleTitle } from "@/lib/generic/garage"
+import { FUEL_LEVELS, LINE_TYPES, PAY_METHODS, jobStepOf, num, stageOf, vehicleTitle } from "@/lib/generic/garage"
+import { JobStagePanel, JobStepBar } from "@/components/generic/garage/job-stage-panel"
+import { useGarageConfirm } from "@/components/generic/garage/garage-confirm"
+import { BuyPartDialog, QuickPartDialog, QuickServiceDialog } from "@/components/generic/garage/quick-add-dialogs"
 import { billHtml, estimateHtml, jobCardHtml, printHtml } from "@/lib/generic/garage-print"
 import { fmtMoney } from "@/lib/currency"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
@@ -51,84 +54,6 @@ const when = (ts: string) => {
 
 // ---------------------------------------------------------------------------------------------
 // Stage steps + move actions
-// ---------------------------------------------------------------------------------------------
-function StageSteps({ status }: { status: JobStatus }) {
-  const steps = [...OPEN_STAGES, stageOf("Delivered")]
-  const at = steps.findIndex((s) => s.value === status)
-  if (status === "Cancelled") return <div className="rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">This job was cancelled.</div>
-  return (
-    <ol className="flex gap-1 overflow-x-auto text-[11px]">
-      {steps.map((s, i) => (
-        <li key={s.value} className={cn("flex-1 min-w-[84px] rounded px-2 py-1 text-center whitespace-nowrap",
-          i < at ? "bg-teal-100 text-teal-800" : i === at ? "bg-teal-600 text-white font-medium" : "bg-slate-100 text-slate-400")}>
-          {s.short}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-function MovePanel({ job, onDone }: { job: GarageJob; onDone: () => void }) {
-  const { toast } = useToast()
-  const [to, setTo] = useState<JobStatus | null>(null)
-  const [note, setNote] = useState("")
-  const [busy, setBusy] = useState(false)
-  const moves = job.next.filter((s) => s !== "Delivered")
-  if (moves.length === 0) return null
-
-  const approving = to === "InRepair" && !job.approvedAt
-  const label = (s: JobStatus) => (s === "InRepair" && !job.approvedAt && job.status === "AwaitingApproval")
-    ? "Customer approved: start repair"
-    : s === "InRepair" && job.status === "WaitingParts" ? "Parts arrived: back to repair"
-    : s === "InRepair" && (job.status === "QualityCheck" || job.status === "Ready") ? "Back to repair"
-    : s === "Diagnosing" && job.status === "AwaitingApproval" ? "Customer wants changes"
-    : MOVE_WORDS[s] ?? stageOf(s).label
-
-  const go = async () => {
-    if (!to) return
-    if (to === "Cancelled" && !note.trim()) { toast({ title: "Give the reason for cancelling", variant: "destructive" }); return }
-    setBusy(true)
-    try {
-      await moveGarageJob(job.jobId, to, note.trim() || null)
-      setTo(null); setNote(""); onDone()
-    } catch (e: any) {
-      toast({ title: "Could not move the job", description: e?.message, variant: "destructive" })
-    } finally { setBusy(false) }
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {moves.map((s) => (
-          <Button key={s} size="sm" id={`move-${s}`} variant={s === "Cancelled" ? "outline" : to === s ? "default" : "secondary"}
-            className={cn(s === "Cancelled" && "text-rose-700 border-rose-200", to === s && s !== "Cancelled" && "bg-teal-600 hover:bg-teal-700")}
-            onClick={() => { if (to !== s) { setTo(s); setNote("") } }}>
-            {label(s)}
-          </Button>
-        ))}
-      </div>
-      {to && (
-        <div className="rounded-md border bg-slate-50 p-3 space-y-2">
-          <F label={to === "Cancelled" ? "Why is the job cancelled?" : approving ? "How did the customer approve? (optional)" : "Note (optional)"}>
-            <Input id="move-note" value={note} onChange={(e) => setNote(e.target.value)}
-              placeholder={to === "Cancelled" ? "e.g. Customer took the vehicle away" : approving ? "e.g. By phone, paid deposit by MoMo" : to === "WaitingParts" ? "Which part, from where?" : ""} />
-          </F>
-          {approving && <p className="text-xs text-slate-500">Approves the estimate as it stands ({money(job.totals.total)}). Work added after this needs another approval.</p>}
-          {to === "Cancelled" && job.totals.deposits > 0 && <p className="text-xs text-amber-700">The deposit ({money(job.totals.deposits)}) stays as the customer's credit. Refund it from Customer balances if needed.</p>}
-          <div className="flex gap-2">
-            <Button size="sm" id="move-confirm" onClick={go} disabled={busy} className={to === "Cancelled" ? "bg-rose-600 hover:bg-rose-700" : "bg-teal-600 hover:bg-teal-700"}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Confirm: {stageOf(to).label}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setTo(null)}>Keep as is</Button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Intake & diagnosis
 // ---------------------------------------------------------------------------------------------
 function IntakeCard({ job, staff, locked, onDone }: { job: GarageJob; staff: GenericStaff[]; locked: boolean; onDone: () => void }) {
   const { toast } = useToast()
@@ -196,12 +121,27 @@ const emptyLine = (t: LineType): LineForm => ({
   quantity: "1", unitPrice: "", unitCost: "", staffId: "", hourly: false,
 })
 
-function LineEditor({ job, form, setForm, products, services, staff, suppliers, labourRate, onSaved }: {
+function LineEditor({ job, form, setForm, products, services, staff, suppliers, labourRate, onSaved, onServiceAdded, onProductAdded, onSuppliersChanged }: {
   job: GarageJob; form: LineForm; setForm: (f: LineForm | null) => void; products: GenericProduct[]; services: GenericService[]
   staff: GenericStaff[]; suppliers: GenericSupplier[]; labourRate: number; onSaved: () => void
+  onServiceAdded: (s: GenericService) => void; onProductAdded: (p: GenericProduct) => void; onSuppliersChanged: () => void
 }) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
+  // Small forms on this page (10 Dec): a new service, a new part, a part bought outside for this job.
+  const [svcOpen, setSvcOpen] = useState(false)
+  const [partOpen, setPartOpen] = useState(false)
+  const [buyOpen, setBuyOpen] = useState(false)
+  const [boughtOutside, setBoughtOutside] = useState(false)
+  const addBoughtLine = async (r: { productId: number; description: string; quantity: number; priceEach: number }) => {
+    onProductAdded({ genericProductId: r.productId } as GenericProduct)
+    onSuppliersChanged()
+    await saveGarageLine(job.jobId, {
+      lineId: null, lineType: "Part", description: r.description, productId: r.productId, serviceId: null, supplierId: null,
+      quantity: r.quantity, unitPrice: r.priceEach, unitCost: 0, staffId: null,
+    })
+    setForm(null); onSaved()
+  }
   const set = (p: Partial<LineForm>) => setForm({ ...form, ...p })
   const product = products.find((p) => String(p.genericProductId) === form.productId)
   // Already on this job's other lines (the server also counts other open jobs when the line is saved).
@@ -244,14 +184,18 @@ function LineEditor({ job, form, setForm, products, services, staff, suppliers, 
         <div className="grid gap-2 sm:grid-cols-2">
           <F label="Service package (optional)" hint="From your Products & Services list; fills the name and price.">
             <NativeSelect id="ln-service" value={form.serviceId} onChange={(v) => {
+              if (v === "__new") { setSvcOpen(true); return }
               const s = services.find((x) => String(x.genericServiceId) === v)
               set({ serviceId: v, description: s ? s.serviceName : form.description, unitPrice: s ? String(s.defaultPrice ?? 0) : form.unitPrice, hourly: false, quantity: "1" })
             }}>
               <option value="">— Write it yourself —</option>
               {services.filter((s) => s.isActive && !/^(workmanship|outside work)$/i.test(s.serviceName)).map((s) =>
                 <option key={s.genericServiceId} value={s.genericServiceId}>{s.serviceName}{s.defaultPrice ? ` · ${money(s.defaultPrice)}` : ""}</option>)}
+              <option value="__new">+ Add a new service…</option>
             </NativeSelect>
           </F>
+          <QuickServiceDialog open={svcOpen} onClose={() => setSvcOpen(false)} initialName={form.description}
+            onCreated={(sv) => { onServiceAdded(sv); set({ serviceId: String(sv.genericServiceId), description: sv.serviceName, unitPrice: String(sv.defaultPrice ?? 0), hourly: sv.pricingUnit === "Per Hour", quantity: "1" }) }} />
           <F label="Work"><Input id="ln-desc" value={form.description} placeholder="e.g. Replace front brake pads" onChange={(e) => set({ description: e.target.value })} /></F>
           <div className="flex items-center gap-3 text-sm sm:col-span-2">
             <label className="flex items-center gap-1.5"><input type="radio" className="accent-teal-600" checked={!form.hourly} onChange={() => set({ hourly: false, quantity: "1" })} /> Fixed price</label>
@@ -275,21 +219,42 @@ function LineEditor({ job, form, setForm, products, services, staff, suppliers, 
         </div>
       )}
 
-      {form.lineType === "Part" && (
+      {form.lineType === "Part" && form.lineId == null && (
+        <label className="flex items-start gap-2 rounded-md border bg-white p-2 text-sm">
+          <input id="ln-bought" type="checkbox" className="mt-0.5 accent-teal-600" checked={boughtOutside} onChange={(e) => setBoughtOutside(e.target.checked)} />
+          <span><b>We bought this part outside for this job</b> (it was not in our stock).
+            <span className="block text-xs text-slate-500">The customer pays us for it. If the customer bought it themselves, use “Customer's own part” instead.</span></span>
+        </label>
+      )}
+      {form.lineType === "Part" && boughtOutside && form.lineId == null && (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-600">Record the part, the shop, what you paid and your price. It is saved as a purchase from that shop (cash out, or owed to the shop), then added to this job.</p>
+          <Button size="sm" id="ln-buy" onClick={() => setBuyOpen(true)} className="bg-teal-600 hover:bg-teal-700"><Plus className="h-4 w-4" /> Record the part we bought</Button>
+          <BuyPartDialog open={buyOpen} onClose={() => setBuyOpen(false)} products={products} suppliers={suppliers} jobNumber={job.jobNumber} onBought={addBoughtLine} />
+        </div>
+      )}
+      {form.lineType === "Part" && !(boughtOutside && form.lineId == null) && (
         <div className="grid gap-2 sm:grid-cols-3">
           <F label="Part" className="sm:col-span-3">
             <NativeSelect id="ln-product" disabled={form.lineId != null} value={form.productId} onChange={(v) => {
+              if (v === "__new") { setPartOpen(true); return }
               const p = products.find((x) => String(x.genericProductId) === v)
               set({ productId: v, description: p?.productName ?? "", unitPrice: p ? String(p.sellingPrice ?? 0) : "" })
             }}>
-              <option value="">Choose a part from stock…</option>
+              <option value="">{products.length ? "Choose a part from stock…" : "No parts in stock yet: add one below…"}</option>
               {products.map((p) => (
                 <option key={p.genericProductId} value={p.genericProductId}>
                   {p.productName}{p.sku ? ` [${p.sku}]` : ""}{p.trackInventory ? ` · ${Number(p.currentStock) || 0} in stock` : ""}
                 </option>
               ))}
+              <option value="__new">+ Add a new part to stock…</option>
             </NativeSelect>
           </F>
+          <p className="sm:col-span-3 text-xs text-slate-500">
+            Part not in the list? Choose “+ Add a new part to stock…” to add it here (name, prices, how many you have).
+          </p>
+          <QuickPartDialog open={partOpen} onClose={() => setPartOpen(false)}
+            onCreated={(p) => { onProductAdded(p); set({ productId: String(p.genericProductId), description: p.productName, unitPrice: String(p.sellingPrice ?? 0) }) }} />
           {product && product.trackInventory && (
             <p className="sm:col-span-3 text-xs text-slate-600">
               In stock {product.currentStock}{onThisJob(product.genericProductId) ? `, ${onThisJob(product.genericProductId)} already on this job` : ""}.
@@ -330,9 +295,9 @@ function LineEditor({ job, form, setForm, products, services, staff, suppliers, 
         <p className="text-xs text-amber-700">The customer already approved the estimate: this line will wait for their approval of the extra work.</p>
       )}
       <div className="flex gap-2">
-        <Button size="sm" id="ln-save" onClick={save} disabled={busy} className="bg-teal-600 hover:bg-teal-700">
+        {!(form.lineType === "Part" && boughtOutside && form.lineId == null) && <Button size="sm" id="ln-save" onClick={save} disabled={busy} className="bg-teal-600 hover:bg-teal-700">
           {busy && <Loader2 className="h-4 w-4 animate-spin" />} {form.lineId ? "Save line" : "Add line"}
-        </Button>
+        </Button>}
         <Button size="sm" variant="ghost" onClick={() => setForm(null)}>Close</Button>
       </div>
     </div>
@@ -341,17 +306,23 @@ function LineEditor({ job, form, setForm, products, services, staff, suppliers, 
 
 function LinesCard({ job, locked, settingsRate, onChanged }: { job: GarageJob; locked: boolean; settingsRate: number; onChanged: () => void }) {
   const { toast } = useToast()
+  const [ask, confirmCard] = useGarageConfirm()
   const [form, setForm] = useState<LineForm | null>(null)
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [services, setServices] = useState<GenericService[]>([])
   const [staff, setStaff] = useState<GenericStaff[]>([])
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
 
+  const reloadProducts = () => { getProducts().then((ps) => setProducts(ps.filter((p) => p.isActive && (p.itemType ?? "Product") === "Product"))).catch(() => undefined) }
   useEffect(() => {
-    getProducts().then((ps) => setProducts(ps.filter((p) => p.isActive && (p.itemType ?? "Product") === "Product"))).catch(() => undefined)
+    reloadProducts()
     getServices().then(setServices).catch(() => undefined)
     getStaff().then((s) => setStaff(s.filter((x) => x.isActive))).catch(() => undefined)
     getSuppliers().then(setSuppliers).catch(() => undefined)
+    // A part added in another tab (Products → New item) shows up when the user comes back here.
+    const refresh = () => getProducts().then((ps) => setProducts(ps.filter((p) => p.isActive && (p.itemType ?? "Product") === "Product"))).catch(() => undefined)
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
   }, [])
 
   const edit = (l: GarageLine) => setForm({
@@ -361,7 +332,10 @@ function LinesCard({ job, locked, settingsRate, onChanged }: { job: GarageJob; l
     hourly: l.lineType === "Labour" && l.quantity !== 1,
   })
   const remove = async (l: GarageLine) => {
-    if (!confirm(`Remove “${l.description}” from this job?`)) return
+    if (!(await ask({ tone: "danger", title: "Remove this line?", confirmLabel: "Remove", cancelLabel: "Keep it",
+      message: <>“{l.description}” comes off the job and off the estimate.</>,
+      facts: l.lineType === "OwnerPart" ? undefined : [{ label: "Amount", value: money(l.amount) }],
+      warning: l.lineType === "Part" ? "The part is no longer held for this job; it is free in stock again." : undefined }))) return
     try { await deleteGarageLine(job.jobId, l.lineId); onChanged() }
     catch (e: any) { toast({ title: "Could not remove", description: e?.message, variant: "destructive" }) }
   }
@@ -421,8 +395,12 @@ function LinesCard({ job, locked, settingsRate, onChanged }: { job: GarageJob; l
 
   return (
     <Card title="Work and parts (the estimate)">
+      {confirmCard}
       {form && <LineEditor job={job} form={form} setForm={setForm} products={products} services={services} staff={staff}
-        suppliers={suppliers} labourRate={settingsRate} onSaved={() => { onChanged(); getProducts().then((ps) => setProducts(ps.filter((p) => p.isActive && (p.itemType ?? "Product") === "Product"))).catch(() => undefined) }} />}
+        suppliers={suppliers} labourRate={settingsRate} onSaved={() => { onChanged(); reloadProducts() }}
+        onServiceAdded={(sv) => setServices((xs) => [...xs.filter((x) => x.genericServiceId !== sv.genericServiceId), sv])}
+        onProductAdded={(pr) => { if (pr.productName) setProducts((xs) => [...xs.filter((x) => x.genericProductId !== pr.genericProductId), pr]); reloadProducts() }}
+        onSuppliersChanged={() => { getSuppliers().then(setSuppliers).catch(() => undefined) }} />}
       {section("Services & labour", labour, "Labour", "No work added yet.")}
       {section("Parts", parts, "Part", "No parts added yet.")}
       {locked && job.billedAt && <p className="text-xs text-slate-500">The job is billed, so its lines are fixed.</p>}
@@ -439,6 +417,7 @@ function MoneyCard({ job, allowCredit, depositPct, serviceDays, onChanged, onPri
   job: GarageJob; allowCredit: boolean; depositPct: number; serviceDays: number | null; onChanged: () => void; onPrintBill: () => void
 }) {
   const { toast } = useToast()
+  const [ask, confirmCard] = useGarageConfirm()
   const t = job.totals
   const [accounts, setAccounts] = useState<GenericCashAccount[]>([])
   const [disc, setDisc] = useState({ parts: String(job.partsDiscount || ""), labour: String(job.labourDiscount || "") })
@@ -483,7 +462,14 @@ function MoneyCard({ job, allowCredit, depositPct, serviceDays, onChanged, onPri
   }
 
   const bill = async () => {
-    if (!confirm(`Bill this job for ${money(t.total)}?${t.deposits ? ` The deposit of ${money(t.deposits)} is taken off.` : ""} After billing, the work and parts can no longer change and the parts leave stock.`)) return
+    if (!(await ask({ tone: "money", title: `Bill job ${job.jobNumber}?`, confirmLabel: "Bill the job", cancelLabel: "Not yet",
+      message: "This makes the sale for this job. The customer then pays the balance.",
+      facts: [
+        { label: "Bill total", value: money(t.total) },
+        ...(t.deposits ? [{ label: "Deposit taken off", value: `− ${money(t.deposits)}` }] : []),
+        { label: "To pay now", value: money(Math.max(0, t.total - t.deposits)) },
+      ],
+      warning: "After billing, the work and parts can no longer change, and the parts leave stock." }))) return
     setBusy(true)
     try {
       const r = await billGarageJob(job.jobId)
@@ -505,110 +491,176 @@ function MoneyCard({ job, allowCredit, depositPct, serviceDays, onChanged, onPri
     finally { setBusy(false) }
   }
 
-  const line = (label: ReactNode, value: ReactNode, cls?: string) => (
-    <div className={cn("flex justify-between gap-2 text-sm", cls)}><span>{label}</span><span>{value}</span></div>
+  const row = (label: ReactNode, value: ReactNode, cls?: string) => (
+    <div className={cn("flex items-baseline justify-between gap-3 py-1 text-sm", cls)}><span className="text-slate-600">{label}</span><span className="text-slate-900 tabular-nums">{value}</span></div>
   )
+  const status = closed && job.status === "Cancelled" ? { text: "Cancelled", cls: "bg-rose-100 text-rose-700" }
+    : billed && t.balance <= 0 ? { text: "Paid", cls: "bg-emerald-100 text-emerald-700" }
+    : billed ? { text: "Billed, money owed", cls: "bg-rose-100 text-rose-700" }
+    : { text: "Estimate, not billed", cls: "bg-slate-100 text-slate-600" }
 
   return (
-    <Card title="Money">
-      <div className="space-y-1">
-        {line("Services & labour", money(t.labour))}
-        {line("Parts", money(t.parts))}
-        {!billed && !closed ? (
-          <div className="grid grid-cols-2 gap-2 py-1">
-            <F label="Discount on labour"><Input id="disc-labour" type="number" min={0} value={disc.labour} onChange={(e) => setDisc({ ...disc, labour: e.target.value })} onBlur={saveDiscounts} /></F>
-            <F label="Discount on parts"><Input id="disc-parts" type="number" min={0} value={disc.parts} onChange={(e) => setDisc({ ...disc, parts: e.target.value })} onBlur={saveDiscounts} /></F>
+    <section className="rounded-xl border bg-white shadow-sm overflow-hidden" data-testid="money-card">
+      {confirmCard}
+      {/* Header: the two numbers that matter */}
+      <div className="bg-gradient-to-br from-teal-600 to-emerald-600 px-4 py-4 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-white/90"><Wallet className="h-4 w-4" /> Money</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", status.cls)}>{status.text}</span>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div>
+            <div className="text-[11px] uppercase tracking-wide text-white/70">Total</div>
+            <div className="text-xl font-semibold tabular-nums" data-testid="job-total">{money(t.total)}</div>
           </div>
-        ) : <>
-          {t.labourDiscount > 0 && line("Discount on labour", `− ${money(t.labourDiscount)}`)}
-          {t.partsDiscount > 0 && line("Discount on parts", `− ${money(t.partsDiscount)}`)}
-        </>}
-        {t.tax > 0 && line(`Tax (${t.taxPct}%)`, money(t.tax))}
-        {line(<b>Total</b>, <b data-testid="job-total">{money(t.total)}</b>, "border-t pt-1")}
-        {t.pendingExtras > 0 && line("of which extra work waiting for approval", money(t.pendingExtras), "text-amber-700 text-xs")}
-        {job.approvedTotal != null && line("Approved by the customer", money(job.approvedTotal), "text-xs text-slate-500")}
-        {t.deposits > 0 && line("Deposits", `− ${money(t.deposits)}`)}
-        {t.paid - t.deposits > 0 && line("Paid after the bill", `− ${money(t.paid - t.deposits)}`)}
-        {line(<b>{billed ? "Balance owed" : "Still to pay"}</b>, <b className={t.balance > 0 ? "text-rose-600" : "text-emerald-700"} data-testid="job-balance">{money(t.balance)}</b>, "border-t pt-1")}
-        {!billed && depositPct > 0 && t.suggestedDeposit > t.deposits && !closed &&
-          <p className="text-xs text-slate-500">Usual deposit ({depositPct}%): {money(t.suggestedDeposit)}.</p>}
+          <div className="text-right">
+            <div className="text-[11px] uppercase tracking-wide text-white/70">{billed ? "Balance owed" : "Still to pay"}</div>
+            <div className={cn("text-xl font-semibold tabular-nums", t.balance > 0 ? "text-amber-200" : "text-white")} data-testid="job-balance">{money(t.balance)}</div>
+          </div>
+        </div>
       </div>
 
-      {job.payments.length > 0 && (
-        <div className="rounded-md border divide-y text-sm">
-          {job.payments.map((p) => (
-            <div key={p.id} className="flex flex-wrap justify-between gap-2 px-3 py-1.5">
-              <span>{p.kind === "Deposit" ? "Deposit" : "Payment"} · {fmtBusinessDate(p.date)} · {p.method}{p.reference ? ` (${p.reference})` : ""}</span>
-              <span className="font-medium">{money(p.amount)}</span>
+      <div className="space-y-4 p-4">
+        {/* Breakdown */}
+        <div className="divide-y divide-dashed divide-slate-200">
+          <div className="pb-1">
+            {row("Services & labour", money(t.labour))}
+            {row("Parts", money(t.parts))}
+          </div>
+          {!billed && !closed ? (
+            <div className="grid grid-cols-2 gap-3 py-2">
+              <F label="Discount on labour"><Input id="disc-labour" type="number" min={0} placeholder="0" value={disc.labour} onChange={(e) => setDisc({ ...disc, labour: e.target.value })} onBlur={saveDiscounts} /></F>
+              <F label="Discount on parts"><Input id="disc-parts" type="number" min={0} placeholder="0" value={disc.parts} onChange={(e) => setDisc({ ...disc, parts: e.target.value })} onBlur={saveDiscounts} /></F>
             </div>
-          ))}
+          ) : (t.labourDiscount > 0 || t.partsDiscount > 0) && (
+            <div className="py-1">
+              {t.labourDiscount > 0 && row("Discount on labour", `− ${money(t.labourDiscount)}`)}
+              {t.partsDiscount > 0 && row("Discount on parts", `− ${money(t.partsDiscount)}`)}
+            </div>
+          )}
+          <div className="py-1">
+            {t.tax > 0 && row(`Tax (${t.taxPct}%)`, money(t.tax))}
+            {row(<span className="font-semibold text-slate-900">Total</span>, <span className="font-semibold">{money(t.total)}</span>)}
+            {t.pendingExtras > 0 && row("Extra work waiting for approval", money(t.pendingExtras), "text-xs [&_span]:text-amber-700")}
+            {job.approvedTotal != null && row("Approved by the customer", money(job.approvedTotal), "text-xs [&_span]:text-slate-500")}
+          </div>
+          {(t.deposits > 0 || t.paid - t.deposits > 0) && (
+            <div className="py-1">
+              {t.deposits > 0 && row("Deposits", `− ${money(t.deposits)}`)}
+              {t.paid - t.deposits > 0 && row("Paid after the bill", `− ${money(t.paid - t.deposits)}`)}
+            </div>
+          )}
+          <div className="pt-1">
+            {row(<span className="font-semibold text-slate-900">{billed ? "Balance owed" : "Still to pay"}</span>,
+              <span className={cn("font-semibold", t.balance > 0 ? "text-rose-600" : "text-emerald-700")}>{money(t.balance)}</span>)}
+            {!billed && depositPct > 0 && t.suggestedDeposit > t.deposits && !closed &&
+              <p className="text-xs text-slate-500">Usual deposit ({depositPct}%): {money(t.suggestedDeposit)}.</p>}
+          </div>
         </div>
-      )}
 
-      {paying && (
-        <div className="rounded-md border bg-slate-50 p-3 space-y-2" data-testid="pay-form">
-          <div className="text-xs text-slate-500">{billed ? "Payment on the bill" : "Deposit before the bill (kept for this customer and taken off the bill)"}. Split it over several ways of paying if needed.</div>
-          {paying.map((r, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] items-end">
-              <F label="Paid by"><NativeSelect id={`pay-method-${i}`} value={r.method} onChange={(v) => setPaying(paying.map((x, k) => k === i ? { ...x, method: v } : x))}>
-                {PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</NativeSelect></F>
-              <F label="Into"><NativeSelect id={`pay-account-${i}`} value={r.accountId} onChange={(v) => setPaying(paying.map((x, k) => k === i ? { ...x, accountId: v } : x))}>
-                <option value="">Choose…</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</NativeSelect></F>
-              <F label="Amount"><Input id={`pay-amount-${i}`} type="number" min={0} value={r.amount} onChange={(e) => setPaying(paying.map((x, k) => k === i ? { ...x, amount: e.target.value } : x))} /></F>
-              <F label="Reference"><Input value={r.reference} placeholder="MoMo ID…" onChange={(e) => setPaying(paying.map((x, k) => k === i ? { ...x, reference: e.target.value } : x))} /></F>
-              {paying.length > 1 ? <button title="Remove" className="mb-2 text-slate-400 hover:text-rose-600" onClick={() => setPaying(paying.filter((_, k) => k !== i))}><X className="h-4 w-4" /></button> : <span />}
+        {/* Payments received */}
+        {job.payments.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Received</div>
+            {job.payments.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
+                <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium", p.kind === "Deposit" ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-emerald-800")}>
+                  {p.kind === "Deposit" ? "Deposit" : "Payment"}</span>
+                <div className="min-w-0 flex-1 text-xs text-slate-500">
+                  <div className="truncate text-sm text-slate-800">{p.method}{p.reference ? ` · ${p.reference}` : ""}</div>
+                  {fmtBusinessDate(p.date)}
+                </div>
+                <span className="text-sm font-semibold tabular-nums text-slate-900">{money(p.amount)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Take a deposit / payment */}
+        {paying && (
+          <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/40 p-3" data-testid="pay-form">
+            <div>
+              <div className="text-sm font-semibold text-slate-900">{billed ? "Take payment" : "Take deposit"}</div>
+              <div className="text-xs text-slate-500">{billed ? "Payment on the bill." : "Kept for this customer and taken off the bill."} Split it over several ways of paying if needed.</div>
             </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" id="pay-split" onClick={() => setPaying([...paying, { method: "Mobile Money", accountId: firstAccount(), amount: "", reference: "" }])}>
+            {paying.map((r, i) => (
+              <div key={i} className="space-y-2 rounded-lg border bg-white p-2.5">
+                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                  <span>{paying.length > 1 ? `Way of paying ${i + 1}` : "Payment"}</span>
+                  {paying.length > 1 && <button title="Remove" className="text-slate-400 hover:text-rose-600" onClick={() => setPaying(paying.filter((_, k) => k !== i))}><X className="h-4 w-4" /></button>}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <F label="Paid by"><NativeSelect id={`pay-method-${i}`} value={r.method} onChange={(v) => setPaying(paying.map((x, k) => k === i ? { ...x, method: v } : x))}>
+                    {PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</NativeSelect></F>
+                  <F label="Into"><NativeSelect id={`pay-account-${i}`} value={r.accountId} onChange={(v) => setPaying(paying.map((x, k) => k === i ? { ...x, accountId: v } : x))}>
+                    <option value="">Choose…</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</NativeSelect></F>
+                  <F label="Amount"><Input id={`pay-amount-${i}`} type="number" min={0} value={r.amount} onChange={(e) => setPaying(paying.map((x, k) => k === i ? { ...x, amount: e.target.value } : x))} /></F>
+                  <F label="Reference"><Input value={r.reference} placeholder="MoMo ID…" onChange={(e) => setPaying(paying.map((x, k) => k === i ? { ...x, reference: e.target.value } : x))} /></F>
+                </div>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" id="pay-split" className="w-full bg-white" onClick={() => setPaying([...paying, { method: "Mobile Money", accountId: firstAccount(), amount: "", reference: "" }])}>
               <Plus className="h-3.5 w-3.5" /> Another way of paying</Button>
-            <span className="flex-1 text-right text-sm">Total {money(payTotal)}</span>
-            {billed && payTotal > t.balance && <span className="w-full text-right text-xs text-amber-700">More than the balance: the extra is kept as the customer's credit.</span>}
-            <Button size="sm" id="pay-save" onClick={pay} disabled={busy} className="bg-teal-600 hover:bg-teal-700">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Record</Button>
-            <Button size="sm" variant="ghost" onClick={() => setPaying(null)}>Close</Button>
+            <div className="flex items-baseline justify-between border-t border-teal-100 pt-2 text-sm"><span className="text-slate-600">Total received now</span><b className="tabular-nums">{money(payTotal)}</b></div>
+            {billed && payTotal > t.balance && <p className="text-xs text-amber-700">More than the balance: the extra is kept as the customer's credit.</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="ghost" className="bg-white" onClick={() => setPaying(null)}>Close</Button>
+              <Button id="pay-save" onClick={pay} disabled={busy} className="bg-teal-600 hover:bg-teal-700">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Record</Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {delivering && (
-        <div className="rounded-md border bg-slate-50 p-3 space-y-2" data-testid="deliver-form">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {/* Release the vehicle */}
+        {delivering && (
+          <div className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3" data-testid="deliver-form">
+            <div>
+              <div className="text-sm font-semibold text-slate-900">Release the vehicle</div>
+              <div className="text-xs text-slate-500">Write the mileage now; the next service reminder is optional.</div>
+            </div>
             <F label="Mileage out (km)"><Input id="dv-km" type="number" min={0} value={dv.mileageOut} onChange={(e) => setDv({ ...dv, mileageOut: e.target.value })} /></F>
-            <F label="Next service date" hint={serviceDays ? `Empty = in ${serviceDays} days` : "Optional"}><Input id="dv-nsd" type="date" value={dv.nextServiceDate} onChange={(e) => setDv({ ...dv, nextServiceDate: e.target.value })} /></F>
-            <F label="Next service at (km)" hint="Optional"><Input id="dv-nsk" type="number" min={0} value={dv.nextServiceMileage} onChange={(e) => setDv({ ...dv, nextServiceMileage: e.target.value })} /></F>
+            <div className="rounded-lg border bg-white p-2.5 space-y-2">
+              <div className="text-xs font-medium text-slate-500">Next service (optional)</div>
+              <div className="grid grid-cols-2 gap-2">
+                <F label="Date" hint={serviceDays ? `Empty = in ${serviceDays} days` : undefined}><Input id="dv-nsd" type="date" value={dv.nextServiceDate} onChange={(e) => setDv({ ...dv, nextServiceDate: e.target.value })} /></F>
+                <F label="At (km)"><Input id="dv-nsk" type="number" min={0} value={dv.nextServiceMileage} onChange={(e) => setDv({ ...dv, nextServiceMileage: e.target.value })} /></F>
+              </div>
+            </div>
+            <F label="Note (optional)"><Input id="dv-note" value={dv.note} placeholder="e.g. Old parts handed to the customer" onChange={(e) => setDv({ ...dv, note: e.target.value })} /></F>
+            {t.balance > 0 && (allowCredit ? (
+              <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">
+                <input id="dv-credit" type="checkbox" className="mt-0.5 accent-teal-600" checked={dv.onCredit} onChange={(e) => setDv({ ...dv, onCredit: e.target.checked })} />
+                Customer will pay the {money(t.balance)} later (it goes to Customer balances)
+              </label>
+            ) : <p className="rounded-lg bg-rose-50 p-2 text-sm text-rose-700">{money(t.balance)} is still owed. Take the payment first: your Garage settings do not let vehicles leave on credit.</p>)}
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="ghost" className="bg-white" onClick={() => setDelivering(false)}>Close</Button>
+              <Button id="dv-save" onClick={deliver} disabled={busy || (t.balance > 0 && !(allowCredit && dv.onCredit))} className="bg-emerald-600 hover:bg-emerald-700">
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Release</Button>
+            </div>
           </div>
-          <F label="Note (optional)"><Input id="dv-note" value={dv.note} placeholder="e.g. Old parts handed to the customer" onChange={(e) => setDv({ ...dv, note: e.target.value })} /></F>
-          {t.balance > 0 && (allowCredit ? (
-            <label className="flex items-center gap-2 text-sm text-amber-800">
-              <input id="dv-credit" type="checkbox" className="accent-teal-600" checked={dv.onCredit} onChange={(e) => setDv({ ...dv, onCredit: e.target.checked })} />
-              Customer will pay the {money(t.balance)} later (it goes to Customer balances)
-            </label>
-          ) : <p className="text-sm text-rose-700">{money(t.balance)} is still owed. Take the payment first: your Garage settings do not let vehicles leave on credit.</p>)}
-          <div className="flex gap-2">
-            <Button size="sm" id="dv-save" onClick={deliver} disabled={busy || (t.balance > 0 && !(allowCredit && dv.onCredit))} className="bg-emerald-600 hover:bg-emerald-700">
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Release the vehicle</Button>
-            <Button size="sm" variant="ghost" onClick={() => setDelivering(false)}>Close</Button>
-          </div>
-        </div>
-      )}
+        )}
 
-      {!paying && !delivering && (
-        <div className="flex flex-wrap gap-2">
-          {job.status !== "Cancelled" && !(job.status === "Delivered" && t.balance <= 0) && !(billed && t.balance <= 0) && !(billed && !job.saleId) && (
-            <Button size="sm" variant="outline" id="btn-pay" onClick={startPay}><Wallet className="h-4 w-4" /> {billed ? "Take payment" : "Take deposit"}</Button>
-          )}
-          {job.status === "Ready" && !billed && (
-            <Button size="sm" id="btn-bill" onClick={bill} disabled={busy || t.pendingExtras > 0} className="bg-teal-600 hover:bg-teal-700"><Receipt className="h-4 w-4" /> Bill the job</Button>
-          )}
-          {job.status === "Ready" && billed && (
-            <Button size="sm" id="btn-deliver" onClick={() => setDelivering(true)} className="bg-emerald-600 hover:bg-emerald-700"><Truck className="h-4 w-4" /> Deliver the vehicle</Button>
-          )}
-          {billed && <Button size="sm" variant="outline" onClick={onPrintBill}><Printer className="h-4 w-4" /> Print bill</Button>}
-          {job.saleId && <Button size="sm" variant="ghost" asChild><Link href="/generic-sales">See it in Sales</Link></Button>}
-        </div>
-      )}
-      {job.status !== "Ready" && !billed && !closed && <p className="text-xs text-slate-500">The bill is made when the job is Ready for pickup.</p>}
-    </Card>
+        {/* Actions */}
+        {!paying && !delivering && (
+          <div className="space-y-2">
+            {job.status === "Ready" && !billed && (
+              <Button id="btn-bill" onClick={bill} disabled={busy || t.pendingExtras > 0} className="w-full bg-teal-600 hover:bg-teal-700"><Receipt className="h-4 w-4" /> Bill the job</Button>
+            )}
+            {job.status === "Ready" && billed && (
+              <Button id="btn-deliver" onClick={() => setDelivering(true)} className="w-full bg-emerald-600 hover:bg-emerald-700"><Truck className="h-4 w-4" /> Deliver the vehicle</Button>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {job.status !== "Cancelled" && !(job.status === "Delivered" && t.balance <= 0) && !(billed && t.balance <= 0) && !(billed && !job.saleId) && (
+                <Button size="sm" variant="outline" id="btn-pay" className="flex-1" onClick={startPay}><Wallet className="h-4 w-4" /> {billed ? "Take payment" : "Take deposit"}</Button>
+              )}
+              {billed && <Button size="sm" variant="outline" className="flex-1" onClick={onPrintBill}><Printer className="h-4 w-4" /> Print bill</Button>}
+              {job.saleId && <Button size="sm" variant="ghost" asChild><Link href="/generic-sales">See it in Sales</Link></Button>}
+            </div>
+            {job.status !== "Ready" && !billed && !closed && <p className="text-xs text-slate-500">The bill is made when the job is Ready for pickup.</p>}
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -686,8 +738,9 @@ export default function GarageJobPage({ params }: { params: Promise<{ id: string
         {job.warrantyUntil && <div className="text-xs text-slate-500">Warranty until {fmtBusinessDate(job.warrantyUntil)}{job.warrantyKm ? ` or ${job.warrantyKm.toLocaleString()} km` : ""}
           {job.nextServiceDate ? ` · next service ${fmtBusinessDate(job.nextServiceDate)}` : ""}{job.nextServiceMileage ? ` / ${job.nextServiceMileage.toLocaleString()} km` : ""}</div>}
         {job.cancelReason && <div className="text-sm text-rose-700">Cancelled: {job.cancelReason}</div>}
-        <StageSteps status={job.status} />
-        <MovePanel job={job} onDone={load} />
+        <JobStepBar job={job} />
+        <JobStagePanel job={job} requireApproval={settings?.requireApproval ?? true} onChanged={load}
+          onPrintEstimate={() => printHtml(estimateHtml(job, business, money, companyToday()))} />
       </section>
 
       {pendingExtras.length > 0 && (
@@ -704,12 +757,12 @@ export default function GarageJobPage({ params }: { params: Promise<{ id: string
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-4 min-w-0">
           <LinesCard job={job} locked={locked} settingsRate={settings?.labourRate ?? 0} onChanged={load} />
           <IntakeCard job={job} staff={staff} locked={job.status === "Delivered" || job.status === "Cancelled"} onDone={load} />
         </div>
-        <div className="space-y-4">
+        <div className={cn("space-y-4", ["Approval", "Ready", "Completed"].includes(jobStepOf(job.status, job.diagnosis) ?? "") && "order-first lg:order-none")}>
           <MoneyCard job={job} allowCredit={!!settings?.allowCredit} depositPct={settings?.depositPct ?? 0} serviceDays={settings?.serviceDays ?? null}
             onChanged={load} onPrintBill={() => printHtml(billHtml(job, business, money, settings?.invoiceNote))} />
           <Card title="History">

@@ -6,25 +6,28 @@
 // plate, the vehicle, the customer, days in the workshop, the mechanic, late / extra-work flags
 // and the money. Search by plate, customer or job number; "List" also shows closed jobs.
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { AlertTriangle, Bike, Car, ClipboardPlus, Loader2, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
-import { GarageShell, StageBadge } from "@/components/generic/garage/garage-shell"
-import { getGarageJobs, type GarageJobCard } from "@/lib/api/generic-garage"
-import { OPEN_STAGES, daysSince, isLate, vehicleTitle } from "@/lib/generic/garage"
+import { useGarageConfirm } from "@/components/generic/garage/garage-confirm"
+import { GarageShell, StageBadge, useGarageSettings } from "@/components/generic/garage/garage-shell"
+import { getGarageJobs, moveGarageJob, type GarageJobCard, type JobStatus } from "@/lib/api/generic-garage"
+import { OPEN_STAGES, daysSince, isLate, nextStages, stageOf, vehicleTitle } from "@/lib/generic/garage"
 import { fmtMoney } from "@/lib/currency"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
-function JobTile({ j, today }: { j: GarageJobCard; today: string }) {
+function JobTile({ j, today, onDrag }: { j: GarageJobCard; today: string; onDrag: (j: GarageJobCard | null) => void }) {
   const Icon = j.vehicleType === "Motorbike" ? Bike : Car
   const days = daysSince(j.checkinDate, today)
   return (
-    <Link href={`/generic-garage/jobs/${j.jobId}`} data-testid="job-tile"
-      className="block rounded-md border bg-white p-2.5 text-sm shadow-sm hover:border-teal-400 hover:shadow transition">
+    <Link href={`/generic-garage/jobs/${j.jobId}`} data-testid="job-tile" data-job={j.jobId}
+      draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(j.jobId)); e.dataTransfer.effectAllowed = "move"; onDrag(j) }}
+      onDragEnd={() => onDrag(null)}
+      className="block cursor-grab active:cursor-grabbing rounded-md border bg-white p-2.5 text-sm shadow-sm hover:border-teal-400 hover:shadow transition">
       <div className="flex items-center gap-1.5">
         <Icon className="h-4 w-4 text-slate-500 shrink-0" />
         <span className="font-semibold text-slate-900 truncate">{j.plateNumber}</span>
@@ -53,11 +56,41 @@ function JobTile({ j, today }: { j: GarageJobCard; today: string }) {
 
 export default function GarageBoardPage() {
   const { toast } = useToast()
+  const [ask, confirmCard] = useGarageConfirm()
   const [jobs, setJobs] = useState<GarageJobCard[] | null>(null)
   const [q, setQ] = useState("")
   const [view, setView] = useState<"board" | "list">("board")
   const [showClosed, setShowClosed] = useState(false)
   const today = companyToday()
+  const settings = useGarageSettings()
+  // Drag and drop: a card may only be dropped on a stage the job can move to (same rules as the server).
+  const [dragging, setDraggingState] = useState<GarageJobCard | null>(null)
+  // The ref is read by the drop handlers: state set in dragstart is not rendered yet when the first dragover arrives.
+  const dragRef = useRef<GarageJobCard | null>(null)
+  const setDragging = (j: GarageJobCard | null) => { dragRef.current = j; setDraggingState(j) }
+  const [over, setOver] = useState<JobStatus | null>(null)
+  const allowedFor = (j: GarageJobCard) => nextStages(j.status, settings?.requireApproval ?? true, j.billed)
+  const dropOn = async (j: GarageJobCard, to: JobStatus) => {
+    setDragging(null); setOver(null)
+    if (j.status === to) return
+    if (!allowedFor(j).includes(to)) {
+      const can = allowedFor(j).filter((s) => s !== "Cancelled").map((s) => stageOf(s).label)
+      toast({ title: `${stageOf(j.status).label} cannot go straight to ${stageOf(to).label}`,
+        description: can.length ? `From here it can go to: ${can.join(", ")}.` : "Open the job card to finish it (bill, payment, deliver).", variant: "destructive" })
+      return
+    }
+    if (to === "InRepair" && j.status === "AwaitingApproval"
+        && !(await ask({ tone: "success", title: "Did the customer approve the estimate?", confirmLabel: "Yes, start the repair", cancelLabel: "Not yet",
+          message: <>{j.plateNumber} ({j.jobNumber}) moves to <b>In repair</b>. The estimate is recorded as approved, with today's date and your name.</>,
+          facts: [{ label: "Customer", value: j.customerName ?? "—" }, { label: "Estimate", value: fmtMoney(j.totals.total) }] }))) return
+    try {
+      await moveGarageJob(j.jobId, to, null)
+      toast({ title: `${j.plateNumber} moved to ${stageOf(to).label}` })
+      load()
+    } catch (e: any) {
+      toast({ title: "Could not move the job", description: e?.message, variant: "destructive" })
+    }
+  }
 
   const load = useCallback(() => {
     getGarageJobs(false).then(setJobs)
@@ -127,21 +160,36 @@ export default function GarageBoardPage() {
             {q ? "No open job matches your search." : "No vehicle in the workshop. Use “Check in a vehicle” when one arrives."}
           </div>
         ) : (
+          <>
+          <p className="text-xs text-slate-500">
+            Drag a card to its next stage (the stages it can go to light up), or tap it to open the job card with all its buttons.
+            On a phone, open the card and use the buttons.
+          </p>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {OPEN_STAGES.map((s) => {
               const col = open.filter((j) => j.status === s.value)
+              const ok = dragging ? (dragging.status === s.value || allowedFor(dragging).includes(s.value)) : true
+              const okFor = (d: GarageJobCard) => d.status === s.value || allowedFor(d).includes(s.value)
               return (
-                <div key={s.value} className="w-64 shrink-0 rounded-lg bg-slate-100 p-2 space-y-2" data-stage={s.value}>
+                <div key={s.value} data-stage={s.value}
+                  onDragOver={(e) => { const d = dragRef.current; if (d) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (okFor(d) && over !== s.value) setOver(s.value) } }}
+                  onDragLeave={() => setOver((o) => (o === s.value ? null : o))}
+                  onDrop={(e) => { e.preventDefault(); const d = dragRef.current; if (d) dropOn(d, s.value) }}
+                  className={cn("w-64 shrink-0 rounded-lg bg-slate-100 p-2 space-y-2 transition",
+                    dragging && !ok && "opacity-40",
+                    dragging && ok && dragging.status !== s.value && "ring-2 ring-teal-300",
+                    over === s.value && dragging?.status !== s.value && "bg-teal-50 ring-teal-500")}>
                   <div className="flex items-center gap-2 px-1">
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", s.tone)}>{s.label}</span>
                     <span className="ml-auto text-xs text-slate-500">{col.length}</span>
                   </div>
                   <div className="px-1 text-[11px] text-slate-400">{s.hint}</div>
-                  {col.map((j) => <JobTile key={j.jobId} j={j} today={today} />)}
+                  {col.map((j) => <JobTile key={j.jobId} j={j} today={today} onDrag={setDragging} />)}
                 </div>
               )
             })}
           </div>
+          </>
         )
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-white">
@@ -170,6 +218,7 @@ export default function GarageBoardPage() {
           </table>
         </div>
       )}
+    {confirmCard}
     </GarageShell>
   )
 }

@@ -5,7 +5,7 @@ import type { GenericModuleSettings } from "@/lib/api/generic-subscriptions"
 import { templateLabels } from "@/lib/generic/template-labels"
 import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
 import type { MegaMenuGroup } from "@/lib/nav/nav-model"
-import { OPEN_STAGES, STAGES, daysSince, isLate, vehicleTitle } from "./garage"
+import { JOB_STEPS, OPEN_STAGES, STAGES, daysSince, isLate, jobStepOf, nextStages, tasksLeft, vehicleTitle } from "./garage"
 
 function modules(industry: string | null): GenericModulesResult {
   const s = { enableProducts: true, enableInventory: true, enablePurchases: true, enableCashAccounts: true } as GenericModuleSettings
@@ -39,6 +39,48 @@ describe("garage stages", () => {
   it("names a vehicle, falling back to the plate", () => {
     expect(vehicleTitle({ make: "Toyota", model: "Corolla", year: 2012 })).toBe("Toyota Corolla 2012")
     expect(vehicleTitle({ plateNumber: "GR 1234-20" })).toBe("GR 1234-20")
+  })
+})
+
+describe("board drag and drop rules (same as fngenericgarage_nextstatuses in 616)", () => {
+  it("a checked-in job may go to diagnosis or approval, not straight to repair when approval is required", () => {
+    expect(nextStages("CheckedIn", true, false)).toEqual(["Diagnosing", "AwaitingApproval", "Cancelled"])
+    expect(nextStages("CheckedIn", false, false)).toContain("InRepair")
+  })
+  it("follows the workshop loop and stops once billed", () => {
+    expect(nextStages("AwaitingApproval", true, false)).toEqual(["InRepair", "Diagnosing", "Cancelled"])
+    expect(nextStages("InRepair", true, false)).toEqual(["WaitingParts", "QualityCheck", "Cancelled"])
+    expect(nextStages("WaitingParts", true, false)).toEqual(["InRepair", "Cancelled"])
+    expect(nextStages("QualityCheck", true, false)).toEqual(["Ready", "InRepair", "Cancelled"])
+    expect(nextStages("Ready", true, false)).toEqual(["InRepair", "Cancelled"])
+    expect(nextStages("Ready", true, true)).toEqual([])
+    expect(nextStages("Delivered", true, true)).toEqual([])
+  })
+})
+
+describe("job card steps (one stage at a time)", () => {
+  it("shows eight steps in workshop order, each with its guide", () => {
+    expect(JOB_STEPS.map((s) => s.value)).toEqual(["CheckedIn", "Inspection", "Estimate", "Approval", "Repair", "QualityCheck", "Ready", "Completed"])
+    for (const s of JOB_STEPS) expect(s.guide.length).toBeGreaterThan(20)
+  })
+  it("maps the server's stages onto the steps", () => {
+    expect(jobStepOf("CheckedIn", null)).toBe("CheckedIn")
+    expect(jobStepOf("Diagnosing", null)).toBe("Inspection")
+    expect(jobStepOf("Diagnosing", "  ")).toBe("Inspection")
+    expect(jobStepOf("Diagnosing", "Pads worn")).toBe("Estimate")
+    expect(jobStepOf("AwaitingApproval", "x")).toBe("Approval")
+    expect(jobStepOf("InRepair", "x")).toBe("Repair")
+    expect(jobStepOf("WaitingParts", "x")).toBe("Repair")
+    expect(jobStepOf("QualityCheck", "x")).toBe("QualityCheck")
+    expect(jobStepOf("Ready", "x")).toBe("Ready")
+    expect(jobStepOf("Delivered", "x")).toBe("Completed")
+    expect(jobStepOf("Cancelled", "x")).toBeNull()
+  })
+  it("counts only work lines still to tick", () => {
+    expect(tasksLeft([
+      { lineType: "Labour", done: false }, { lineType: "Labour", done: true }, { lineType: "Outside", done: false },
+      { lineType: "Part", done: false }, { lineType: "OwnerPart", done: false },
+    ])).toBe(2)
   })
 })
 
