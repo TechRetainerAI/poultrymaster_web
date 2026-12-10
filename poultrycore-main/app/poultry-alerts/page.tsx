@@ -242,7 +242,7 @@ export default function FarmAlertsPage() {
 
             <Section id="lifecycle" title="Vaccinations & reminders"
               description="Vaccinations and other flock milestones due now or overdue, from the plans assigned to each batch."
-              href="/poultry-lifecycle" linkLabel="Flock Lifecycle">
+              href="/poultry-lifecycle" linkLabel="Vaccination & Farm Activity Schedules">
               <LifecycleRemindersCard key={`lc-${cardsKey}`} />
             </Section>
 

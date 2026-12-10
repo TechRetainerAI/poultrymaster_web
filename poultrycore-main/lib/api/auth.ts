@@ -640,6 +640,12 @@ export async function login(data: LoginData): Promise<ApiResponse> {
       if (userData.accessToken?.token) {
         localStorage.setItem("auth_token", userData.accessToken.token)
         console.log("[Poultry Core] Stored auth token")
+
+        // Clear any stale billing-lock flag from a previous session (any user on
+        // this browser) so a fresh login always re-derives the subscription
+        // state from the server and never inherits a stale "trial ended" lock.
+        localStorage.removeItem("billingMustSubscribe")
+        localStorage.removeItem("billingMustSubscribeAt")
         
         // Also sync with apiClient if it exists
         if (typeof window !== 'undefined') {

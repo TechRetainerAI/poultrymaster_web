@@ -458,7 +458,7 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
         <Icon className={cn("shrink-0", isCollapsed && !isMobile ? "h-5 w-5" : "h-[18px] w-[18px]",
           isActive ? "text-blue-400" : alerting ? "text-rose-300" : "text-slate-400")} />
         {(!isCollapsed || isMobile) && (
-          <span className="truncate">{item.label}</span>
+          <span className="min-w-0 break-words leading-tight">{item.label}</span>
         )}
         {badge && badge > 0 && (!isCollapsed || isMobile) && (
           <span className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-red-500 text-white text-[10px] font-bold px-1.5">

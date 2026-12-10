@@ -10,13 +10,15 @@
 // support tiers or commercial promises that don't exist.
 
 export interface PublicPlan {
-  code: "starter" | "growth" | "business" | "enterprise"
+  code: "starter" | "growth" | "business" | "enterprise" | "scale"
   name: string
   blurb: string
-  /** Monthly GHS price per company, or null = request a price. */
+  /** Monthly price per company in `currency`, or null = request a price. */
   monthlyGhs: number | null
   /** Configured annual price; null/undefined = annual not available (never 12x monthly). */
   annualGhs?: number | null
+  /** ISO currency of the prices (GHS base, or the selected market's currency). Defaults to GHS. */
+  currency?: string
   scaleLine: string
   features: string[]
   highlight?: boolean
@@ -39,7 +41,7 @@ export const PUBLIC_PLANS: PublicPlan[] = [
     code: "starter",
     name: "Starter",
     blurb: "For small farms getting their records off paper",
-    monthlyGhs: 500,
+    monthlyGhs: 299,
     scaleLine: "Up to 2,000 birds",
     features: ["The complete platform — every feature included", ...CORE_FEATURES.slice(0, 4)],
   },
@@ -47,7 +49,7 @@ export const PUBLIC_PLANS: PublicPlan[] = [
     code: "growth",
     name: "Growth",
     blurb: "For growing farms that run on their numbers",
-    monthlyGhs: 1000,
+    monthlyGhs: 499,
     scaleLine: "2,001 – 5,000 birds",
     highlight: true,
     features: [
@@ -60,25 +62,37 @@ export const PUBLIC_PLANS: PublicPlan[] = [
     code: "business",
     name: "Business",
     blurb: "For large operations with serious volume",
-    monthlyGhs: 1500,
-    scaleLine: "Above 5,000 birds",
+    monthlyGhs: 599,
+    scaleLine: "5,001 – 10,000 birds",
     features: [
       "Everything in Growth — same complete platform",
-      "No upper limit on flock size",
+      "Sized for flocks up to 10,000 birds",
       ...CORE_FEATURES.slice(0, 3),
     ],
   },
   {
     code: "enterprise",
     name: "Enterprise",
-    blurb: "For groups running many companies",
-    monthlyGhs: null,
-    scaleLine: "Custom contract",
+    blurb: "For big commercial operations",
+    monthlyGhs: 999,
+    scaleLine: "10,001 – 20,000 birds",
     features: [
-      "Everything in Business",
+      "Everything in Business — same complete platform",
+      "Sized for flocks up to 20,000 birds",
+      ...CORE_FEATURES.slice(0, 3),
+    ],
+  },
+  {
+    code: "scale",
+    name: "Scale",
+    blurb: "For the largest operations",
+    monthlyGhs: 1500,
+    scaleLine: "Above 20,000 birds",
+    features: [
+      "Everything in Enterprise — same complete platform",
+      "No upper limit on flock size",
       "Many companies, one consolidated bill",
-      "Business Office — your organization HQ",
-      "Custom contract terms",
+      ...CORE_FEATURES.slice(0, 2),
     ],
   },
 ]
@@ -106,7 +120,9 @@ export function plansFromApi(api: PublicPricing): PublicPlan[] {
     blurb: c.headline || "",
     monthlyGhs: c.monthlyPrice ?? null,
     annualGhs: c.annualPrice ?? null,
-    scaleLine: c.tierCode === "enterprise" ? "Custom contract" : scaleLine(c.minValue, c.maxValue, api.metricPlural),
+    currency: api.currencyCode,
+    // A priced tier is never "custom" — show its real metric range.
+    scaleLine: c.monthlyPrice == null ? "Custom contract" : scaleLine(c.minValue, c.maxValue, api.metricPlural),
     features: c.featureBullets,
     highlight: c.isMostPopular,
   }))

@@ -236,7 +236,7 @@ function buildPoultryNavConfigUnfiltered(
           // Houses and Flock Groups are master data you maintain, not a daily
           // activity — they live in Setup > Farm. What's left here is the
           // purchase transaction that brings birds onto the farm.
-          { id: "flock-batch", title: "Flock Purchases (Batches)", icon: Boxes, href: "/flock-batch" },
+          { id: "flock-batch", title: "Batches (Bird Purchases)", icon: Boxes, href: "/flock-batch" },
           // Deep link that opens the Raw Materials purchase dialog straight
           // away (?purchase=1 is handled in app/poultry-supply-purchases/page.tsx)
           // — buying feed/packaging/medication is the other purchase people do
@@ -382,11 +382,11 @@ function buildPoultryNavConfigUnfiltered(
         label: "Farm",
         items: [
           { id: "houses", title: "Houses",       icon: Building2, href: "/houses" },
-          { id: "flocks", title: "Flock Groups", icon: Bird,      href: "/flocks" },
+          { id: "flocks", title: "Flock", icon: Bird,      href: "/flocks" },
           // Also in Operations > Purchase. Listed here too so the batches sit
           // beside the houses and flock groups they are divided into. Same page;
           // the Quick Links picker keeps the first occurrence of an href.
-          { id: "flock-batch-setup", title: "Flock Purchases (Batches)", icon: Boxes, href: "/flock-batch" },
+          { id: "flock-batch-setup", title: "Batches (Bird Purchases)", icon: Boxes, href: "/flock-batch" },
         ],
       },
       // Group ORDER is load-bearing: the panel is a 3-column grid filled row by
@@ -483,7 +483,7 @@ function buildPoultryNavConfigUnfiltered(
           // Flock Lifecycle (347): reminders for the milestones the FARM defines,
           // worked out from each flock's age. Gated on its own IAM key, the same
           // one the page and the API check.
-          { id: "flock-lifecycle", title: "Flock Lifecycle", icon: CalendarCheck, href: "/poultry-lifecycle", visible: permissions.can("poultry.lifecycle.view") },
+          { id: "flock-lifecycle", title: "Vaccination & Farm Activity Schedules", icon: CalendarCheck, href: "/poultry-lifecycle", visible: permissions.can("poultry.lifecycle.view") },
           // Missing Activity Detector (332): which expected activities -- today
           // or any past day -- have not been recorded. Not gated here, like the
           // Production rows it reports on; the API gates each check on its own

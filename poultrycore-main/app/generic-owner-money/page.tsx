@@ -33,6 +33,7 @@ import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, type Single
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { projectIdFromQuery } from "@/lib/generic/project-math"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
+import { useNameFilter } from "@/components/ui/name-filter"
 import {
   Loader2, ArrowDownCircle, ArrowUpCircle, Wallet, Undo2, Pencil,
 } from "lucide-react"
@@ -161,8 +162,11 @@ export default function GenericOwnerMoneyPage() {
   // 483: Project / Contract filter (hidden unless the module is on).
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
   const projectLabels = useProjectLabels("OwnerEntry", rows)
+  // A partner's entry shows the partner's name, so that is the name it files under.
+  const ownerFilter = useNameFilter(rows, (r) => (r.partnerId ? r.partnerName : r.ownerName),
+    { label: "Owner / partner", allLabel: "All owners & partners" })
   const visible = useMemo(() => {
-    let list = rows.filter((r) => projectLabels.matches(r.genericOwnerEntryId, projectFilter))
+    let list = ownerFilter.apply(rows.filter((r) => projectLabels.matches(r.genericOwnerEntryId, projectFilter)))
     if (typeFilter !== "All") list = list.filter((r) => r.entryType === typeFilter)
     if (statusFilter !== "All") list = list.filter((r) => r.status === statusFilter)
     return filterByDateAndSearch(list, {
@@ -170,7 +174,7 @@ export default function GenericOwnerMoneyPage() {
       search,
       searchKeys: ["ownerName", "referenceNo", "notes", "cashAccountName"],
     })
-  }, [rows, typeFilter, statusFilter, search, dateFrom, dateTo, projectLabels, projectFilter])
+  }, [rows, typeFilter, statusFilter, search, dateFrom, dateTo, projectLabels, projectFilter, ownerFilter.apply])
   const pg = usePagination(visible)
 
   // Summary stats computed client-side from all rows
@@ -390,7 +394,7 @@ export default function GenericOwnerMoneyPage() {
                 searchPlaceholder="Search owner, reference, account or notes"
                 dateFrom={dateFrom} setDateFrom={setDateFrom}
                 dateTo={dateTo} setDateTo={setDateTo}
-                extras={<ProjectFilter value={projectFilter} onChange={setProjectFilter} />}
+                extras={<>{ownerFilter.control}<ProjectFilter value={projectFilter} onChange={setProjectFilter} /></>}
               />
               <div className="flex flex-wrap gap-2 mt-3">
                 {TYPE_FILTERS.map((t) => (

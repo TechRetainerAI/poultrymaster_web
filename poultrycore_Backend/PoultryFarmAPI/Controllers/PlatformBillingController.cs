@@ -21,7 +21,44 @@ namespace PoultryFarmAPIWeb.Controllers
     public class PlatformBillingController : ControllerBase
     {
         private readonly IPlatformBillingService _svc;
-        public PlatformBillingController(IPlatformBillingService svc) => _svc = svc;
+        private readonly IConfiguration _config;
+        public PlatformBillingController(IPlatformBillingService svc, IConfiguration config)
+        {
+            _svc = svc;
+            _config = config;
+        }
+
+        /// <summary>
+        /// Scheduled (Cloud Scheduler, 2×/day): email every account that must
+        /// subscribe and hasn't opted out. Protected by a shared secret header so
+        /// the public URL can't be used to trigger an email blast.
+        /// </summary>
+        [HttpPost("send-due-reminders")]
+        [AllowAnonymous]
+        public async Task<IActionResult> SendDueReminders()
+        {
+            var secret = _config["REMINDER_CRON_SECRET"];
+            var given = Request.Headers["X-Cron-Secret"].ToString();
+            if (string.IsNullOrWhiteSpace(secret) || !string.Equals(given, secret, StringComparison.Ordinal))
+                return Unauthorized();
+            var sent = await _svc.SendDueRemindersAsync();
+            return Ok(new { ok = true, sent });
+        }
+
+        /// <summary>Login-free unsubscribe from reminder emails (link in the email).</summary>
+        [HttpGet("unsubscribe")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Unsubscribe([FromQuery] string u, [FromQuery] string t)
+        {
+            const string shell = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>VisibilityCore</title></head><body style='font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;color:#111'>{0}</body></html>";
+            if (string.IsNullOrWhiteSpace(u) || !_svc.VerifyUnsubscribeToken(u, t))
+                return base.Content(string.Format(shell, "<h2>Link not valid</h2><p>This unsubscribe link is invalid or has expired.</p>"), "text/html");
+            var (ok, _) = await _svc.SetReminderOptOutAsync(u, true);
+            var msg = ok
+                ? "<h2>You're unsubscribed</h2><p>You will no longer receive VisibilityCore subscription reminder emails. Your account and data are unchanged — you can still subscribe anytime from the Business Office.</p>"
+                : "<h2>Something went wrong</h2><p>We couldn't update your preference. Please contact support.</p>";
+            return base.Content(string.Format(shell, msg), "text/html");
+        }
 
         /// <summary>
         /// The whole billing dashboard in one read: account (market, currency,
@@ -44,10 +81,18 @@ namespace PoultryFarmAPIWeb.Controllers
         /// whole dashboard. (James full-lock, 2026-12-08.)
         /// </summary>
         [HttpGet("access-state")]
-        public async Task<ActionResult> AccessState([FromQuery] string userId)
+        public async Task<ActionResult> AccessState([FromQuery] string userId, [FromQuery] string? farmId = null)
         {
             if (string.IsNullOrWhiteSpace(userId)) return BadRequest("userId is required.");
-            var s = await _svc.GetSummaryAsync(userId);
+            // Enforce on the ORG that the active company belongs to, so staff of a
+            // locked org are gated too — not only the owner's own session.
+            var effectiveUser = userId;
+            if (!string.IsNullOrWhiteSpace(farmId))
+            {
+                var owner = await _svc.ResolveOwnerForFarmAsync(farmId);
+                if (!string.IsNullOrWhiteSpace(owner)) effectiveUser = owner;
+            }
+            var s = await _svc.GetSummaryAsync(effectiveUser);
             return Ok(new
             {
                 mustSubscribe = s.MustSubscribe,

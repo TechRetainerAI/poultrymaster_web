@@ -51,7 +51,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<(bool Ok, string Message, long Id)> AdminCreateEnterpriseContractAsync(AdminContractBody body, string actorId);
 
         /// <summary>Customer-facing plan cards: presentation + current prices, template fallback included.</summary>
-        Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode);
+        Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode, string? currency = null);
         /// <summary>The pricing-context selector's options (customer-app spec 3), from presentation config.</summary>
         Task<List<PricingContextModel>> GetPricingContextsAsync();
     }
@@ -130,11 +130,17 @@ namespace PoultryFarmAPIWeb.Business
                 SELECT a.id, a.owneruserid, u.email,
                        COALESCE(NULLIF(TRIM(CONCAT(u.firstname,' ',u.lastname)), ''), u.username),
                        a.orgcode, a.billingmarketcode, a.currencycode, a.status, a.billingcycle,
-                       (SELECT COUNT(*) FROM userfarms uf WHERE uf.userid = a.owneruserid)
+                       (SELECT COUNT(*) FROM companybillingstates cbs WHERE cbs.accountid = a.id),
+                       (SELECT f.name FROM companybillingstates cbs
+                          JOIN farms f ON f.farmid = cbs.farmid
+                         WHERE cbs.accountid = a.id AND COALESCE(f.isdeleted, false) = false
+                         ORDER BY cbs.farmid LIMIT 1)
                   FROM organizationbillingaccounts a
                   LEFT JOIN aspnetusers u ON u.id = a.owneruserid
                  WHERE @S = '' OR u.email ILIKE '%' || @S || '%' OR a.orgcode ILIKE '%' || @S || '%'
                     OR CONCAT(u.firstname,' ',u.lastname) ILIKE '%' || @S || '%'
+                    OR EXISTS (SELECT 1 FROM companybillingstates cbs JOIN farms f ON f.farmid = cbs.farmid
+                               WHERE cbs.accountid = a.id AND f.name ILIKE '%' || @S || '%')
                  ORDER BY a.id DESC LIMIT 100", conn);
             q.Parameters.AddWithValue("@S", search ?? "");
             using var r = await q.ExecuteReaderAsync();
@@ -151,6 +157,7 @@ namespace PoultryFarmAPIWeb.Business
                     Status = r.GetString(7),
                     BillingCycle = r.GetString(8),
                     CompanyCount = r.GetInt32(9),
+                    PrimaryCompanyName = r.IsDBNull(10) ? null : r.GetString(10),
                 });
             return list;
         }
@@ -1147,7 +1154,7 @@ namespace PoultryFarmAPIWeb.Business
         // ------------------------------------------------------------------
         // Customer-facing plan cards (spec 11-16): presentation + prices.
         // ------------------------------------------------------------------
-        public async Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode)
+        public async Task<PublicPricingModel?> GetPublicPricingAsync(string marketCode, string profileCode, string? templateCode, string? currency = null)
         {
             using var conn = new NpgsqlConnection(_cs);
             await conn.OpenAsync();
@@ -1230,6 +1237,24 @@ namespace PoultryFarmAPIWeb.Business
                     MinValue = rule?.MinValue,
                     MaxValue = rule?.MaxValue,
                 });
+            }
+
+            // "All currencies" (James): convert the resolved prices to any requested
+            // currency at the live FX rate, so a customer can preview in their own
+            // currency without a per-country price book.
+            if (!string.IsNullOrWhiteSpace(currency)
+                && !string.Equals(currency, model.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            {
+                var rate = await _fx.GetRateAsync(model.CurrencyCode, currency);
+                if (rate > 0)
+                {
+                    foreach (var p in model.Plans)
+                    {
+                        if (p.MonthlyPrice.HasValue) p.MonthlyPrice = PlatformBillingRules.Money(p.MonthlyPrice.Value * rate);
+                        if (p.AnnualPrice.HasValue) p.AnnualPrice = PlatformBillingRules.Money(p.AnnualPrice.Value * rate);
+                    }
+                    model.CurrencyCode = currency.Trim().ToUpperInvariant();
+                }
             }
             return model;
         }

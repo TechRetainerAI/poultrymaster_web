@@ -39,6 +39,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { Ban, Banknote, CheckCircle2, ChevronDown, ChevronRight, HandCoins, Loader2, Pencil, Plus, Undo2 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -354,9 +355,9 @@ export default function GenericLoansPage() {
     }
   }, [projectLoans])
 
-  const visible = useMemo(
-    () => (status === "All" ? projectLoans : projectLoans.filter((l) => l.status === status)),
-    [projectLoans, status],
+  const lenderFilter = useNameFilter(loans, (l) => l.lenderName, { label: "Lender", allLabel: "All lenders" })
+  const visible = lenderFilter.apply(
+    status === "All" ? projectLoans : projectLoans.filter((l) => l.status === status),
   )
   const pg = usePagination(visible)
 
@@ -594,6 +595,7 @@ export default function GenericLoansPage() {
 
           <div className="flex flex-wrap items-end gap-2 mb-4">
             {projectFilter && <div className="mr-2">{projectFilter.control}</div>}
+            <div className="mr-2">{lenderFilter.control}</div>
             {STATUS_FILTERS.map((s) => (
               <Button key={s} size="sm" variant={status === s ? "default" : "outline"}
                       onClick={() => setStatus(s)}>{s}</Button>

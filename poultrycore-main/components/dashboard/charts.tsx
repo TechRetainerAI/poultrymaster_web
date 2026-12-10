@@ -244,7 +244,7 @@ export function DashboardCharts() {
               onClick={() => router.push("/flock-batch")}
             >
               <Bird className="h-5 w-5 opacity-90" />
-              <span className="mx-auto">Flock Purchases</span>
+              <span className="mx-auto">Batches (Bird Purchases)</span>
               <span className="w-5" />
             </Button>
 

@@ -21,6 +21,7 @@ import { FormField } from "@/components/ui/form-section"
 import { PromptDialog } from "@/components/ui/prompt-dialog"
 import { DataPagination } from "@/components/ui/data-pagination"
 import { usePagination } from "@/hooks/use-pagination"
+import { useNameFilter } from "@/components/ui/name-filter"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -62,10 +63,12 @@ export default function LivestockOwnerMoneyPage() {
   useEffect(() => { load() }, [load])
   useEffect(() => { listCashAccounts().then(setAccounts).catch(() => {}) }, [])
 
+  const entries = useMemo(() => data?.entries ?? [], [data])
+  const ownerFilter = useNameFilter(entries, (e) => e.ownerName, { label: "Owner", allLabel: "All owners", className: "w-full sm:w-[180px]" })
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return (data?.entries ?? []).filter((e) => !q || [e.entryNumber ?? "", e.ownerName ?? "", e.reference ?? "", e.notes ?? ""].some((x) => x.toLowerCase().includes(q)))
-  }, [data, search])
+    return ownerFilter.apply(entries).filter((e) => !q || [e.entryNumber ?? "", e.ownerName ?? "", e.reference ?? "", e.notes ?? ""].some((x) => x.toLowerCase().includes(q)))
+  }, [entries, search, ownerFilter.apply])
   const pg = usePagination(shown, 10)
   const net = (data?.putIn ?? 0) - (data?.tookOut ?? 0)
 
@@ -96,11 +99,12 @@ export default function LivestockOwnerMoneyPage() {
             <Stat label="Contributions in range" value={fmt(data?.periodIn ?? 0)} />
             <Stat label="Draws in range" value={fmt(data?.periodOut ?? 0)} />
           </div>
-          <Card className="mb-4"><CardContent className="p-3 flex flex-wrap gap-2">
+          <Card className="mb-4"><CardContent className="p-3 flex flex-wrap items-end gap-2">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <Input className="pl-10" placeholder="Search number, owner, reference…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
+            {ownerFilter.control}
             <Input type="date" className="w-[150px]" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
             <Input type="date" className="w-[150px]" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
             <Select value={type} onValueChange={(v) => setType(v as typeof type)}><SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>

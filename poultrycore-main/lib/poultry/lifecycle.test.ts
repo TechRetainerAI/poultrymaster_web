@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  ageAtStartDays, dueLabel, formatAgeDays, lifecycleActionHref, milestoneAgeLabel,
+  ageAtStartDays, ageAtStartFromToday, daysSinceStart, suggestedAgeToday, dueLabel, formatAgeDays, lifecycleActionHref, milestoneAgeLabel,
   repeatFromParts, repeatLabel, repeatToParts, sortTasks, taskAgeLabel, taskKey, taskSentence, validatePlan,
 } from "./lifecycle"
 
@@ -102,5 +102,27 @@ describe("repeats (387)", () => {
     expect(repeatToParts(null)).toBeNull()
     expect(repeatFromParts(13, "Week")).toBe(91)
     expect(repeatFromParts(10, "Day")).toBe(10)
+  })
+})
+
+describe("age today <-> age at start (Assign dialog)", () => {
+  const today = new Date(2026, 11, 9) // 9 Dec 2026, local
+  it("counts calendar days since the start date", () => {
+    expect(daysSinceStart("2026-12-01", today)).toBe(8)
+    expect(daysSinceStart("2026-12-01T00:00:00Z", today)).toBe(8)
+    expect(daysSinceStart("2026-12-20", today)).toBe(-11)
+    expect(daysSinceStart(null, today)).toBeNull()
+  })
+  it("suggests the age today from the start date and any known arrival age", () => {
+    expect(suggestedAgeToday("2026-11-11", 0, today)).toBe(28)
+    expect(suggestedAgeToday("2026-11-11", 112, today)).toBe(140)
+    expect(suggestedAgeToday("2026-12-20", 0, today)).toBe(0)
+    expect(suggestedAgeToday(undefined, 0, today)).toBeNull()
+  })
+  it("turns an age today back into the age on the start date", () => {
+    expect(ageAtStartFromToday(140, "2026-11-11", today)).toBe(112)
+    expect(ageAtStartFromToday(28, "2026-11-11", today)).toBe(0)
+    expect(ageAtStartFromToday(10, "2026-11-11", today)).toBe(0)
+    expect(ageAtStartFromToday(21, "2026-12-20", today)).toBe(21)
   })
 })

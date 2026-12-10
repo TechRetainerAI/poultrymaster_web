@@ -20,6 +20,15 @@ namespace PoultryFarmAPIWeb.Business
     public interface IPlatformBillingService
     {
         Task<BillingSummaryModel> GetSummaryAsync(string userId);
+        /// <summary>The org owner that a company belongs to, so billing enforcement
+        /// can be applied org-wide (staff of a locked org are gated too), not just
+        /// to the owner's own session. Null if the farm isn't on any billing account.</summary>
+        Task<string?> ResolveOwnerForFarmAsync(string farmId);
+        /// <summary>Scheduled pass: email all accounts that must subscribe and have not opted out.</summary>
+        Task<int> SendDueRemindersAsync();
+        Task<(bool Ok, string Message)> SetReminderOptOutAsync(string ownerUserId, bool optOut);
+        string UnsubscribeToken(string ownerUserId);
+        bool VerifyUnsubscribeToken(string ownerUserId, string token);
         Task<List<PlatformInvoiceModel>> GetInvoicesAsync(string userId);
         Task<List<PlatformPaymentModel>> GetPaymentsAsync(string userId);
         Task<PricingExplainModel?> ExplainAsync(string userId, string farmId);
@@ -48,16 +57,18 @@ namespace PoultryFarmAPIWeb.Business
         private readonly ILogger<PlatformBillingService> _log;
         private readonly IEmailService _email;
         private readonly Microsoft.Extensions.Configuration.IConfiguration _config;
+        private readonly ICurrencyConverter _fx;
 
         public PlatformBillingService(string connectionString, IPlatformPaymentProvider provider,
             ILogger<PlatformBillingService> log, IEmailService email,
-            Microsoft.Extensions.Configuration.IConfiguration config)
+            Microsoft.Extensions.Configuration.IConfiguration config, ICurrencyConverter fx)
         {
             _cs = connectionString;
             _provider = provider;
             _log = log;
             _email = email;
             _config = config;
+            _fx = fx;
         }
 
         // ------------------------------------------------------------------
@@ -131,6 +142,51 @@ namespace PoultryFarmAPIWeb.Business
                 await r.NextResultAsync();
                 while (await r.ReadAsync()) settings[r.GetString(0)] = r.GetString(1);
             }
+
+            // Multi-currency (James, 2026-12-09): if this market has no price book of
+            // its own, fall back to the GH/GHS base book and convert every price to
+            // the market's currency at the live FX rate. So switching market
+            // (GH→NG→US→…) reprices automatically, no per-country price book needed.
+            if (entries.Count == 0 && !string.Equals(marketCode, "GH", StringComparison.OrdinalIgnoreCase)
+                && markets.TryGetValue(marketCode, out var mkt))
+            {
+                var targetCcy = mkt.Item2;   // this market's currency code
+                var baseEntries = new List<PriceEntry>();
+                using (var bc = new NpgsqlCommand(@"
+                    SELECT e.id, e.tiercode, e.profilecode, e.currencycode, e.monthlyprice, e.annualprice, e.taxinclusive
+                      FROM pricebookentries e JOIN pricebooks b ON b.id = e.pricebookid
+                     WHERE b.marketcode = 'GH' AND b.active AND e.active
+                       AND CURRENT_DATE >= b.effectivefrom AND (b.effectiveto IS NULL OR CURRENT_DATE <= b.effectiveto)
+                       AND CURRENT_DATE >= e.effectivefrom AND (e.effectiveto IS NULL OR CURRENT_DATE <= e.effectiveto)", conn))
+                using (var br = await bc.ExecuteReaderAsync())
+                {
+                    while (await br.ReadAsync())
+                        baseEntries.Add(new PriceEntry(br.GetInt64(0), br.GetString(1),
+                            br.IsDBNull(2) ? null : br.GetString(2), br.GetString(3), br.GetDecimal(4),
+                            br.IsDBNull(5) ? null : br.GetDecimal(5), br.GetBoolean(6)));
+                }
+                if (baseEntries.Count > 0)
+                {
+                    if (string.Equals(targetCcy, "GHS", StringComparison.OrdinalIgnoreCase))
+                        entries = baseEntries;
+                    else
+                    {
+                        var rate = await _fx.GetRateAsync("GHS", targetCcy);
+                        if (rate > 0)
+                            entries = baseEntries.Select(e => e with
+                            {
+                                CurrencyCode = targetCcy,
+                                MonthlyPrice = PlatformBillingRules.Money(e.MonthlyPrice * rate),
+                                AnnualPrice = e.AnnualPrice.HasValue
+                                    ? PlatformBillingRules.Money(e.AnnualPrice.Value * rate)
+                                    : (decimal?)null,
+                            }).ToList();
+                        // Rate unavailable → leave entries empty so those companies read
+                        // PricingNotConfigured rather than show a wrong converted price.
+                    }
+                }
+            }
+
             return new Config(markets, tiers, profiles, rules, entries, discounts, settings);
         }
 
@@ -516,37 +572,44 @@ namespace PoultryFarmAPIWeb.Business
             // (EnforcementEnabled already excludes them).
             var trialExpired =
                 (acct.Status == "Trial" && acct.TrialEndUtc.HasValue && acct.TrialEndUtc.Value <= DateTime.UtcNow)
-                || acct.Status == "PastDue";
+                || acct.Status == "PastDue"
+                || acct.Status == "Suspended";   // suspended for non-payment stays locked while a balance is owed
             summary.MustSubscribe = summary.EnforcementEnabled
                 && trialExpired
                 && !summary.Preview.HasUnpricedCompanies
                 && summary.Preview.EstimatedAmountDue > 0m;
 
-            if (summary.MustSubscribe)
-                await NotifyTrialEndedIfNeededAsync(conn, acct, summary.Preview.EstimatedAmountDue);
-
             return summary;
         }
 
+        public async Task<string?> ResolveOwnerForFarmAsync(string farmId)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return null;
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            using var q = new NpgsqlCommand(
+                "SELECT a.owneruserid FROM companybillingstates c JOIN organizationbillingaccounts a ON a.id = c.accountid WHERE c.farmid = @F LIMIT 1", conn);
+            q.Parameters.AddWithValue("@F", farmId);
+            return await q.ExecuteScalarAsync() as string;
+        }
+
         /// <summary>
-        /// Send the "your trial has ended — subscribe" email once per lapse, the
-        /// first time an account is found MustSubscribe. There is no scheduler, so
-        /// this fires lazily when the summary / access-state is next read — which is
-        /// exactly when the customer hits the lock. Best-effort: a failure is logged
-        /// and retried on the next read, and never breaks the summary. SettleAsync
-        /// clears the flag on payment so a future lapse notifies again.
+        /// Email ONE account the "trial ended — subscribe" reminder, unless they
+        /// opted out. Includes a login-free unsubscribe link. Best-effort: failures
+        /// are logged, never thrown. Records the send time in mustsubscribenotifiedutc.
         /// </summary>
-        private async Task NotifyTrialEndedIfNeededAsync(NpgsqlConnection conn, BillingAccountModel acct, decimal amountDue)
+        private async Task<bool> SendReminderEmailAsync(NpgsqlConnection conn, BillingAccountModel acct, decimal amountDue)
         {
             try
             {
+                bool optedOut;
                 using (var chk = new NpgsqlCommand(
-                    "SELECT mustsubscribenotifiedutc FROM organizationbillingaccounts WHERE id = @A", conn))
+                    "SELECT COALESCE(reminderoptout,false) FROM organizationbillingaccounts WHERE id = @A", conn))
                 {
                     chk.Parameters.AddWithValue("@A", acct.Id);
-                    var v = await chk.ExecuteScalarAsync();
-                    if (v is not null && v != DBNull.Value) return;   // already notified this lapse
+                    optedOut = (bool)(await chk.ExecuteScalarAsync() ?? false);
                 }
+                if (optedOut) return false;
 
                 var to = acct.BillingEmail;
                 if (string.IsNullOrWhiteSpace(to))
@@ -555,10 +618,12 @@ namespace PoultryFarmAPIWeb.Business
                     oc.Parameters.AddWithValue("@U", acct.OwnerUserId);
                     to = await oc.ExecuteScalarAsync() as string;
                 }
-                if (string.IsNullOrWhiteSpace(to)) return;
+                if (string.IsNullOrWhiteSpace(to)) return false;
 
-                var baseUrl = (_config["FrontendApp:BaseUrl"] ?? "https://poultrymaster.com").TrimEnd('/');
-                var billingUrl = baseUrl + "/business-office/billing";
+                var frontend = (_config["FrontendApp:BaseUrl"] ?? "https://poultrymaster.com").TrimEnd('/');
+                var billingUrl = frontend + "/business-office/billing";
+                var apiBase = (_config["PUBLIC_API_BASE_URL"] ?? "https://poultrymaster-farm-api-git-t6tn7geswq-ew.a.run.app").TrimEnd('/');
+                var unsubUrl = $"{apiBase}/api/PlatformBilling/unsubscribe?u={Uri.EscapeDataString(acct.OwnerUserId)}&t={UnsubscribeToken(acct.OwnerUserId)}";
                 var hello = string.IsNullOrWhiteSpace(acct.BillingContactName)
                     ? "Hello,"
                     : $"Hello {System.Net.WebUtility.HtmlEncode(acct.BillingContactName)},";
@@ -569,22 +634,98 @@ namespace PoultryFarmAPIWeb.Business
                     $"<p><strong>Amount due: {acct.CurrencyCode} {amountDue:N2}</strong></p>" +
                     $"<p><a href=\"{billingUrl}\">Subscribe now</a></p>" +
                     "<p>Your data is safe and nothing has been deleted — your account unlocks the moment your payment is confirmed.</p>" +
-                    "<p>— VisibilityCore</p>";
+                    "<p>— VisibilityCore</p>" +
+                    $"<p style=\"font-size:12px;color:#888;margin-top:24px\">Don't want these reminders? <a href=\"{unsubUrl}\">Unsubscribe</a>.</p>";
 
                 await _email.SendAsync(new[] { to }, subject, body, isHtml: true);
-
-                using var upd = new NpgsqlCommand(
-                    "UPDATE organizationbillingaccounts SET mustsubscribenotifiedutc = now() WHERE id = @A", conn);
-                upd.Parameters.AddWithValue("@A", acct.Id);
-                await upd.ExecuteNonQueryAsync();
-
-                _log.LogInformation("Trial-ended email sent to {To} for account {Account}", to, acct.Id);
+                using (var upd = new NpgsqlCommand(
+                    "UPDATE organizationbillingaccounts SET mustsubscribenotifiedutc = now() WHERE id = @A", conn))
+                {
+                    upd.Parameters.AddWithValue("@A", acct.Id);
+                    await upd.ExecuteNonQueryAsync();
+                }
+                _log.LogInformation("Subscribe reminder sent to {To} for account {Account}", to, acct.Id);
+                return true;
             }
             catch (Exception ex)
             {
-                _log.LogWarning(ex, "Trial-ended email could not be sent for account {Account}", acct.Id);
+                _log.LogWarning(ex, "Subscribe reminder could not be sent for account {Account}", acct.Id);
+                return false;
             }
         }
+
+        /// <summary>
+        /// Scheduled pass (Cloud Scheduler, twice daily): email every account that
+        /// currently MustSubscribe and has not opted out. The cadence is set by how
+        /// often the scheduler calls this (2×/day), so each call sends at most one
+        /// email per account. Stops automatically once they pay (no longer
+        /// MustSubscribe) or opt out. (James 2026-12-09.)
+        /// </summary>
+        public async Task<int> SendDueRemindersAsync()
+        {
+            var owners = new List<string>();
+            using (var conn = new NpgsqlConnection(_cs))
+            {
+                await conn.OpenAsync();
+                using var q = new NpgsqlCommand(@"
+                    SELECT owneruserid FROM organizationbillingaccounts
+                     WHERE COALESCE(billingexempt,false) = false
+                       AND COALESCE(reminderoptout,false) = false
+                       AND ((status = 'Trial' AND trialendutc IS NOT NULL AND trialendutc <= now())
+                            OR status = 'PastDue')", conn);
+                using var r = await q.ExecuteReaderAsync();
+                while (await r.ReadAsync()) owners.Add(r.GetString(0));
+            }
+
+            int sent = 0;
+            foreach (var owner in owners)
+            {
+                try
+                {
+                    var summary = await GetSummaryAsync(owner);   // read-only
+                    if (!summary.MustSubscribe) continue;
+                    using var conn = new NpgsqlConnection(_cs);
+                    await conn.OpenAsync();
+                    var acct = await ReadAccountAsync(conn, owner);
+                    if (acct is null) continue;
+                    if (await SendReminderEmailAsync(conn, acct, summary.Preview.EstimatedAmountDue)) sent++;
+                }
+                catch (Exception ex) { _log.LogWarning(ex, "Reminder pass failed for {Owner}", owner); }
+            }
+            _log.LogInformation("Subscribe-reminder pass sent {Count} emails", sent);
+            return sent;
+        }
+
+        /// <summary>Opt an org in or out of the subscription reminder emails.</summary>
+        public async Task<(bool Ok, string Message)> SetReminderOptOutAsync(string ownerUserId, bool optOut)
+        {
+            if (string.IsNullOrWhiteSpace(ownerUserId)) return (false, "Unknown account.");
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            using var cmd = new NpgsqlCommand(
+                "UPDATE organizationbillingaccounts SET reminderoptout = @O WHERE owneruserid = @U", conn);
+            cmd.Parameters.AddWithValue("@O", optOut);
+            cmd.Parameters.AddWithValue("@U", ownerUserId);
+            var n = await cmd.ExecuteNonQueryAsync();
+            return n > 0
+                ? (true, optOut ? "Unsubscribed from subscription reminder emails." : "Reminder emails re-enabled.")
+                : (false, "Account not found.");
+        }
+
+        /// <summary>Login-free unsubscribe token: HMAC of the owner id with the JWT secret.</summary>
+        public string UnsubscribeToken(string ownerUserId)
+        {
+            var secret = _config["JWT:Secret"] ?? _config["Jwt:Secret"] ?? "visibilitycore-reminder-optout";
+            using var h = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(secret));
+            var mac = h.ComputeHash(System.Text.Encoding.UTF8.GetBytes("unsub:" + ownerUserId));
+            return Convert.ToHexString(mac).ToLowerInvariant();
+        }
+
+        public bool VerifyUnsubscribeToken(string ownerUserId, string token)
+            => !string.IsNullOrWhiteSpace(ownerUserId) && !string.IsNullOrWhiteSpace(token)
+               && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                    System.Text.Encoding.UTF8.GetBytes(UnsubscribeToken(ownerUserId)),
+                    System.Text.Encoding.UTF8.GetBytes(token.Trim().ToLowerInvariant()));
 
         private async Task<BillPreviewModel> BuildPreviewAsync(NpgsqlConnection conn, Config cfg, BillingAccountModel acct,
             List<CompanyBillingRowModel> companies, DateTime ps, DateTime pe)

@@ -765,7 +765,7 @@ export function FlockBatchesPage() {
                   <Bird className="w-5 h-5 text-green-600" />
                 </div>
                 <div className="min-w-0">
-                  <h1 className={cn("font-bold text-slate-900", isMobile ? "text-xl" : "text-2xl")}>Flock Purchases (Batches)</h1>
+                  <h1 className={cn("font-bold text-slate-900", isMobile ? "text-xl" : "text-2xl")}>Batches (Bird Purchases)</h1>
                   <p className="text-sm text-slate-600">
                     Each row is one purchase of birds — how many arrived, the breed, the supplier, what they cost and how much has been paid.
                     The cards add up every batch. &ldquo;Allocated&rdquo; is how many of a batch&apos;s birds have been divided into flocks;

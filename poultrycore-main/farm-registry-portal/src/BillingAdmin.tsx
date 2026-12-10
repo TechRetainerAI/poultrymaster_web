@@ -433,7 +433,7 @@ function Discounts({ cfg, act, token, userId }: AnyRow) {
           <select className="audit-filter-input billing-grow" value={assign.ownerUserId} onChange={(e) => setAssign({ ...assign, ownerUserId: e.target.value })}>
             <option value="">— choose organization —</option>
             {orgs.map((o: AnyRow) => (
-              <option key={o.accountId} value={o.ownerUserId}>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}{o.orgCode ? ` (${o.orgCode})` : ""}</option>
+              <option key={o.accountId} value={o.ownerUserId}>{o.primaryCompanyName ?? o.orgCode ?? o.ownerName ?? o.ownerEmail ?? o.ownerUserId}{o.ownerName ? ` — ${o.ownerName}` : ""}</option>
             ))}
           </select>
           <button type="button" className="primary primary-inline" disabled={!assign.code || !assign.ownerUserId} onClick={async () => {
@@ -535,7 +535,7 @@ ${payRows ? `<h1 style="margin-top:28px">Payments received</h1><table><thead><tr
             <option value="">— choose an organization —</option>
             {orgs.map((o: AnyRow) => (
               <option key={o.accountId} value={o.ownerUserId}>
-                {(o.ownerName ?? o.ownerEmail ?? o.ownerUserId)}{o.orgCode ? ` (${o.orgCode})` : ""} · {o.companyCount} co.
+                {o.primaryCompanyName ?? o.orgCode ?? o.ownerName ?? o.ownerEmail ?? o.ownerUserId}{o.ownerName ? ` — ${o.ownerName}` : ""} · {o.companyCount} co.
               </option>
             ))}
           </select>
@@ -547,9 +547,9 @@ ${payRows ? `<h1 style="margin-top:28px">Payments received</h1><table><thead><tr
           <button type="button" className="primary primary-inline" onClick={() => void find()}>Filter</button>
         </div>
         {orgs.length > 0 && !insp && search.trim() !== "" && (
-          <table><thead><tr><th>Owner</th><th>Org</th><th>Market</th><th>Status</th><th>Companies</th><th></th></tr></thead>
+          <table><thead><tr><th>Organization</th><th>Owner</th><th>Market</th><th>Status</th><th>Companies</th><th></th></tr></thead>
             <tbody>{orgs.map((o) => (
-              <tr key={o.accountId}><td>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}</td><td>{o.orgCode ?? "—"}</td>
+              <tr key={o.accountId}><td>{o.primaryCompanyName ?? o.orgCode ?? "—"}</td><td>{o.ownerName ?? o.ownerEmail ?? o.ownerUserId}</td>
                 <td>{o.marketCode} · {o.currencyCode}</td><td>{o.status}</td><td>{o.companyCount}</td>
                 <td><button type="button" className="audit-filter-reset" onClick={() => void open(o.ownerUserId)}>Inspect</button></td></tr>
             ))}</tbody>

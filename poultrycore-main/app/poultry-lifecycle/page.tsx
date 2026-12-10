@@ -59,6 +59,7 @@ import {
 } from "@/lib/api/poultry-lifecycle"
 import {
   ACTION_TYPES, AGE_UNITS, CATEGORY_SUGGESTIONS, STATUS_TONE, actionLabel, ageAtStartDays, dueLabel,
+  ageAtStartFromToday, daysSinceStart, suggestedAgeToday,
   formatAgeDays, lifecycleActionHref, repeatFromParts, repeatLabel, repeatToParts, sortTasks, taskAgeLabel,
   taskKey, taskSentence, validatePlan,
 } from "@/lib/poultry/lifecycle"
@@ -161,7 +162,7 @@ function LifecycleInner() {
       const r = await ensureDefaultLifecyclePlans(true)
       toast(r.plansCreated === 0
         ? { title: "Nothing to add", description: "Both national vaccination plans are already here." }
-        : { title: "National vaccination schedule added", description: `${r.plansCreated} plan${r.plansCreated === 1 ? "" : "s"} added. Assign them on the Assignments tab.` })
+        : { title: "National vaccination schedule added", description: `${r.plansCreated} plan${r.plansCreated === 1 ? "" : "s"} added. Assign them on the Flock & Batch Assignments tab.` })
       await loadAll()
     } catch (e: any) {
       toast({ title: "Could not add the national schedule", description: e?.message, variant: "destructive" })
@@ -189,7 +190,7 @@ function LifecycleInner() {
       <Shell logout={logout}>
         <Card><CardContent className="p-8 text-center text-slate-600">
           <Lock className="mx-auto mb-2 h-6 w-6 text-slate-400" />
-          You do not have access to the Flock Lifecycle assistant.
+          You do not have access to Vaccination & Farm Activity Schedules.
         </CardContent></Card>
       </Shell>
     )
@@ -200,12 +201,11 @@ function LifecycleInner() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
-            <CalendarClock className="h-6 w-6 text-indigo-600" /> Flock Lifecycle
+            <CalendarClock className="h-6 w-6 text-indigo-600" /> Vaccination &amp; Farm Activity Schedules
           </h1>
           <p className="text-sm text-slate-600 max-w-3xl">
-            Reminders for vaccinations and the other milestones <strong>your farm</strong> follows — housing moves, reviews,
-            treatments your vet prescribes — worked out from each flock&apos;s age. The Ghana national vaccination schedule is
-            ready as two plans; assign one to a batch to start its reminders.
+            Schedule vaccinations, medications, treatments and other farm activities in advance. Assign schedules to flocks
+            or batches and receive automatic reminders based on their age.
           </p>
         </div>
         <Button variant="outline" onClick={() => void loadAll()} disabled={loading} className="h-10">
@@ -215,23 +215,23 @@ function LifecycleInner() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Tile label="Overdue" value={summary?.overdue} tone="rose" onClick={() => { setTab("tasks"); setView("Overdue") }} />
-        <Tile label="Due now" value={summary?.due} tone="amber" onClick={() => { setTab("tasks"); setView("Due") }} />
-        <Tile label="Coming up" value={summary?.upcoming} tone="blue" onClick={() => { setTab("tasks"); setView("Upcoming") }} />
+        <Tile label="Due Today" value={summary?.due} tone="amber" onClick={() => { setTab("tasks"); setView("Due") }} />
+        <Tile label="Upcoming" value={summary?.upcoming} tone="blue" onClick={() => { setTab("tasks"); setView("Upcoming") }} />
         <Tile label="Completed (30 days)" value={summary?.completedLast30} tone="emerald" onClick={() => { setTab("tasks"); setView("Completed") }} />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList className={tabListCls}>
           <TabsTrigger value="tasks" className={tabTriggerCls}>
-            <ListChecks className="h-4 w-4" /> Tasks
+            <ListChecks className="h-4 w-4" /> Scheduled Activities
             {summary && summary.overdue + summary.due > 0 && <span className={tabCountCls} title="Due or overdue">{summary.overdue + summary.due}</span>}
           </TabsTrigger>
           <TabsTrigger value="plans" className={tabTriggerCls}>
-            <ClipboardList className="h-4 w-4" /> Plans
+            <ClipboardList className="h-4 w-4" /> Schedule Plans
             <span className={tabCountCls}>{templates.filter((t) => t.isActive).length}</span>
           </TabsTrigger>
           <TabsTrigger value="assignments" className={tabTriggerCls}>
-            <Link2 className="h-4 w-4" /> Assignments
+            <Link2 className="h-4 w-4" /> Flock &amp; Batch Assignments
             <span className={tabCountCls}>{assignments.length}</span>
           </TabsTrigger>
         </TabsList>
@@ -266,7 +266,7 @@ function LifecycleInner() {
               {assignments.length === 0 ? (
                 <>
                   <div>No flock follows a lifecycle plan yet.</div>
-                  <div className="text-sm">Write a plan on the <button className="text-blue-700 underline" onClick={() => setTab("plans")}>Plans</button> tab, then assign it to a batch.</div>
+                  <div className="text-sm">Write a plan on the <button className="text-blue-700 underline" onClick={() => setTab("plans")}>Schedule Plans</button> tab, then assign it to a batch.</div>
                 </>
               ) : <div>Nothing here — you&apos;re up to date.</div>}
             </CardContent></Card>
@@ -475,6 +475,7 @@ function LifecycleInner() {
         templates={templates.filter((t) => t.isActive)}
         batches={batches}
         flocks={openFlocks}
+        assignments={assignments}
         onSaved={async () => { setAssignOpen(false); await loadAll() }}
       />
       <HistoryDialog task={historyFor} onClose={() => setHistoryFor(null)} />
@@ -757,19 +758,56 @@ function PlanEditorDialog({ open, template, onOpenChange, onSaved }: {
 }
 
 // ------------------------------------------------------------ assign dialog --
-function AssignDialog({ open, onOpenChange, templates, batches, flocks, onSaved }: {
+function AssignDialog({ open, onOpenChange, templates, batches, flocks, assignments, onSaved }: {
   open: boolean; onOpenChange: (o: boolean) => void; templates: LifecycleTemplate[]
-  batches: FlockBatch[]; flocks: Flock[]; onSaved: () => void | Promise<void>
+  batches: FlockBatch[]; flocks: Flock[]; assignments: LifecycleAssignment[]; onSaved: () => void | Promise<void>
 }) {
   const { toast } = useToast()
   const [templateId, setTemplateId] = useState("")
   const [target, setTarget] = useState<"batch" | "flock">("batch")
   const [targetId, setTargetId] = useState("")
+  // The birds' age TODAY (or on arrival, when the start date is still to come).
+  // Farmers know how old their birds are now; the plan stores the age on the
+  // start date, worked out on save.
   const [weeks, setWeeks] = useState(0)
   const [days, setDays] = useState(0)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => { if (open) { setTemplateId(""); setTarget("batch"); setTargetId(""); setWeeks(0); setDays(0) } }, [open])
+
+  const batchOf = (id: string | number | null | undefined) => batches.find((b) => String(b.batchId) === String(id))
+  const flockOf = (id: string) => flocks.find((f) => String(f.flockId) === id)
+  const knownAge = (pred: (a: LifecycleAssignment) => boolean) => assignments.find(pred)?.ageAtStartDays ?? 0
+  const targetStart = target === "batch" ? batchOf(targetId)?.startDate : flockOf(targetId)?.startDate
+
+  // Fill the age from the chosen batch / flock: days since its start date, plus
+  // any arrival age an earlier assignment recorded. A flock with no plan of its
+  // own follows its batch's age. Always editable.
+  function pickTarget(id: string) {
+    setTargetId(id)
+    let age: number | null = null
+    if (target === "batch") {
+      const b = batchOf(id)
+      age = suggestedAgeToday(b?.startDate, knownAge((a) => a.batchId === b?.batchId))
+    } else {
+      const f = flockOf(id)
+      const own = assignments.find((a) => a.flockId === f?.flockId)
+      const batch = f?.batchId ? batchOf(f.batchId) : undefined
+      const viaBatch = batch ? assignments.find((a) => a.batchId === batch.batchId) : undefined
+      age = own ? suggestedAgeToday(f?.startDate, own.ageAtStartDays)
+        : viaBatch ? suggestedAgeToday(batch!.startDate, viaBatch.ageAtStartDays)
+        : suggestedAgeToday(f?.startDate, 0)
+    }
+    const total = age ?? 0
+    setWeeks(Math.floor(total / 7)); setDays(total % 7)
+  }
+
+  const enteredAge = ageAtStartDays(weeks, days)
+  const sinceStart = daysSinceStart(targetStart)
+  const startIsFuture = sinceStart != null && sinceStart < 0
+  const ageOnStart = ageAtStartFromToday(enteredAge, targetStart)
+  const tooYoung = sinceStart != null && sinceStart > 0 && enteredAge < sinceStart
+  const startLabel = targetStart ? String(targetStart).split("T")[0] : null
 
   const tpl = templates.find((t) => String(t.templateId) === templateId)
   const targetBreed = target === "batch"
@@ -785,7 +823,7 @@ function AssignDialog({ open, onOpenChange, templates, batches, flocks, onSaved 
         templateId: Number(templateId),
         batchId: target === "batch" ? Number(targetId) : null,
         flockId: target === "flock" ? Number(targetId) : null,
-        ageAtStartDays: ageAtStartDays(weeks, days),
+        ageAtStartDays: ageOnStart,
       })
       toast({ title: "Plan assigned" })
       await onSaved()
@@ -820,7 +858,7 @@ function AssignDialog({ open, onOpenChange, templates, batches, flocks, onSaved 
           </div>
           <div>
             <label className="text-xs text-slate-500">{target === "batch" ? "Batch *" : "Flock *"}</label>
-            <Select value={targetId} onValueChange={setTargetId}>
+            <Select value={targetId} onValueChange={pickTarget}>
               <SelectTrigger><SelectValue placeholder={target === "batch" ? "Choose a batch" : "Choose a flock"} /></SelectTrigger>
               <SelectContent>
                 {target === "batch"
@@ -830,12 +868,25 @@ function AssignDialog({ open, onOpenChange, templates, batches, flocks, onSaved 
             </Select>
           </div>
           <div>
-            <label className="text-xs text-slate-500">Birds&apos; age on the flock&apos;s start date</label>
+            <label className="text-xs text-slate-500">
+              {startIsFuture ? <>Birds&apos; age when they arrive{startLabel ? ` (${startLabel})` : ""}</> : <>Birds&apos; age today</>}
+            </label>
             <div className="grid grid-cols-2 gap-2">
               <div className="flex items-center gap-2"><NumberInput min={0} step="1" value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 0)} /><span className="text-sm text-slate-500">weeks</span></div>
               <div className="flex items-center gap-2"><NumberInput min={0} step="1" value={days} onChange={(e) => setDays(Number(e.target.value) || 0)} /><span className="text-sm text-slate-500">days</span></div>
             </div>
-            <p className="text-xs text-slate-500 mt-1">Leave at 0 for day-old chicks. For birds bought older (e.g. point-of-lay pullets), enter their age when they arrived.</p>
+            {targetId && startLabel ? (
+              <p className="text-xs text-slate-500 mt-1">
+                Filled in from the {target === "batch" ? "batch" : "flock"}&apos;s start date ({startLabel}). Change it if the birds
+                were older when they arrived, e.g. point-of-lay pullets.
+                {!startIsFuture && <> That makes them <strong>{ageOnStart === 0 ? "day-old" : formatAgeDays(ageOnStart)}</strong> on the start date.</>}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500 mt-1">Choose a batch or flock and its age fills in. For birds bought older (e.g. point-of-lay pullets), change it to their real age.</p>
+            )}
+            {tooYoung && (
+              <p className="text-xs text-amber-700 mt-1">That is younger than the {sinceStart} days since the start date, so it is treated as day-old on the start date.</p>
+            )}
           </div>
           {mismatch && (
             <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-900 flex gap-2">
