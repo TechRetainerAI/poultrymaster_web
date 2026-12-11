@@ -29,6 +29,8 @@ import {
   deleteHotelPayrollItem,
   approveHotelPayrollRun,
   markHotelPayrollRunPaid,
+  approveAndPayHotelPayrollRun,
+  setHotelPayrollRunCashAccount,
   cancelHotelPayrollRun,
   deleteHotelPayrollRun,
   reopenHotelPayrollRun,
@@ -42,6 +44,10 @@ import {
 } from "@/lib/api/hotel"
 import { listEligibleHotelEmployeeLoans, hotelLoanTypeLabel } from "@/lib/api/hotel-employee-loans"
 import { fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
+import { recordHotelOwnerMoney } from "@/lib/api/hotel-money"
+import { entryTimestamp } from "@/lib/utils/date-key"
+
+const today = () => new Date().toISOString().split("T")[0]
 
 /** One of the staff member's open loans on the line being edited. */
 interface LoanRow {
@@ -94,7 +100,7 @@ export default function HotelPayrollPage() {
   // New run dialog
   const [newOpen, setNewOpen] = useState(false)
   const [newSaving, setNewSaving] = useState(false)
-  const [newForm, setNewForm] = useState({ periodStart: "", periodEnd: "", payDate: "", hotelCashAccountId: 0, notes: "" })
+  const [newForm, setNewForm] = useState({ periodStart: "", periodEnd: "", payDate: "", hotelCashAccountId: 0, notes: "", ownerCover: false, ownerAmount: 0 })
   const [cashAccounts, setCashAccounts] = useState<HotelCashAccount[]>([])
 
   // Detail dialog
@@ -121,6 +127,42 @@ export default function HotelPayrollPage() {
   // Delete dialog
   const [deleteTarget, setDeleteTarget] = useState<HotelPayrollRun | null>(null)
 
+  // 625. Approve (pay now / later) or Mark paid -- one dialog. Pay date starts
+  // at the run's own, the account at the run's own; both can be changed.
+  const [payDlg, setPayDlg] = useState<{ run: HotelPayrollRun; mode: "approve" | "pay" } | null>(null)
+  const [payNow, setPayNow] = useState(true)
+  const [payDate, setPayDate] = useState(today())
+  const [payAccountId, setPayAccountId] = useState(0)
+  const [payBusy, setPayBusy] = useState(false)
+  function openPay(run: HotelPayrollRun, mode: "approve" | "pay") {
+    setPayDlg({ run, mode }); setPayNow(true)
+    setPayDate(run.paydate ? run.paydate.slice(0, 10) : today())
+    setPayAccountId(run.hotelcashaccountid ?? 0)
+  }
+
+  // 625. Change the cash account on a run that is not yet paid.
+  const [acctRun, setAcctRun] = useState<HotelPayrollRun | null>(null)
+  const [acctId, setAcctId] = useState(0)
+
+  // 625. Owner contribution to cover a payroll -- the same record Owner Money makes.
+  const [ownerRun, setOwnerRun] = useState<HotelPayrollRun | null>(null)
+  const [ownerForm, setOwnerForm] = useState({ amount: 0, accountId: 0, date: today(), ownerName: "", notes: "" })
+  const [ownerBusy, setOwnerBusy] = useState(false)
+  function openOwner(run: HotelPayrollRun) {
+    setOwnerRun(run)
+    setOwnerForm({ amount: Number(run.totalnetpay) || 0, accountId: run.hotelcashaccountid ?? 0, date: today(), ownerName: "",
+      notes: `To cover payroll ${run.periodstart?.slice(0, 10)} → ${run.periodend?.slice(0, 10)}` })
+  }
+  async function recordOwnerCover(runId: number, periodStart: string, periodEnd: string, amount: number, accountId: number, date: string, ownerName: string, notes: string) {
+    await recordHotelOwnerMoney({
+      transactionType: "Contribution", amount, hotelCashAccountId: accountId,
+      transactionDate: entryTimestamp(date), paymentMethod: null,
+      ownerName: ownerName.trim() || null,
+      referenceNumber: `Payroll #${runId}`,
+      notes: notes.trim() || `To cover payroll ${periodStart.slice(0, 10)} → ${periodEnd.slice(0, 10)}`,
+    })
+  }
+
   useEffect(() => {
     if (!activeFarmType) return
     if (activeFarmType !== "Hotel") { router.replace("/dashboard"); return }
@@ -130,7 +172,8 @@ export default function HotelPayrollPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      setRuns(await listHotelPayrollRuns())
+      const [r, a] = await Promise.all([listHotelPayrollRuns(), listHotelCashAccounts().catch(() => [] as HotelCashAccount[])])
+      setRuns(r); setCashAccounts(a)
     } catch (e: any) {
       toast({ title: "Failed to load payroll runs", description: e?.message, variant: "destructive" })
     } finally {
@@ -140,7 +183,7 @@ export default function HotelPayrollPage() {
 
   // ----- New Run -----
   async function openNewDialog() {
-    setNewForm({ periodStart: "", periodEnd: "", payDate: "", hotelCashAccountId: 0, notes: "" })
+    setNewForm({ periodStart: "", periodEnd: "", payDate: "", hotelCashAccountId: 0, notes: "", ownerCover: false, ownerAmount: 0 })
     try { setCashAccounts(await listHotelCashAccounts()) } catch { setCashAccounts([]) }
     setNewOpen(true)
   }
@@ -149,14 +192,28 @@ export default function HotelPayrollPage() {
     if (!newForm.periodStart || !newForm.periodEnd) {
       toast({ title: "Period start and end are required", variant: "destructive" }); return
     }
+    if (newForm.ownerCover) {
+      if (!(newForm.ownerAmount > 0)) { toast({ title: "Enter the owner contribution amount", variant: "destructive" }); return }
+      if (!newForm.hotelCashAccountId) { toast({ title: "Pick the cash account the owner's money goes into", variant: "destructive" }); return }
+    }
     setNewSaving(true)
     try {
       const input: any = { periodStart: newForm.periodStart, periodEnd: newForm.periodEnd }
       if (newForm.payDate) input.payDate = newForm.payDate
       if (newForm.hotelCashAccountId) input.hotelCashAccountId = newForm.hotelCashAccountId
       if (newForm.notes.trim()) input.notes = newForm.notes.trim()
-      await createHotelPayrollRun(input)
+      const created: any = await createHotelPayrollRun(input)
       toast({ title: "Payroll run created" })
+      // 625. The run stays even if the contribution fails.
+      if (newForm.ownerCover) {
+        try {
+          await recordOwnerCover(created?.hotelpayrollrunid ?? created?.hotelPayrollRunId ?? 0, newForm.periodStart, newForm.periodEnd,
+            newForm.ownerAmount, newForm.hotelCashAccountId, newForm.payDate || today(), "", newForm.notes)
+          toast({ title: "Owner contribution recorded", description: `${currency(newForm.ownerAmount)} into the payroll's cash account. It shows on Owner Money.` })
+        } catch (e: any) {
+          toast({ title: "Payroll created, but the owner contribution failed", description: e?.message, variant: "destructive" })
+        }
+      }
       setNewOpen(false)
       await load()
     } catch (e: any) {
@@ -325,32 +382,58 @@ export default function HotelPayrollPage() {
   }
 
   // ----- Actions -----
-  async function handleApprove(run: HotelPayrollRun) {
-    try {
-      await approveHotelPayrollRun(run.hotelpayrollrunid)
-      toast({ title: "Payroll run approved", description: "Staff loan deductions on this run are now recorded as repayments." })
-      await load()
-      if (detail && detail.run.hotelpayrollrunid === run.hotelpayrollrunid) {
-        const d = await getHotelPayrollRun(run.hotelpayrollrunid)
-        setDetail(d)
-      }
-    } catch (e: any) {
-      toast({ title: "Approve failed", description: e?.message, variant: "destructive" })
-    }
+  async function refreshDetail(id: number) {
+    if (detail && detail.run.hotelpayrollrunid === id) setDetail(await getHotelPayrollRun(id))
   }
 
-  async function handleMarkPaid(run: HotelPayrollRun) {
+  /** 625. Approve-and-pay, approve-pay-later, or mark paid -- whichever the dialog is set to. */
+  async function confirmPay() {
+    if (!payDlg) return
+    const { run, mode } = payDlg
+    const paying = mode === "pay" || payNow
+    if (paying && !payDate) { toast({ title: "Pick the pay date", variant: "destructive" }); return }
+    setPayBusy(true)
     try {
-      await markHotelPayrollRunPaid(run.hotelpayrollrunid)
-      toast({ title: "Payroll run marked as paid", description: `${currency(run.totalnetpay)} net pay taken from ${run.cashaccountname ?? "the Payroll account"}.` })
-      await load()
-      if (detail && detail.run.hotelpayrollrunid === run.hotelpayrollrunid) {
-        const d = await getHotelPayrollRun(run.hotelpayrollrunid)
-        setDetail(d)
+      if (mode === "pay") {
+        await markHotelPayrollRunPaid(run.hotelpayrollrunid, payDate, payAccountId || null)
+        toast({ title: "Payroll paid", description: `${currency(run.totalnetpay)} net pay taken from the selected account.` })
+      } else if (payNow) {
+        await approveAndPayHotelPayrollRun(run.hotelpayrollrunid, payDate, payAccountId || null)
+        toast({ title: "Payroll approved and paid", description: "Staff loan deductions recorded and net pay taken from the account." })
+      } else {
+        if ((payAccountId || null) !== (run.hotelcashaccountid ?? null))
+          await setHotelPayrollRunCashAccount(run.hotelpayrollrunid, payAccountId || null)
+        await approveHotelPayrollRun(run.hotelpayrollrunid)
+        toast({ title: "Payroll approved", description: "Use Mark paid when the money goes out." })
       }
+      setPayDlg(null)
+      await load(); await refreshDetail(run.hotelpayrollrunid)
     } catch (e: any) {
-      toast({ title: "Mark paid failed", description: e?.message, variant: "destructive" })
-    }
+      toast({ title: mode === "pay" ? "Payment failed" : "Approve failed", description: e?.message, variant: "destructive" })
+    } finally { setPayBusy(false) }
+  }
+
+  async function confirmAccount() {
+    if (!acctRun) return
+    try {
+      await setHotelPayrollRunCashAccount(acctRun.hotelpayrollrunid, acctId || null)
+      toast({ title: "Cash account changed" })
+      const id = acctRun.hotelpayrollrunid
+      setAcctRun(null); await load(); await refreshDetail(id)
+    } catch (e: any) { toast({ title: "Could not change the cash account", description: e?.message, variant: "destructive" }) }
+  }
+
+  async function confirmOwner() {
+    if (!ownerRun) return
+    if (!(ownerForm.amount > 0)) { toast({ title: "Enter an amount", variant: "destructive" }); return }
+    if (!ownerForm.accountId) { toast({ title: "Pick the cash account the money goes into", variant: "destructive" }); return }
+    setOwnerBusy(true)
+    try {
+      await recordOwnerCover(ownerRun.hotelpayrollrunid, ownerRun.periodstart, ownerRun.periodend, ownerForm.amount, ownerForm.accountId, ownerForm.date, ownerForm.ownerName, ownerForm.notes)
+      toast({ title: "Owner contribution recorded", description: `${currency(ownerForm.amount)} added to the cash account. It shows on Owner Money.` })
+      setOwnerRun(null); await load()
+    } catch (e: any) { toast({ title: "Could not record the contribution", description: e?.message, variant: "destructive" }) }
+    finally { setOwnerBusy(false) }
   }
 
   // ----- Computed -----
@@ -438,6 +521,7 @@ export default function HotelPayrollPage() {
                       <th className="text-right p-3">Gross</th>
                       <th className="text-right p-3">Deductions</th>
                       <th className="text-right p-3">Net</th>
+                      <th className="text-left p-3">Pay Date</th>
                       <th className="text-left p-3">Cash Account</th>
                       <th className="text-left p-3">Status</th>
                       <th className="text-right p-3">Actions</th>
@@ -452,6 +536,7 @@ export default function HotelPayrollPage() {
                         <td className="p-3 text-right">{currency(r.totalgrosspay)}</td>
                         <td className="p-3 text-right">{currency(r.totaldeductions)}</td>
                         <td className="p-3 text-right font-semibold">{currency(r.totalnetpay)}</td>
+                        <td className="p-3 whitespace-nowrap">{r.paydate ? r.paydate.slice(0, 10) : "-"}</td>
                         <td className="p-3">{r.cashaccountname ?? "-"}</td>
                         <td className="p-3">
                           <Badge variant="outline" className={STATUS_BADGE[r.status] ?? "bg-slate-100 text-slate-700"}>
@@ -465,7 +550,7 @@ export default function HotelPayrollPage() {
                             </Button>
                             {r.status === "Draft" && (
                               <>
-                                <Button variant="ghost" size="icon" title="Approve" onClick={() => handleApprove(r)}>
+                                <Button variant="ghost" size="icon" title="Approve" onClick={() => openPay(r, "approve")}>
                                   <Check className="h-4 w-4 text-blue-600" />
                                 </Button>
                                 <Button variant="ghost" size="icon" title="Cancel" onClick={() => setCancelTarget(r)}>
@@ -478,7 +563,7 @@ export default function HotelPayrollPage() {
                             )}
                             {r.status === "Approved" && (
                               <>
-                                <Button variant="ghost" size="icon" title="Mark Paid" onClick={() => handleMarkPaid(r)}>
+                                <Button variant="ghost" size="icon" title="Mark Paid" onClick={() => openPay(r, "pay")}>
                                   <Wallet className="h-4 w-4 text-green-600" />
                                 </Button>
                                 <Button variant="ghost" size="icon" title="Reopen to correct" onClick={() => setReopenTarget(r)}>
@@ -488,6 +573,16 @@ export default function HotelPayrollPage() {
                                   <X className="h-4 w-4 text-orange-600" />
                                 </Button>
                               </>
+                            )}
+                            {(r.status === "Draft" || r.status === "Approved") && (
+                              <Button variant="ghost" size="icon" title="Change cash account" onClick={() => { setAcctRun(r); setAcctId(r.hotelcashaccountid ?? 0) }}>
+                                <Building2 className="h-4 w-4 text-indigo-600" />
+                              </Button>
+                            )}
+                            {r.status !== "Cancelled" && Number(r.totalnetpay) > 0 && (
+                              <Button variant="ghost" size="icon" title="Owner covers this payroll" onClick={() => openOwner(r)}>
+                                <Coins className="h-4 w-4 text-amber-600" />
+                              </Button>
                             )}
                             {r.status === "Cancelled" && (
                               <Button variant="ghost" size="icon" title="Delete" onClick={() => setDeleteTarget(r)}>
@@ -500,7 +595,7 @@ export default function HotelPayrollPage() {
                     ))}
                     {filtered.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="p-8 text-center text-slate-400">
+                        <td colSpan={8} className="p-8 text-center text-slate-400">
                           No payroll runs found. Create one to get started.
                         </td>
                       </tr>
@@ -528,6 +623,9 @@ export default function HotelPayrollPage() {
                   <FormField label="Period End *">
                     <Input type="date" value={newForm.periodEnd} onChange={(e) => setNewForm({ ...newForm, periodEnd: e.target.value })} />
                   </FormField>
+                  <FormField label="Pay Date">
+                    <Input type="date" value={newForm.payDate} onChange={(e) => setNewForm({ ...newForm, payDate: e.target.value })} />
+                  </FormField>
                 </FormSection>
                 <FormSection title="Payment" color="amber" columns={1}>
                   <FormField label="Cash Account">
@@ -546,6 +644,20 @@ export default function HotelPayrollPage() {
                       </SelectContent>
                     </Select>
                   </FormField>
+                </FormSection>
+                <FormSection title="Owner contribution (optional)" color="amber" columns={1}>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={newForm.ownerCover}
+                      onChange={(e) => setNewForm({ ...newForm, ownerCover: e.target.checked })} />
+                    <span>The owner is putting in money to cover this payroll.
+                      <span className="block text-xs text-slate-500">Recorded as an owner contribution into the cash account above, exactly as on Owner Money. Leave unticked and nothing changes.</span>
+                    </span>
+                  </label>
+                  {newForm.ownerCover && (
+                    <FormField label="Contribution amount *">
+                      <NumberInput value={newForm.ownerAmount} onChange={(e) => setNewForm({ ...newForm, ownerAmount: Number(e.target.value) || 0 })} />
+                    </FormField>
+                  )}
                 </FormSection>
                 <FormSection title="Notes" color="slate" columns={1}>
                   <FormField label="Notes">
@@ -835,6 +947,15 @@ export default function HotelPayrollPage() {
                     </>
                   )}
 
+                  {detail.run.status === "Draft" && detail.items.length > 0 && (
+                    <div className="flex justify-end border-t pt-4">
+                      <Button className="bg-blue-600 text-white hover:bg-blue-700"
+                        onClick={() => { const r = detail.run; setDetailOpen(false); openPay(r, "approve") }}>
+                        <Check className="h-4 w-4 mr-2" />Approve payroll
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Audit info */}
                   <div className="text-xs text-slate-500 space-y-1 border-t pt-4">
                     {detail.run.createdby && <p>Created by: {detail.run.createdby} on {fmtInstant(detail.run.createdat)}</p>}
@@ -844,6 +965,133 @@ export default function HotelPayrollPage() {
                   </div>
                 </div>
               ) : null}
+            </DialogContent>
+          </Dialog>
+
+          {/* ========== 625. APPROVE (PAY NOW / LATER) OR MARK PAID ========== */}
+          <Dialog open={!!payDlg} onOpenChange={(v) => { if (!v) setPayDlg(null) }}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>{payDlg?.mode === "approve" ? "Approve payroll" : "Mark paid"}</DialogTitle>
+                <DialogDescription>
+                  {payDlg ? `${payDlg.run.periodstart?.slice(0, 10)} — ${payDlg.run.periodend?.slice(0, 10)} · Net ${currency(payDlg.run.totalnetpay)}` : ""}
+                </DialogDescription>
+              </DialogHeader>
+              {payDlg && (() => {
+                const paying = payDlg.mode === "pay" || payNow
+                const acct = cashAccounts.find((a) => a.hotelCashAccountId === payAccountId)
+                const short = paying && acct && Number(acct.currentBalance) < Number(payDlg.run.totalnetpay)
+                return (
+                  <div className="space-y-4">
+                    {payDlg.mode === "approve" && (
+                      <div className="grid gap-2">
+                        {[{ v: true, t: "Approve and pay now", d: "Approves the payroll and takes the net pay from the account in one step." },
+                          { v: false, t: "Approve, pay later", d: "Approves only. Use Mark paid when the money goes out." }].map((o) => (
+                          <label key={String(o.v)} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${payNow === o.v ? "border-violet-500 bg-violet-50" : "border-slate-200"}`}>
+                            <input type="radio" className="mt-1" checked={payNow === o.v} onChange={() => setPayNow(o.v)} />
+                            <span><span className="font-medium">{o.t}</span><span className="block text-xs text-slate-500">{o.d}</span></span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {paying && (
+                      <FormField label="Pay date *">
+                        <div className="flex gap-2">
+                          <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                          <Button type="button" variant="outline" onClick={() => setPayDate(today())}>Today</Button>
+                        </div>
+                      </FormField>
+                    )}
+                    <FormField label={paying ? "Pay from cash account" : "Cash account (paid from)"}>
+                      <Select value={String(payAccountId)} onValueChange={(v) => setPayAccountId(Number(v))}>
+                        <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">— The hotel&apos;s Payroll account —</SelectItem>
+                          {cashAccounts.filter((a) => a.isActive !== false).map((a) => (
+                        <SelectItem key={a.hotelCashAccountId} value={String(a.hotelCashAccountId)}>{a.accountName} · {currency(a.currentBalance)}</SelectItem>
+                      ))}
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+                    {short && (
+                      <div className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+                        {acct!.accountName} has {currency(acct!.currentBalance)}, less than {currency(payDlg.run.totalnetpay)}. Paying will take it below zero unless the owner puts money in first.
+                        <Button type="button" size="sm" variant="link" className="h-auto p-0 pl-1 text-xs" onClick={() => { const r = { ...payDlg.run, hotelcashaccountid: payAccountId }; setPayDlg(null); openOwner(r) }}>Record owner contribution</Button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setPayDlg(null)}>Cancel</Button>
+                <Button onClick={confirmPay} disabled={payBusy} className="bg-violet-600 hover:bg-violet-700">
+                  {payBusy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+                  {payDlg?.mode === "pay" ? "Mark paid" : payNow ? "Approve and pay" : "Approve"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* ========== 625. CHANGE CASH ACCOUNT ========== */}
+          <Dialog open={!!acctRun} onOpenChange={(v) => { if (!v) setAcctRun(null) }}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Change cash account</DialogTitle>
+                <DialogDescription>The account this payroll will be paid from. No money moves until it is paid.</DialogDescription>
+              </DialogHeader>
+              <FormField label="Cash account (paid from)">
+                <Select value={String(acctId)} onValueChange={(v) => setAcctId(Number(v))}>
+                  <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="0">— None (use the hotel&apos;s Payroll account) —</SelectItem>
+                    {cashAccounts.filter((a) => a.isActive !== false).map((a) => (
+                        <SelectItem key={a.hotelCashAccountId} value={String(a.hotelCashAccountId)}>{a.accountName} · {currency(a.currentBalance)}</SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAcctRun(null)}>Cancel</Button>
+                <Button onClick={confirmAccount} className="bg-violet-600 hover:bg-violet-700">Save</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* ========== 625. OWNER COVERS THIS PAYROLL ========== */}
+          <Dialog open={!!ownerRun} onOpenChange={(v) => { if (!v) setOwnerRun(null) }}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Owner covers this payroll</DialogTitle>
+                <DialogDescription>Records an owner contribution into the cash account, exactly as on Owner Money. The payroll itself does not change.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <FormField label="Amount *"><NumberInput value={ownerForm.amount} onChange={(e) => setOwnerForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} /></FormField>
+                <FormField label="Into cash account *">
+                  <Select value={String(ownerForm.accountId)} onValueChange={(v) => setOwnerForm((f) => ({ ...f, accountId: Number(v) }))}>
+                    <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">— Select —</SelectItem>
+                      {cashAccounts.filter((a) => a.isActive !== false).map((a) => (
+                        <SelectItem key={a.hotelCashAccountId} value={String(a.hotelCashAccountId)}>{a.accountName} · {currency(a.currentBalance)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                <FormField label="Date">
+                  <div className="flex gap-2">
+                    <Input type="date" value={ownerForm.date} onChange={(e) => setOwnerForm((f) => ({ ...f, date: e.target.value }))} />
+                    <Button type="button" variant="outline" onClick={() => setOwnerForm((f) => ({ ...f, date: today() }))}>Today</Button>
+                  </div>
+                </FormField>
+                <FormField label="Owner name"><Input value={ownerForm.ownerName} onChange={(e) => setOwnerForm((f) => ({ ...f, ownerName: e.target.value }))} /></FormField>
+                <FormField label="Notes"><Input value={ownerForm.notes} onChange={(e) => setOwnerForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setOwnerRun(null)}>Cancel</Button>
+                <Button onClick={confirmOwner} disabled={ownerBusy} className="bg-violet-600 hover:bg-violet-700">
+                  {ownerBusy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Record contribution
+                </Button>
+              </DialogFooter>
             </DialogContent>
           </Dialog>
 

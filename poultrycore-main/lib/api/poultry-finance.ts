@@ -913,9 +913,20 @@ export const deletePoultryPayrollItem = (itemId: number) =>
 export const approvePoultryPayrollRun = (id: number) =>
   jsend<void>(`/Poultry/payroll-runs/${id}/approve?farmId=${fid()}&approvedBy=${encodeURIComponent(currentUserId() || "")}`, "POST")
 
-export const markPoultryPayrollRunPaid = (id: number, payDate?: string) =>
+/** 621. `poultryCashAccountId` pays from that account instead of the run's own. */
+export const markPoultryPayrollRunPaid = (id: number, payDate?: string, poultryCashAccountId?: number | null) =>
   jsend<void>(`/Poultry/payroll-runs/${id}/mark-paid?farmId=${fid()}&paidBy=${encodeURIComponent(currentUserId() || "")}`,
-    "POST", { payDate: payDate ?? null })
+    "POST", { payDate: payDate ?? null, poultryCashAccountId: poultryCashAccountId || null })
+
+/** 621. Approve and pay in one step. If the payment is refused, nothing is approved. */
+export const approveAndPayPoultryPayrollRun = (id: number, payDate?: string, poultryCashAccountId?: number | null) =>
+  jsend<void>(`/Poultry/payroll-runs/${id}/approve-and-pay?farmId=${fid()}&by=${encodeURIComponent(currentUserId() || "")}`,
+    "POST", { payDate: payDate ?? null, poultryCashAccountId: poultryCashAccountId || null })
+
+/** 621. Change the account a run will be paid from (before it is paid). null = none. */
+export const setPoultryPayrollRunCashAccount = (id: number, poultryCashAccountId: number | null) =>
+  jsend<void>(`/Poultry/payroll-runs/${id}/cash-account?farmId=${fid()}&updatedBy=${encodeURIComponent(currentUserId() || "")}`,
+    "POST", { poultryCashAccountId: poultryCashAccountId || null })
 
 export const cancelPoultryPayrollRun = (id: number, reason?: string) =>
   jsend<void>(`/Poultry/payroll-runs/${id}/cancel?farmId=${fid()}&cancelledBy=${encodeURIComponent(currentUserId() || "")}`,
