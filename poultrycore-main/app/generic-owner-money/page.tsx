@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input"
 import { NumberInput } from "@/components/ui/number-input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { DataPagination } from "@/components/ui/data-pagination"
 import { usePagination } from "@/hooks/use-pagination"
@@ -177,16 +177,18 @@ export default function GenericOwnerMoneyPage() {
   }, [rows, typeFilter, statusFilter, search, dateFrom, dateTo, projectLabels, projectFilter, ownerFilter.apply])
   const pg = usePagination(visible)
 
-  // Summary stats computed client-side from all rows
+  // Summary stats over the rows the filters show (search, dates, owner,
+  // project, type, status), so the cards follow the selection. Only Posted
+  // entries count: a Reversed or Draft entry moved no money.
   const summary = useMemo(() => {
-    const live = rows.filter((r) => r.status === "Posted")
+    const live = visible.filter((r) => r.status === "Posted")
     const totalContributions = live.filter((r) => r.entryType === "Contribution").reduce((s, r) => s + r.amount, 0)
     const totalDraws = live.filter((r) => r.entryType === "Draw").reduce((s, r) => s + r.amount, 0)
     const contributionCount = live.filter((r) => r.entryType === "Contribution").length
     const drawCount = live.filter((r) => r.entryType === "Draw").length
     const netFunding = totalContributions - totalDraws
     return { totalContributions, totalDraws, contributionCount, drawCount, netFunding }
-  }, [rows])
+  }, [visible])
 
   const balanceOf = (id: string) =>
     (accounts.find((a) => String(a.genericCashAccountId) === id) as any)?.currentBalance ?? 0
@@ -370,7 +372,7 @@ export default function GenericOwnerMoneyPage() {
           </div>
 
           {/* Summary stat cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
             <Stat label="Total contributions" value={fmt(summary.totalContributions)}
                   hint={`${summary.contributionCount} record(s)`} accent="emerald" />
             <Stat label="Total draws" value={fmt(summary.totalDraws)}
@@ -378,12 +380,6 @@ export default function GenericOwnerMoneyPage() {
             <Stat label="Net owner funding" value={fmt(summary.netFunding)}
                   hint="Contributions less draws"
                   accent={summary.netFunding >= 0 ? "emerald" : "rose"} />
-            <Stat label="Contributions in range" value={fmt(
-              visible.filter((r) => r.entryType === "Contribution" && r.status === "Posted").reduce((s, r) => s + r.amount, 0)
-            )} />
-            <Stat label="Draws in range" value={fmt(
-              visible.filter((r) => r.entryType === "Draw" && r.status === "Posted").reduce((s, r) => s + r.amount, 0)
-            )} />
           </div>
 
           {/* Filters */}
@@ -540,6 +536,20 @@ export default function GenericOwnerMoneyPage() {
                         </TableRow>
                       ))}
                     </TableBody>
+                    <TableFooter>
+                      <TableRow className="bg-slate-100 font-semibold">
+                        <TableCell colSpan={projectLabels.enabled ? 4 : 3}>
+                          Total ({visible.length} entr{visible.length === 1 ? "y" : "ies"})
+                          <div className="text-[11px] font-normal text-slate-500">
+                            In {fmt(summary.totalContributions)} · out {fmt(summary.totalDraws)} · reversed and draft entries not counted
+                          </div>
+                        </TableCell>
+                        <TableCell className={`text-right tabular-nums ${summary.netFunding < 0 ? "text-rose-700" : ""}`}>
+                          {summary.netFunding < 0 ? "−" : "+"}{fmt(Math.abs(summary.netFunding))}
+                        </TableCell>
+                        <TableCell colSpan={5} />
+                      </TableRow>
+                    </TableFooter>
                   </Table>
                 </div>
               }

@@ -36,7 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
 import { useNameFilter } from "@/components/ui/name-filter"
@@ -332,9 +332,16 @@ export default function GenericLoansPage() {
     [loans, projectFilter],
   )
 
-  // Poultry reads these from sppoultryloan_summary; the same sums, over the list.
+  const lenderFilter = useNameFilter(loans, (l) => l.lenderName, { label: "Lender", allLabel: "All lenders" })
+  const visible = lenderFilter.apply(
+    status === "All" ? projectLoans : projectLoans.filter((l) => l.status === status),
+  )
+  const pg = usePagination(visible)
+
+  // Poultry reads these from sppoultryloan_summary; the same sums, over the
+  // loans the filters show (project, lender, status), so the cards follow them.
   const summary = useMemo(() => {
-    const loans = projectLoans
+    const loans = visible
     // A Draft has posted nothing, so it is not borrowed money yet.
     const live = loans.filter(isApproved)
     const due = loans
@@ -353,13 +360,17 @@ export default function GenericLoansPage() {
       overdueLoans: loans.filter((l) => l.isOverdue).length,
       nextPaymentDate: due[0] ?? null,
     }
-  }, [projectLoans])
+  }, [visible])
 
-  const lenderFilter = useNameFilter(loans, (l) => l.lenderName, { label: "Lender", allLabel: "All lenders" })
-  const visible = lenderFilter.apply(
-    status === "All" ? projectLoans : projectLoans.filter((l) => l.status === status),
-  )
-  const pg = usePagination(visible)
+  // Total row under the table: every loan the filters show, not just this page.
+  const footTotals = useMemo(() => ({
+    borrowed: visible.reduce((s, l) => s + l.originalPrincipal, 0),
+    received: visible.reduce((s, l) => s + l.amountReceived, 0),
+    repaid: visible.reduce((s, l) => s + l.totalPrincipalPaid, 0),
+    owed: visible.reduce((s, l) => s + l.outstandingBalance, 0),
+    interest: visible.reduce((s, l) => s + l.totalInterestPaid, 0),
+    fees: visible.reduce((s, l) => s + l.totalFeesPaid, 0),
+  }), [visible])
 
   const repayAccounts = useMemo(
     () => accounts.map((a) => ({
@@ -796,6 +807,21 @@ export default function GenericLoansPage() {
                         )
                       })}
                     </TableBody>
+                    <TableFooter>
+                      <TableRow className="bg-slate-100 font-semibold">
+                        <TableCell />
+                        <TableCell colSpan={projectLabels.enabled ? 4 : 3}>
+                          Total ({visible.length} loan{visible.length === 1 ? "" : "s"})
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{fmt(footTotals.borrowed)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmt(footTotals.received)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmt(footTotals.repaid)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmt(footTotals.owed)}</TableCell>
+                        <TableCell className="text-right tabular-nums text-amber-700">{fmt(footTotals.interest)}</TableCell>
+                        <TableCell className="text-right tabular-nums text-amber-700">{fmt(footTotals.fees)}</TableCell>
+                        <TableCell colSpan={3} />
+                      </TableRow>
+                    </TableFooter>
                   </Table>
                 </div>
               }
