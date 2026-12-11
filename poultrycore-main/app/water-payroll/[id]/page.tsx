@@ -24,15 +24,18 @@ import { PromptDialog } from "@/components/ui/prompt-dialog"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import {
   ArrowLeft, Banknote, Calendar, CheckCircle2, Loader2, Receipt,
-  Trash2, RotateCcw, ExternalLink, FileText,
+  Trash2, RotateCcw, ExternalLink, FileText, Wallet, Coins,
 } from "lucide-react"
+import {
+  WaterPayrollPayDialog, WaterPayrollAccountDialog, WaterPayrollOwnerDialog, type WaterPayTarget,
+} from "@/components/water/payroll-pay-dialogs"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getWaterPayrollRunDetails, approveWaterPayrollRun, markWaterPayrollRunPaid,
+  getWaterPayrollRunDetails, listWaterCashAccounts,
   unapproveWaterPayrollRun, deleteWaterPayrollRun,
-  type WaterPayrollRunDetails,
+  type WaterPayrollRunDetails, type WaterCashAccount, type WaterPayrollRun,
 } from "@/lib/api/water"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
@@ -68,6 +71,11 @@ export default function WaterPayrollDetailsPage() {
   const [loading, setLoading] = useState(true)
   const [unapproveOpen, setUnapproveOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  // 624. Approve (pay now / later) + Mark paid, change account, owner covers.
+  const [accounts, setAccounts] = useState<WaterCashAccount[]>([])
+  const [payTarget, setPayTarget] = useState<WaterPayTarget | null>(null)
+  const [acctOpen, setAcctOpen] = useState(false)
+  const [ownerRun, setOwnerRun] = useState<WaterPayrollRun | null>(null)
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Water") { router.replace("/dashboard"); return }
@@ -79,7 +87,8 @@ export default function WaterPayrollDetailsPage() {
   async function load() {
     setLoading(true)
     try {
-      setData(await getWaterPayrollRunDetails(id))
+      const [d, a] = await Promise.all([getWaterPayrollRunDetails(id), listWaterCashAccounts().catch(() => [] as WaterCashAccount[])])
+      setData(d); setAccounts(a)
     } catch (e: any) {
       toast({ title: "Could not load payroll", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
@@ -97,22 +106,8 @@ export default function WaterPayrollDetailsPage() {
     return `${run.periodStart.split("T")[0]} → ${run.periodEnd.split("T")[0]}`
   }, [run])
 
-  async function doApprove() {
-    if (!run) return
-    try {
-      await approveWaterPayrollRun(run.waterPayrollRunId)
-      toast({ title: run.status === "Reopened" ? "Run re-approved" : "Run approved" })
-      await load()
-    } catch (e: any) { toast({ title: "Approve failed", description: e?.message, variant: "destructive" }) }
-  }
-  async function doPay() {
-    if (!run) return
-    try {
-      await markWaterPayrollRunPaid(run.waterPayrollRunId)
-      toast({ title: "Marked paid" })
-      await load()
-    } catch (e: any) { toast({ title: "Mark paid failed", description: e?.message, variant: "destructive" }) }
-  }
+  function doApprove() { if (run) setPayTarget({ run, mode: "approve" }) }
+  function doPay() { if (run) setPayTarget({ run, mode: "pay" }) }
   async function confirmUnapprove(reason: string) {
     if (!run) return
     if (!reason.trim()) {
@@ -170,6 +165,16 @@ export default function WaterPayrollDetailsPage() {
                       )}
                       {run.status === "Approved" && (
                         <Button size="sm" variant="outline" onClick={doPay}>Mark paid</Button>
+                      )}
+                      {run.status !== "Paid" && run.status !== "Cancelled" && (
+                        <Button size="sm" variant="outline" className="text-indigo-700" onClick={() => setAcctOpen(true)}>
+                          <Wallet className="h-4 w-4 mr-1" /> Change cash account
+                        </Button>
+                      )}
+                      {run.status !== "Cancelled" && run.totalNetPay > 0 && (
+                        <Button size="sm" variant="outline" className="text-amber-600" onClick={() => setOwnerRun(run)}>
+                          <Coins className="h-4 w-4 mr-1" /> Owner covers
+                        </Button>
                       )}
                       {(run.status === "Approved" || run.status === "Paid") && (
                         <Button size="sm" variant="outline" className="text-amber-700 border-amber-200" onClick={() => setUnapproveOpen(true)}>
@@ -360,6 +365,12 @@ export default function WaterPayrollDetailsPage() {
         confirmVariant="destructive"
         onSubmit={confirmUnapprove}
       />
+
+      {/* 624 */}
+      <WaterPayrollPayDialog target={payTarget} accounts={accounts} onClose={() => setPayTarget(null)}
+        onDone={load} onOwnerCover={(r) => setOwnerRun(r)} />
+      <WaterPayrollAccountDialog run={acctOpen ? run : null} accounts={accounts} onClose={() => setAcctOpen(false)} onDone={load} />
+      <WaterPayrollOwnerDialog run={ownerRun} accounts={accounts} onClose={() => setOwnerRun(null)} onDone={load} />
 
       <ConfirmDeleteDialog
         open={deleteOpen}

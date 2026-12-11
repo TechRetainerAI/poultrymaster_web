@@ -306,7 +306,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
   pg("poultry", "houses", "Houses", "Setup", "Farm", ["/houses"], "admin", { actions: CRUD }),
-  pg("poultry", "flocks", "Flock", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
+  pg("poultry", "flocks", "Flocks", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
   pg("poultry", "financial-settings", "Financial Settings", "Setup", "Finance", ["/poultry-financial-settings"], "admin", { actions: ["edit"], sensitive: true }),
   pg("poultry", "products", "Products", "Setup", "Production", ["/poultry-products"], "admin", { actions: CRUD }),
   pg("poultry", "feed-formulas", "Feed Formulas", "Setup", "Production", ["/poultry-feed-formulas"], "admin", { actions: CRUD }),

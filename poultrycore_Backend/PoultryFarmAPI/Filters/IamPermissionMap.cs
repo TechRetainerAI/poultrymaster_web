@@ -737,6 +737,7 @@ namespace PoultryFarmAPIWeb.Filters
         private static readonly string[] ApproveSegments =
         {
             "approve", "unapprove", "post", "unpost", "confirm", "authorize", "release",
+            "approve-and-pay",   // 621/623: approving is the stronger half
         };
 
         /// <summary>

@@ -53,6 +53,9 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPost("payrolls/{id:int}/cancel")]
         public Task<IActionResult> Cancel(int id, [FromBody] JsonElement body) => Status(id, "cancel", body);
 
+        private static int? IntOrNull(JsonElement body, string name)
+            => body.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
         private Task<IActionResult> Status(int id, string action, JsonElement body)
             => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockpayroll_setstatus", Text("p_farmid", FarmOf(body)), Int("p_id", id),
                 Text("p_action", action), Text("p_reason", Str(body, "reason")), Text("p_by", by))));
@@ -62,6 +65,18 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Pay(int id, [FromBody] JsonElement body)
             => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockpayroll_pay", Text("p_farmid", FarmOf(body)), Int("p_id", id),
                 Jsonb("p_d", body.GetRawText()), Text("p_by", by))));
+
+        /// <summary>623. Body: { farmId, payDate, accountId }. Approve and pay in one transaction.</summary>
+        [HttpPost("payrolls/{id:int}/approve-and-pay")]
+        public Task<IActionResult> ApproveAndPay(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockpayroll_approveandpay", Text("p_farmid", FarmOf(body)), Int("p_id", id),
+                Jsonb("p_d", body.GetRawText()), Text("p_by", by))));
+
+        /// <summary>623. Body: { farmId, accountId }. Change the paid-from account before payment (null clears).</summary>
+        [HttpPost("payrolls/{id:int}/account")]
+        public Task<IActionResult> SetAccount(int id, [FromBody] JsonElement body)
+            => Write(FarmOf(body), async by => JsonText(await Db.JsonAsync("splivestockpayroll_setaccount", Text("p_farmid", FarmOf(body)), Int("p_id", id),
+                Int("p_accountid", IntOrNull(body, "accountId")), Text("p_by", by))));
 
         [HttpPost("payrolls/{id:int}/reverse")]
         public Task<IActionResult> Reverse(int id, [FromBody] JsonElement body)

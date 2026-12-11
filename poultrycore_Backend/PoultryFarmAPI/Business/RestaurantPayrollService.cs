@@ -45,6 +45,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<int> ReopenRunAsync(string farmId, int runId, string? reason, string by);
         Task<int> CancelRunAsync(string farmId, int runId, string? reason, string by);
         Task MarkPaidAsync(string farmId, int runId, RestaurantPayrollPayRequest req, string by);
+        Task<int?> ApproveAndPayAsync(string farmId, int runId, RestaurantPayrollPayRequest req, string by);
         Task<List<RestaurantPayrollReportRow>> PayrollReportAsync(string farmId, DateTime from, DateTime to);
     }
 
@@ -225,6 +226,19 @@ namespace PoultryFarmAPIWeb.Business
             ExecAsync("SELECT sprestaurant_payrollrun_markpaid(p_farmid => @f::text, p_runid => @r::int, p_paydate => @d::date, " +
                       "p_cashaccountid => @a::int, p_by => @by::text)",
                 ("f", farmId), ("r", runId), ("d", req.PayDate?.Date), ("a", req.CashAccountId), ("by", by));
+
+        // 626. Approve then pay in one transaction (the SP does both, or neither).
+        public async Task<int?> ApproveAndPayAsync(string farmId, int runId, RestaurantPayrollPayRequest req, string by)
+        {
+            await using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            await using var cmd = Command(conn,
+                "SELECT sprestaurant_payrollrun_approveandpay(p_farmid => @f::text, p_runid => @r::int, p_paydate => @d::date, " +
+                "p_cashaccountid => @a::int, p_by => @by::text)",
+                new (string, object?)[] { ("f", farmId), ("r", runId), ("d", req.PayDate?.Date), ("a", req.CashAccountId), ("by", by) });
+            var v = await cmd.ExecuteScalarAsync();
+            return v is null or DBNull ? null : Convert.ToInt32(v);
+        }
 
         public Task<List<RestaurantPayrollReportRow>> PayrollReportAsync(string farmId, DateTime from, DateTime to) =>
             QueryAsync<RestaurantPayrollReportRow>(

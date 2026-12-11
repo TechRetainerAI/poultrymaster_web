@@ -165,7 +165,29 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromBody] PoultryPayrollRunMarkPaidRequest? body)
         {
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
-            await _svc.MarkPaidAsync(id, farmId, paidBy, body?.PayDate);
+            await _svc.MarkPaidAsync(id, farmId, paidBy, body?.PayDate, body?.PoultryCashAccountId);
+            return NoContent();
+        }
+
+        // 621. Approve and pay in one step: both or neither.
+        [HttpPost("{id:int}/approve-and-pay")]
+        public async Task<IActionResult> ApproveAndPay(
+            int id, [FromQuery] string farmId, [FromQuery] string? by,
+            [FromBody] PoultryPayrollRunMarkPaidRequest? body)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
+            await _svc.ApproveAndPayAsync(id, farmId, by, body?.PayDate, body?.PoultryCashAccountId);
+            return NoContent();
+        }
+
+        // 621. Change the cash account the run will be paid from.
+        [HttpPost("{id:int}/cash-account")]
+        public async Task<IActionResult> SetCashAccount(
+            int id, [FromQuery] string farmId, [FromQuery] string? updatedBy,
+            [FromBody] PoultryPayrollRunSetCashAccountRequest? body)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
+            await _svc.SetCashAccountAsync(id, farmId, body?.PoultryCashAccountId, updatedBy);
             return NoContent();
         }
 
