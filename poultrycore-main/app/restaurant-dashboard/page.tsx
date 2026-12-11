@@ -1,5 +1,6 @@
 "use client"
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
 import { useRouter } from "next/navigation"
@@ -45,7 +46,7 @@ export default function RestaurantDashboardPage() {
   async function loadAll() {
     setLoading(true)
     try {
-      const today = new Date().toISOString().split("T")[0]
+      const today = companyToday()
       // Each section still falls back to empty so one failure doesn't blank the
       // page -- but it is reported, instead of quietly showing 0 (the Waitlist
       // panel was invisible for weeks because its SQL failed; fixed in 339).

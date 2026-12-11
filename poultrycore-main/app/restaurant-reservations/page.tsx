@@ -1,5 +1,6 @@
 "use client"
 
+import { addDaysIso, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -42,7 +43,7 @@ export default function RestaurantReservationsPage() {
   const resOccasionOther = useRef<OtherSelectHandle>(null)
 
   const [loading, setLoading] = useState(true)
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0])
+  const [selectedDate, setSelectedDate] = useState(companyToday())
   const [reservations, setReservations] = useState<Reservation[]>([])
   const [resStats, setResStats] = useState<ReservationStats | null>(null)
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
@@ -71,7 +72,7 @@ export default function RestaurantReservationsPage() {
   async function loadReservations() { try { const [res, stats] = await Promise.all([listReservations(selectedDate), getReservationStats(selectedDate)]); setReservations(res); setResStats(stats) } catch {} }
   async function loadWaitlist() { try { const [wl, ws] = await Promise.all([listWaitlist(), getWaitlistStats()]); setWaitlist(wl.filter(w => w.status === "Waiting" || w.status === "Notified")); setWaitStats(ws) } catch {} }
 
-  function changeDate(d: number) { const dt = new Date(selectedDate); dt.setDate(dt.getDate() + d); setSelectedDate(dt.toISOString().split("T")[0]) }
+  function changeDate(d: number) { setSelectedDate(addDaysIso(selectedDate, d)) }
 
   function openResDialog(r?: Reservation) {
     if (r) { setResEditing(r); setResForm({ reservationDate: r.reservationDate.split("T")[0], reservationTime: r.reservationTime, endTime: r.endTime, partySize: r.partySize, guestName: r.guestName, guestPhone: r.guestPhone, guestEmail: r.guestEmail, tableId: r.tableId, tableNumber: r.tableNumber, specialRequests: r.specialRequests, occasion: r.occasion, source: r.source, isVip: r.isVip, notes: r.notes }) }
@@ -140,7 +141,7 @@ export default function RestaurantReservationsPage() {
                     <Button variant="outline" size="icon" className="h-10 w-10 flex-shrink-0" onClick={() => changeDate(-1)}><ChevronLeft className="h-4 w-4" /></Button>
                     <Input type="date" className="h-10 flex-1 lg:flex-none lg:w-[170px] min-w-0" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} />
                     <Button variant="outline" size="icon" className="h-10 w-10 flex-shrink-0" onClick={() => changeDate(1)}><ChevronRight className="h-4 w-4" /></Button>
-                    <Button variant="outline" size="sm" className="h-10 flex-shrink-0" onClick={() => setSelectedDate(new Date().toISOString().split("T")[0])}>Today</Button>
+                    <Button variant="outline" size="sm" className="h-10 flex-shrink-0" onClick={() => setSelectedDate(companyToday())}>Today</Button>
                   </div>
                   {resStats && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

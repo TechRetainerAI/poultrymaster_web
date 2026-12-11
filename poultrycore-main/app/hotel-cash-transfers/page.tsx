@@ -7,6 +7,7 @@
 // it never counts as money in or out on Cash Flow (migration 331 posts the two
 // legs in one transaction, so there is no Draft step to approve).
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useState } from "react"
@@ -52,12 +53,12 @@ function statusClass(s: string) {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10)
+  return companyToday()
 }
 
 function monthStart() {
   const n = new Date()
-  return new Date(n.getFullYear(), n.getMonth(), 1).toISOString().slice(0, 10)
+  return companyMonthStart()
 }
 
 export default function HotelCashTransfersPage() {

@@ -246,8 +246,10 @@ export default function BusinessOfficePage() {
       // Generic companies keep their own base currency (587): their tiles are
       // labelled with it, never with the organisation's, so a Nigerian company's
       // ₦ figures are not shown as GH₵. Amounts are never added across companies.
-      if (String(c.type).toLowerCase() === "generic") {
-        fetchGenericRegional(c.farmId)
+      // Hotel and Restaurant the same since 615 (their own endpoint).
+      const regionalKind = String(c.type).toLowerCase()
+      if (regionalKind === "generic" || regionalKind === "hotel" || regionalKind === "restaurant") {
+        fetchGenericRegional(c.farmId, regionalKind)
           .then((r) => { if (!cancelled) setCompanyCurrency((prev) => ({ ...prev, [c.farmId]: { code: r.currencyCode, symbol: r.currencySymbol } })) })
           .catch(() => {})
       }

@@ -1,4 +1,5 @@
 "use client"
+import { companyToday } from "@/lib/regional/business-time"
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -41,7 +42,7 @@ import {
 const PAYMENT_METHODS = ["Cash", "Card", "Bank Transfer", "MobileMoney", "Cheque"]
 
 const emptyForm: RestaurantExpenseInput = {
-  expenseDate: new Date().toISOString().split("T")[0],
+  expenseDate: companyToday(),
   categoryId: null,
   description: "",
   amount: 0,
@@ -153,7 +154,7 @@ function RestaurantExpensesInner() {
   const clearFilters = () => { setSearch(""); setCategoryFilter("all"); setDateFrom(""); setDateTo("") }
 
   /* ---------- stats ---------- */
-  const today = new Date().toISOString().split("T")[0]
+  const today = companyToday()
   const monthStr = today.slice(0, 7)
   const monthTotal = expenses.filter((e) => e.expenseDate?.startsWith(monthStr)).reduce((s, e) => s + (e.amount ?? 0), 0)
 

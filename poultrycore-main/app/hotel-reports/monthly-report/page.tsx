@@ -1,4 +1,5 @@
 "use client"
+import { addDaysIso, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -16,6 +17,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelBookings, listHotelPayments, listHotelExpenses, listDailyClosings, listHotelStaff, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
@@ -43,13 +45,13 @@ export default function MonthlyReportPage() {
   const [hotelPhone, setHotelPhone] = useState("")
   const [hotelEmail, setHotelEmail] = useState("")
 
-  const now = new Date()
-  const [selMonth, setSelMonth] = useState(now.getMonth())
-  const [selYear, setSelYear] = useState(now.getFullYear())
+  // The company's current month (migration 615), not the browser's.
+  const [selMonth, setSelMonth] = useState(() => Number(companyToday().slice(5, 7)) - 1)
+  const [selYear, setSelYear] = useState(() => Number(companyToday().slice(0, 4)))
 
   const monthStart = `${selYear}-${String(selMonth + 1).padStart(2, "0")}-01`
   const nextMonth = selMonth === 11 ? `${selYear + 1}-01-01` : `${selYear}-${String(selMonth + 2).padStart(2, "0")}-01`
-  const lastDay = new Date(new Date(nextMonth + "T00:00:00").getTime() - 86400000).toISOString().slice(0, 10)
+  const lastDay = addDaysIso(nextMonth, -1)
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -167,7 +169,7 @@ export default function MonthlyReportPage() {
       : ["Metric", "Value"]
     const rows = weekRows.length > 0
       ? weekRows.map(([wk, info]) => [`Week ${wk}`, info.revenue.toFixed(2), info.expenses.toFixed(2), info.bookings, info.payments.toFixed(2)])
-      : [["Total Revenue", `GH\u20B5${totalRevenue.toFixed(2)}`], ["Total Expenses", `GH\u20B5${totalExpenses.toFixed(2)}`], ["Net Profit", `GH\u20B5${netProfit.toFixed(2)}`], ["Total Bookings", `${totalBookingsCount}`], ["Staff Count", `${staffCount}`]]
+      : [["Total Revenue", fmtMoney(totalRevenue)], ["Total Expenses", fmtMoney(totalExpenses)], ["Net Profit", fmtMoney(netProfit)], ["Total Bookings", `${totalBookingsCount}`], ["Staff Count", `${staffCount}`]]
     return {
       title: `Monthly Report - ${MONTH_NAMES[selMonth]} ${selYear}`,
       subtitle: "Hotel Management Report",
@@ -178,18 +180,19 @@ export default function MonthlyReportPage() {
       headers,
       rows,
       summaryCards: [
-        { label: "Total Revenue", value: `GH\u20B5${totalRevenue.toFixed(2)}` },
-        { label: "Total Expenses", value: `GH\u20B5${totalExpenses.toFixed(2)}` },
-        { label: "Net Profit", value: `GH\u20B5${netProfit.toFixed(2)}` },
+        { label: "Total Revenue", value: fmtMoney(totalRevenue) },
+        { label: "Total Expenses", value: fmtMoney(totalExpenses) },
+        { label: "Net Profit", value: fmtMoney(netProfit) },
         { label: "Bookings", value: `${totalBookingsCount}` },
       ],
       dateRange: { from: monthStart, to: lastDay },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
   const years: number[] = []
-  for (let y = now.getFullYear() - 5; y <= now.getFullYear() + 1; y++) years.push(y)
+  const thisYear = Number(companyToday().slice(0, 4))
+  for (let y = thisYear - 5; y <= thisYear + 1; y++) years.push(y)
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -206,7 +209,7 @@ export default function MonthlyReportPage() {
               <Button variant="outline" size="sm" onClick={() => downloadPdf(getPdfConfig())}><FileText className="h-4 w-4 mr-1" />PDF</Button>
               <Button variant="outline" size="sm" onClick={() => setPdfPreviewOpen(true)}><FileText className="h-4 w-4 mr-1" />Preview</Button>
               <ReportEmailButton getConfig={getPdfConfig} title="Monthly Report" filename="monthly-report" propertyName={hotelName} compact />
-              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: "GH\u20B5" }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: companyCurrency().code }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
             </div>
           </div>
 

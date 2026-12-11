@@ -9,6 +9,7 @@
 // the parts and shows the total. Migration 331 moves the cash once, for the
 // total, and the P&L reads interest and fees into "Depreciation & Financing".
 
+import { companyToday } from "@/lib/regional/business-time"
 import { LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useEffect, useMemo, useState } from "react"
@@ -51,7 +52,7 @@ const INTEREST_TYPES = ["Simple", "ReducingBalance", "Flat", "Unknown"]
 const FREQUENCIES = ["Weekly", "BiWeekly", "Monthly", "Quarterly", "Custom"]
 const STATUS_FILTERS = ["All", "Active", "PaidOff", "Cancelled"] as const
 
-function today() { return new Date().toISOString().slice(0, 10) }
+function today() { return companyToday() }
 
 const toLoanOption = (l: HotelLoan): RepayableLoanOption => ({
   loanId: l.hotelLoanId,

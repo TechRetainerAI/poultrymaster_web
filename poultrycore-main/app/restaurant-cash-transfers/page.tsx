@@ -6,6 +6,7 @@
  * opposite pair dated today. Backed by lib/api/restaurant-finance.ts.
  */
 
+import { companyToday } from "@/lib/regional/business-time"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -113,8 +114,8 @@ export default function RestaurantCashTransfersPage() {
       reversed: transfers.filter((t) => t.status === "Reversed").length,
       // Poultry's cards (app/poultry-cash-transfers): today, this month, and the
       // accounts money most often leaves from and goes to.
-      today: posted.filter((t) => (t.transferDate ?? "").slice(0, 10) === new Date().toISOString().slice(0, 10)).reduce((s, t) => s + (t.amount ?? 0), 0),
-      month: posted.filter((t) => (t.transferDate ?? "").slice(0, 7) === new Date().toISOString().slice(0, 7)).reduce((s, t) => s + (t.amount ?? 0), 0),
+      today: posted.filter((t) => (t.transferDate ?? "").slice(0, 10) === companyToday()).reduce((s, t) => s + (t.amount ?? 0), 0),
+      month: posted.filter((t) => (t.transferDate ?? "").slice(0, 7) === companyToday().slice(0, 7)).reduce((s, t) => s + (t.amount ?? 0), 0),
       topFrom: mostUsed(posted.map((t) => t.fromAccountName)),
       topTo: mostUsed(posted.map((t) => t.toAccountName)),
     }

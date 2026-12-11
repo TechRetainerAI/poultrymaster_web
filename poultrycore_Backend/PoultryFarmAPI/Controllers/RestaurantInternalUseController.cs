@@ -54,7 +54,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<IActionResult> Create([FromBody] RestaurantInternalUseSaveRequest r)
         {
             var d = Deny(r.FarmId); if (d != null) return d;
-            var bad = Validate(r); if (bad != null) return BadRequest(new { message = bad });
+            var bad = Validate(r, await this.CompanyTodayAsync(r.FarmId)); if (bad != null) return BadRequest(new { message = bad });
             var id = await _svc.CreateAsync(r, Me);
             return Ok(await _svc.GetAsync(r.FarmId, id));
         }
@@ -63,7 +63,7 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<IActionResult> Update(int id, [FromBody] RestaurantInternalUseSaveRequest r)
         {
             var d = Deny(r.FarmId); if (d != null) return d;
-            var bad = Validate(r); if (bad != null) return BadRequest(new { message = bad });
+            var bad = Validate(r, await this.CompanyTodayAsync(r.FarmId)); if (bad != null) return BadRequest(new { message = bad });
             await _svc.UpdateAsync(id, r, Me);
             return Ok(await _svc.GetAsync(r.FarmId, id));
         }
@@ -84,10 +84,10 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _svc.GetAsync(r.FarmId, id));
         }
 
-        private static string? Validate(RestaurantInternalUseSaveRequest r)
+        private static string? Validate(RestaurantInternalUseSaveRequest r, DateTime today)
         {
             if (!Categories.Contains(r.Category)) return "Pick what the stock was used for.";
-            if (r.UsageDate.Date > DateTime.UtcNow.Date) return "The date cannot be in the future.";
+            if (r.UsageDate.Date > today) return "The date cannot be in the future.";
             if (r.Items is null || r.Items.Count == 0) return "Add at least one product.";
             if (r.Items.Exists(i => (i.ItemType == "MenuItem" ? i.MenuItemId : i.IngredientId) is null or <= 0))
                 return "Every line needs a product.";

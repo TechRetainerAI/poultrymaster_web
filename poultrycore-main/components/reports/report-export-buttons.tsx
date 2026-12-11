@@ -9,7 +9,7 @@ import { FileText, Mail, Download, Loader2 } from "lucide-react"
 import { exportTableToPdf, emailTableAsPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 import { downloadCsv } from "@/lib/utils/download-csv"
 import { companyCurrency } from "@/lib/currency"
-import { isGenericCompanyActive } from "@/lib/regional/scope"
+import { isRegionalCompanyActive } from "@/lib/regional/scope"
 import { useToast } from "@/hooks/use-toast"
 
 export interface ReportExportProps {
@@ -36,9 +36,9 @@ export function ReportExportButtons({ pdf, csvFilename, disabled }: ReportExport
         return val == null ? "" : val
       }),
     )
-    // Generic companies (587): say which currency the plain numbers are in.
+    // Generic (587), Hotel and Restaurant (615): say which currency the plain numbers are in.
     // Other company types export exactly as before.
-    if (isGenericCompanyActive()) {
+    if (isRegionalCompanyActive()) {
       const code = companyCurrency().code
       downloadCsv(filename, [...headers, "Currency"], rows.map((r) => [...r, code]))
       return
