@@ -22,7 +22,11 @@ import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FormSection, FormField } from "@/components/ui/form-section"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Loader2, Banknote, CheckCircle2, XCircle, Trash2, ExternalLink, HandCoins } from "lucide-react"
+import { Plus, Loader2, Banknote, CheckCircle2, XCircle, Trash2, ExternalLink, HandCoins, Wallet, Coins } from "lucide-react"
+import {
+  WaterPayrollPayDialog, WaterPayrollAccountDialog, WaterPayrollOwnerDialog, recordWaterPayrollOwnerCover,
+  type WaterPayTarget,
+} from "@/components/water/payroll-pay-dialogs"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -34,7 +38,7 @@ import {
   listWaterPayrollDeductionsForRun, type WaterPayrollDeductionRunRow,
   saveWaterPayrollDeduction,
   type WaterEmployeeLoanEligible,
-  approveWaterPayrollRun, markWaterPayrollRunPaid, cancelWaterPayrollRun,
+  cancelWaterPayrollRun,
   unapproveWaterPayrollRun, deleteWaterPayrollRun,
   listWaterStaff, listWaterCashAccounts,
   type WaterPayrollRun, type WaterStaff, type WaterCashAccount, type WaterPayrollItem,
@@ -103,7 +107,12 @@ export default function WaterPayrollPage() {
   const pg = usePagination(visibleRuns)
 
   const [newRunDlg, setNewRunDlg] = useState(false)
-  const [runForm, setRunForm] = useState({ periodStart: "", periodEnd: "", waterCashAccountId: 0, notes: "" })
+  const blankRunForm = () => ({ periodStart: "", periodEnd: "", payDate: "", waterCashAccountId: 0, notes: "", ownerCover: false, ownerAmount: 0 })
+  const [runForm, setRunForm] = useState(blankRunForm)
+  // 624. Approve (pay now / later) + Mark paid, change account, owner covers.
+  const [payTarget, setPayTarget] = useState<WaterPayTarget | null>(null)
+  const [acctRun, setAcctRun] = useState<WaterPayrollRun | null>(null)
+  const [ownerRun, setOwnerRun] = useState<WaterPayrollRun | null>(null)
   // Cancel target → opens the PromptDialog (replaces window.prompt).
   const [cancelTarget, setCancelTarget] = useState<WaterPayrollRun | null>(null)
   // Unapprove target → reopen reason required (Prompt 3 §3).
@@ -149,10 +158,25 @@ export default function WaterPayrollPage() {
 
   async function createRun() {
     if (!runForm.periodStart || !runForm.periodEnd) return toast({ title: "Period required", variant: "destructive" })
+    // 624. The owner-contribution tick needs an amount and an account.
+    if (runForm.ownerCover && !(runForm.ownerAmount > 0)) return toast({ title: "Enter the owner contribution amount", variant: "destructive" })
+    if (runForm.ownerCover && !runForm.waterCashAccountId) return toast({ title: "Pick the cash account the owner's money goes into", variant: "destructive" })
     try {
-      await createWaterPayrollRun({ ...runForm, waterCashAccountId: runForm.waterCashAccountId || null, notes: runForm.notes || null })
+      const { waterPayrollRunId } = await createWaterPayrollRun({
+        periodStart: runForm.periodStart, periodEnd: runForm.periodEnd, payDate: runForm.payDate || null,
+        waterCashAccountId: runForm.waterCashAccountId || null, notes: runForm.notes || null,
+      })
       toast({ title: "Run created" })
-      setNewRunDlg(false); setRunForm({ periodStart: "", periodEnd: "", waterCashAccountId: 0, notes: "" })
+      if (runForm.ownerCover) {
+        try {
+          await recordWaterPayrollOwnerCover({ waterPayrollRunId, periodStart: runForm.periodStart, periodEnd: runForm.periodEnd },
+            runForm.ownerAmount, runForm.waterCashAccountId, runForm.payDate || new Date().toISOString().split("T")[0], "", runForm.notes)
+          toast({ title: "Owner contribution recorded", description: `${runForm.ownerAmount.toFixed(2)} into the payroll's cash account. It shows on Owner Money.` })
+        } catch (e: any) {
+          toast({ title: "Run created, but the owner contribution failed", description: e?.message, variant: "destructive" })
+        }
+      }
+      setNewRunDlg(false); setRunForm(blankRunForm())
       await load()
     } catch (e: any) { toast({ title: "Create failed", description: e?.message, variant: "destructive" }) }
   }
@@ -300,14 +324,9 @@ export default function WaterPayrollPage() {
     catch (e: any) { toast({ title: "Remove failed", description: e?.message, variant: "destructive" }) }
   }
 
-  async function doAction(r: WaterPayrollRun, action: "approve" | "pay") {
-    try {
-      if (action === "approve") await approveWaterPayrollRun(r.waterPayrollRunId)
-      if (action === "pay") await markWaterPayrollRunPaid(r.waterPayrollRunId)
-      toast({ title: `Run ${action === "pay" ? "marked paid" : action + "d"}` })
-      if (editing && editing.waterPayrollRunId === r.waterPayrollRunId) await refreshEditing()
-      await load()
-    } catch (e: any) { toast({ title: `${action} failed`, description: e?.message, variant: "destructive" }) }
+  // 624. Approve / Mark paid open one dialog (pay now or later, date, account).
+  function doAction(r: WaterPayrollRun, action: "approve" | "pay") {
+    setPayTarget({ run: r, mode: action })
   }
 
   async function confirmCancelRun(reason: string) {
@@ -404,6 +423,7 @@ export default function WaterPayrollPage() {
                   ]}
                   details={(r) => [
                     { label: "Period", value: `${fmtDateTime(r.periodStart, r)} → ${fmtDateTime(r.periodEnd, r)}` },
+                    { label: "Pay date", value: r.payDate ? r.payDate.split("T")[0] : "—" },
                     { label: "Cash account", value: r.cashAccountName ?? "—" },
                     { label: "Status", value: r.status },
                   ]}
@@ -420,6 +440,16 @@ export default function WaterPayrollPage() {
                       )}
                       {r.status === "Approved" && (
                         <Button size="sm" variant="outline" className="flex-1 h-10 text-green-700 border-green-200" onClick={() => doAction(r, "pay")}>Mark paid</Button>
+                      )}
+                      {r.status !== "Paid" && r.status !== "Cancelled" && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10 text-indigo-700" onClick={() => setAcctRun(r)}>
+                          <Wallet className="h-4 w-4 mr-1" /> Account
+                        </Button>
+                      )}
+                      {r.status !== "Cancelled" && r.totalNetPay > 0 && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10 text-amber-600" onClick={() => setOwnerRun(r)}>
+                          <Coins className="h-4 w-4 mr-1" /> Owner covers
+                        </Button>
                       )}
                       {(r.status === "Approved" || r.status === "Paid") && (
                         <Button size="sm" variant="outline" className="flex-1 h-10 text-amber-700 border-amber-200" onClick={() => setUnapproveTarget(r)}>
@@ -442,7 +472,7 @@ export default function WaterPayrollPage() {
                     <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
-                        <TableRow><TableHead>Period</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Net</TableHead><TableHead>Cash account</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
+                        <TableRow><TableHead>Period</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Net</TableHead><TableHead>Pay date</TableHead><TableHead>Cash account</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
                       </TableHeader>
                       <TableBody>
                         {pg.pageItems.map((r) => (
@@ -450,6 +480,7 @@ export default function WaterPayrollPage() {
                             <TableCell className="font-medium">{fmtDateTime(r.periodStart, r)} → {fmtDateTime(r.periodEnd, r)}</TableCell>
                             <TableCell className="text-right tabular-nums">{r.totalGrossPay.toFixed(2)}</TableCell>
                             <TableCell className="text-right tabular-nums font-semibold">{r.totalNetPay.toFixed(2)}</TableCell>
+                            <TableCell className="whitespace-nowrap">{r.payDate ? r.payDate.split("T")[0] : "—"}</TableCell>
                             <TableCell>{r.cashAccountName ?? "—"}</TableCell>
                             <TableCell><Badge className={STATUS_COLORS[r.status] ?? ""}>{r.status}</Badge></TableCell>
                             <TableCell className="text-right">
@@ -459,6 +490,8 @@ export default function WaterPayrollPage() {
                               <Button size="sm" variant="ghost" onClick={() => openEditing(r)}>Open</Button>
                               {isEditable(r) && <Button size="sm" variant="ghost" title={r.status === "Reopened" ? "Re-approve" : "Approve"} onClick={() => doAction(r, "approve")}><CheckCircle2 className="h-4 w-4 text-blue-600" /></Button>}
                               {r.status === "Approved" && <Button size="sm" variant="ghost" onClick={() => doAction(r, "pay")}>Mark paid</Button>}
+                              {r.status !== "Paid" && r.status !== "Cancelled" && <Button size="sm" variant="ghost" title="Change cash account" onClick={() => setAcctRun(r)}><Wallet className="h-4 w-4 text-indigo-600" /></Button>}
+                              {r.status !== "Cancelled" && r.totalNetPay > 0 && <Button size="sm" variant="ghost" title="Owner covers this payroll" onClick={() => setOwnerRun(r)}><Coins className="h-4 w-4 text-amber-600" /></Button>}
                               {(r.status === "Approved" || r.status === "Paid") && <Button size="sm" variant="ghost" className="text-amber-700" onClick={() => setUnapproveTarget(r)}>Reopen</Button>}
                               {isEditable(r) && <Button size="sm" variant="ghost" title="Delete run" onClick={() => setDeleteTarget(r)}><Trash2 className="h-4 w-4 text-red-500" /></Button>}
                               {r.status !== "Cancelled" && r.status !== "Paid" && r.status !== "Approved" && r.status !== "Reopened" && <Button size="sm" variant="ghost" title="Cancel run" onClick={() => setCancelTarget(r)}><XCircle className="h-4 w-4 text-rose-500" /></Button>}
@@ -493,6 +526,9 @@ export default function WaterPayrollPage() {
               <FormField label="Period end *">
                 <Input type="date" value={runForm.periodEnd} onChange={(e) => setRunForm({ ...runForm, periodEnd: e.target.value })} />
               </FormField>
+              <FormField label="Pay date">
+                <Input type="date" value={runForm.payDate} onChange={(e) => setRunForm({ ...runForm, payDate: e.target.value })} />
+              </FormField>
             </FormSection>
 
             <FormSection title="Payment" color="amber" columns={1}>
@@ -502,6 +538,21 @@ export default function WaterPayrollPage() {
                   <SelectContent>{accounts.filter(a => a.isActive).map(a => <SelectItem key={a.waterCashAccountId} value={String(a.waterCashAccountId)}>{a.accountName} ({a.currentBalance.toFixed(2)})</SelectItem>)}</SelectContent>
                 </Select>
               </FormField>
+            </FormSection>
+
+            <FormSection title="Owner contribution (optional)" color="amber" columns={1}>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={runForm.ownerCover}
+                  onChange={(e) => setRunForm({ ...runForm, ownerCover: e.target.checked })} />
+                <span>The owner is putting in money to cover this payroll.
+                  <span className="block text-xs text-slate-500">Recorded as an owner contribution into the cash account above, exactly as on Owner Money. Leave unticked and nothing changes.</span>
+                </span>
+              </label>
+              {runForm.ownerCover && (
+                <FormField label="Contribution amount *">
+                  <NumberInput value={runForm.ownerAmount} onChange={(e) => setRunForm({ ...runForm, ownerAmount: Number(e.target.value) || 0 })} />
+                </FormField>
+              )}
             </FormSection>
 
             <FormSection title="Notes" color="slate" columns={1}>
@@ -517,6 +568,12 @@ export default function WaterPayrollPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 624 */}
+      <WaterPayrollPayDialog target={payTarget} accounts={accounts} onClose={() => setPayTarget(null)}
+        onDone={load} onOwnerCover={(r) => setOwnerRun(r)} />
+      <WaterPayrollAccountDialog run={acctRun} accounts={accounts} onClose={() => setAcctRun(null)} onDone={load} />
+      <WaterPayrollOwnerDialog run={ownerRun} accounts={accounts} onClose={() => setOwnerRun(null)} onDone={load} />
 
       {/* Open run / edit items */}
       {/* 314. Opens on the Deductions figure. */}
@@ -766,6 +823,14 @@ export default function WaterPayrollPage() {
                       <Button className="w-full" onClick={addItem}>Save item</Button>
                     </div>
                   </div>
+                </div>
+              )}
+              {isEditable(editing) && (editing.items ?? []).length > 0 && (
+                <div className="flex justify-end border-t pt-4">
+                  <Button className="bg-blue-600 text-white hover:bg-blue-700"
+                    onClick={() => { const r = editing; setEditing(null); doAction(r, "approve") }}>
+                    <CheckCircle2 className="h-4 w-4 mr-2" />{editing.status === "Reopened" ? "Re-approve payroll" : "Approve payroll"}
+                  </Button>
                 </div>
               )}
             </div>

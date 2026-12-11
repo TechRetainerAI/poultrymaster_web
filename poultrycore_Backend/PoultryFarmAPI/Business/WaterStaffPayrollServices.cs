@@ -223,7 +223,10 @@ namespace PoultryFarmAPIWeb.Business
         Task<WaterPayrollItemModel?> UpsertItemAsync(int runId, string farmId, WaterPayrollItemUpsertRequest req);
         Task       DeleteItemAsync(int itemId, string farmId);
         Task       ApproveAsync(int runId, string farmId, string? approvedBy);
-        Task       MarkPaidAsync(int runId, string farmId, string? paidBy, DateTime? payDate);
+        Task       MarkPaidAsync(int runId, string farmId, string? paidBy, DateTime? payDate, int? cashAccountId = null);
+        // 624
+        Task       ApproveAndPayAsync(int runId, string farmId, string? by, DateTime? payDate, int? cashAccountId);
+        Task       SetCashAccountAsync(int runId, string farmId, int? cashAccountId, string? updatedBy);
         Task       CancelAsync(int runId, string farmId, string? cancelledBy, string? reason);
         // Migration 080
         Task       UnapproveAsync(int runId, string farmId, string? reopenedBy, string? reason);
@@ -331,14 +334,43 @@ namespace PoultryFarmAPIWeb.Business
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public async Task MarkPaidAsync(int runId, string farmId, string? paidBy, DateTime? payDate)
+        // 624. cashAccountId, when given, switches the run's account before paying.
+        public async Task MarkPaidAsync(int runId, string farmId, string? paidBy, DateTime? payDate, int? cashAccountId = null)
         {
             using var c = new NpgsqlConnection(_cs);
-            using var cmd = new NpgsqlCommand("SELECT * FROM spwaterpayrollrun_markpaid(p_waterpayrollrunid => @WaterPayrollRunId::int, p_farmid => @FarmId::text, p_paidby => @PaidBy::text, p_paydate => @PayDate::date)", c);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spwaterpayrollrun_markpaid(p_waterpayrollrunid => @WaterPayrollRunId::int, p_farmid => @FarmId::text, p_paidby => @PaidBy::text, p_paydate => @PayDate::date, p_watercashaccountid => @AccountId::int)", c);
             cmd.Parameters.AddWithValue("@WaterPayrollRunId", runId);
             cmd.Parameters.AddWithValue("@FarmId", farmId);
             cmd.Parameters.AddWithValue("@PaidBy",  (object?)paidBy        ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@PayDate", (object?)payDate?.Date ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@AccountId", (object?)cashAccountId ?? DBNull.Value);
+            await c.OpenAsync();
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // 624. Approve then pay in one transaction (the SP does both).
+        public async Task ApproveAndPayAsync(int runId, string farmId, string? by, DateTime? payDate, int? cashAccountId)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spwaterpayrollrun_approveandpay(p_waterpayrollrunid => @WaterPayrollRunId::int, p_farmid => @FarmId::text, p_by => @By::text, p_paydate => @PayDate::date, p_watercashaccountid => @AccountId::int)", c);
+            cmd.Parameters.AddWithValue("@WaterPayrollRunId", runId);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@By",      (object?)by            ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PayDate", (object?)payDate?.Date ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@AccountId", (object?)cashAccountId ?? DBNull.Value);
+            await c.OpenAsync();
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // 624. Change the paid-from account on a run that is not yet Paid.
+        public async Task SetCashAccountAsync(int runId, string farmId, int? cashAccountId, string? updatedBy)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spwaterpayrollrun_setcashaccount(p_waterpayrollrunid => @WaterPayrollRunId::int, p_farmid => @FarmId::text, p_watercashaccountid => @AccountId::int, p_updatedby => @By::text)", c);
+            cmd.Parameters.AddWithValue("@WaterPayrollRunId", runId);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@AccountId", (object?)cashAccountId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By",        (object?)updatedBy     ?? DBNull.Value);
             await c.OpenAsync();
             await cmd.ExecuteNonQueryAsync();
         }

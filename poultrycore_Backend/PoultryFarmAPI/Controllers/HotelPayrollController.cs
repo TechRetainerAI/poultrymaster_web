@@ -20,7 +20,10 @@ namespace PoultryFarmAPIWeb.Controllers
     /// </summary>
     public class UpsertPayrollItemRequest { public string FarmId { get; set; } = ""; public int HotelPayrollRunId { get; set; } public int HotelStaffId { get; set; } public string? StaffName { get; set; } public string? StaffRole { get; set; } public decimal BasicPay { get; set; } public decimal DailyWage { get; set; } public decimal Commission { get; set; } public decimal Bonus { get; set; } public decimal Deductions { get; set; } public string? PaymentMethod { get; set; } public string? Notes { get; set; } public List<HotelPayrollLoanDeductionInput>? LoanDeductions { get; set; } }
     public class CancelPayrollRequest { public string FarmId { get; set; } = ""; public string? CancelReason { get; set; } }
-    public class MarkPaidRequest { public string FarmId { get; set; } = ""; public string? PayDate { get; set; } }
+    /// <summary>625. HotelCashAccountId, when set, pays from that account instead of the run's own.</summary>
+    public class MarkPaidRequest { public string FarmId { get; set; } = ""; public string? PayDate { get; set; } public int? HotelCashAccountId { get; set; } }
+    /// <summary>625. Change a run's paid-from account before it is paid. Null = none.</summary>
+    public class SetPayrollCashAccountRequest { public string FarmId { get; set; } = ""; public int? HotelCashAccountId { get; set; } }
     public class ReopenPayrollRequest { public string FarmId { get; set; } = ""; public string? Reason { get; set; } }
 
     // The money steps (save a line with its loan deductions, approve, reopen,
@@ -197,17 +200,53 @@ namespace PoultryFarmAPIWeb.Controllers
         {
             var auth = HotelAuthHelper.VerifyFarmOwnership(User, req.FarmId); if (auth != null) return auth;
             using var conn = new NpgsqlConnection(_cs); await conn.OpenAsync();
-            using (var cmd = new NpgsqlCommand("SELECT sphotelpayrollrun_markpaid(@f, @id, @pd, @u)", conn))
+            using (var cmd = new NpgsqlCommand("SELECT sphotelpayrollrun_markpaid(@f, @id, @pd, @u, @acct)", conn))
+            {
+                AddPayParams(cmd, id, req);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            return Ok(await ReadRun(conn, id, req.FarmId));
+        }
+
+        /// <summary>625. Draft -> Paid in one transaction: approve, then pay. Both or neither.</summary>
+        [HttpPost("payroll-runs/{id}/approve-and-pay")]
+        public async Task<IActionResult> ApproveAndPay(int id, [FromBody] MarkPaidRequest req)
+        {
+            var auth = HotelAuthHelper.VerifyFarmOwnership(User, req.FarmId); if (auth != null) return auth;
+            using var conn = new NpgsqlConnection(_cs); await conn.OpenAsync();
+            using (var cmd = new NpgsqlCommand("SELECT sphotelpayrollrun_approveandpay(@f, @id, @pd, @u, @acct)", conn))
+            {
+                AddPayParams(cmd, id, req);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            return Ok(await ReadRun(conn, id, req.FarmId));
+        }
+
+        /// <summary>625. Change the cash account a Draft or Approved run will be paid from.</summary>
+        [HttpPost("payroll-runs/{id}/cash-account")]
+        public async Task<IActionResult> SetCashAccount(int id, [FromBody] SetPayrollCashAccountRequest req)
+        {
+            var auth = HotelAuthHelper.VerifyFarmOwnership(User, req.FarmId); if (auth != null) return auth;
+            using var conn = new NpgsqlConnection(_cs); await conn.OpenAsync();
+            using (var cmd = new NpgsqlCommand("SELECT sphotelpayrollrun_setcashaccount(@f, @id, @acct, @u)", conn))
             {
                 cmd.Parameters.AddWithValue("@f", req.FarmId); cmd.Parameters.AddWithValue("@id", id);
-                cmd.Parameters.Add(new NpgsqlParameter("@pd", NpgsqlDbType.Date)
-                {
-                    Value = string.IsNullOrEmpty(req.PayDate) ? DBNull.Value : DateTime.Parse(req.PayDate).Date,
-                });
+                cmd.Parameters.Add(new NpgsqlParameter("@acct", NpgsqlDbType.Integer) { Value = (object?)req.HotelCashAccountId ?? DBNull.Value });
                 cmd.Parameters.AddWithValue("@u", HotelAuthHelper.GetUserName(User));
                 await cmd.ExecuteNonQueryAsync();
             }
             return Ok(await ReadRun(conn, id, req.FarmId));
+        }
+
+        private void AddPayParams(NpgsqlCommand cmd, int id, MarkPaidRequest req)
+        {
+            cmd.Parameters.AddWithValue("@f", req.FarmId); cmd.Parameters.AddWithValue("@id", id);
+            cmd.Parameters.Add(new NpgsqlParameter("@pd", NpgsqlDbType.Date)
+            {
+                Value = string.IsNullOrEmpty(req.PayDate) ? DBNull.Value : DateTime.Parse(req.PayDate).Date,
+            });
+            cmd.Parameters.AddWithValue("@u", HotelAuthHelper.GetUserName(User));
+            cmd.Parameters.Add(new NpgsqlParameter("@acct", NpgsqlDbType.Integer) { Value = (object?)req.HotelCashAccountId ?? DBNull.Value });
         }
 
         /// <summary>Draft or Approved -> Cancelled. Any loan repayments are reversed.</summary>

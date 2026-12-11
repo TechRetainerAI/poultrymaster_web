@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
-  Banknote, CalendarPlus, CheckCircle2, Copy, Eye, HandCoins, Loader2, Pencil, PiggyBank, Plus, RotateCcw, Trash2, Undo2, Users, XCircle,
+  Banknote, CalendarPlus, CheckCircle2, Coins, Copy, Eye, HandCoins, Loader2, Pencil, PiggyBank, Plus, RotateCcw, Trash2, Undo2, Users, Wallet, XCircle,
 } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -38,7 +38,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn, formatDateShort } from "@/lib/utils"
 import {
-  approvePayroll, cancelPayroll, deletePayTemplate, deletePayroll, getPayroll, listCashAccounts, listEmployeeLoans, listPayTemplates,
+  cancelPayroll, recordOwnerMoney, setPayrollAccount, deletePayTemplate, deletePayroll, getPayroll, listCashAccounts, listEmployeeLoans, listPayTemplates,
   listPayrolls, listStaff, payrollFromTemplate, reopenPayroll, reversePayroll, savePayTemplate, savePayroll,
   type CashAccount, type EmployeeLoan, type PayTemplate, type Payroll, type PayrollLine, type PayrollLineInput, type Staff,
 } from "@/lib/api/livestock"
@@ -95,7 +95,7 @@ export default function LivestockPayrollPage() {
 
   // New payroll run
   const [open, setOpen] = useState(false)
-  const blankForm = () => ({ templateId: 0, periodStart: monthStart(), periodEnd: monthEnd(), accountId: 0, notes: "" })
+  const blankForm = () => ({ templateId: 0, periodStart: monthStart(), periodEnd: monthEnd(), accountId: 0, notes: "", ownerCover: false, ownerAmount: 0 })
   const [form, setForm] = useState(blankForm())
   const [saving, setSaving] = useState(false)
 
@@ -108,7 +108,23 @@ export default function LivestockPayrollPage() {
   const itemFormRef = useRef<HTMLDivElement>(null)
 
   // Mark paid / reason / delete / templates
-  const [paidRun, setPaidRun] = useState<Payroll | null>(null)
+  // 623. Approve (pay now / later) or Mark paid -- one dialog.
+  const [payDlg, setPayDlg] = useState<{ run: Payroll; mode: "approve" | "pay" } | null>(null)
+  // 623. Change the paid-from account before payment.
+  const [acctRun, setAcctRun] = useState<Payroll | null>(null)
+  const [acctId, setAcctId] = useState(0)
+  // 623. Owner contribution to cover a payroll -- the same record Owner Money makes.
+  const [ownerRun, setOwnerRun] = useState<Payroll | null>(null)
+  const [ownerForm, setOwnerForm] = useState({ amount: 0, accountId: 0, date: todayIso(), ownerName: "", notes: "" })
+  const [ownerBusy, setOwnerBusy] = useState(false)
+  function openOwner(run: Payroll, accountId?: number | null) {
+    setOwnerRun(run)
+    setOwnerForm({ amount: run.net, accountId: accountId ?? run.accountId ?? 0, date: todayIso(), ownerName: "",
+      notes: `To cover payroll ${run.runNumber} (${run.periodStart.split("T")[0]} → ${run.periodEnd.split("T")[0]})` })
+  }
+  const ownerCover = (runNumber: string, amount: number, accountId: number, date: string, ownerName: string, notes: string) =>
+    recordOwnerMoney({ date, direction: "In", amount, accountId, ownerName: ownerName.trim() || null, method: null,
+      reference: `Payroll ${runNumber}`, notes: notes.trim() || `To cover payroll ${runNumber}` })
   const [reasonDlg, setReasonDlg] = useState<{ run: Payroll; kind: "cancel" | "reopen" | "reverse" } | null>(null)
   const [reason, setReason] = useState("")
   const [deleteTarget, setDeleteTarget] = useState<Payroll | null>(null)
@@ -141,6 +157,10 @@ export default function LivestockPayrollPage() {
   function startFromTemplate(t: PayTemplate) { setForm(blankForm()); pickTemplate(t.templateId, t); setTab("runs"); setOpen(true) }
 
   async function createRun() {
+    if (form.ownerCover) {
+      if (!(form.ownerAmount > 0)) return toast({ title: "Enter the owner contribution amount", variant: "destructive" })
+      if (!form.accountId) return toast({ title: "Pick the cash account the owner's money goes into", variant: "destructive" })
+    }
     setSaving(true)
     try {
       let run: Payroll
@@ -154,6 +174,13 @@ export default function LivestockPayrollPage() {
       } else {
         run = await savePayroll({ periodStart: form.periodStart, periodEnd: form.periodEnd, accountId: form.accountId || null, notes: form.notes.trim() || null, lines: [] })
         toast({ title: "Payroll run created" })
+      }
+      // 623. The run stays even if the contribution fails.
+      if (form.ownerCover) {
+        try {
+          await ownerCover(run.runNumber, form.ownerAmount, form.accountId, todayIso(), "", form.notes)
+          toast({ title: "Owner contribution recorded", description: `${gh(form.ownerAmount)} into the payroll's cash account. It shows on Owner Money.` })
+        } catch (e: any) { toast({ title: "Payroll created, but the owner contribution failed", description: e?.message, variant: "destructive" }) }
       }
       setOpen(false); setForm(blankForm())
       await load()
@@ -242,9 +269,22 @@ export default function LivestockPayrollPage() {
     } catch (e: any) { toast({ title: "Could not save deductions", description: e?.message, variant: "destructive" }); throw e }
   }
 
-  async function approve(r: Payroll) {
-    try { await approvePayroll(r.payrollId); toast({ title: "Run approved", description: "Mark it paid when the money leaves the account." }); await load() }
-    catch (e: any) { toast({ title: "Approve failed", description: e?.message, variant: "destructive" }) }
+  async function confirmAccount() {
+    if (!acctRun) return
+    try { await setPayrollAccount(acctRun.payrollId, acctId || null); toast({ title: "Cash account changed" }); setAcctRun(null); await load() }
+    catch (e: any) { toast({ title: "Could not change the cash account", description: e?.message, variant: "destructive" }) }
+  }
+  async function confirmOwner() {
+    if (!ownerRun) return
+    if (!(ownerForm.amount > 0)) return toast({ title: "Enter an amount", variant: "destructive" })
+    if (!ownerForm.accountId) return toast({ title: "Pick the cash account the money goes into", variant: "destructive" })
+    setOwnerBusy(true)
+    try {
+      await ownerCover(ownerRun.runNumber, ownerForm.amount, ownerForm.accountId, ownerForm.date, ownerForm.ownerName, ownerForm.notes)
+      toast({ title: "Owner contribution recorded", description: `${gh(ownerForm.amount)} added to the cash account. It shows on Owner Money.` })
+      setOwnerRun(null); await load()
+    } catch (e: any) { toast({ title: "Could not record the contribution", description: e?.message, variant: "destructive" }) }
+    finally { setOwnerBusy(false) }
   }
   async function confirmReason() {
     if (!reasonDlg) return
@@ -380,6 +420,7 @@ export default function LivestockPayrollPage() {
                         { label: "Period", value: `${formatDateShort(r.periodStart)} → ${formatDateShort(r.periodEnd)}` },
                         { label: "Gross", value: gh(r.gross) },
                         { label: "Staff", value: String(r.staffCount) },
+                        { label: "Pay date", value: r.payDate ? formatDateShort(r.payDate) : "—" },
                         { label: "Cash account", value: r.accountName ?? "—" },
                         { label: "Status", value: r.status },
                       ]}
@@ -393,6 +434,7 @@ export default function LivestockPayrollPage() {
                                 <TableHead className="text-right">Gross</TableHead>
                                 <TableHead className="text-right">Deductions</TableHead>
                                 <TableHead className="text-right">Net</TableHead>
+                                <TableHead>Pay date</TableHead>
                                 <TableHead>Cash account</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead className="text-right">Actions</TableHead>
@@ -408,6 +450,7 @@ export default function LivestockPayrollPage() {
                                   <TableCell className="text-right tabular-nums">{gh(r.gross)}</TableCell>
                                   <TableCell className="text-right tabular-nums">{gh(r.deductions + r.loanRepayments + r.keptAsCredit)}</TableCell>
                                   <TableCell className="text-right tabular-nums font-semibold">{gh(r.net)}</TableCell>
+                                  <TableCell className="whitespace-nowrap">{r.payDate ? formatDateShort(r.payDate) : "—"}</TableCell>
                                   <TableCell>{r.accountName ?? "—"}</TableCell>
                                   <TableCell><Badge className={STATUS_STYLE[r.status] ?? ""}>{r.status}</Badge></TableCell>
                                   <TableCell className="text-right whitespace-nowrap">{renderActions(r, false)}</TableCell>
@@ -466,6 +509,23 @@ export default function LivestockPayrollPage() {
                   </SelectContent>
                 </Select>
               </FormField>
+            </FormSection>
+            <FormSection title="Owner contribution (optional)" color="amber" columns={1}>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={form.ownerCover}
+                  onChange={(e) => setForm((f) => {
+                    const tpl = templates.find((t) => t.templateId === f.templateId)
+                    return { ...f, ownerCover: e.target.checked, ownerAmount: f.ownerAmount || (tpl ? tpl.lines.reduce((s, l) => s + payLineNet(l), 0) : 0) }
+                  })} />
+                <span>The owner is putting in money to cover this payroll.
+                  <span className="block text-xs text-slate-500">Recorded as an owner contribution into the cash account above, exactly as on Owner Money. Leave unticked and nothing changes.</span>
+                </span>
+              </label>
+              {form.ownerCover && (
+                <FormField label="Contribution amount *">
+                  <NumberInput value={form.ownerAmount} onChange={(e) => setForm((f) => ({ ...f, ownerAmount: Number(e.target.value) || 0 }))} />
+                </FormField>
+              )}
             </FormSection>
             <FormSection title="Notes" color="slate" columns={1}>
               <FormField label="Notes"><Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
@@ -688,6 +748,14 @@ export default function LivestockPayrollPage() {
               ) : (
                 <p className="text-sm text-slate-500">Lines can only be edited while the run is a Draft.</p>
               )}
+              {canApprove && itemsRun.status === "Draft" && (itemsRun.lines ?? []).length > 0 && (
+                <div className="flex justify-end border-t pt-4">
+                  <Button className="bg-blue-600 text-white hover:bg-blue-700" disabled={itemSaving}
+                    onClick={() => { const r = itemsRun; setItemsRun(null); setPayDlg({ run: r, mode: "approve" }) }}>
+                    <CheckCircle2 className="h-4 w-4 mr-2" />Approve payroll
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
@@ -696,7 +764,68 @@ export default function LivestockPayrollPage() {
       <LivestockPayrollDeductionsDialog line={deductionsFor} editable={isEditable(itemsRun?.status)} fmt={gh}
         onClose={() => setDeductionsFor(null)} onSave={saveDeductions} />
 
-      {paidRun && <PayDialog run={paidRun} accounts={accounts} onClose={() => setPaidRun(null)} onDone={() => { setPaidRun(null); void load() }} />}
+      {payDlg && <PayDialog key={`${payDlg.run.payrollId}-${payDlg.mode}`} run={payDlg.run} mode={payDlg.mode} accounts={accounts}
+        onClose={() => setPayDlg(null)} onDone={() => { setPayDlg(null); void load() }}
+        onOwnerCover={(accountId) => { const r = payDlg.run; setPayDlg(null); openOwner(r, accountId) }} />}
+
+      {/* 623. Change cash account */}
+      <Dialog open={!!acctRun} onOpenChange={(v) => { if (!v) setAcctRun(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Wallet className="w-5 h-5 text-indigo-600" /> Change cash account</DialogTitle>
+            <DialogDescription>The account this payroll will be paid from. No money moves until it is paid.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <FormField label="Cash account (paid from)">
+              <Select value={String(acctId)} onValueChange={(v) => setAcctId(Number(v))}>
+                <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">— None —</SelectItem>
+                  {accounts.filter((a) => a.isActive).map((a) => <SelectItem key={a.accountId} value={String(a.accountId)}>{a.name} · {gh(a.balance)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <div className="flex gap-3 justify-end pt-2">
+              <Button variant="ghost" onClick={() => setAcctRun(null)}>Cancel</Button>
+              <Button className="bg-amber-700 hover:bg-amber-800" onClick={confirmAccount}>Save</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 623. Owner contribution to cover a payroll */}
+      <Dialog open={!!ownerRun} onOpenChange={(v) => { if (!v) setOwnerRun(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Coins className="w-5 h-5 text-amber-600" /> Owner covers this payroll</DialogTitle>
+            <DialogDescription>Records an owner contribution into the cash account, exactly as on Owner Money. The payroll itself does not change.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <FormField label="Amount *"><NumberInput value={ownerForm.amount} onChange={(e) => setOwnerForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Into cash account *">
+              <Select value={String(ownerForm.accountId)} onValueChange={(v) => setOwnerForm((f) => ({ ...f, accountId: Number(v) }))}>
+                <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">— Select —</SelectItem>
+                  {accounts.filter((a) => a.isActive).map((a) => <SelectItem key={a.accountId} value={String(a.accountId)}>{a.name} · {gh(a.balance)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Date">
+              <div className="flex gap-2">
+                <Input type="date" max={todayIso()} value={ownerForm.date} onChange={(e) => setOwnerForm((f) => ({ ...f, date: e.target.value }))} />
+                <Button type="button" variant="outline" onClick={() => setOwnerForm((f) => ({ ...f, date: todayIso() }))}>Today</Button>
+              </div>
+            </FormField>
+            <FormField label="Owner name"><Input value={ownerForm.ownerName} onChange={(e) => setOwnerForm((f) => ({ ...f, ownerName: e.target.value }))} /></FormField>
+            <FormField label="Notes"><Input value={ownerForm.notes} onChange={(e) => setOwnerForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
+            <div className="flex gap-3 justify-end pt-2">
+              <Button variant="ghost" onClick={() => setOwnerRun(null)}>Cancel</Button>
+              <Button className="bg-amber-700 hover:bg-amber-800" onClick={confirmOwner} disabled={ownerBusy}>{ownerBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}Record contribution</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Reason (cancel / reopen / reverse) */}
       <Dialog open={!!reasonDlg} onOpenChange={(v) => { if (!v) { setReasonDlg(null); setReason("") } }}>
@@ -752,8 +881,10 @@ export default function LivestockPayrollPage() {
       <>
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/livestock-payroll/${r.payrollId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
         <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title={r.status === "Draft" ? "Edit lines" : "View lines"}><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>
-        {r.status === "Draft" && canApprove && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => approve(r)} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
-        {r.status === "Approved" && canApprove && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => setPaidRun(r)} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
+        {r.status === "Draft" && canApprove && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => setPayDlg({ run: r, mode: "approve" })} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
+        {r.status === "Approved" && canApprove && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => setPayDlg({ run: r, mode: "pay" })} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
+        {(r.status === "Draft" || r.status === "Approved") && canCreate && <Button size="sm" variant={v} className={`${cls} text-indigo-700`} onClick={() => { setAcctRun(r); setAcctId(r.accountId ?? 0) }} title="Change cash account"><Wallet className="h-4 w-4 mr-1" />{label("Account")}</Button>}
+        {(r.status === "Draft" || r.status === "Approved" || r.status === "Paid") && r.net > 0 && canCreate && <Button size="sm" variant={v} className={`${cls} text-amber-600`} onClick={() => openOwner(r)} title="Owner covers this payroll"><Coins className="h-4 w-4 mr-1" />{label("Owner covers")}</Button>}
         {r.status === "Approved" && canApprove && <Button size="sm" variant={v} className={`${cls} text-amber-700`} onClick={() => { setReasonDlg({ run: r, kind: "reopen" }); setReason("") }} title="Reopen"><RotateCcw className="h-4 w-4 mr-1" />{label("Reopen")}</Button>}
         {r.status === "Paid" && canReverse && <Button size="sm" variant={v} className={`${cls} text-amber-700`} onClick={() => { setReasonDlg({ run: r, kind: "reverse" }); setReason("") }} title="Reverse"><Undo2 className="h-4 w-4 mr-1" />{label("Reverse")}</Button>}
         {(r.status === "Draft" || r.status === "Approved") && canCreate && <Button size="sm" variant={v} className={`${cls} text-rose-600`} onClick={() => { setReasonDlg({ run: r, kind: "cancel" }); setReason("") }} title="Cancel"><XCircle className="h-4 w-4 mr-1" />{label("Cancel")}</Button>}

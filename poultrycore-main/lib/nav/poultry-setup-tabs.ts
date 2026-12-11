@@ -30,7 +30,7 @@ export const SETUP_SECTIONS: Record<SetupSection, { label: string; tabs: SetupTa
       { key: "company-settings", label: "Company settings", description: "Your business name and contacts, farm type and capacity, currency and business time zone." },
       { key: "houses", label: "Houses & pens", description: "Manage the houses and pens where your birds are kept." },
       { key: "flock-purchases", label: "Flock purchases", description: "Record the birds you bought; each batch is later divided into flock groups." },
-      { key: "flock-groups", label: "Flock groups", description: "Manage the groups of birds." },
+      { key: "flock-groups", label: "Flocks", description: "Manage the groups of birds." },
       { key: "products", label: "Products", description: "Manage products used in production, purchasing and sales." },
       { key: "feed-formulas", label: "Feed formulas", description: "Configure ingredient formulas used to produce feed." },
       { key: "egg-settings", label: "Egg settings", description: "Configure the egg settings used when recording production." },

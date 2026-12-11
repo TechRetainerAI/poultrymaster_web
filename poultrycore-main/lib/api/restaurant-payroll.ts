@@ -229,5 +229,8 @@ export const cancelPayrollRun = (id: number, reason: string) =>
   send<{ repaymentsReversed: number }>("POST", `/payroll/runs/${id}/cancel`, { reason })
 export const markPayrollRunPaid = (id: number, input: { payDate?: string; cashAccountId?: number | null }) =>
   send<void>("POST", `/payroll/runs/${id}/mark-paid`, input)
+/** 626. Approve and pay in one step. If the payment is refused, nothing is approved. */
+export const approveAndPayPayrollRun = (id: number, input: { payDate?: string; cashAccountId?: number | null }) =>
+  send<{ cashTxnId: number | null }>("POST", `/payroll/runs/${id}/approve-and-pay`, input)
 export const getPayrollReport = (from: string, to: string) =>
   get<PayrollReportRow[]>("/payroll/report", { from, to })

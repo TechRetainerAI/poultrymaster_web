@@ -1391,8 +1391,17 @@ export const deleteWaterPayrollItem = (itemId: number) =>
 export const approveWaterPayrollRun = (id: number) =>
   jsend<void>(`/Water/payroll-runs/${id}/approve?farmId=${encodeURIComponent(activeFarmId())}&approvedBy=${encodeURIComponent(currentUserId() || "")}`, "POST")
 
-export const markWaterPayrollRunPaid = (id: number, payDate?: string) =>
-  jsend<void>(`/Water/payroll-runs/${id}/mark-paid?farmId=${encodeURIComponent(activeFarmId())}&paidBy=${encodeURIComponent(currentUserId() || "")}`, "POST", { payDate: payDate ?? null })
+/** 624. `waterCashAccountId` pays from that account instead of the run's own. */
+export const markWaterPayrollRunPaid = (id: number, payDate?: string, waterCashAccountId?: number | null) =>
+  jsend<void>(`/Water/payroll-runs/${id}/mark-paid?farmId=${encodeURIComponent(activeFarmId())}&paidBy=${encodeURIComponent(currentUserId() || "")}`, "POST", { payDate: payDate ?? null, waterCashAccountId: waterCashAccountId || null })
+
+/** 624. Approve and pay in one step. If the payment is refused, nothing is approved. */
+export const approveAndPayWaterPayrollRun = (id: number, payDate?: string, waterCashAccountId?: number | null) =>
+  jsend<void>(`/Water/payroll-runs/${id}/approve-and-pay?farmId=${encodeURIComponent(activeFarmId())}&by=${encodeURIComponent(currentUserId() || "")}`, "POST", { payDate: payDate ?? null, waterCashAccountId: waterCashAccountId || null })
+
+/** 624. Change the account a run will be paid from (before it is paid). null = none. */
+export const setWaterPayrollRunCashAccount = (id: number, waterCashAccountId: number | null) =>
+  jsend<void>(`/Water/payroll-runs/${id}/cash-account?farmId=${encodeURIComponent(activeFarmId())}&updatedBy=${encodeURIComponent(currentUserId() || "")}`, "POST", { waterCashAccountId: waterCashAccountId || null })
 
 export const cancelWaterPayrollRun = (id: number, reason?: string) =>
   jsend<void>(`/Water/payroll-runs/${id}/cancel?farmId=${encodeURIComponent(activeFarmId())}&cancelledBy=${encodeURIComponent(currentUserId() || "")}`, "POST", { reason })

@@ -1751,6 +1751,12 @@ export const reopenPayroll = (id: number, reason: string) => call<Payroll>("POST
 export const cancelPayroll = (id: number, reason: string) => call<Payroll>("POST", `/Livestock/payrolls/${id}/cancel`, withFarm({ reason }))
 export const payPayroll = (id: number, payDate: string, accountId: number) => call<Payroll>("POST", `/Livestock/payrolls/${id}/pay`, withFarm({ payDate, accountId }))
 export const reversePayroll = (id: number, reason: string) => call<Payroll>("POST", `/Livestock/payrolls/${id}/reverse`, withFarm({ reason }))
+/** 623. Approve and pay in one step. If the payment is refused, nothing is approved. */
+export const approveAndPayPayroll = (id: number, payDate: string, accountId: number) =>
+  call<Payroll>("POST", `/Livestock/payrolls/${id}/approve-and-pay`, withFarm({ payDate, accountId }))
+/** 623. Change the account a payroll will be paid from (Draft or Approved). null clears it. */
+export const setPayrollAccount = (id: number, accountId: number | null) =>
+  call<Payroll>("POST", `/Livestock/payrolls/${id}/account`, withFarm({ accountId }))
 
 export interface PayTemplate {
   templateId: number
