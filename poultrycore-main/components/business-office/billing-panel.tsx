@@ -360,6 +360,14 @@ export function BillingPanel() {
     getCurrencies().then(setCurrencies).catch(() => {})
   }, [])
 
+  // Default the plan-tile currency to the organization's own currency (set from
+  // its country at signup), so pricing shows in the org's local currency unless
+  // the viewer explicitly picks another. Only sets the initial default.
+  useEffect(() => {
+    if (summary?.account.currencyCode && !priceCurrency) setPriceCurrency(summary.account.currencyCode)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary?.account?.currencyCode])
+
   // Default pricing context = a business type already in the organization
   // (spec 4); remembered for the page session only.
   useEffect(() => {
