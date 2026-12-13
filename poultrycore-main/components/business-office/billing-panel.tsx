@@ -71,6 +71,20 @@ function money(v: number | null | undefined, currency: string) {
   return `${currency} ${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/** Readable currency option, e.g. "₦ NGN — Nigerian Naira" (symbol + code + name), derived
+ *  from the browser's Intl data so nothing is hard-coded. Falls back to the bare code. */
+function currencyLabel(code: string): string {
+  try {
+    const sym = new Intl.NumberFormat(undefined, { style: "currency", currency: code, currencyDisplay: "narrowSymbol" })
+      .formatToParts(0).find((p) => p.type === "currency")?.value
+    const name = new Intl.DisplayNames(undefined, { type: "currency" }).of(code)
+    return [sym && sym !== code ? sym : "", code, name && name.toUpperCase() !== code ? `— ${name}` : ""]
+      .filter(Boolean).join(" ")
+  } catch {
+    return code
+  }
+}
+
 /** Tier badges carry the plan ladder's visual weight: higher tier, warmer colour. */
 function TierBadge({ name }: { name?: string | null }) {
   if (!name) return <span className="text-slate-400">—</span>
@@ -768,7 +782,7 @@ export function BillingPanel() {
                 onChange={(e) => setPriceCurrency(e.target.value)}
               >
                 {(currencies.length ? currencies : [acct.currencyCode]).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{currencyLabel(c)}</option>
                 ))}
               </select>
             </div>
