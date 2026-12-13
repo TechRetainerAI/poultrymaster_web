@@ -25,6 +25,7 @@ import {
   getRepairs, createRepair, updateRepair, deleteRepair,
   addRepairPart, deleteRepairPart,
 } from "@/lib/api/generic-electronics"
+import { getServices as getGenericServices, createService as createGenericService, getProducts, createGenericProduct, type GenericService, type GenericProduct } from "@/lib/api/generic"
 
 import { companyToday } from "@/lib/regional/business-time"
 export default function RepairsPage() {
@@ -75,6 +76,8 @@ function Repairs() {
   const { isAdmin } = usePermissions()
   const [loading, setLoading] = useState(true)
   const [repairs, setRepairs] = useState<ElectronicsRepair[]>([])
+  const [genericServices, setGenericServices] = useState<GenericService[]>([])
+  const [genericProducts, setGenericProducts] = useState<GenericProduct[]>([])
   const [search, setSearch] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -91,13 +94,17 @@ function Repairs() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      setRepairs(await getRepairs())
+      const [r, gs, gp] = await Promise.all([getRepairs(), getGenericServices().catch(() => [] as GenericService[]), getProducts().catch(() => [] as GenericProduct[])])
+      setRepairs(r); setGenericServices(gs); setGenericProducts(gp)
     } catch (e: any) {
       toast({ title: "Could not load repairs", description: e?.message, variant: "destructive" })
     } finally { setLoading(false) }
   }, [toast])
 
   useEffect(() => { load() }, [load])
+
+  // Sync repair parts as GenericProducts
+  useEffect(() => { if (genericProducts.length === 0 && repairs.length === 0) return; const existingNames = new Set(genericProducts.map((p) => p.productName.toLowerCase())); const partsToSync = new Map<string, number>(); repairs.forEach((r) => r.parts.forEach((p) => { if (!existingNames.has(p.partname.toLowerCase()) && !partsToSync.has(p.partname.toLowerCase())) { partsToSync.set(p.partname.toLowerCase(), p.unitcost) } })); partsToSync.forEach((cost, name) => { createGenericProduct({ productName: name.charAt(0).toUpperCase() + name.slice(1), costPrice: cost, sellingPrice: cost, openingStock: 0, minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, itemType: "Product", notes: "Auto-synced from electronics repair parts" } as any).catch(() => {}) }) }, [repairs, genericProducts])
 
   const openNew = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true) }
 
@@ -136,6 +143,11 @@ function Repairs() {
         toast({ title: "Repair updated" })
       } else {
         await createRepair(data)
+        // Ensure a "Device Repair Service" exists in GenericService for P&L
+        const svcName = "Device Repair Service"
+        if (!genericServices.some((gs) => gs.serviceName.toLowerCase() === svcName.toLowerCase())) {
+          await createGenericService({ serviceName: svcName, defaultPrice: data.totalcharge, pricingUnit: "Per Job", description: "Electronics device repair service", isActive: true }).catch(() => {})
+        }
         toast({ title: "Repair job created" })
       }
       setDialogOpen(false)
@@ -271,6 +283,7 @@ function Repairs() {
         </div>
       </div>
 
+      <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">Repair services are synced to the main Services page for P&L tracking.</div>
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />

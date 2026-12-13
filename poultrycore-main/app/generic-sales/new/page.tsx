@@ -288,6 +288,44 @@ export default function NewGenericSalePage() {
             toast({ title: `Sale #${correctsId} was not found`, description: "Enter the sale from scratch.", variant: "destructive" })
           }
         }
+        // Barbershop pre-fill: ?from=barbershop reads sessionStorage
+        if (!isEdit && !Number.isFinite(correctsId)) {
+          const qp2 = new URLSearchParams(window.location.search)
+          if (qp2.get("from") === "barbershop") {
+            try {
+              const raw = sessionStorage.getItem("barbershop_sale_prefill")
+              if (raw) {
+                sessionStorage.removeItem("barbershop_sale_prefill")
+                const prefill = JSON.parse(raw) as { customerId?: number | null; customerName?: string; serviceName?: string; servicePrice?: number; notes?: string }
+                // Pre-fill customer
+                if (prefill.customerId) {
+                  setHeader((h) => ({ ...h, genericCustomerId: String(prefill.customerId), salesType: "ServiceSale" }))
+                } else if (prefill.customerName) {
+                  setWalkInName(prefill.customerName)
+                  setHeader((h) => ({ ...h, salesType: "WalkInSale" }))
+                }
+                // Pre-fill service line: match by name or create an inline service row
+                const matchedSvc = ss.find((s) => s.serviceName.toLowerCase() === (prefill.serviceName ?? "").toLowerCase())
+                const svcRow: Row = {
+                  itemType: "Service",
+                  genericServiceId: matchedSvc?.genericServiceId,
+                  description: prefill.serviceName ?? "",
+                  quantity: 1,
+                  unitPrice: prefill.servicePrice ?? matchedSvc?.defaultPrice ?? 0,
+                  discountAmount: 0,
+                  saleUnit: matchedSvc?.pricingUnit ?? "Per Job",
+                  unitFactor: 1,
+                }
+                setRows([svcRow])
+                if (prefill.notes) setHeader((h) => ({ ...h, notes: prefill.notes! }))
+                // Auto-fill amount paid = total
+                setHeader((h) => ({ ...h, amountPaid: String(prefill.servicePrice ?? 0) }))
+                setAmountPaidTouched(true)
+              }
+            } catch {}
+          }
+        }
+
       } catch (e: any) {
         if (!cancelled) toast({ title: "Could not load options", description: e?.message ?? String(e), variant: "destructive" })
       } finally { if (!cancelled) setLoading(false) }

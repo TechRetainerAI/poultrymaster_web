@@ -2,7 +2,7 @@
 import { useEffect, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowLeft, Scissors, CalendarCheck, Armchair, BarChart3, ShoppingBag } from "lucide-react"
+import { ArrowLeft, Scissors, CalendarCheck, ClipboardList, BarChart3, ShoppingBag, Home } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils"
 export const BARBERSHOP_PAGES = [
   { href: "/generic-barbershop-services", label: "Services", icon: Scissors },
   { href: "/generic-barbershop-appointments", label: "Appointments", icon: CalendarCheck },
-  { href: "/generic-barbershop-walkins", label: "Walk-ins", icon: Armchair },
+  { href: "/generic-barbershop-walkins", label: "Reception", icon: ClipboardList },
+  { href: "/generic-barbershop-homeservice", label: "Home Service", icon: Home },
   { href: "/generic-barbershop-reports", label: "Reports", icon: BarChart3 },
   { href: "/generic-products", label: "Products", icon: ShoppingBag },
 ] as const
