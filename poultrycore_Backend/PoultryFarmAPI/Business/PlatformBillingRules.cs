@@ -119,14 +119,14 @@ namespace PoultryFarmAPIWeb.Business
             reference.Contains('-') ? reference[..reference.LastIndexOf('-')] : reference;
 
         /// <summary>
-        /// The monthly-equivalent charge for a billing cycle. Annual uses the
-        /// explicitly configured annual price — never "12 x monthly" computed
-        /// in code (spec 11.3); an annual cycle with no annual price is
-        /// unpriced, not guessed.
+        /// The charge for a billing cycle. Annual uses an explicitly configured
+        /// annual price when one is set; otherwise it is derived from the monthly
+        /// price as 12 months minus one (= 11 x monthly) — pay for 11, get 12, as
+        /// the annual incentive (James 2026-12-14). Monthly is unchanged.
         /// </summary>
         public static decimal? CyclePrice(PriceEntry entry, string billingCycle) =>
             string.Equals(billingCycle, "annual", StringComparison.OrdinalIgnoreCase)
-                ? entry.AnnualPrice
+                ? (entry.AnnualPrice ?? Money(entry.MonthlyPrice * 11m))
                 : entry.MonthlyPrice;
 
         /// <summary>
