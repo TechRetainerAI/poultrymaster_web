@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type Loadout, type LoadoutItem, getLoadouts, createLoadout, updateLoadout, addLoadoutItem, updateLoadoutItem, deleteLoadout } from "@/lib/api/generic-wholesaler"
+import { getProducts, createGenericProduct, type GenericProduct } from "@/lib/api/generic"
 
 export default function LoadoutsPage() { return <Suspense fallback={null}><Loadouts /></Suspense> }
 
@@ -26,6 +27,7 @@ function Loadouts() {
   const { isAdmin } = usePermissions()
   const [loading, setLoading] = useState(true)
   const [loadouts, setLoadouts] = useState<Loadout[]>([])
+  const [genericProducts, setGenericProducts] = useState<GenericProduct[]>([])
   const [search, setSearch] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -42,7 +44,7 @@ function Loadouts() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setLoadouts(await getLoadouts()) }
+    try { const [l, gp] = await Promise.all([getLoadouts(), getProducts().catch(() => [] as GenericProduct[])]); setLoadouts(l); setGenericProducts(gp) }
     catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }, [toast])
@@ -66,7 +68,14 @@ function Loadouts() {
   const openAddItem = (loadoutId: number) => { setItemLoadoutId(loadoutId); setItemForm({ productname: "", qtyloaded: "0", unitprice: "0" }); setItemDialogOpen(true) }
   const saveItem = async () => {
     if (!itemLoadoutId || !itemForm.productname.trim()) return
-    try { await addLoadoutItem(itemLoadoutId, { productname: itemForm.productname, qtyloaded: parseInt(itemForm.qtyloaded) || 0, unitprice: parseFloat(itemForm.unitprice) || 0 } as any); toast({ title: "Item added" }); setItemDialogOpen(false); load() }
+    try {
+      await addLoadoutItem(itemLoadoutId, { productname: itemForm.productname, qtyloaded: parseInt(itemForm.qtyloaded) || 0, unitprice: parseFloat(itemForm.unitprice) || 0 } as any)
+      // Ensure product exists in GenericProduct for P&L
+      if (!genericProducts.some((p) => p.productName.toLowerCase() === itemForm.productname.toLowerCase())) {
+        await createGenericProduct({ productName: itemForm.productname, costPrice: parseFloat(itemForm.unitprice) || 0, sellingPrice: parseFloat(itemForm.unitprice) || 0, openingStock: 0, minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, itemType: "Product", notes: "Auto-synced from wholesaler loadout" } as any).catch(() => {})
+      }
+      toast({ title: "Item added" }); setItemDialogOpen(false); load()
+    }
     catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
   }
 

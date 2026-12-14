@@ -71,6 +71,20 @@ function money(v: number | null | undefined, currency: string) {
   return `${currency} ${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/** Readable currency option, e.g. "₦ NGN — Nigerian Naira" (symbol + code + name), derived
+ *  from the browser's Intl data so nothing is hard-coded. Falls back to the bare code. */
+function currencyLabel(code: string): string {
+  try {
+    const sym = new Intl.NumberFormat(undefined, { style: "currency", currency: code, currencyDisplay: "narrowSymbol" })
+      .formatToParts(0).find((p) => p.type === "currency")?.value
+    const name = new Intl.DisplayNames(undefined, { type: "currency" }).of(code)
+    return [sym && sym !== code ? sym : "", code, name && name.toUpperCase() !== code ? `— ${name}` : ""]
+      .filter(Boolean).join(" ")
+  } catch {
+    return code
+  }
+}
+
 /** Tier badges carry the plan ladder's visual weight: higher tier, warmer colour. */
 function TierBadge({ name }: { name?: string | null }) {
   if (!name) return <span className="text-slate-400">—</span>
@@ -345,6 +359,14 @@ export function BillingPanel() {
     getPricingContexts().then(setContexts).catch(() => {})
     getCurrencies().then(setCurrencies).catch(() => {})
   }, [])
+
+  // Default the plan-tile currency to the organization's own currency (set from
+  // its country at signup), so pricing shows in the org's local currency unless
+  // the viewer explicitly picks another. Only sets the initial default.
+  useEffect(() => {
+    if (summary?.account.currencyCode && !priceCurrency) setPriceCurrency(summary.account.currencyCode)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary?.account?.currencyCode])
 
   // Default pricing context = a business type already in the organization
   // (spec 4); remembered for the page session only.
@@ -768,7 +790,7 @@ export function BillingPanel() {
                 onChange={(e) => setPriceCurrency(e.target.value)}
               >
                 {(currencies.length ? currencies : [acct.currencyCode]).map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{currencyLabel(c)}</option>
                 ))}
               </select>
             </div>

@@ -15,7 +15,7 @@ export interface PublicPlan {
   blurb: string
   /** Monthly price per company in `currency`, or null = request a price. */
   monthlyGhs: number | null
-  /** Configured annual price; null/undefined = annual not available (never 12x monthly). */
+  /** Annual price: explicit when configured, else derived as 11x monthly (12 minus one month). Null only when monthly is null. */
   annualGhs?: number | null
   /** ISO currency of the prices (GHS base, or the selected market's currency). Defaults to GHS. */
   currency?: string
@@ -119,7 +119,9 @@ export function plansFromApi(api: PublicPricing): PublicPlan[] {
     name: c.tierName,
     blurb: c.headline || "",
     monthlyGhs: c.monthlyPrice ?? null,
-    annualGhs: c.annualPrice ?? null,
+    // Annual = 12 months minus one (= 11 x monthly): pay for 11, get 12, as the
+    // annual incentive (James 2026-12-14). An explicit annual price still wins.
+    annualGhs: c.annualPrice ?? (c.monthlyPrice != null ? Math.round(c.monthlyPrice * 11 * 100) / 100 : null),
     currency: api.currencyCode,
     // A priced tier is never "custom" — show its real metric range.
     scaleLine: c.monthlyPrice == null ? "Custom contract" : scaleLine(c.minValue, c.maxValue, api.metricPlural),

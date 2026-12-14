@@ -23,6 +23,7 @@ import {
   type ElectronicsTradeIn, type TradeInGrade, type TradeInStatus,
   getTradeIns, createTradeIn, updateTradeIn, deleteTradeIn,
 } from "@/lib/api/generic-electronics"
+import { getProducts, createGenericProduct, type GenericProduct } from "@/lib/api/generic"
 
 import { companyToday } from "@/lib/regional/business-time"
 export default function TradeInsPage() {
@@ -69,6 +70,7 @@ function TradeIns() {
   const { isAdmin } = usePermissions()
   const [loading, setLoading] = useState(true)
   const [tradeIns, setTradeIns] = useState<ElectronicsTradeIn[]>([])
+  const [genericProducts, setGenericProducts] = useState<GenericProduct[]>([])
   const [search, setSearch] = useState("")
   const [filterStatus, setFilterStatus] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -78,7 +80,7 @@ function TradeIns() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setTradeIns(await getTradeIns()) }
+    try { const [t, gp] = await Promise.all([getTradeIns(), getProducts().catch(() => [] as GenericProduct[])]); setTradeIns(t); setGenericProducts(gp) }
     catch (e: any) { toast({ title: "Could not load trade-ins", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }, [toast])
@@ -114,9 +116,17 @@ function TradeIns() {
       }
       if (editing) {
         await updateTradeIn(editing.genericelectronicstradeinid, data)
+        // When marked ForSale, create as a sellable product
+        if (data.status === "ForSale" && !genericProducts.some((p) => p.productName.toLowerCase() === form.devicename.toLowerCase())) {
+          await createGenericProduct({ productName: `${form.devicename} (Trade-in)`, costPrice: data.offeredprice, sellingPrice: data.resaleprice, openingStock: 1, minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, itemType: "Product", notes: `Trade-in device — Grade ${form.conditiongrade}` } as any).catch(() => {})
+        }
         toast({ title: "Trade-in updated" })
       } else {
         await createTradeIn(data)
+        // If immediately marked ForSale, create product
+        if (data.status === "ForSale") {
+          await createGenericProduct({ productName: `${form.devicename} (Trade-in)`, costPrice: data.offeredprice, sellingPrice: data.resaleprice, openingStock: 1, minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, itemType: "Product", notes: `Trade-in device — Grade ${form.conditiongrade}` } as any).catch(() => {})
+        }
         toast({ title: "Trade-in recorded" })
       }
       setDialogOpen(false); load()

@@ -71,10 +71,11 @@ export default function GenericProjectsPage() {
   const { can } = usePermissions()
   const [search, setSearch] = useState("")
   const [query, setQuery] = useState("")
-  // Several statuses / kinds can be ticked. None ticked: status = all but
-  // archived, kind = both. Everything is loaded once and filtered here, so the
-  // totals cards follow the ticks.
-  const [statuses, setStatuses] = useState<string[]>([])
+  // Several statuses / kinds can be ticked. Opens on Active + Completed, so the
+  // totals cards count only live and finished work. None ticked: status = all
+  // but archived, kind = both. Everything is loaded once and filtered here, so
+  // the totals cards follow the ticks.
+  const [statuses, setStatuses] = useState<string[]>(["Active", "Completed"])
   const [kinds, setKinds] = useState<string[]>([])
   const [items, setItems] = useState<GenericProject[] | null>(null)
   const [enabled, setEnabled] = useState(true)
