@@ -19,6 +19,11 @@ namespace PoultryFarmAPIWeb.Business
         // Shortages (638)
         Task<List<GenericDriverShortageModel>> GetShortagesAsync(string farmId, string? status);
         Task ResolveShortageAsync(string farmId, int id, string status, string? reason, string? resolvedBy);
+        // Reports (639)
+        Task<string> DeliveryRunReportAsync(string farmId, DateTime? from, DateTime? to);
+        Task<string> DriverAccountabilityReportAsync(string farmId, DateTime? from, DateTime? to);
+        Task<string> DriverCollectionReportAsync(string farmId, DateTime? from, DateTime? to);
+        Task<string> VehicleUsageReportAsync(string farmId, DateTime? from, DateTime? to);
     }
 
     public class GenericDriverReturnService : IGenericDriverReturnService
@@ -299,6 +304,51 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@By", (object?)resolvedBy ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
         }
+
+        // ====================================================================
+        // Reports (639)
+        // ====================================================================
+        private async Task<string> JsonReportAsync(string sql, params (string name, object? value)[] parms)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            foreach (var (name, value) in parms)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            await using var r = await cmd.ExecuteReaderAsync();
+            var rows = new System.Text.StringBuilder("[");
+            var first = true;
+            while (await r.ReadAsync())
+            {
+                if (!first) rows.Append(','); first = false;
+                rows.Append('{');
+                for (int i = 0; i < r.FieldCount; i++)
+                {
+                    if (i > 0) rows.Append(',');
+                    rows.Append('"').Append(r.GetName(i)).Append("\":");
+                    if (r.IsDBNull(i)) rows.Append("null");
+                    else if (r.GetFieldType(i) == typeof(bool)) rows.Append(r.GetBoolean(i) ? "true" : "false");
+                    else if (r.GetFieldType(i) == typeof(decimal) || r.GetFieldType(i) == typeof(int) || r.GetFieldType(i) == typeof(long))
+                        rows.Append(r.GetValue(i));
+                    else rows.Append('"').Append(r.GetValue(i)?.ToString()?.Replace("\"", "\\\"") ?? "").Append('"');
+                }
+                rows.Append('}');
+            }
+            rows.Append(']');
+            return rows.ToString();
+        }
+
+        public Task<string> DeliveryRunReportAsync(string farmId, DateTime? from, DateTime? to)
+            => JsonReportAsync("SELECT * FROM fngeneric_deliveryrun_report(p_farmid => @F::text, p_fromdate => @A::date, p_todate => @B::date)", ("@F", farmId), ("@A", from), ("@B", to));
+
+        public Task<string> DriverAccountabilityReportAsync(string farmId, DateTime? from, DateTime? to)
+            => JsonReportAsync("SELECT * FROM fngeneric_driver_accountability(p_farmid => @F::text, p_fromdate => @A::date, p_todate => @B::date)", ("@F", farmId), ("@A", from), ("@B", to));
+
+        public Task<string> DriverCollectionReportAsync(string farmId, DateTime? from, DateTime? to)
+            => JsonReportAsync("SELECT * FROM fngeneric_driver_collection(p_farmid => @F::text, p_fromdate => @A::date, p_todate => @B::date)", ("@F", farmId), ("@A", from), ("@B", to));
+
+        public Task<string> VehicleUsageReportAsync(string farmId, DateTime? from, DateTime? to)
+            => JsonReportAsync("SELECT * FROM fngeneric_vehicle_usage(p_farmid => @F::text, p_fromdate => @A::date, p_todate => @B::date)", ("@F", farmId), ("@A", from), ("@B", to));
 
         private static DateTime? ODate(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetDateTime(o); } catch { return null; } }
         private static string? OStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }

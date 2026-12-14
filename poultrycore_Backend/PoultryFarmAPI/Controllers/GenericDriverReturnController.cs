@@ -87,5 +87,24 @@ namespace PoultryFarmAPIWeb.Controllers
             await _svc.ResolveShortageAsync(farmId, id, req.Status, req.Reason, GetUser());
             return Ok(new { resolved = true });
         }
+
+        // =================================================================
+        // Reports (639)
+        // =================================================================
+        [HttpGet("reports/delivery-runs")]
+        public async Task<ActionResult> DeliveryRunReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Content(await _svc.DeliveryRunReportAsync(farmId, from, to), "application/json");
+
+        [HttpGet("reports/driver-accountability")]
+        public async Task<ActionResult> DriverAccountabilityReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Content(await _svc.DriverAccountabilityReportAsync(farmId, from, to), "application/json");
+
+        [HttpGet("reports/driver-collection")]
+        public async Task<ActionResult> DriverCollectionReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Content(await _svc.DriverCollectionReportAsync(farmId, from, to), "application/json");
+
+        [HttpGet("reports/vehicle-usage")]
+        public async Task<ActionResult> VehicleUsageReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Content(await _svc.VehicleUsageReportAsync(farmId, from, to), "application/json");
     }
 }
