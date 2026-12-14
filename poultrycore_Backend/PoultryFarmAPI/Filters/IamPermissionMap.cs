@@ -36,6 +36,8 @@ namespace PoultryFarmAPIWeb.Filters
         private static readonly string[] Exempt =
         {
             "iam", "chat", "email", "test", "weatherforecast", "announcements",
+            // Login alert settings (639): checks the owner / office.login-alerts.* itself.
+            "loginalerts",
             // Guest QR ordering. These endpoints are deliberately anonymous — the
             // person scanning a table's QR code has no account and never will.
             // Without this the IAM filter treats every one of them as an

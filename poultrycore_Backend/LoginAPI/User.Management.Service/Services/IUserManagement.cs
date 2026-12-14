@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using User.Management.Data.Models;
 using User.Management.Service.Models;
 using User.Management.Service.Models.Authentication.Login;
@@ -21,7 +21,9 @@ namespace User.Management.Service.Services
         Task<ApiResponse<LoginOtpResponse>> GetOtpByLoginAsync(LoginModel loginModel);
         Task<ApiResponse<LoginResponse>> GetJwtTokenAsync(ApplicationUser user);
         Task<ApiResponse<LoginResponse>> LoginUserWithJWTokenAsync(string otp, string userName);
-        Task<ApiResponse<LoginResponse>> RenewAccessTokenAsync(LoginResponse tokens);
+        Task<ApiResponse<LoginResponse>> RenewAccessTokenAsync(string? accessToken, string? refreshToken);
+        Task<ApiResponse<LoginResponse>> IssueForCurrentSessionAsync(ApplicationUser user);
+        Task<bool> HasUsableMembershipAsync(string userId);
         Task InvalidateToken(string token, ApplicationUser user);
 
 

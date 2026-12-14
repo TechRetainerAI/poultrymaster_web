@@ -73,6 +73,8 @@ const SHARED_ROUTES = new Set([
   "/login-2fa",
   "/register",
   "/forgot-password",
+  "/recover-access",
+  "/confirm-login-alerts",
   "/reset-password",
   "/verify-account",
   "/profile",

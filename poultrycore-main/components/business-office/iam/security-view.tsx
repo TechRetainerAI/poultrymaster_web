@@ -20,7 +20,7 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
-  Loader2, Save, ShieldCheck, History, ClipboardCheck, AlertTriangle, Check, Flag, Clock,
+  Loader2, Save, ShieldCheck, History, ClipboardCheck, AlertTriangle, Check, Flag, Clock, BellRing,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
@@ -29,6 +29,7 @@ import {
   type IamPolicy, type IamAccessReviewRow, type IamAccessAuditEntry,
 } from "@/lib/api/iam"
 import { formatDate } from "./shared"
+import { LoginAlertsView } from "./login-alerts-view"
 
 const AUDIT_WINDOWS = [
   { value: "30", label: "Last 30 days" },
@@ -133,7 +134,13 @@ export function SecurityView({ farmId, canEdit }: { farmId: string | null; canEd
         </TabsTrigger>
         <TabsTrigger value="policy" className="h-8 sm:h-[calc(100%-1px)]"><ShieldCheck className="h-4 w-4 mr-1.5" /> Policy</TabsTrigger>
         <TabsTrigger value="history" className="h-8 sm:h-[calc(100%-1px)]"><History className="h-4 w-4 mr-1.5" /> Change History</TabsTrigger>
+        <TabsTrigger value="login-alerts" className="h-8 sm:h-[calc(100%-1px)]"><BellRing className="h-4 w-4 mr-1.5" /> Login Alerts</TabsTrigger>
       </TabsList>
+
+      {/* ---------------- Login alerts (639) ---------------- */}
+      <TabsContent value="login-alerts" className="pt-4">
+        <LoginAlertsView farmId={farmId} />
+      </TabsContent>
 
       {/* ---------------- Access review ---------------- */}
       <TabsContent value="review" className="pt-4 space-y-3">

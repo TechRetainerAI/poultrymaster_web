@@ -571,10 +571,14 @@ export async function deleteEmployee(id: string): Promise<ApiResponse> {
 
     if (!response.ok) {
       const errorText = await response.text()
-      console.error("[Admin API] Delete error:", errorText)
+      let body: { code?: string; message?: string; Message?: string } | null = null
+      try { body = JSON.parse(errorText) } catch { /* not JSON */ }
+      // 409 use_terminate (migration 636): this person has signed in or has
+      // records, so their history must be kept. Terminate them instead.
       return {
         success: false,
-        message: "Failed to delete employee",
+        message: body?.message || body?.Message || "Failed to delete employee",
+        data: body?.code ? { code: body.code } : undefined,
       }
     }
 

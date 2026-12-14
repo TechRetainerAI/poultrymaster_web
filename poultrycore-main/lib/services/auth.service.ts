@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api/client'
+import { onSignedIn, CLIENT_HEADER } from '@/lib/session/session-client'
 import { getAuthenticationApiUrl, persistFeaturePermissionsFromUserData, tryRefreshAccessToken } from '@/lib/api/auth'
 import { getAuthHeaders } from '@/lib/api/config'
 
@@ -58,7 +59,7 @@ export class AuthService {
     const url = getAuthenticationApiUrl('login-2FA')
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', accept: '*/*' },
+      headers: { 'Content-Type': 'application/json', accept: '*/*', ...CLIENT_HEADER },
       // Backend model binder accepts PascalCase; send both to be safe
       body: JSON.stringify({
         userId: credentials.userId,
@@ -102,6 +103,7 @@ export class AuthService {
       if (refreshToken) {
         localStorage.setItem('refresh_token', refreshToken)
       }
+      onSignedIn(data?.response ?? data)
       
       // Handle case sensitivity for IsStaff/isStaff
       const isStaff = user.isStaff || data?.isStaff || data?.IsStaff || false

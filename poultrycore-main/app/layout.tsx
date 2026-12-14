@@ -13,6 +13,7 @@ import { CompanyTypeGuard } from '@/components/auth/company-type-guard'
 import { PageAccessGuard } from '@/components/auth/page-access-guard'
 import { PartnershipSetupGuard } from '@/components/auth/partnership-setup-guard'
 import { Toaster } from '@/components/ui/toaster'
+import { SessionProvider } from '@/components/session/session-provider'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -42,6 +43,7 @@ export default function RootLayout({
           <PageAccessGuard>{children}</PageAccessGuard>
           <FloatingChatWidget />
           <Toaster />
+          <SessionProvider />
         </QueryProvider>
         {enableVercelAnalytics ? <Analytics /> : null}
       </body>

@@ -373,11 +373,18 @@ export function PageAccessEditor({
             <Select value={status} onValueChange={(v) => void changeStatus(v as MembershipStatus)} disabled={disabled}>
               <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="suspended">Suspended</SelectItem>
-                <SelectItem value="terminated">Terminated</SelectItem>
+                {/* Migration 636: ending employment has its own step (date, reason,
+                    open items, confirmation) in Users & Permissions → ⋯ →
+                    Terminate. A terminated person comes back only by Rehire,
+                    which starts again with no permissions. */}
+                <SelectItem value="active" disabled={status === "terminated"}>Active</SelectItem>
+                <SelectItem value="suspended" disabled={status === "terminated"}>Suspended</SelectItem>
+                {status === "terminated" && <SelectItem value="terminated">Terminated</SelectItem>}
               </SelectContent>
             </Select>
+            {status === "terminated" && (
+              <p className="text-[11px] text-slate-500">To bring them back, use Rehire in Users &amp; Permissions.</p>
+            )}
           </div>
         )}
       </div>

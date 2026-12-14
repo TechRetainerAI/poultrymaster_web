@@ -26,6 +26,11 @@ namespace User.Management.Service.Models.Authentication.User
         public string? AdminTitle { get; set; }
         public Dictionary<string, bool>? Permissions { get; set; }
         public Dictionary<string, bool>? FeaturePermissions { get; set; }
+
+        /// <summary>Idle limit of this session in minutes (0 = none, e.g. the mobile app).</summary>
+        public int SessionIdleMinutes { get; set; }
+        /// <summary>How long before the idle limit the web app warns.</summary>
+        public int SessionWarningSeconds { get; set; }
     }
 
     public class Otp

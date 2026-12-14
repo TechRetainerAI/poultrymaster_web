@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { getAccessState } from "@/lib/api/platform-billing"
 
-const PUBLIC_PATH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password"]
+const PUBLIC_PATH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/recover-access", "/confirm-login-alerts"]
 
 // When the trial has ended and the account must subscribe (full lock, no grace —
 // James 2026-12-08), these are the ONLY places they may still go: the pay screen
