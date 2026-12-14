@@ -24,6 +24,7 @@ import {
   getCustomers, getProducts, getServices,
   type GenericCustomer, type GenericProduct, type GenericService,
 } from "@/lib/api/generic"
+import { resolveTax } from "@/lib/api/generic-tax"
 import { companyToday } from "@/lib/regional/business-time"
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 
@@ -148,10 +149,35 @@ export default function NewCustomerOrderPage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows(rs => rs.map((r, i) => i === idx ? { ...r, ...patch } : r))
 
+  // Auto-resolve tax for a line item
+  const resolveLineTax = async (idx: number, itemType: string, itemId: number | undefined, taxableAmount: number) => {
+    if (!activeFarmId || !itemId || taxableAmount <= 0) {
+      updateRow(idx, { taxRate: 0, taxAmount: 0 })
+      return
+    }
+    try {
+      const res = await resolveTax(activeFarmId, { transactionType: "Sale", itemType, itemId })
+      if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
+        updateRow(idx, { taxRate: 0, taxAmount: 0 })
+        return
+      }
+      const rate = res.resolvedRate
+      let tax: number
+      if (res.taxInclusive) {
+        tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
+      } else {
+        tax = Math.round(taxableAmount * rate / 100 * 100) / 100
+      }
+      updateRow(idx, { taxRate: rate, taxAmount: tax })
+    } catch {
+      // Silently leave tax at 0 if resolver fails
+    }
+  }
+
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find(x => x.genericProductId === Number(productId))
     if (!p) {
-      updateRow(idx, { genericProductId: undefined, description: "", salesUnit: "", unitFactor: 1 })
+      updateRow(idx, { genericProductId: undefined, description: "", salesUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 })
       return
     }
     updateRow(idx, {
@@ -161,6 +187,9 @@ export default function NewCustomerOrderPage() {
       salesUnit: p.unitOfMeasure ?? "",
       unitFactor: 1,
     })
+    // Auto-resolve tax after product selection
+    const lineAmt = 1 * (p.sellingPrice ?? 0)
+    if (lineAmt > 0) resolveLineTax(idx, "Product", p.genericProductId, lineAmt)
   }
 
   const onPickService = (idx: number, serviceId: string) => {
@@ -175,6 +204,9 @@ export default function NewCustomerOrderPage() {
       agreedUnitPrice: s.defaultPrice ?? 0,
       salesUnit: s.pricingUnit ?? "Per Job",
     })
+    // Auto-resolve tax after service selection
+    const lineAmt = 1 * (s.defaultPrice ?? 0)
+    if (lineAmt > 0) resolveLineTax(idx, "Service", s.genericServiceId, lineAmt)
   }
 
   const lineTotal = (r: Row) => r.orderedQuantity * r.agreedUnitPrice - r.discountAmount
@@ -362,6 +394,7 @@ export default function NewCustomerOrderPage() {
                         <TableHead className="w-[80px] text-right">Qty</TableHead>
                         <TableHead className="w-[100px] text-right">Unit Price</TableHead>
                         <TableHead className="w-[80px] text-right">Discount</TableHead>
+                        <TableHead className="w-[80px] text-right">Tax</TableHead>
                         <TableHead className="w-[100px] text-right">Line Total</TableHead>
                         <TableHead className="w-[40px]"></TableHead>
                       </TableRow>
@@ -408,8 +441,11 @@ export default function NewCustomerOrderPage() {
                           <TableCell>
                             <Input type="number" step="0.01" min="0" value={row.discountAmount || ""} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-20" />
                           </TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-slate-500">
+                            {row.taxRate > 0 ? <span>{row.taxRate}% = {fmt(row.taxAmount)}</span> : "—"}
+                          </TableCell>
                           <TableCell className="text-right tabular-nums text-sm font-medium">
-                            {fmt(lineTotal(row))}
+                            {fmt(lineTotal(row) + row.taxAmount)}
                           </TableCell>
                           <TableCell>
                             {rows.length > 1 && (
