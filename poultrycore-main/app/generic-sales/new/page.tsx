@@ -277,6 +277,8 @@ export default function NewGenericSalePage() {
                 discountAmount: Number(i.discountAmount) || 0,
                 saleUnit: i.saleUnit ?? "",
                 unitFactor: Number(i.unitFactor) || 1,
+                taxRate: Number(i.taxRate) || 0,
+                taxAmount: Number(i.taxAmount) || 0,
               })))
               // The sale's project / contract, line by line (a reversed sale keeps
               // its tags), so neither a repost nor an edit is left General.
