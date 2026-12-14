@@ -336,7 +336,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   ]
   const catalogLogisticsItems: MegaMenuItem[] = [
     item("/generic-deliveries", "Deliveries", Truck),
+    item("/generic-vehicle-loadings", "Vehicle Loadings", PackagePlus),
     item("/generic-drivers", "Drivers", Users2),
+    item("/generic-vehicles", "Vehicles", Car),
     item("/generic-routes", "Routes", MapPin),
   ]
   if (catalogStockItems.length > 0) {

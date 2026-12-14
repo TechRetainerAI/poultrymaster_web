@@ -363,6 +363,8 @@ builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFi
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
 builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
 builder.Services.AddScoped<IGenericTaxConfigService>(sp => new GenericTaxConfigService(connectionString));
+builder.Services.AddScoped<IGenericVehicleService>(sp => new GenericVehicleService(connectionString));
+builder.Services.AddScoped<IGenericVehicleLoadingService>(sp => new GenericVehicleLoadingService(connectionString));
 builder.Services.AddScoped<IHospitalityRegionalSettingsService>(sp => new HospitalityRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that

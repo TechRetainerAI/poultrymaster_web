@@ -4,7 +4,7 @@
  * product/service tax configs, and the centralized tax resolver.
  */
 
-import { farmApiUrl, getAuthHeaders } from "./config"
+import { buildApiUrl, getAuthHeaders } from "./config"
 
 // ============================================================================
 // Types
@@ -264,16 +264,16 @@ export const ROUNDING_RULES = [
 // API Functions
 // ============================================================================
 
-const base = (farmId: string) => `${farmApiUrl()}/api/generic-company/${farmId}/tax`
+const base = (farmId: string) => `/generic-company/${farmId}/tax`
 
-async function get<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: getAuthHeaders() })
+async function get<T>(endpoint: string): Promise<T> {
+  const res = await fetch(buildApiUrl(endpoint), { headers: getAuthHeaders() })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
 
-async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
+async function post<T>(endpoint: string, body: unknown): Promise<T> {
+  const res = await fetch(buildApiUrl(endpoint), {
     method: "POST",
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -282,8 +282,8 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return res.json()
 }
 
-async function put<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
+async function put<T>(endpoint: string, body: unknown): Promise<T> {
+  const res = await fetch(buildApiUrl(endpoint), {
     method: "PUT",
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -292,8 +292,8 @@ async function put<T>(url: string, body: unknown): Promise<T> {
   return res.json()
 }
 
-async function del<T>(url: string): Promise<T> {
-  const res = await fetch(url, { method: "DELETE", headers: getAuthHeaders() })
+async function del<T>(endpoint: string): Promise<T> {
+  const res = await fetch(buildApiUrl(endpoint), { method: "DELETE", headers: getAuthHeaders() })
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
