@@ -16,6 +16,7 @@ namespace PoultryFarmAPIWeb.Business
         Task CancelAsync(string farmId, int id, string? reason, string? cancelledBy);
         Task AssignToLoadingAsync(string farmId, int id, int loadingId);
         Task RecordAdvanceAsync(string farmId, int id, decimal amount, string? paymentMethod, string? reference, string? recordedBy);
+        Task UpdateAsync(string farmId, int id, GenericCustomerOrderCreateRequest req, string? updatedBy);
     }
 
     public class GenericCustomerOrderService : IGenericCustomerOrderService
@@ -204,6 +205,52 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@M", (object?)paymentMethod ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@R", (object?)reference ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@By", (object?)recordedBy ?? DBNull.Value);
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task UpdateAsync(string farmId, int id, GenericCustomerOrderCreateRequest req, string? updatedBy)
+        {
+            var itemsJson = System.Text.Json.JsonSerializer.Serialize(req.Items.Select(i => new
+            {
+                itemType = i.ItemType, genericProductId = i.GenericProductId, genericServiceId = i.GenericServiceId,
+                description = i.Description, orderedQuantity = i.OrderedQuantity,
+                salesUnit = i.SalesUnit, unitFactor = i.UnitFactor,
+                agreedUnitPrice = i.AgreedUnitPrice, discountAmount = i.DiscountAmount,
+                taxRate = i.TaxRate, taxAmount = i.TaxAmount,
+                genericProjectId = i.GenericProjectId, notes = i.Notes,
+            }));
+
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericcustomerorder_update(" +
+                "p_farmid => @F::text, p_id => @Id::int, " +
+                "p_genericcustomerid => @Cust::int, p_orderreference => @Ref::varchar, p_customerporeference => @PO::varchar, " +
+                "p_billingaddress => @BA::varchar, p_deliveryaddress => @DA::varchar, " +
+                "p_contactperson => @CP::varchar, p_contactphone => @CPhone::varchar, " +
+                "p_requesteddeliverydate => @RDD::date, p_fulfillmentmethod => @FM::varchar, " +
+                "p_deliveryinstructions => @DI::varchar, p_paymentterms => @PT::varchar, " +
+                "p_genericprojectid => @Proj::int, p_specialinstructions => @SI::varchar, p_internalnotes => @Notes::varchar, " +
+                "p_updatedby => @By::text, p_items => @Items::jsonb)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@Cust", (object?)req.GenericCustomerId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Ref", (object?)req.OrderReference ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PO", (object?)req.CustomerPOReference ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@BA", (object?)req.BillingAddress ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@DA", (object?)req.DeliveryAddress ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CP", (object?)req.ContactPerson ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CPhone", (object?)req.ContactPhone ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@RDD", (object?)req.RequestedDeliveryDate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@FM", (object?)req.FulfillmentMethod ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@DI", (object?)req.DeliveryInstructions ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PT", (object?)req.PaymentTerms ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Proj", (object?)req.GenericProjectId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SI", (object?)req.SpecialInstructions ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Notes", (object?)req.InternalNotes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)updatedBy ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = itemsJson });
             try { await cmd.ExecuteNonQueryAsync(); }
             catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
         }

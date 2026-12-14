@@ -306,7 +306,7 @@ export default function CustomerOrdersPage() {
                       </TableHeader>
                       <TableBody>
                         {filtered.map(o => (
-                          <TableRow key={o.genericCustomerOrderId} className="cursor-pointer hover:bg-slate-50">
+                          <TableRow key={o.genericCustomerOrderId} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/generic-customer-orders/${o.genericCustomerOrderId}`)}>
                             <TableCell className="font-mono text-xs">{o.genericCustomerOrderId}</TableCell>
                             <TableCell className="text-xs whitespace-nowrap">{fmtDateTime(o.orderDate, o)}</TableCell>
                             <TableCell className="font-medium">{o.customerName ?? "—"}</TableCell>

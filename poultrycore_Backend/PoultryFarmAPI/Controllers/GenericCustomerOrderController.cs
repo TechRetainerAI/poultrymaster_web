@@ -45,6 +45,18 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(new { id });
         }
 
+        [HttpPut("{id:int}")]
+        public async Task<ActionResult> Update(string farmId, int id, [FromBody] GenericCustomerOrderCreateRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _svc.UpdateAsync(farmId, id, req, GetUser());
+                return Ok(new { updated = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
         [HttpPost("{id:int}/confirm")]
         public async Task<ActionResult> Confirm(string farmId, int id)
         {

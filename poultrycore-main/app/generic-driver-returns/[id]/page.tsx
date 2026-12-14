@@ -125,6 +125,67 @@ export default function GenericDeliveryRunDetailsPage() {
     (ret?.cashCollected ?? 0) + (ret?.moMoCollected ?? 0) + (ret?.bankCollected ?? 0) + (ret?.creditSalesAmount ?? 0)
   const expensesTotal = expenses.reduce((s, e) => s + (e.amount ?? 0), 0)
 
+  function printLoadingSheet() {
+    if (!loading) return
+    const w = window.open("", "_blank", "width=800,height=600")
+    if (!w) return
+    w.document.write(`<html><head><title>Loading Sheet — Run #${loading.genericVehicleLoadingId}</title>
+      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
+      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
+      th{background:#f5f5f5}.right{text-align:right}h1{font-size:22px}h2{font-size:16px;margin:16px 0 8px}
+      .meta{color:#666;font-size:14px}.sig{margin-top:40px;display:flex;justify-content:space-between}
+      .sig-box{border-top:1px solid #333;width:200px;padding-top:4px;text-align:center;font-size:12px}</style></head><body>
+      <h1>CONSOLIDATED VEHICLE LOADING SHEET</h1>
+      <p class="meta">Delivery Run #${loading.genericVehicleLoadingId} · ${new Date(loading.loadDate).toLocaleDateString()}</p>
+      <table><tr><td><strong>Driver:</strong> ${loading.driverName ?? "—"}</td>
+      <td><strong>Vehicle:</strong> ${loading.vehicleName ?? "—"}</td>
+      <td><strong>Route:</strong> ${loading.routeName ?? "—"}</td></tr>
+      <tr><td><strong>Opening Cash:</strong> ${gh(loading.openingCashWithDriver)}</td>
+      <td colspan="2"><strong>Assistant:</strong> ${(loading as any).driverAssistantName ?? "—"}</td></tr></table>
+      <h2>Products to Load</h2>
+      <table><thead><tr><th>Product</th><th class="right">Quantity</th><th class="right">Unit Price</th><th class="right">Expected</th></tr></thead><tbody>
+      ${items.map(it => `<tr><td>${it.productName ?? "Product"}</td><td class="right">${it.quantityLoaded}</td>
+      <td class="right">${gh(it.unitPrice)}</td><td class="right">${gh((it.expectedAmount ?? (it.quantityLoaded ?? 0) * (it.unitPrice ?? 0)))}</td></tr>`).join("")}
+      <tr style="font-weight:bold"><td>Total</td><td class="right">${items.reduce((s, i) => s + (i.quantityLoaded ?? 0), 0)}</td>
+      <td></td><td class="right">${gh(totalExpectedCash)}</td></tr></tbody></table>
+      ${assignments.length > 0 ? `<h2>Customer Orders (${assignments.length})</h2>
+      <table><thead><tr><th>#</th><th>Customer</th><th>Order Ref</th><th class="right">Value</th><th>Address</th></tr></thead><tbody>
+      ${assignments.map((a, i) => `<tr><td>${i + 1}</td><td>${a.customerName ?? "—"}</td><td>${a.orderReference ?? "—"}</td>
+      <td class="right">${gh(a.plannedOrderValue)}</td><td>${a.deliveryAddress ?? "—"}</td></tr>`).join("")}
+      </tbody></table>` : ""}
+      <div class="sig"><div class="sig-box">Warehouse Officer</div><div class="sig-box">Driver</div><div class="sig-box">Date</div></div>
+      </body></html>`)
+    w.document.close()
+    w.print()
+  }
+
+  function printManifest() {
+    if (!loading || assignments.length === 0) return
+    const w = window.open("", "_blank", "width=800,height=600")
+    if (!w) return
+    w.document.write(`<html><head><title>Delivery Manifest — Run #${loading.genericVehicleLoadingId}</title>
+      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
+      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
+      th{background:#f5f5f5}.right{text-align:right}h1{font-size:22px}.meta{color:#666;font-size:14px}
+      .stop{border:2px solid #333;padding:12px;margin:12px 0;page-break-inside:avoid}
+      .stop-header{font-weight:bold;font-size:14px;margin-bottom:8px}</style></head><body>
+      <h1>CUSTOMER DELIVERY MANIFEST</h1>
+      <p class="meta">Run #${loading.genericVehicleLoadingId} · Driver: ${loading.driverName ?? "—"} · Vehicle: ${loading.vehicleName ?? "—"} · ${new Date(loading.loadDate).toLocaleDateString()}</p>
+      ${assignments.map((a, i) => `<div class="stop">
+      <div class="stop-header">Stop ${i + 1}: ${a.customerName ?? "Customer"}</div>
+      <table><tr><td><strong>Order:</strong> ${a.orderReference ?? "#" + a.genericCustomerOrderId}</td>
+      <td><strong>Address:</strong> ${a.deliveryAddress ?? "—"}</td></tr>
+      <tr><td><strong>Contact:</strong> ${a.contactPerson ?? "—"} ${a.contactPhone ?? ""}</td>
+      <td><strong>Expected Payment:</strong> ${gh(a.plannedOrderValue)}</td></tr></table>
+      ${a.deliveryInstructions ? `<p style="font-size:12px;color:#666"><em>${a.deliveryInstructions}</em></p>` : ""}
+      <table><tr><td style="width:50%"><strong>Received by:</strong> _________________</td>
+      <td><strong>Signature:</strong> _________________</td></tr></table>
+      </div>`).join("")}
+      </body></html>`)
+    w.document.close()
+    w.print()
+  }
+
   return (
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
@@ -146,21 +207,33 @@ export default function GenericDeliveryRunDetailsPage() {
           ) : (
             <>
               {/* Header */}
-              <div className="mb-4 flex items-start gap-3">
-                <div className="w-10 h-10 shrink-0 bg-sky-100 rounded-lg flex items-center justify-center">
-                  <Truck className="h-5 w-5 text-sky-600" />
-                </div>
-                <div className="min-w-0">
-                  <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">
-                    Delivery run #{loading.genericVehicleLoadingId}
-                  </h1>
-                  <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap gap-2">
-                    <Badge className={STATUS_COLORS[loading.status] ?? ""}>{loading.status}</Badge>
-                    <span>{fmtDateTime(loading.loadDate, loading)}</span>
-                    {loading.driverName && <span>· Driver: <strong>{loading.driverName}</strong></span>}
-                    {loading.vehicleName && <span>· {loading.vehicleName}</span>}
-                    {loading.routeName && <span>· {loading.routeName}</span>}
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 shrink-0 bg-sky-100 rounded-lg flex items-center justify-center">
+                    <Truck className="h-5 w-5 text-sky-600" />
                   </div>
+                  <div className="min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">
+                      Delivery run #{loading.genericVehicleLoadingId}
+                    </h1>
+                    <div className="text-xs sm:text-sm text-slate-500 flex flex-wrap gap-2">
+                      <Badge className={STATUS_COLORS[loading.status] ?? ""}>{loading.status}</Badge>
+                      <span>{fmtDateTime(loading.loadDate, loading)}</span>
+                      {loading.driverName && <span>· Driver: <strong>{loading.driverName}</strong></span>}
+                      {loading.vehicleName && <span>· {loading.vehicleName}</span>}
+                      {loading.routeName && <span>· {loading.routeName}</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <Button variant="outline" size="sm" onClick={printLoadingSheet} className="gap-1 text-xs">
+                    <Package className="h-3 w-3" /> Loading Sheet
+                  </Button>
+                  {assignments.length > 0 && (
+                    <Button variant="outline" size="sm" onClick={printManifest} className="gap-1 text-xs">
+                      <ClipboardList className="h-3 w-3" /> Manifest
+                    </Button>
+                  )}
                 </div>
               </div>
 

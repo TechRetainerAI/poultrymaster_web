@@ -170,6 +170,13 @@ export const getCustomerOrderItems = (farmId: string, id: number) =>
 export const createCustomerOrder = (farmId: string, m: CustomerOrderCreateInput) =>
   post<{ id: number }>(`${base(farmId)}`, m)
 
+export const updateCustomerOrder = (farmId: string, id: number, m: CustomerOrderCreateInput) =>
+  fetch(buildApiUrl(`${base(farmId)}/${id}`), {
+    method: "PUT",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify(m),
+  }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() })
+
 export const confirmCustomerOrder = (farmId: string, id: number) =>
   post<{ confirmed: boolean }>(`${base(farmId)}/${id}/confirm`, {})
 
