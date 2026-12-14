@@ -353,6 +353,9 @@ namespace User.Management.Service.Services
         {
             try
             {
+                // Ignore stray spaces before/after the username or email, so " John"
+                // finds "John". The password is never trimmed.
+                loginModel.Username = loginModel.Username?.Trim();
                 Console.WriteLine($"[Login] Attempting login for: {loginModel.Username}");
                 
                 // Try to find user by username first
@@ -649,7 +652,8 @@ namespace User.Management.Service.Services
         {
             // Robust lookup: by username, then by email (the user may have signed in
             // with either). FirstOrDefault — not FindByEmailAsync — so duplicate
-            // emails don't throw.
+            // emails don't throw. Stray spaces before/after the name are ignored.
+            userName = userName?.Trim();
             var user = await _userManager.FindByNameAsync(userName);
             if (user == null && !string.IsNullOrWhiteSpace(userName))
             {

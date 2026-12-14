@@ -11,9 +11,9 @@ import type { PublicPlan } from "@/lib/billing/public-pricing"
 
 export function PlanCard({ plan, cta, cycle = "monthly" }: { plan: PublicPlan; cta: ReactNode; cycle?: "monthly" | "annual" }) {
   const hl = plan.highlight
-  // Annual is pure display here (customer-app spec 5/7): configured AnnualPrice
-  // only, savings derived for DISPLAY from monthly x 12, never claimed when
-  // there are none, and never guessed when no annual price exists.
+  // Annual is pure display here. The annual price is 11x monthly (12 months
+  // minus one) unless an explicit annual price is configured; the saving shown
+  // is monthly x 12 minus the annual price = one free month (James 2026-12-14).
   const annual = cycle === "annual"
   const annualSavings =
     plan.annualGhs != null && plan.monthlyGhs != null ? plan.monthlyGhs * 12 - plan.annualGhs : null

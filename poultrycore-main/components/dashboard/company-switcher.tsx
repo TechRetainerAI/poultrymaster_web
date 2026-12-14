@@ -46,7 +46,7 @@ export function CompanySwitcher({ fullWidth = false }: { fullWidth?: boolean } =
   const setActiveCompany = useAuthStore((s) => s.setActiveCompany)
 
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 240 })
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 240, maxHeight: 480 })
   const [loading, setLoading] = useState(false)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [mounted, setMounted] = useState(false)
@@ -82,7 +82,11 @@ export function CompanySwitcher({ fullWidth = false }: { fullWidth?: boolean } =
   const updatePos = () => {
     if (!triggerRef.current) return
     const r = triggerRef.current.getBoundingClientRect()
-    setPos({ top: r.bottom + 6, left: r.left, width: Math.max(r.width, 260) })
+    const top = r.bottom + 6
+    // Never taller than the space left below the button (12px gap at the
+    // bottom), so a long company list scrolls instead of running off screen.
+    const maxHeight = Math.max(200, window.innerHeight - top - 12)
+    setPos({ top, left: r.left, width: Math.max(r.width, 260), maxHeight })
   }
 
   useEffect(() => {
@@ -164,24 +168,28 @@ export function CompanySwitcher({ fullWidth = false }: { fullWidth?: boolean } =
       {open && mounted && createPortal(
         <div
           ref={popoverRef}
-          style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width }}
-          className="z-[9999] rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl"
+          style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
+          className="z-[9999] flex flex-col rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl"
         >
           {/* Business Office — the HQ above all companies (Prompt 2). */}
           <button
             type="button"
             onClick={() => { setOpen(false); router.push("/business-office") }}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-100 hover:bg-slate-800"
+            className="flex w-full shrink-0 items-center gap-2 px-3 py-2 text-left text-sm text-slate-100 hover:bg-slate-800"
           >
             <Briefcase className="h-4 w-4 text-orange-300" />
             <span className="font-medium">Business Office</span>
           </button>
 
-          <div className="flex items-center justify-between border-y border-slate-800 px-3 py-2">
+          <div className="flex shrink-0 items-center justify-between border-y border-slate-800 px-3 py-2">
             <span className="text-[11px] uppercase tracking-wide text-slate-400">Your companies</span>
             {loading ? <Loader2 className="h-3 w-3 animate-spin text-slate-400" /> : null}
           </div>
 
+          {/* Only the company rows scroll; Business Office and Create new
+              company stay in view. overscroll-contain keeps the wheel from
+              scrolling the page behind once the list reaches its end. */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {companies.length === 0 && !loading && (
             <div className="px-3 py-3 text-sm text-slate-400">No companies yet.</div>
           )}
@@ -211,8 +219,9 @@ export function CompanySwitcher({ fullWidth = false }: { fullWidth?: boolean } =
               </button>
             )
           })}
+          </div>
 
-          {canCreateCompany && <div className="mt-1 border-t border-slate-800 px-1 py-1">
+          {canCreateCompany && <div className="mt-1 shrink-0 border-t border-slate-800 px-1 py-1">
             <button
               type="button"
               onClick={() => { setOpen(false); router.push("/companies") }}

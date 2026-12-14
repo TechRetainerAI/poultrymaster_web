@@ -29,6 +29,7 @@ import {
 // Office could never be a Gym, a School or a SaaS business — and a Generic one
 // arrived with none of its menus or starter categories.
 import { BUSINESS_TYPES, findBusinessType, needsTemplate, businessTypeForIndustry, groupedBusinessTypes } from "@/lib/companies/business-types"
+import { BusinessTypeSelector } from "@/components/business-office/business-type-selector"
 import { getBusinessTemplateFor } from "@/lib/api/generic-subscriptions"
 import { SetupProjectsCheckbox } from "@/components/generic/projects/setup-projects-checkbox"
 
@@ -45,57 +46,7 @@ function typeStrip(t: string) { return t === "Water" ? "bg-sky-400" : t === "Pou
 // Searchable, grouped business type selector (Popover + Command / cmdk).
 // Replaces the flat <Select> so owners can discover business types quickly.
 // ---------------------------------------------------------------------------
-const groups = groupedBusinessTypes()
-
-function BusinessTypeSelector({ value, onSelect }: { value: string; onSelect: (id: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const selected = findBusinessType(value)
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal h-auto min-h-9 py-1.5">
-          <span className="truncate text-left">{selected?.label ?? "Select business type…"}</span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="p-0 w-[var(--radix-popover-trigger-width)]" align="start">
-        <Command filter={(value, search) => {
-          const t = findBusinessType(value)
-          if (!t) return 0
-          const s = search.toLowerCase()
-          if (t.label.toLowerCase().includes(s)) return 1
-          if (t.description.toLowerCase().includes(s)) return 0.5
-          if (t.searchAliases?.some((a) => a.toLowerCase().includes(s))) return 0.5
-          return 0
-        }}>
-          <CommandInput placeholder="Search for your business type…" />
-          <CommandList className="max-h-[320px]">
-            <CommandEmpty>No business type found.</CommandEmpty>
-            {groups.map((g) => (
-              <CommandGroup key={g.id} heading={g.label}>
-                {g.items.map((t) => (
-                  <CommandItem
-                    key={t.id}
-                    value={t.id}
-                    onSelect={(v) => { onSelect(v); setOpen(false) }}
-                    className="items-start"
-                  >
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-medium">{t.label}</span>
-                      <span className="text-xs text-muted-foreground">{t.description}</span>
-                    </span>
-                    {value === t.id && <Check className="ml-auto h-4 w-4 shrink-0 text-primary" />}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  )
-}
+// Business type picker: shared, see components/business-office/business-type-selector.tsx
 
 export function CompaniesPanel({ showHeading = true }: { showHeading?: boolean }) {
   const router = useRouter()
