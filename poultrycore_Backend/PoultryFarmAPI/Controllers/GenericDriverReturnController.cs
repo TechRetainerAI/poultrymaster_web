@@ -1,0 +1,76 @@
+// Generic Driver Return Controller (migration 637).
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using PoultryFarmAPIWeb.Business;
+using PoultryFarmAPIWeb.Filters;
+using PoultryFarmAPIWeb.Models;
+
+namespace PoultryFarmAPIWeb.Controllers
+{
+    [ApiController]
+    [Route("api/generic-company/{farmId}/driver-returns")]
+    [RequireCompanyType("Generic")]
+    public class GenericDriverReturnController : ControllerBase
+    {
+        private readonly IGenericDriverReturnService _svc;
+        public GenericDriverReturnController(IGenericDriverReturnService svc) => _svc = svc;
+        private string? GetUser() => User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        [HttpGet]
+        public async Task<ActionResult> GetAll(string farmId, [FromQuery] string? status, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Ok(await _svc.GetAllAsync(farmId, status, from, to));
+
+        [HttpGet("{id:int}/items")]
+        public async Task<ActionResult> GetItems(string farmId, int id)
+            => Ok(await _svc.GetItemsAsync(farmId, id));
+
+        [HttpGet("{id:int}/customer-sales")]
+        public async Task<ActionResult> GetCustomerSales(string farmId, int id)
+            => Ok(await _svc.GetCustomerSalesAsync(farmId, id));
+
+        [HttpGet("{id:int}/expenses")]
+        public async Task<ActionResult> GetExpenses(string farmId, int id)
+            => Ok(await _svc.GetExpensesAsync(farmId, id));
+
+        [HttpGet("expenses")]
+        public async Task<ActionResult> ListAllExpenses(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Ok(await _svc.ListAllExpensesAsync(farmId, from, to));
+
+        [HttpPost]
+        public async Task<ActionResult> Create(string farmId, [FromBody] GenericDriverReturnCreateRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var id = await _svc.CreateAsync(farmId, req, GetUser());
+            return Ok(new { id });
+        }
+
+        [HttpPost("{id:int}/approve-reconcile")]
+        public async Task<ActionResult> ApproveReconcile(string farmId, int id)
+        {
+            try
+            {
+                await _svc.ApproveReconcileAsync(farmId, id, GetUser());
+                return Ok(new { approved = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/cancel")]
+        public async Task<ActionResult> Cancel(string farmId, int id)
+        {
+            await _svc.CancelAsync(farmId, id, GetUser());
+            return Ok(new { cancelled = true });
+        }
+
+        [HttpPost("{id:int}/reverse")]
+        public async Task<ActionResult> Reverse(string farmId, int id)
+        {
+            try
+            {
+                await _svc.ReverseAsync(farmId, id, GetUser());
+                return Ok(new { reversed = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+    }
+}

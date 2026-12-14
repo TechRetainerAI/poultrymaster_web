@@ -129,3 +129,103 @@ export const createVehicleLoading = (farmId: string, m: VehicleLoadingCreateInpu
 export const approveVehicleLoading = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/approve`, {})
 export const voidVehicleLoading = (farmId: string, id: number) => post<{ voided: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/void`, {})
 export const reloadVehicleLoading = (farmId: string, id: number, m: VehicleLoadingReloadInput) => post<{ reloaded: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/reload`, m)
+
+// ============================================================================
+// Driver Returns (migration 637)
+// ============================================================================
+
+export interface DriverReturn {
+  genericDriverReturnId: number
+  farmId: string
+  genericVehicleLoadingId: number
+  returnDate: string
+  totalQuantitySold: number
+  totalQuantityReturned: number
+  totalQuantityDamaged: number
+  totalQuantityShort: number
+  cashCollected: number
+  moMoCollected: number
+  bankCollected: number
+  creditSalesAmount: number
+  cashReturnedByDriver: number
+  approvedDeliveryExpenses: number
+  totalExpectedCash: number
+  totalAccountedFor: number
+  shortageAmount: number
+  overageAmount: number
+  salesPostingMode: string
+  status: string
+  notes?: string | null
+  createdBy?: string | null
+  createdAt: string
+  approvedBy?: string | null
+  approvedAt?: string | null
+  driverName?: string | null
+  vehicleName?: string | null
+  routeName?: string | null
+  loadDate?: string | null
+}
+
+export interface DriverReturnItem {
+  genericDriverReturnItemId?: number
+  genericProductId: number
+  productName?: string | null
+  quantityLoaded: number
+  quantitySold: number
+  quantityReturned: number
+  quantityDamaged: number
+  unitPrice: number
+  expectedSales?: number
+  notes?: string | null
+}
+
+export interface DriverReturnCustomerSale {
+  genericCustomerId?: number | null
+  customerLabel?: string | null
+  totalAmount: number
+  cashPaid: number
+  moMoPaid: number
+  bankPaid: number
+  creditAmount: number
+  notes?: string | null
+  items?: string | null
+}
+
+export interface DeliveryExpense {
+  expenseCategory: string
+  amount: number
+  description?: string | null
+  notes?: string | null
+}
+
+export interface DriverReturnCreateInput {
+  genericVehicleLoadingId: number
+  returnDate?: string | null
+  cashCollected: number
+  moMoCollected: number
+  bankCollected: number
+  creditSalesAmount: number
+  cashReturnedByDriver: number
+  salesPostingMode: string
+  primaryCustomerId?: number | null
+  notes?: string | null
+  items: DriverReturnItem[]
+  customerSales?: DriverReturnCustomerSale[]
+  expenses?: DeliveryExpense[]
+}
+
+export const EXPENSE_CATEGORIES = ["Fuel", "ChopMoney", "LoadingBoys", "Toll", "Repair", "PhoneCredit", "Other"] as const
+
+// --- Driver Returns ---
+export const getDriverReturns = (farmId: string, status?: string) => {
+  const p = new URLSearchParams(); if (status) p.set("status", status)
+  return get<DriverReturn[]>(`${base(farmId)}/driver-returns${p.toString() ? `?${p}` : ""}`)
+}
+export const getDriverReturnItems = (farmId: string, id: number) => get<DriverReturnItem[]>(`${base(farmId)}/driver-returns/${id}/items`)
+export const getDriverReturnCustomerSales = (farmId: string, id: number) => get<DriverReturnCustomerSale[]>(`${base(farmId)}/driver-returns/${id}/customer-sales`)
+export const getDriverReturnExpenses = (farmId: string, id: number) => get<DeliveryExpense[]>(`${base(farmId)}/driver-returns/${id}/expenses`)
+export const getDeliveryExpenses = (farmId: string) => get<DeliveryExpense[]>(`${base(farmId)}/driver-returns/expenses`)
+export const createDriverReturn = (farmId: string, m: DriverReturnCreateInput) => post<{ id: number }>(`${base(farmId)}/driver-returns`, m)
+export const approveReconcileDriverReturn = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/driver-returns/${id}/approve-reconcile`, {})
+export const cancelDriverReturn = (farmId: string, id: number) => post<{ cancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/cancel`, {})
+export const reverseDriverReturn = (farmId: string, id: number) => post<{ reversed: boolean }>(`${base(farmId)}/driver-returns/${id}/reverse`, {})

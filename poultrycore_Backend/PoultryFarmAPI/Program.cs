@@ -365,6 +365,7 @@ builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericReg
 builder.Services.AddScoped<IGenericTaxConfigService>(sp => new GenericTaxConfigService(connectionString));
 builder.Services.AddScoped<IGenericVehicleService>(sp => new GenericVehicleService(connectionString));
 builder.Services.AddScoped<IGenericVehicleLoadingService>(sp => new GenericVehicleLoadingService(connectionString));
+builder.Services.AddScoped<IGenericDriverReturnService>(sp => new GenericDriverReturnService(connectionString));
 builder.Services.AddScoped<IHospitalityRegionalSettingsService>(sp => new HospitalityRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that

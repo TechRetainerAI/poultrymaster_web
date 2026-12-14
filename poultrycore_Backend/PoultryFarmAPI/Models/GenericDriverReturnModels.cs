@@ -1,0 +1,137 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace PoultryFarmAPIWeb.Models
+{
+    public class GenericDriverReturnModel
+    {
+        public int GenericDriverReturnId { get; set; }
+        public string FarmId { get; set; } = string.Empty;
+        public int GenericVehicleLoadingId { get; set; }
+        public DateTime ReturnDate { get; set; }
+        public decimal TotalQuantitySold { get; set; }
+        public decimal TotalQuantityReturned { get; set; }
+        public decimal TotalQuantityDamaged { get; set; }
+        public decimal TotalQuantityShort { get; set; }
+        public decimal CashCollected { get; set; }
+        public decimal MoMoCollected { get; set; }
+        public decimal BankCollected { get; set; }
+        public decimal CreditSalesAmount { get; set; }
+        public decimal CashReturnedByDriver { get; set; }
+        public decimal ApprovedDeliveryExpenses { get; set; }
+        public decimal TotalExpectedCash { get; set; }
+        public decimal TotalAccountedFor { get; set; }
+        public decimal ShortageAmount { get; set; }
+        public decimal OverageAmount { get; set; }
+        public string SalesPostingMode { get; set; } = "Detailed";
+        public string Status { get; set; } = "Draft";
+        public string? Notes { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string? ApprovedBy { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+        // From loading join
+        public string? DriverName { get; set; }
+        public string? VehicleName { get; set; }
+        public string? RouteName { get; set; }
+        public DateTime? LoadDate { get; set; }
+    }
+
+    public class GenericDriverReturnItemModel
+    {
+        public int GenericDriverReturnItemId { get; set; }
+        public int GenericDriverReturnId { get; set; }
+        public int GenericProductId { get; set; }
+        public string? ProductName { get; set; }
+        public decimal QuantityLoaded { get; set; }
+        public decimal QuantitySold { get; set; }
+        public decimal QuantityReturned { get; set; }
+        public decimal QuantityDamaged { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal ExpectedSales { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public class GenericDriverReturnCustomerSaleModel
+    {
+        public int GenericDriverReturnCustomerSaleId { get; set; }
+        public int GenericDriverReturnId { get; set; }
+        public int? GenericCustomerId { get; set; }
+        public string? CustomerLabel { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal CashPaid { get; set; }
+        public decimal MoMoPaid { get; set; }
+        public decimal BankPaid { get; set; }
+        public decimal CreditAmount { get; set; }
+        public string? Notes { get; set; }
+        public int? GeneratedSaleId { get; set; }
+        public string? Items { get; set; } // JSON
+    }
+
+    public class GenericDeliveryExpenseModel
+    {
+        public int GenericDeliveryExpenseId { get; set; }
+        public int? GenericDriverReturnId { get; set; }
+        public int? GenericVehicleLoadingId { get; set; }
+        public string ExpenseCategory { get; set; } = "Other";
+        public decimal Amount { get; set; }
+        public string? Description { get; set; }
+        public bool IsApproved { get; set; } = true;
+        public string? Notes { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? ReturnDate { get; set; }
+        public string? ReturnStatus { get; set; }
+        public string? DriverName { get; set; }
+        public string? VehicleName { get; set; }
+    }
+
+    public class GenericDriverReturnCreateRequest
+    {
+        [Required] public int GenericVehicleLoadingId { get; set; }
+        public DateTime? ReturnDate { get; set; }
+        public decimal CashCollected { get; set; }
+        public decimal MoMoCollected { get; set; }
+        public decimal BankCollected { get; set; }
+        public decimal CreditSalesAmount { get; set; }
+        public decimal CashReturnedByDriver { get; set; }
+        public string SalesPostingMode { get; set; } = "Detailed";
+        public int? PrimaryCustomerId { get; set; }
+        public string? Notes { get; set; }
+        [MinLength(1)] public List<GenericDriverReturnItemInput> Items { get; set; } = new();
+        public List<GenericDriverReturnCustomerSaleInput>? CustomerSales { get; set; }
+        public List<GenericDeliveryExpenseInput>? Expenses { get; set; }
+    }
+
+    public class GenericDriverReturnItemInput
+    {
+        [Required] public int GenericProductId { get; set; }
+        public string? ProductName { get; set; }
+        public decimal QuantityLoaded { get; set; }
+        public decimal QuantitySold { get; set; }
+        public decimal QuantityReturned { get; set; }
+        public decimal QuantityDamaged { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public class GenericDriverReturnCustomerSaleInput
+    {
+        public int? GenericCustomerId { get; set; }
+        public string? CustomerLabel { get; set; }
+        public decimal TotalAmount { get; set; }
+        public decimal CashPaid { get; set; }
+        public decimal MoMoPaid { get; set; }
+        public decimal BankPaid { get; set; }
+        public decimal CreditAmount { get; set; }
+        public string? Notes { get; set; }
+        public string? Items { get; set; } // JSON
+    }
+
+    public class GenericDeliveryExpenseInput
+    {
+        public string ExpenseCategory { get; set; } = "Other";
+        public decimal Amount { get; set; }
+        public string? Description { get; set; }
+        public string? Notes { get; set; }
+    }
+}
