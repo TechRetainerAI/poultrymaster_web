@@ -1,0 +1,86 @@
+// Generic Customer Order Controller (migration 642).
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using PoultryFarmAPIWeb.Business;
+using PoultryFarmAPIWeb.Filters;
+using PoultryFarmAPIWeb.Models;
+
+namespace PoultryFarmAPIWeb.Controllers
+{
+    [ApiController]
+    [Route("api/generic-company/{farmId}/customer-orders")]
+    [RequireCompanyType("Generic")]
+    public class GenericCustomerOrderController : ControllerBase
+    {
+        private readonly IGenericCustomerOrderService _svc;
+        public GenericCustomerOrderController(IGenericCustomerOrderService svc) => _svc = svc;
+        private string? GetUser() => User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        [HttpGet]
+        public async Task<ActionResult> GetAll(string farmId,
+            [FromQuery] string? status, [FromQuery] int? customerId,
+            [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+            => Ok(await _svc.GetAllAsync(farmId, status, customerId, from, to));
+
+        [HttpGet("summary")]
+        public async Task<ActionResult> GetSummary(string farmId)
+            => Ok(await _svc.GetSummaryAsync(farmId));
+
+        [HttpGet("{id:int}")]
+        public async Task<ActionResult> GetById(string farmId, int id)
+        {
+            var order = await _svc.GetByIdAsync(farmId, id);
+            return order != null ? Ok(order) : NotFound();
+        }
+
+        [HttpGet("{id:int}/items")]
+        public async Task<ActionResult> GetItems(string farmId, int id)
+            => Ok(await _svc.GetItemsAsync(farmId, id));
+
+        [HttpPost]
+        public async Task<ActionResult> Create(string farmId, [FromBody] GenericCustomerOrderCreateRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var id = await _svc.CreateAsync(farmId, req, GetUser());
+            return Ok(new { id });
+        }
+
+        [HttpPost("{id:int}/confirm")]
+        public async Task<ActionResult> Confirm(string farmId, int id)
+        {
+            await _svc.ConfirmAsync(farmId, id, GetUser());
+            return Ok(new { confirmed = true });
+        }
+
+        [HttpPost("{id:int}/cancel")]
+        public async Task<ActionResult> Cancel(string farmId, int id, [FromBody] GenericCustomerOrderCancelRequest req)
+        {
+            try
+            {
+                await _svc.CancelAsync(farmId, id, req.Reason, GetUser());
+                return Ok(new { cancelled = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/advance")]
+        public async Task<ActionResult> RecordAdvance(string farmId, int id, [FromBody] GenericCustomerOrderAdvanceRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _svc.RecordAdvanceAsync(farmId, id, req.Amount, req.PaymentMethod, req.Reference, GetUser());
+                return Ok(new { recorded = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/assign")]
+        public async Task<ActionResult> Assign(string farmId, int id, [FromBody] GenericCustomerOrderAssignRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            await _svc.AssignToLoadingAsync(farmId, id, req.GenericVehicleLoadingId);
+            return Ok(new { assigned = true });
+        }
+    }
+}

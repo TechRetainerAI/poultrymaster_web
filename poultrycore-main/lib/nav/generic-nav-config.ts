@@ -77,6 +77,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     key: "sales",
     label: isSub ? `${labels.customerPlural} & Payments` : "Sales",
     items: gated([
+      ...(!isSub ? [item("/generic-customer-orders", "Customer Orders", ClipboardList, canSee("/generic-customer-orders"))] : []),
       ...(!isSub ? [item("/generic-sales", "Sales", ShoppingCart, canSee("/generic-sales"))] : []),
       // Invoices appear here for all company types when enabled (independent of subscriptions).
       // Subscription businesses also see it under the Billing group for convenience.

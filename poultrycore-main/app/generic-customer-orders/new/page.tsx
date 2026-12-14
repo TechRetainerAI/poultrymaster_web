@@ -1,0 +1,472 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { DashboardSidebar } from "@/components/dashboard/sidebar"
+import { DashboardHeader } from "@/components/dashboard/header"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { NumberInput } from "@/components/ui/number-input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ArrowLeft, Loader2, Plus, X, ClipboardList, Save, CheckCircle2 } from "lucide-react"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { useLogout } from "@/hooks/use-logout"
+import { useToast } from "@/hooks/use-toast"
+import {
+  createCustomerOrder, FULFILLMENT_METHODS,
+  type CustomerOrderItemInput,
+} from "@/lib/api/generic-customer-orders"
+import {
+  getCustomers, getProducts, getServices,
+  type GenericCustomer, type GenericProduct, type GenericService,
+} from "@/lib/api/generic"
+import { companyToday } from "@/lib/regional/business-time"
+import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+
+function fmt(n: number) { return formatCompanyMoney(n) }
+
+type Row = {
+  itemType: "Product" | "Service"
+  genericProductId?: number
+  genericServiceId?: number
+  description: string
+  orderedQuantity: number
+  salesUnit: string
+  unitFactor: number
+  agreedUnitPrice: number
+  discountAmount: number
+  taxRate: number
+  taxAmount: number
+  notes: string
+}
+
+const blankRow = (): Row => ({
+  itemType: "Product",
+  genericProductId: undefined,
+  description: "",
+  orderedQuantity: 1,
+  salesUnit: "",
+  unitFactor: 1,
+  agreedUnitPrice: 0,
+  discountAmount: 0,
+  taxRate: 0,
+  taxAmount: 0,
+  notes: "",
+})
+
+const FULFILLMENT_LABELS: Record<string, string> = {
+  CompanyDelivery: "Company Delivery",
+  CustomerCollection: "Customer Collection",
+  ThirdParty: "Third-Party Delivery",
+  ServiceFulfillment: "Service Fulfillment",
+  Other: "Other",
+}
+
+export default function NewCustomerOrderPage() {
+  const router = useRouter()
+  const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const activeFarmId = useAuthStore((s) => s.activeFarmId)
+  const logout = useLogout()
+  const { toast } = useToast()
+
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [customers, setCustomers] = useState<GenericCustomer[]>([])
+  const [products, setProducts] = useState<GenericProduct[]>([])
+  const [services, setServices] = useState<GenericService[]>([])
+
+  const [header, setHeader] = useState(() => {
+    const now = new Date()
+    const date = companyToday(now)
+    const pad = String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0")
+    const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0")
+    return {
+      orderDate: date,
+      genericCustomerId: "",
+      orderReference: `ORD-${date.replace(/-/g, "")}-${pad}${rand}`,
+      customerPOReference: "",
+      billingAddress: "",
+      deliveryAddress: "",
+      contactPerson: "",
+      contactPhone: "",
+      requestedDeliveryDate: "",
+      fulfillmentMethod: "CompanyDelivery",
+      deliveryInstructions: "",
+      paymentTerms: "",
+      advancePaymentAmount: "0",
+      specialInstructions: "",
+      internalNotes: "",
+    }
+  })
+
+  const [rows, setRows] = useState<Row[]>([blankRow()])
+
+  useEffect(() => {
+    if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [cs, ps, ss] = await Promise.all([
+          getCustomers(),
+          getProducts(),
+          getServices().catch(() => [] as GenericService[]),
+        ])
+        if (cancelled) return
+        setCustomers(cs)
+        setProducts(ps.filter(p => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
+        setServices(ss.filter(s => s.isActive))
+      } catch (e: any) {
+        toast({ title: "Failed to load data", description: e?.message, variant: "destructive" })
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFarmType])
+
+  // Auto-fill customer info when selected
+  const onCustomerChange = (val: string) => {
+    setHeader(h => ({ ...h, genericCustomerId: val }))
+    const c = customers.find(x => x.genericCustomerId === Number(val))
+    if (c) {
+      setHeader(h => ({
+        ...h,
+        genericCustomerId: val,
+        contactPerson: c.contactPerson ?? c.customerName ?? h.contactPerson,
+        contactPhone: c.phoneNumber ?? h.contactPhone,
+        billingAddress: c.address ?? h.billingAddress,
+        deliveryAddress: c.address ?? h.deliveryAddress,
+      }))
+    }
+  }
+
+  const updateRow = (idx: number, patch: Partial<Row>) =>
+    setRows(rs => rs.map((r, i) => i === idx ? { ...r, ...patch } : r))
+
+  const onPickProduct = (idx: number, productId: string) => {
+    const p = products.find(x => x.genericProductId === Number(productId))
+    if (!p) {
+      updateRow(idx, { genericProductId: undefined, description: "", salesUnit: "", unitFactor: 1 })
+      return
+    }
+    updateRow(idx, {
+      genericProductId: p.genericProductId,
+      description: p.productName,
+      agreedUnitPrice: p.sellingPrice ?? p.unitPrice ?? 0,
+      salesUnit: p.unitOfMeasure ?? "",
+      unitFactor: 1,
+    })
+  }
+
+  const onPickService = (idx: number, serviceId: string) => {
+    const s = services.find(x => x.genericServiceId === Number(serviceId))
+    if (!s) {
+      updateRow(idx, { genericServiceId: undefined, description: "" })
+      return
+    }
+    updateRow(idx, {
+      genericServiceId: s.genericServiceId,
+      description: s.serviceName,
+      agreedUnitPrice: s.defaultPrice ?? 0,
+      salesUnit: s.unit ?? "Per Job",
+    })
+  }
+
+  const lineTotal = (r: Row) => r.orderedQuantity * r.agreedUnitPrice - r.discountAmount
+  const subtotal = rows.reduce((s, r) => s + lineTotal(r), 0)
+  const totalTax = rows.reduce((s, r) => s + r.taxAmount, 0)
+  const grandTotal = subtotal + totalTax
+
+  async function handleSave(confirmAfter: boolean) {
+    if (!activeFarmId) return
+    if (!header.genericCustomerId) {
+      toast({ title: "Customer is required", variant: "destructive" }); return
+    }
+    const validRows = rows.filter(r => (r.genericProductId || r.genericServiceId) && r.orderedQuantity > 0)
+    if (validRows.length === 0) {
+      toast({ title: "At least one line item is required", variant: "destructive" }); return
+    }
+
+    setSaving(true)
+    try {
+      const items: CustomerOrderItemInput[] = validRows.map(r => ({
+        itemType: r.itemType,
+        genericProductId: r.genericProductId ?? null,
+        genericServiceId: r.genericServiceId ?? null,
+        description: r.description || null,
+        orderedQuantity: r.orderedQuantity,
+        salesUnit: r.salesUnit || null,
+        unitFactor: r.unitFactor,
+        agreedUnitPrice: r.agreedUnitPrice,
+        discountAmount: r.discountAmount,
+        taxRate: r.taxRate,
+        taxAmount: r.taxAmount,
+        notes: r.notes || null,
+      }))
+
+      const { id } = await createCustomerOrder(activeFarmId, {
+        orderDate: header.orderDate || null,
+        genericCustomerId: Number(header.genericCustomerId) || null,
+        orderReference: header.orderReference || null,
+        customerPOReference: header.customerPOReference || null,
+        billingAddress: header.billingAddress || null,
+        deliveryAddress: header.deliveryAddress || null,
+        contactPerson: header.contactPerson || null,
+        contactPhone: header.contactPhone || null,
+        requestedDeliveryDate: header.requestedDeliveryDate || null,
+        fulfillmentMethod: header.fulfillmentMethod || null,
+        deliveryInstructions: header.deliveryInstructions || null,
+        paymentTerms: header.paymentTerms || null,
+        advancePaymentAmount: Number(header.advancePaymentAmount) || 0,
+        specialInstructions: header.specialInstructions || null,
+        internalNotes: header.internalNotes || null,
+        items,
+      })
+
+      if (confirmAfter) {
+        const { confirmCustomerOrder } = await import("@/lib/api/generic-customer-orders")
+        await confirmCustomerOrder(activeFarmId, id)
+      }
+
+      toast({ title: confirmAfter ? "Order created & confirmed" : "Order saved as draft" })
+      router.push("/generic-customer-orders")
+    } catch (e: any) {
+      toast({ title: "Failed to save order", description: e?.message, variant: "destructive" })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="flex h-screen bg-slate-50">
+      <DashboardSidebar onLogout={logout} />
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <DashboardHeader />
+        <main className="flex-1 overflow-auto p-4 md:p-6">
+          <div className="mb-4 flex items-center gap-2">
+            <Link href="/generic-customer-orders">
+              <Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Back</Button>
+            </Link>
+          </div>
+
+          <div className="mb-4 flex items-center gap-2">
+            <ClipboardList className="h-6 w-6 text-sky-600" />
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">New Customer Order</h1>
+          </div>
+
+          {loading ? (
+            <Card><CardContent className="p-6 flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</CardContent></Card>
+          ) : (
+            <div className="space-y-4">
+              {/* Order Header */}
+              <Card>
+                <CardHeader><CardTitle className="text-base">Order Details</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <Label>Customer *</Label>
+                    <Select value={header.genericCustomerId} onValueChange={onCustomerChange}>
+                      <SelectTrigger><SelectValue placeholder="Select customer" /></SelectTrigger>
+                      <SelectContent>
+                        {customers.map(c => (
+                          <SelectItem key={c.genericCustomerId} value={String(c.genericCustomerId)}>{c.customerName}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Order Date</Label>
+                    <Input type="date" value={header.orderDate} onChange={e => setHeader(h => ({ ...h, orderDate: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Order Reference</Label>
+                    <Input value={header.orderReference} onChange={e => setHeader(h => ({ ...h, orderReference: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Customer PO Reference</Label>
+                    <Input value={header.customerPOReference} onChange={e => setHeader(h => ({ ...h, customerPOReference: e.target.value }))} placeholder="Customer's purchase order #" />
+                  </div>
+                  <div>
+                    <Label>Requested Delivery Date</Label>
+                    <Input type="date" value={header.requestedDeliveryDate} onChange={e => setHeader(h => ({ ...h, requestedDeliveryDate: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Fulfillment Method</Label>
+                    <Select value={header.fulfillmentMethod} onValueChange={v => setHeader(h => ({ ...h, fulfillmentMethod: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {FULFILLMENT_METHODS.map(m => (
+                          <SelectItem key={m} value={m}>{FULFILLMENT_LABELS[m] ?? m}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Payment Terms</Label>
+                    <Input value={header.paymentTerms} onChange={e => setHeader(h => ({ ...h, paymentTerms: e.target.value }))} placeholder="e.g. Net 30, COD" />
+                  </div>
+                  <div>
+                    <Label>Advance Payment</Label>
+                    <NumberInput value={header.advancePaymentAmount} onValueChange={v => setHeader(h => ({ ...h, advancePaymentAmount: v }))} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Delivery & Contact */}
+              <Card>
+                <CardHeader><CardTitle className="text-base">Delivery & Contact</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label>Contact Person</Label>
+                    <Input value={header.contactPerson} onChange={e => setHeader(h => ({ ...h, contactPerson: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Contact Phone</Label>
+                    <Input value={header.contactPhone} onChange={e => setHeader(h => ({ ...h, contactPhone: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Billing Address</Label>
+                    <Textarea value={header.billingAddress} onChange={e => setHeader(h => ({ ...h, billingAddress: e.target.value }))} rows={2} />
+                  </div>
+                  <div>
+                    <Label>Delivery Address</Label>
+                    <Textarea value={header.deliveryAddress} onChange={e => setHeader(h => ({ ...h, deliveryAddress: e.target.value }))} rows={2} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Label>Delivery Instructions</Label>
+                    <Textarea value={header.deliveryInstructions} onChange={e => setHeader(h => ({ ...h, deliveryInstructions: e.target.value }))} rows={2} placeholder="Landmark, preferred time, special handling…" />
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Line Items */}
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">Order Items</CardTitle>
+                    <Button variant="outline" size="sm" onClick={() => setRows(rs => [...rs, blankRow()])} className="gap-1">
+                      <Plus className="h-3 w-3" /> Add Line
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[100px]">Type</TableHead>
+                        <TableHead className="min-w-[200px]">Product / Service</TableHead>
+                        <TableHead className="w-[80px] text-right">Qty</TableHead>
+                        <TableHead className="w-[100px] text-right">Unit Price</TableHead>
+                        <TableHead className="w-[80px] text-right">Discount</TableHead>
+                        <TableHead className="w-[100px] text-right">Line Total</TableHead>
+                        <TableHead className="w-[40px]"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((row, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell>
+                            <Select value={row.itemType} onValueChange={v => updateRow(idx, { itemType: v as "Product" | "Service", genericProductId: undefined, genericServiceId: undefined, description: "", agreedUnitPrice: 0 })}>
+                              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Product">Product</SelectItem>
+                                <SelectItem value="Service">Service</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            {row.itemType === "Product" ? (
+                              <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
+                                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select product" /></SelectTrigger>
+                                <SelectContent>
+                                  {products.map(p => (
+                                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
+                                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select service" /></SelectTrigger>
+                                <SelectContent>
+                                  {services.map(s => (
+                                    <SelectItem key={s.genericServiceId} value={String(s.genericServiceId)}>{s.serviceName}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <NumberInput value={String(row.orderedQuantity)} onValueChange={v => updateRow(idx, { orderedQuantity: Number(v) || 0 })} className="h-8 text-xs text-right w-20" />
+                          </TableCell>
+                          <TableCell>
+                            <NumberInput value={String(row.agreedUnitPrice)} onValueChange={v => updateRow(idx, { agreedUnitPrice: Number(v) || 0 })} className="h-8 text-xs text-right w-24" />
+                          </TableCell>
+                          <TableCell>
+                            <NumberInput value={String(row.discountAmount)} onValueChange={v => updateRow(idx, { discountAmount: Number(v) || 0 })} className="h-8 text-xs text-right w-20" />
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-sm font-medium">
+                            {fmt(lineTotal(row))}
+                          </TableCell>
+                          <TableCell>
+                            {rows.length > 1 && (
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-600"
+                                onClick={() => setRows(rs => rs.filter((_, i) => i !== idx))}>
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+
+                  {/* Totals */}
+                  <div className="mt-4 flex justify-end">
+                    <div className="w-64 space-y-1 text-sm">
+                      <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span className="tabular-nums font-medium">{fmt(subtotal)}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Tax</span><span className="tabular-nums">{fmt(totalTax)}</span></div>
+                      <div className="flex justify-between border-t pt-1 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(grandTotal)}</span></div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Notes */}
+              <Card>
+                <CardHeader><CardTitle className="text-base">Notes</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label>Special Instructions (for customer)</Label>
+                    <Textarea value={header.specialInstructions} onChange={e => setHeader(h => ({ ...h, specialInstructions: e.target.value }))} rows={2} />
+                  </div>
+                  <div>
+                    <Label>Internal Notes</Label>
+                    <Textarea value={header.internalNotes} onChange={e => setHeader(h => ({ ...h, internalNotes: e.target.value }))} rows={2} />
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Actions */}
+              <div className="flex flex-wrap gap-2 justify-end pb-6">
+                <Link href="/generic-customer-orders">
+                  <Button variant="outline">Cancel</Button>
+                </Link>
+                <Button variant="outline" disabled={saving} onClick={() => handleSave(false)} className="gap-1">
+                  <Save className="h-4 w-4" /> {saving ? "Saving…" : "Save as Draft"}
+                </Button>
+                <Button disabled={saving} onClick={() => handleSave(true)} className="gap-1">
+                  <CheckCircle2 className="h-4 w-4" /> {saving ? "Saving…" : "Confirm Order"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
