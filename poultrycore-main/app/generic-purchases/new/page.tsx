@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -18,6 +18,7 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
+import { resolveTax } from "@/lib/api/generic-tax"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -63,9 +64,12 @@ type Row = {
   batchPick?: string
   /** 557: this line's own cost recognition. undefined = not touched (keep what is saved), "" = the item's setting. */
   recognition?: RecognitionPolicy | ""
+  // Line-level tax (629)
+  taxRate: number
+  taxAmount: number
 }
 
-const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "" })
+const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "", taxRate: 0, taxAmount: 0 })
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 const fmtQty = (n: number) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(n)
@@ -74,6 +78,7 @@ const same = sameUnit
 export default function NewGenericPurchasePage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
   const logout = useLogout()
   const { toast } = useToast()
   const industry = useGenericModules().industry
@@ -233,10 +238,11 @@ export default function NewGenericPurchasePage() {
   const totals = useMemo(() => {
     const subtotal = rows.reduce((s, r) => s + (r.quantity * r.unitCost - r.discountAmount), 0)
     const headerDisc = Number(header.headerDiscountAmount) || 0
-    const tax = Number(header.taxAmount) || 0
+    const lineTaxTotal = rows.reduce((s, r) => s + (r.taxAmount || 0), 0)
+    const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
     const total = subtotal - headerDisc + tax
     const paid = Number(header.amountPaid) || 0
-    return { subtotal, headerDisc, tax, total, paid, balance: total - paid }
+    return { subtotal, headerDisc, tax, total, paid, balance: total - paid, lineTaxTotal }
   }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid])
 
   // "Amount paid now" follows the total until the user types their own figure.
@@ -253,23 +259,47 @@ export default function NewGenericPurchasePage() {
 
   const productOf = (r: Row) => products.find((x) => x.genericProductId === r.genericProductId)
 
+  // Auto-resolve tax for a purchase line
+  const resolveLineTax = useCallback(async (idx: number, productId: number | undefined, taxableAmount: number) => {
+    if (!farmId || !productId || taxableAmount <= 0) {
+      updateRow(idx, { taxRate: 0, taxAmount: 0 })
+      return
+    }
+    try {
+      const res = await resolveTax(farmId, { transactionType: "Purchase", itemType: "Product", itemId: productId })
+      if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
+        updateRow(idx, { taxRate: 0, taxAmount: 0 })
+        return
+      }
+      const rate = res.resolvedRate
+      let tax: number
+      if (res.taxInclusive) {
+        tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
+      } else {
+        tax = Math.round(taxableAmount * rate / 100 * 100) / 100
+      }
+      updateRow(idx, { taxRate: rate, taxAmount: tax })
+    } catch {}
+  }, [farmId])
+
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
-    if (!p) { updateRow(idx, { genericProductId: undefined, description: "", purchaseUnit: "", unitFactor: 1 }); return }
-    // Start on the unit chosen in product setup: the purchase unit, else the base unit.
-    // The buyer can switch to any other unit on the line.
+    if (!p) { updateRow(idx, { genericProductId: undefined, description: "", purchaseUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 }); return }
     const opts = unitOptionsFor(p, conversions, companyUnits)
     const pick = opts.find((o) => p.purchaseUnit && same(o.unit, p.purchaseUnit)) ?? opts[0]
     const factor = pick.factor ?? 1
+    const cost = p.costPrice > 0 ? round2(p.costPrice * factor) : rows[idx].unitCost
+    const qty = rows[idx].quantity || 1
+    const disc = rows[idx].discountAmount || 0
     updateRow(idx, {
       genericProductId: p.genericProductId,
       description: p.productName,
       purchaseUnit: pick.unit === opts[0].unit ? "" : pick.unit,
       unitFactor: factor,
-      unitCost: p.costPrice > 0 ? round2(p.costPrice * factor) : rows[idx].unitCost,
-      // 538: another product, so the batch is chosen again.
+      unitCost: cost,
       ...(rows[idx].genericProductId !== p.genericProductId ? { batchPick: undefined, batchNumber: "", expiryDate: "" } : {}),
     })
+    resolveLineTax(idx, p.genericProductId, qty * cost - disc)
   }
 
   /** Switch a line's unit; the cost follows the product's base cost when it has one. */
@@ -469,6 +499,8 @@ export default function NewGenericPurchasePage() {
         discountAmount: r.discountAmount,
         purchaseUnit: r.purchaseUnit || null,
         unitFactor: r.unitFactor > 0 ? r.unitFactor : 1,
+        taxRate: r.taxRate || 0,
+        taxAmount: r.taxAmount || 0,
       }))
     if (items.length === 0) {
       toast({ title: "Add at least one product line", variant: "destructive" })
@@ -496,7 +528,7 @@ export default function NewGenericPurchasePage() {
         purchaseDate: header.purchaseDate,
         genericSupplierId: header.genericSupplierId ? Number(header.genericSupplierId) : null,
         headerDiscountAmount: Number(header.headerDiscountAmount) || 0,
-        taxAmount: Number(header.taxAmount) || 0,
+        taxAmount: totals.lineTaxTotal > 0 ? totals.lineTaxTotal : (Number(header.taxAmount) || 0),
         amountPaid: Number(header.amountPaid) || 0,
         paymentMethod: header.paymentMethod,
         genericCashAccountId: header.genericCashAccountId ? Number(header.genericCashAccountId) : null,
@@ -695,6 +727,7 @@ export default function NewGenericPurchasePage() {
                           <TableHead className="w-[130px] text-right">Cost per unit</TableHead>
                           <TableHead className="w-[130px] text-right">Discount</TableHead>
                           <TableHead className="w-[130px] text-right">Line total</TableHead>
+                          <TableHead className="w-[90px] text-right">Tax</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -727,6 +760,7 @@ export default function NewGenericPurchasePage() {
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.unitCost} onChange={(e) => updateRow(idx, { unitCost: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top text-right font-semibold leading-8">{fmt(line)}</TableCell>
+                              <TableCell className="align-top text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
                               <TableCell className="align-top"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}><X className="h-4 w-4 text-rose-600" /></Button></TableCell>
                             </TableRow>
                           )
