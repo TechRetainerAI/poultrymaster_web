@@ -1,5 +1,6 @@
 "use client"
 
+import { resumeAfterSignIn } from "@/lib/session/resume"
 import { useState, useEffect, Suspense } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -72,7 +73,7 @@ function Login2FAForm() {
       // from the BO; switchCompany then sets the active context.
       try { useAuthStore.getState().clearActiveCompany() } catch {}
 
-      router.push("/business-office")
+      router.push((await resumeAfterSignIn()) ?? "/business-office")
     } catch (err: any) {
       setError(err?.response?.data?.message || "Invalid OTP code. Please try again.")
     } finally {

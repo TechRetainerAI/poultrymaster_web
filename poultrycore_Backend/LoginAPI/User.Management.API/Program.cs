@@ -255,7 +255,19 @@ builder.Services.AddAuthentication(options =>
 
         IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes)
     };
+    // Sessions (migration 637): every authenticated request checks its session
+    // is still alive, and 401s say why (token_expired vs session_ended).
+    options.Events = User.Management.API.Helpers.SessionGuard.Events();
 });
+
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<User.Management.Data.SessionDAL>(_ => new User.Management.Data.SessionDAL(connectionString));
+// Login alert emails (migration 639): the sign-in queues them, this worker sends them.
+builder.Services.AddSingleton(_ => new User.Management.Data.NotificationOutboxDAL(connectionString));
+builder.Services.AddHostedService<User.Management.API.Helpers.LoginAlertWorker>();
+builder.Services.AddScoped<User.Management.API.Helpers.SessionGuard>();
+builder.Services.AddRateLimiter(User.Management.API.Helpers.SessionRateLimits.Add);
 
 // Register IHttpClientFactory
 builder.Services.AddHttpClient();
@@ -371,6 +383,7 @@ if (!app.Environment.IsProduction() && !app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/", async (HttpContext http) =>

@@ -628,6 +628,10 @@ const OFFICE: PageDef[] = [
   pg("office", "employee-status", "Suspend or Terminate Employee", "Employees", "Employees", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.employees", carry: "office.employees.delete" }),
   pg("office", "employee-security", "View Employee Security History", "Employees", "Employees", [], "admin", { sensitive: true, dependsOn: "office.employees", carry: "office.access.view" }),
   pg("office", "audit-log", "Activity Log", "Administration", "Administration", ["/audit-logs"], [A], { actions: ["export"], sensitive: true }),
+  pg("office", "login-activity", "View Login Activity", "Administration", "Administration", [], "admin", { sensitive: true, dependsOn: "office.audit-log",
+    carry: "office.access.view", description: "See who signed in, signed out or was refused sign-in, in the Activity Log." }),
+  pg("office", "login-alerts", "Manage Login Alerts", "Administration", "Administration", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.login-activity",
+    carry: "office.access.edit", description: "Turn login alert emails on or off and choose who receives them." }),
   pg("office", "companies", "Companies", "Administration", "Administration", ["/companies", "/business-office/companies"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "billing", "Billing & Subscription", "Administration", "Administration", ["/business-office/billing", "/billing"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "organization", "Organization Profile", "Administration", "Administration", ["/business-office/organization-profile"], "admin", { actions: ["edit"], sensitive: true }),
@@ -649,7 +653,8 @@ export const MEMBER_ROUTES: readonly string[] = [
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */
 export const PUBLIC_ROUTES: readonly string[] = [
-  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account",
+  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account", "/recover-access",
+  "/confirm-login-alerts",
   "/test-email-confirmation", "/pricing", "/restaurant-order-online",
 ]
 

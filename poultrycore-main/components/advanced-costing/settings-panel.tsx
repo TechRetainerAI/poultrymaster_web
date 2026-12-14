@@ -18,19 +18,19 @@ import {
 } from "@/lib/api/advanced-costing"
 
 const MODES: { value: AllocationMode; label: string; help: string }[] = [
-  { value: "Manual", label: "Manual", help: "Only people allocate shared costs. The system never suggests." },
-  { value: "Assisted", label: "Assisted (recommended)", help: "The system suggests an allocation and shows how it worked it out; a person approves it." },
-  { value: "Automatic", label: "Automatic", help: "Approved rules allocate without a review step. Anything a rule cannot cover still goes to review." },
+  { value: "Manual", label: "Manual", help: "People split every shared cost. No suggestions." },
+  { value: "Assisted", label: "Assisted (recommended)", help: "The system suggests a split; a person approves it." },
+  { value: "Automatic", label: "Automatic", help: "Approved rules split costs without review. The rest goes to review." },
 ]
 const MORTALITY: { value: MortalityPolicy; label: string; help: string }[] = [
-  { value: "AbsorbNormalWriteOffExcess", label: "Absorb normal, write off excess (recommended)",
-    help: "Deaths up to the batch's expected mortality are carried by the surviving birds. Deaths above it write off their share of the remaining flock cost as an abnormal loss." },
-  { value: "WriteOffAll", label: "Write off every death", help: "Each death writes off its share of the remaining flock cost in the period it happens." },
-  { value: "AbsorbAll", label: "Absorb every death", help: "The surviving birds carry all of the cost. Large losses do not show as a separate loss." },
+  { value: "AbsorbNormalWriteOffExcess", label: "Write off only above expected (recommended)",
+    help: "Deaths within expected mortality are carried by the survivors; deaths above it are written off as a loss." },
+  { value: "WriteOffAll", label: "Write off every death", help: "Every death writes off its share of the flock cost when it happens." },
+  { value: "AbsorbAll", label: "Absorb every death", help: "Survivors carry all the cost. Large losses are not shown separately." },
 ]
 const AMORT: { value: AmortisationMethod; label: string; help: string }[] = [
-  { value: "StraightLine", label: "Straight-line over productive life", help: "(Establishment cost − expected residual) ÷ months of laying, charged evenly each month." },
-  { value: "Production", label: "By eggs produced", help: "(Establishment cost − expected residual) ÷ expected lifetime saleable eggs, charged per egg laid." },
+  { value: "StraightLine", label: "Evenly per month of laying", help: "Flock cost less spent-layer value, spread evenly over the laying months." },
+  { value: "Production", label: "By eggs laid", help: "Flock cost less spent-layer value, charged per egg laid." },
 ]
 
 export function SettingsPanel({ settings, canManage, onSaved }: {
@@ -68,107 +68,122 @@ export function SettingsPanel({ settings, canManage, onSaved }: {
   }
 
   const help = (list: { value: string; help: string }[], v: string) => list.find((x) => x.value === v)?.help
+  const disabled = !canManage
 
   return (
     <Section title="Advanced Flock Costing settings" icon={ShieldCheck}
-      description="A management analysis that runs beside your Profit & Loss. Turning it on or off never changes a recorded sale, expense, payment, stock movement or the P&L."
+      description="Runs beside your Profit & Loss. Nothing you set here changes a sale, expense, payment, stock or the P&L."
       actions={canManage ? (
-        <Button size="sm" onClick={save} disabled={!dirty || saving}>
-          {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save
-        </Button>
+        <div className="flex items-center gap-2">
+          {dirty && <span className="text-xs text-amber-700">Unsaved changes</span>}
+          <Button size="sm" onClick={save} disabled={!dirty || saving}>
+            {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}Save
+          </Button>
+        </div>
       ) : undefined}>
       {!canManage && <p className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">Only the company owner or an administrator can change these settings.</p>}
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="flex items-start justify-between gap-3 rounded-md border border-slate-200 p-3 md:col-span-2">
-          <div>
-            <Label htmlFor="afc-enabled" className="text-sm font-semibold">Enable Advanced Flock Costing &amp; Profitability</Label>
-            <p className="text-xs text-slate-500">
-              Off by default. When on, flock establishment cost, batch cost per egg and crate, shared-cost allocation and batch profitability become available.
-              Your Standard P&amp;L keeps working exactly as it does now.
-              {draft.enabledAt && <> First switched on {draft.enabledAt.slice(0, 10)}{draft.enabledBy ? ` by ${draft.enabledBy}` : ""}.</>}
-            </p>
-          </div>
-          <Switch id="afc-enabled" checked={draft.enabled} disabled={!canManage} onCheckedChange={(v) => set("enabled", v)} />
-        </div>
 
-        <div className="space-y-1">
-          <Label className="text-xs">Shared-cost allocation</Label>
-          <Select value={draft.allocationMode} disabled={!canManage} onValueChange={(v) => set("allocationMode", v as AllocationMode)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <p className="text-xs text-slate-500">{help(MODES, draft.allocationMode)}</p>
-        </div>
-
-        <div className="space-y-1">
-          <Label className="text-xs">Which batches are analysed</Label>
-          <Select value={draft.participationScope} disabled={!canManage} onValueChange={(v) => set("participationScope", v as ParticipationScope)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="AllBatches">All batches (switch individual ones off)</SelectItem>
-              <SelectItem value="SelectedBatches">Only the batches I select</SelectItem>
-            </SelectContent>
-          </Select>
-          {draft.participationScope === "SelectedBatches" && (
-            <label className="mt-1 flex items-center gap-2 text-xs text-slate-600">
-              <Switch checked={draft.newBatchesDefault} disabled={!canManage} onCheckedChange={(v) => set("newBatchesDefault", v)} />
-              Include batches started after the feature was switched on
-            </label>
-          )}
-          <p className="text-xs text-slate-500">Reports always say whether they cover every batch or only some.</p>
-        </div>
-
-        <div className="space-y-1">
-          <Label className="text-xs">Mortality</Label>
-          <Select value={draft.mortalityPolicy} disabled={!canManage} onValueChange={(v) => set("mortalityPolicy", v as MortalityPolicy)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{MORTALITY.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <p className="text-xs text-slate-500">{help(MORTALITY, draft.mortalityPolicy)}</p>
-        </div>
-
-        <div className="space-y-1">
-          <Label className="text-xs">Spreading the flock establishment cost</Label>
-          <Select value={draft.amortisationMethod} disabled={!canManage} onValueChange={(v) => set("amortisationMethod", v as AmortisationMethod)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{AMORT.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <p className="text-xs text-slate-500">{help(AMORT, draft.amortisationMethod)}</p>
-        </div>
-        <div className="space-y-1 md:col-span-2">
-          <Label className="text-xs">Stage weights for bird-day splits</Label>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="flex items-center gap-2">Rearing bird-day counts
-              <Input type="number" min={0} max={100} step="0.1" className="h-8 w-20" disabled={!canManage}
-                value={draft.rearingWeight} onChange={(e) => set("rearingWeight", Number(e.target.value))} /></span>
-            <span className="flex items-center gap-2">Laying bird-day counts
-              <Input type="number" min={0} max={100} step="0.1" className="h-8 w-20" disabled={!canManage}
-                value={draft.layingWeight} onChange={(e) => set("layingWeight", Number(e.target.value))} /></span>
-          </div>
-          <p className="text-xs text-slate-500">
-            Used only when a shared cost is split by bird-days. 1 and 1 counts every bird equally. If your growing birds use, say, half the
-            power or water of your layers, enter 0.5 and 1. VisibilityCore does not assume a ratio for you.
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
+        <div>
+          <Label htmlFor="afc-enabled" className="text-sm font-semibold text-slate-900">Advanced Flock Costing</Label>
+          <p className="text-xs text-slate-600">
+            {draft.enabled ? "On" : "Off"}
+            {draft.enabledAt && <> · first switched on {draft.enabledAt.slice(0, 10)}{draft.enabledBy ? ` by ${draft.enabledBy}` : ""}</>}
           </p>
         </div>
-        <div className="space-y-1 md:col-span-2">
-          <Label className="text-xs">Costs that build a flock&apos;s establishment cost (before laying starts)</Label>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {ESTABLISHMENT_CATEGORIES.map((c) => (
-              <label key={c} className="flex items-center gap-1.5 text-sm">
-                <Checkbox checked={draft.establishmentCategories.includes(c)} disabled={!canManage}
-                  onCheckedChange={(v) => set("establishmentCategories", v === true ? [...draft.establishmentCategories, c] : draft.establishmentCategories.filter((x) => x !== c))} />
-                {categoryLabel(c)}
-              </label>
-            ))}
-          </div>
-          <p className="text-xs text-slate-500">
-            Unticked categories stay ordinary period costs even while the flock is rearing. Administrative, financing and owner items are never establishment cost.
-          </p>
-        </div>
+        <Switch id="afc-enabled" checked={draft.enabled} disabled={disabled} onCheckedChange={(v) => set("enabled", v)} />
       </div>
-      <p className="mt-4 text-xs text-slate-500">
-        This is management analysis, not a statutory accounting policy. It does not claim to follow IFRS, IFRS for SMEs or US GAAP for biological assets.
+
+      {draft.enabled && (
+        <div className="mt-4 space-y-4">
+          <Group title="Batches">
+            <Row label="Which batches are analysed" help="Reports always say whether they cover every batch or only some.">
+              <Select value={draft.participationScope} disabled={disabled} onValueChange={(v) => set("participationScope", v as ParticipationScope)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="AllBatches">All batches</SelectItem>
+                  <SelectItem value="SelectedBatches">Only the batches I select</SelectItem>
+                </SelectContent>
+              </Select>
+            </Row>
+            {draft.participationScope === "SelectedBatches" && (
+              <Row label="Include new batches automatically" help="Batches started after the feature was switched on.">
+                <Switch checked={draft.newBatchesDefault} disabled={disabled} onCheckedChange={(v) => set("newBatchesDefault", v)} />
+              </Row>
+            )}
+          </Group>
+
+          <Group title="Shared costs">
+            <Row label="How shared costs are split" help={help(MODES, draft.allocationMode)}>
+              <Select value={draft.allocationMode} disabled={disabled} onValueChange={(v) => set("allocationMode", v as AllocationMode)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </Row>
+            <Row label="Bird-day weights" help="Only for splits by bird-days. Use 1 and 1 unless growing birds use less, e.g. 0.5 and 1.">
+              <div className="flex items-center gap-3 text-sm">
+                <span className="flex items-center gap-1.5">Rearing
+                  <Input type="number" min={0} max={100} step="0.1" className="h-8 w-16" disabled={disabled}
+                    value={draft.rearingWeight} onChange={(e) => set("rearingWeight", Number(e.target.value))} /></span>
+                <span className="flex items-center gap-1.5">Laying
+                  <Input type="number" min={0} max={100} step="0.1" className="h-8 w-16" disabled={disabled}
+                    value={draft.layingWeight} onChange={(e) => set("layingWeight", Number(e.target.value))} /></span>
+              </div>
+            </Row>
+          </Group>
+
+          <Group title="Flock cost">
+            <Row label="Costs counted before laying starts" help="Ticked costs build the flock's cost while it is rearing. Unticked ones stay ordinary costs.">
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {ESTABLISHMENT_CATEGORIES.map((c) => (
+                  <label key={c} className="flex items-center gap-1.5 text-sm">
+                    <Checkbox checked={draft.establishmentCategories.includes(c)} disabled={disabled}
+                      onCheckedChange={(v) => set("establishmentCategories", v === true ? [...draft.establishmentCategories, c] : draft.establishmentCategories.filter((x) => x !== c))} />
+                    {categoryLabel(c)}
+                  </label>
+                ))}
+              </div>
+            </Row>
+            <Row label="Spread the flock cost" help={help(AMORT, draft.amortisationMethod)}>
+              <Select value={draft.amortisationMethod} disabled={disabled} onValueChange={(v) => set("amortisationMethod", v as AmortisationMethod)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{AMORT.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </Row>
+            <Row label="Deaths" help={help(MORTALITY, draft.mortalityPolicy)}>
+              <Select value={draft.mortalityPolicy} disabled={disabled} onValueChange={(v) => set("mortalityPolicy", v as MortalityPolicy)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{MORTALITY.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </Row>
+          </Group>
+        </div>
+      )}
+
+      <p className="mt-4 text-[11px] text-slate-400">
+        Management analysis, not a statutory accounting policy (not IFRS, IFRS for SMEs or US GAAP).
       </p>
     </Section>
+  )
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-slate-200">
+      <p className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{title}</p>
+      <div className="divide-y divide-slate-100">{children}</div>
+    </div>
+  )
+}
+
+function Row({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-center md:gap-6">
+      <div>
+        <p className="text-sm font-medium text-slate-900">{label}</p>
+        {help && <p className="text-xs text-slate-500">{help}</p>}
+      </div>
+      <div>{children}</div>
+    </div>
   )
 }
