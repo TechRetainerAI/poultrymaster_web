@@ -36,7 +36,9 @@ export default function LoginPage() {
     setIsLoading(true)
 
     const result = await login({
-      username,
+      // Ignore stray spaces before/after the username or email (copy-paste,
+      // autofill). The password is sent exactly as typed.
+      username: username.trim(),
       password,
       rememberMe,
     })
