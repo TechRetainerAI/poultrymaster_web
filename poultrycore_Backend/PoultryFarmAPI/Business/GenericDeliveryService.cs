@@ -7,9 +7,13 @@ namespace PoultryFarmAPIWeb.Business
     public interface IGenericDriverService
     {
         Task<List<GenericDriverModel>> ListAsync(string farmId);
+        Task<List<GenericDriverModel>> ListForFarmAsync(string farmId);
         Task<int> CreateAsync(GenericDriverInput r);
         Task UpdateAsync(int id, GenericDriverInput r);
         Task DeleteAsync(int id, string farmId);
+        Task<GenericDriverModel?> UpsertForEmployeeAsync(GenericDriverFromEmployeeRequest req);
+        Task<List<string>> GetJobRolesAsync(string employeeUserId, string farmId);
+        Task SetJobRolesAsync(string employeeUserId, string farmId, string? rolesCsv);
     }
 
     public interface IGenericRouteService
@@ -319,6 +323,81 @@ namespace PoultryFarmAPIWeb.Business
             using var c = new NpgsqlConnection(_cs);
             using var cmd = new NpgsqlCommand("SELECT * FROM spgenericdriver_delete(@I::int, @F::text)", c);
             cmd.Parameters.AddWithValue("@I", id); cmd.Parameters.AddWithValue("@F", farmId);
+            await c.OpenAsync(); await cmd.ExecuteNonQueryAsync();
+        }
+
+        // ====================================================================
+        // Employee-Driver linking (643)
+        // ====================================================================
+        public async Task<List<GenericDriverModel>> ListForFarmAsync(string farmId)
+        {
+            var list = new List<GenericDriverModel>();
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spgenericdriver_listforfarm(@F::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            await c.OpenAsync(); using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) list.Add(new GenericDriverModel
+            {
+                GenericDriverId = r.Int("GenericDriverId"), FarmId = r.Str("FarmId"),
+                DriverName = r.Str("DriverName"), PhoneNumber = r.StrN("PhoneNumber"),
+                LicenseNumber = r.StrN("LicenseNumber"),
+                TransportMode = r.StrN("TransportMode"),
+                IsActive = r.GetBoolean(r.GetOrdinal("IsActive")),
+                Notes = r.StrN("Notes"), CreatedAt = r.Date("CreatedAt"),
+            });
+            return list;
+        }
+
+        public async Task<GenericDriverModel?> UpsertForEmployeeAsync(GenericDriverFromEmployeeRequest req)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand(
+                "SELECT * FROM spgenericdriver_upsertforemployee(" +
+                "p_farmid => @F::text, p_employeeuserid => @E::text, p_role => @R::varchar, " +
+                "p_licensenumber => @L::varchar, p_defaultvehicleid => @V::int, p_defaultrouteid => @Rt::int, " +
+                "p_basepay => @BP::decimal, p_commissionrate => @CR::decimal, p_commissionbasis => @CB::varchar, p_notes => @N::varchar)", c);
+            cmd.Parameters.AddWithValue("@F", req.FarmId);
+            cmd.Parameters.AddWithValue("@E", req.EmployeeUserId);
+            cmd.Parameters.AddWithValue("@R", req.Role ?? "Driver");
+            cmd.Parameters.AddWithValue("@L", (object?)req.LicenseNumber ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@V", (object?)req.DefaultVehicleId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Rt", (object?)req.DefaultRouteId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@BP", (object?)req.BasePay ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CR", (object?)req.CommissionRate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CB", (object?)req.CommissionBasis ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@N", (object?)req.Notes ?? DBNull.Value);
+            await c.OpenAsync();
+            using var r = await cmd.ExecuteReaderAsync();
+            if (await r.ReadAsync()) return new GenericDriverModel
+            {
+                GenericDriverId = r.Int("GenericDriverId"), FarmId = r.Str("FarmId"),
+                DriverName = r.Str("DriverName"), PhoneNumber = r.StrN("PhoneNumber"),
+                LicenseNumber = r.StrN("LicenseNumber"),
+                IsActive = r.GetBoolean(r.GetOrdinal("IsActive")),
+                Notes = r.StrN("Notes"),
+            };
+            return null;
+        }
+
+        public async Task<List<string>> GetJobRolesAsync(string employeeUserId, string farmId)
+        {
+            var list = new List<string>();
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT * FROM spgenericdriver_getjobroles(@E::text, @F::text)", c);
+            cmd.Parameters.AddWithValue("@E", employeeUserId);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            await c.OpenAsync(); using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) list.Add(r.GetString(0));
+            return list;
+        }
+
+        public async Task SetJobRolesAsync(string employeeUserId, string farmId, string? rolesCsv)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand("SELECT spgenericdriver_setjobroles(@E::text, @F::text, @R::text)", c);
+            cmd.Parameters.AddWithValue("@E", employeeUserId);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@R", (object?)rolesCsv ?? DBNull.Value);
             await c.OpenAsync(); await cmd.ExecuteNonQueryAsync();
         }
     }

@@ -123,6 +123,7 @@ const blankRow = (): Row => ({
 export default function NewGenericSalePage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const farmId = useAuthStore((s) => s.activeFarmId)
   const modules = useGenericModules()
   // A car dealership sells cars, not services: no "Service" line type (kept on a line that already is one).
   const isCar = modules.industry === "CarDealership"

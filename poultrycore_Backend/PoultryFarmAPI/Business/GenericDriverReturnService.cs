@@ -16,6 +16,10 @@ namespace PoultryFarmAPIWeb.Business
         Task ApproveReconcileAsync(string farmId, int id, string? approvedBy);
         Task CancelAsync(string farmId, int id, string? cancelledBy);
         Task ReverseAsync(string farmId, int id, string? reversedBy);
+        // Uncancel/Delete/PostingMode (643)
+        Task UncancelAsync(string farmId, int id);
+        Task DeleteAsync(string farmId, int id);
+        Task UpdatePostingModeAsync(string farmId, int id, string mode, int? primaryCustomerId);
         // Shortages (638)
         Task<List<GenericDriverShortageModel>> GetShortagesAsync(string farmId, string? status);
         Task ResolveShortageAsync(string farmId, int id, string status, string? reason, string? resolvedBy);
@@ -256,6 +260,44 @@ namespace PoultryFarmAPIWeb.Business
             DriverName = OStr(r, "drivername"),
             VehicleName = OStr(r, "vehiclename"),
         };
+
+        // ====================================================================
+        // Uncancel / Delete / PostingMode (643)
+        // ====================================================================
+        public async Task UncancelAsync(string farmId, int id)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericdriverreturn_uncancel(p_farmid => @F::text, p_id => @Id::int)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task DeleteAsync(string farmId, int id)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericdriverreturn_delete(p_farmid => @F::text, p_id => @Id::int)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task UpdatePostingModeAsync(string farmId, int id, string mode, int? primaryCustomerId)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericdriverreturn_updatepostingmode(p_farmid => @F::text, p_id => @Id::int, p_salespostingmode => @M::varchar, p_primarycustomerid => @C::int)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@M", mode);
+            cmd.Parameters.AddWithValue("@C", (object?)primaryCustomerId ?? DBNull.Value);
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
 
         // ====================================================================
         // Shortages (638)

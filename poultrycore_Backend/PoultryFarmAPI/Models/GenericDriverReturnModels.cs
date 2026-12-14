@@ -164,4 +164,37 @@ namespace PoultryFarmAPIWeb.Models
         [Required] public string Status { get; set; } = "Approved"; // Approved, Deducted, Waived
         public string? Reason { get; set; }
     }
+
+    // =========================================================================
+    // Posting mode update (643)
+    // =========================================================================
+    public class GenericDriverReturnPostingModeRequest
+    {
+        [Required] public string SalesPostingMode { get; set; } = "Detailed";
+        public int? PrimaryCustomerId { get; set; }
+    }
+
+    // =========================================================================
+    // Driver-Employee linking (643)
+    // =========================================================================
+    public class GenericDriverFromEmployeeRequest
+    {
+        [Required] public string FarmId { get; set; } = string.Empty;
+        [Required] public string EmployeeUserId { get; set; } = string.Empty;
+        public string Role { get; set; } = "Driver";
+        public string? LicenseNumber { get; set; }
+        public int? DefaultVehicleId { get; set; }
+        public int? DefaultRouteId { get; set; }
+        public decimal? BasePay { get; set; }
+        public decimal? CommissionRate { get; set; }
+        public string? CommissionBasis { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    public class GenericEmployeeJobRolesRequest
+    {
+        [Required] public string FarmId { get; set; } = string.Empty;
+        [Required] public string EmployeeUserId { get; set; } = string.Empty;
+        public string? RolesCsv { get; set; }
+    }
 }

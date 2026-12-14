@@ -229,6 +229,11 @@ export const createDriverReturn = (farmId: string, m: DriverReturnCreateInput) =
 export const approveReconcileDriverReturn = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/driver-returns/${id}/approve-reconcile`, {})
 export const cancelDriverReturn = (farmId: string, id: number) => post<{ cancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/cancel`, {})
 export const reverseDriverReturn = (farmId: string, id: number) => post<{ reversed: boolean }>(`${base(farmId)}/driver-returns/${id}/reverse`, {})
+export const uncancelDriverReturn = (farmId: string, id: number) => post<{ uncancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/uncancel`, {})
+export const deleteDriverReturn = (farmId: string, id: number) =>
+  fetch(buildApiUrl(`${base(farmId)}/driver-returns/${id}`), { method: "DELETE", headers: getAuthHeaders() }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() })
+export const updateDriverReturnPostingMode = (farmId: string, id: number, salesPostingMode: string, primaryCustomerId?: number | null) =>
+  post<{ updated: boolean }>(`${base(farmId)}/driver-returns/${id}/posting-mode`, { salesPostingMode, primaryCustomerId })
 
 // --- Driver Shortages (638) ---
 export interface DriverShortage {
@@ -254,3 +259,15 @@ export const getDriverShortages = (farmId: string, status?: string) => {
 }
 export const resolveDriverShortage = (farmId: string, id: number, status: string, reason?: string) =>
   post<{ resolved: boolean }>(`${base(farmId)}/driver-returns/shortages/${id}/resolve`, { status, reason })
+
+// --- Driver-Employee linking (643) ---
+export const listDriversForFarm = (farmId: string) => get<any[]>(`${base(farmId)}/drivers/list-for-farm?farmId=${farmId}`)
+export const createDriverFromEmployee = (farmId: string, body: {
+  farmId: string; employeeUserId: string; role?: string;
+  licenseNumber?: string; defaultVehicleId?: number; defaultRouteId?: number;
+  basePay?: number; commissionRate?: number; commissionBasis?: string; notes?: string;
+}) => post<any>(`${base(farmId)}/drivers/from-employee`, body)
+export const getEmployeeJobRoles = (farmId: string, employeeUserId: string) =>
+  get<string[]>(`${base(farmId)}/drivers/job-roles?farmId=${farmId}&employeeUserId=${employeeUserId}`)
+export const setEmployeeJobRoles = (farmId: string, employeeUserId: string, rolesCsv: string) =>
+  post<void>(`${base(farmId)}/drivers/job-roles`, { farmId, employeeUserId, rolesCsv })

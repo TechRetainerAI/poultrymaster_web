@@ -74,6 +74,43 @@ namespace PoultryFarmAPIWeb.Controllers
         }
 
         // =================================================================
+        // Uncancel / Delete / PostingMode (643)
+        // =================================================================
+        [HttpPost("{id:int}/uncancel")]
+        public async Task<ActionResult> Uncancel(string farmId, int id)
+        {
+            try
+            {
+                await _svc.UncancelAsync(farmId, id);
+                return Ok(new { uncancelled = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpDelete("{id:int}")]
+        public async Task<ActionResult> Delete(string farmId, int id)
+        {
+            try
+            {
+                await _svc.DeleteAsync(farmId, id);
+                return Ok(new { deleted = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/posting-mode")]
+        public async Task<ActionResult> UpdatePostingMode(string farmId, int id, [FromBody] GenericDriverReturnPostingModeRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                await _svc.UpdatePostingModeAsync(farmId, id, req.SalesPostingMode, req.PrimaryCustomerId);
+                return Ok(new { updated = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        // =================================================================
         // Driver Shortages (638)
         // =================================================================
         [HttpGet("shortages")]
