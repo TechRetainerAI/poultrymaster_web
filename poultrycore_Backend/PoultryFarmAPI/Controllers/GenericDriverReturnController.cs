@@ -72,5 +72,20 @@ namespace PoultryFarmAPIWeb.Controllers
             }
             catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
+
+        // =================================================================
+        // Driver Shortages (638)
+        // =================================================================
+        [HttpGet("shortages")]
+        public async Task<ActionResult> GetShortages(string farmId, [FromQuery] string? status)
+            => Ok(await _svc.GetShortagesAsync(farmId, status));
+
+        [HttpPost("shortages/{id:int}/resolve")]
+        public async Task<ActionResult> ResolveShortage(string farmId, int id, [FromBody] GenericDriverShortageResolveRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            await _svc.ResolveShortageAsync(farmId, id, req.Status, req.Reason, GetUser());
+            return Ok(new { resolved = true });
+        }
     }
 }

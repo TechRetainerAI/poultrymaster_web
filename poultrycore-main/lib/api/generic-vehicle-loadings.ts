@@ -229,3 +229,28 @@ export const createDriverReturn = (farmId: string, m: DriverReturnCreateInput) =
 export const approveReconcileDriverReturn = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/driver-returns/${id}/approve-reconcile`, {})
 export const cancelDriverReturn = (farmId: string, id: number) => post<{ cancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/cancel`, {})
 export const reverseDriverReturn = (farmId: string, id: number) => post<{ reversed: boolean }>(`${base(farmId)}/driver-returns/${id}/reverse`, {})
+
+// --- Driver Shortages (638) ---
+export interface DriverShortage {
+  genericDriverShortageId: number
+  genericDriverId?: number | null
+  driverName?: string | null
+  genericVehicleLoadingId?: number | null
+  genericDriverReturnId?: number | null
+  shortageDate: string
+  expectedAmount: number
+  actualAmount: number
+  shortageAmount: number
+  status: string
+  reason?: string | null
+  resolvedBy?: string | null
+  resolvedAt?: string | null
+  notes?: string | null
+}
+
+export const getDriverShortages = (farmId: string, status?: string) => {
+  const p = new URLSearchParams(); if (status) p.set("status", status)
+  return get<DriverShortage[]>(`${base(farmId)}/driver-returns/shortages${p.toString() ? `?${p}` : ""}`)
+}
+export const resolveDriverShortage = (farmId: string, id: number, status: string, reason?: string) =>
+  post<{ resolved: boolean }>(`${base(farmId)}/driver-returns/shortages/${id}/resolve`, { status, reason })

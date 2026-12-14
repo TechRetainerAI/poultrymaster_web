@@ -16,6 +16,9 @@ namespace PoultryFarmAPIWeb.Business
         Task ApproveReconcileAsync(string farmId, int id, string? approvedBy);
         Task CancelAsync(string farmId, int id, string? cancelledBy);
         Task ReverseAsync(string farmId, int id, string? reversedBy);
+        // Shortages (638)
+        Task<List<GenericDriverShortageModel>> GetShortagesAsync(string farmId, string? status);
+        Task ResolveShortageAsync(string farmId, int id, string status, string? reason, string? resolvedBy);
     }
 
     public class GenericDriverReturnService : IGenericDriverReturnService
@@ -248,6 +251,54 @@ namespace PoultryFarmAPIWeb.Business
             DriverName = OStr(r, "drivername"),
             VehicleName = OStr(r, "vehiclename"),
         };
+
+        // ====================================================================
+        // Shortages (638)
+        // ====================================================================
+        public async Task<List<GenericDriverShortageModel>> GetShortagesAsync(string farmId, string? status)
+        {
+            var list = new List<GenericDriverShortageModel>();
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT * FROM spgenericdrivershortage_getall(p_farmid => @F::text, p_status => @S::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@S", (object?)status ?? DBNull.Value);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) list.Add(new GenericDriverShortageModel
+            {
+                GenericDriverShortageId = r.GetInt32(r.GetOrdinal("genericdrivershortageId")),
+                FarmId = r.GetString(r.GetOrdinal("farmid")),
+                GenericDriverId = r.IsDBNull(r.GetOrdinal("genericdriverid")) ? null : r.GetInt32(r.GetOrdinal("genericdriverid")),
+                DriverName = r.IsDBNull(r.GetOrdinal("drivername")) ? null : r.GetString(r.GetOrdinal("drivername")),
+                GenericVehicleLoadingId = r.IsDBNull(r.GetOrdinal("genericvehicleloadingid")) ? null : r.GetInt32(r.GetOrdinal("genericvehicleloadingid")),
+                GenericDriverReturnId = r.IsDBNull(r.GetOrdinal("genericdriverreturnid")) ? null : r.GetInt32(r.GetOrdinal("genericdriverreturnid")),
+                ShortageDate = r.GetDateTime(r.GetOrdinal("shortagedate")),
+                ExpectedAmount = r.GetDecimal(r.GetOrdinal("expectedamount")),
+                ActualAmount = r.GetDecimal(r.GetOrdinal("actualamount")),
+                ShortageAmount = r.GetDecimal(r.GetOrdinal("shortageamount")),
+                Status = r.GetString(r.GetOrdinal("status")),
+                Reason = r.IsDBNull(r.GetOrdinal("reason")) ? null : r.GetString(r.GetOrdinal("reason")),
+                ResolvedBy = r.IsDBNull(r.GetOrdinal("resolvedby")) ? null : r.GetString(r.GetOrdinal("resolvedby")),
+                ResolvedAt = r.IsDBNull(r.GetOrdinal("resolvedat")) ? null : r.GetDateTime(r.GetOrdinal("resolvedat")),
+                Notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString(r.GetOrdinal("notes")),
+                CreatedBy = r.IsDBNull(r.GetOrdinal("createdby")) ? null : r.GetString(r.GetOrdinal("createdby")),
+                CreatedAt = r.GetDateTime(r.GetOrdinal("createdat")),
+            });
+            return list;
+        }
+
+        public async Task ResolveShortageAsync(string farmId, int id, string status, string? reason, string? resolvedBy)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericdrivershortage_resolve(p_farmid => @F::text, p_id => @Id::int, p_status => @S::varchar, p_reason => @R::varchar, p_resolvedby => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@S", status);
+            cmd.Parameters.AddWithValue("@R", (object?)reason ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)resolvedBy ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
 
         private static DateTime? ODate(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetDateTime(o); } catch { return null; } }
         private static string? OStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }

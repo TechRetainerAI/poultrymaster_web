@@ -134,4 +134,34 @@ namespace PoultryFarmAPIWeb.Models
         public string? Description { get; set; }
         public string? Notes { get; set; }
     }
+
+    // =========================================================================
+    // Driver Shortages (638)
+    // =========================================================================
+    public class GenericDriverShortageModel
+    {
+        public int GenericDriverShortageId { get; set; }
+        public string FarmId { get; set; } = string.Empty;
+        public int? GenericDriverId { get; set; }
+        public string? DriverName { get; set; }
+        public int? GenericVehicleLoadingId { get; set; }
+        public int? GenericDriverReturnId { get; set; }
+        public DateTime ShortageDate { get; set; }
+        public decimal ExpectedAmount { get; set; }
+        public decimal ActualAmount { get; set; }
+        public decimal ShortageAmount { get; set; }
+        public string Status { get; set; } = "Pending";
+        public string? Reason { get; set; }
+        public string? ResolvedBy { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public string? Notes { get; set; }
+        public string? CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class GenericDriverShortageResolveRequest
+    {
+        [Required] public string Status { get; set; } = "Approved"; // Approved, Deducted, Waived
+        public string? Reason { get; set; }
+    }
 }
