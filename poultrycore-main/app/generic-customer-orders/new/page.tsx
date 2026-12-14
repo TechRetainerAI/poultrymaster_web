@@ -8,7 +8,6 @@ import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -138,7 +137,7 @@ export default function NewCustomerOrderPage() {
       setHeader(h => ({
         ...h,
         genericCustomerId: val,
-        contactPerson: c.contactPerson ?? c.customerName ?? h.contactPerson,
+        contactPerson: c.customerName ?? h.contactPerson,
         contactPhone: c.phoneNumber ?? h.contactPhone,
         billingAddress: c.address ?? h.billingAddress,
         deliveryAddress: c.address ?? h.deliveryAddress,
@@ -158,7 +157,7 @@ export default function NewCustomerOrderPage() {
     updateRow(idx, {
       genericProductId: p.genericProductId,
       description: p.productName,
-      agreedUnitPrice: p.sellingPrice ?? p.unitPrice ?? 0,
+      agreedUnitPrice: p.sellingPrice ?? 0,
       salesUnit: p.unitOfMeasure ?? "",
       unitFactor: 1,
     })
@@ -174,7 +173,7 @@ export default function NewCustomerOrderPage() {
       genericServiceId: s.genericServiceId,
       description: s.serviceName,
       agreedUnitPrice: s.defaultPrice ?? 0,
-      salesUnit: s.unit ?? "Per Job",
+      salesUnit: s.pricingUnit ?? "Per Job",
     })
   }
 
@@ -312,7 +311,7 @@ export default function NewCustomerOrderPage() {
                   </div>
                   <div>
                     <Label>Advance Payment</Label>
-                    <NumberInput value={header.advancePaymentAmount} onValueChange={v => setHeader(h => ({ ...h, advancePaymentAmount: v }))} />
+                    <Input type="number" step="0.01" min="0" value={header.advancePaymentAmount} onChange={e => setHeader(h => ({ ...h, advancePaymentAmount: e.target.value }))} />
                   </div>
                 </CardContent>
               </Card>
@@ -401,13 +400,13 @@ export default function NewCustomerOrderPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <NumberInput value={String(row.orderedQuantity)} onValueChange={v => updateRow(idx, { orderedQuantity: Number(v) || 0 })} className="h-8 text-xs text-right w-20" />
+                            <Input type="number" step="1" min="0" value={row.orderedQuantity || ""} onChange={e => updateRow(idx, { orderedQuantity: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-20" />
                           </TableCell>
                           <TableCell>
-                            <NumberInput value={String(row.agreedUnitPrice)} onValueChange={v => updateRow(idx, { agreedUnitPrice: Number(v) || 0 })} className="h-8 text-xs text-right w-24" />
+                            <Input type="number" step="0.01" min="0" value={row.agreedUnitPrice || ""} onChange={e => updateRow(idx, { agreedUnitPrice: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-24" />
                           </TableCell>
                           <TableCell>
-                            <NumberInput value={String(row.discountAmount)} onValueChange={v => updateRow(idx, { discountAmount: Number(v) || 0 })} className="h-8 text-xs text-right w-20" />
+                            <Input type="number" step="0.01" min="0" value={row.discountAmount || ""} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-20" />
                           </TableCell>
                           <TableCell className="text-right tabular-nums text-sm font-medium">
                             {fmt(lineTotal(row))}
