@@ -12,16 +12,18 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
 import {
-  ClipboardList, Loader2, Plus, Search, CheckCircle2, Truck, Clock, Package, XCircle, AlertTriangle, DollarSign,
+  ClipboardList, Loader2, Plus, Search, CheckCircle2, Truck, Clock, Package, XCircle, AlertTriangle, DollarSign, Printer, CreditCard,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getCustomerOrders, getCustomerOrderSummary,
-  confirmCustomerOrder, cancelCustomerOrder,
-  type CustomerOrder, type CustomerOrderSummary,
+  getCustomerOrders, getCustomerOrderSummary, getCustomerOrderItems,
+  confirmCustomerOrder, cancelCustomerOrder, recordCustomerOrderAdvance,
+  type CustomerOrder, type CustomerOrderSummary, type CustomerOrderItem,
   ORDER_STATUSES,
 } from "@/lib/api/generic-customer-orders"
 import { useFmt } from "@/lib/currency"
@@ -58,6 +60,17 @@ export default function CustomerOrdersPage() {
   const [busy, setBusy] = useState(true)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+
+  // Advance payment dialog
+  const [advanceOpen, setAdvanceOpen] = useState(false)
+  const [advanceOrderId, setAdvanceOrderId] = useState<number>(0)
+  const [advanceAmount, setAdvanceAmount] = useState("")
+  const [advanceMethod, setAdvanceMethod] = useState("Cash")
+
+  // Print dialog
+  const [printOrderId, setPrintOrderId] = useState<number | null>(null)
+  const [printItems, setPrintItems] = useState<CustomerOrderItem[]>([])
+  const [printOrder, setPrintOrder] = useState<CustomerOrder | null>(null)
 
   useEffect(() => {
     if (activeFarmType === null || activeFarmType === undefined) return
@@ -103,6 +116,65 @@ export default function CustomerOrdersPage() {
       void loadData()
     } catch (e: any) {
       toast({ title: "Failed to cancel", description: e?.message, variant: "destructive" })
+    }
+  }
+
+  async function handleAdvance() {
+    if (!activeFarmId || !advanceOrderId || !advanceAmount) return
+    try {
+      await recordCustomerOrderAdvance(activeFarmId, advanceOrderId, Number(advanceAmount), advanceMethod)
+      toast({ title: "Advance payment recorded" })
+      setAdvanceOpen(false)
+      void loadData()
+    } catch (e: any) {
+      toast({ title: "Failed to record advance", description: e?.message, variant: "destructive" })
+    }
+  }
+
+  async function handlePrint(order: CustomerOrder) {
+    if (!activeFarmId) return
+    setPrintOrder(order)
+    setPrintOrderId(order.genericCustomerOrderId)
+    try {
+      const items = await getCustomerOrderItems(activeFarmId, order.genericCustomerOrderId)
+      setPrintItems(items)
+      // Open print in new window
+      setTimeout(() => {
+        const w = window.open("", "_blank", "width=800,height=600")
+        if (!w) return
+        w.document.write(`<html><head><title>Customer Order #${order.genericCustomerOrderId}</title>
+          <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
+          table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
+          th{background:#f5f5f5}td.right{text-align:right}.header{display:flex;justify-content:space-between;margin-bottom:24px}
+          h1{margin:0;font-size:24px}h2{font-size:16px;margin:16px 0 8px}.meta{color:#666;font-size:14px}
+          .totals{text-align:right;margin-top:16px}.label{font-weight:bold}</style></head><body>
+          <div class="header"><div><h1>CUSTOMER ORDER</h1>
+          <p class="meta">Order #${order.genericCustomerOrderId}</p>
+          <p class="meta">Ref: ${order.orderReference || "—"}</p>
+          <p class="meta">Date: ${new Date(order.orderDate).toLocaleDateString()}</p></div>
+          <div style="text-align:right"><p class="label">Customer</p>
+          <p>${order.customerName || "—"}</p></div></div>
+          ${order.deliveryAddress ? `<p><span class="label">Delivery Address:</span> ${order.deliveryAddress}</p>` : ""}
+          ${order.requestedDeliveryDate ? `<p><span class="label">Requested Delivery:</span> ${String(order.requestedDeliveryDate).split("T")[0]}</p>` : ""}
+          <table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Unit Price</th>
+          <th class="right">Discount</th><th class="right">Line Total</th></tr></thead><tbody>
+          ${items.map(i => `<tr><td>${i.productName || i.description || "—"}</td>
+          <td class="right">${i.orderedQuantity}</td><td class="right">${gh(i.agreedUnitPrice)}</td>
+          <td class="right">${gh(i.discountAmount)}</td><td class="right">${gh(i.lineTotal)}</td></tr>`).join("")}
+          </tbody></table>
+          <div class="totals"><p>Subtotal: ${gh(order.subtotalAmount)}</p>
+          <p>Tax: ${gh(order.taxAmount)}</p>
+          <p style="font-size:18px;font-weight:bold">Total: ${gh(order.totalAmount)}</p>
+          ${order.advancePaymentAmount > 0 ? `<p>Advance Paid: ${gh(order.advancePaymentAmount)}</p>` : ""}
+          </div>
+          ${order.specialInstructions ? `<p style="margin-top:24px"><span class="label">Special Instructions:</span> ${order.specialInstructions}</p>` : ""}
+          <p style="margin-top:40px;color:#999;font-size:12px">This is a Customer Order, not an invoice or proof of payment.</p>
+          </body></html>`)
+        w.document.close()
+        w.print()
+      }, 100)
+    } catch (e: any) {
+      toast({ title: "Failed to load order items", description: e?.message, variant: "destructive" })
     }
   }
 
@@ -200,10 +272,16 @@ export default function CustomerOrdersPage() {
                     ...(o.requestedDeliveryDate ? [{ label: "Delivery", value: String(o.requestedDeliveryDate).split("T")[0] }] : []),
                   ]}
                   actions={o => (
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 flex-wrap">
                       {o.orderStatus === "Draft" && (
                         <Button size="sm" variant="outline" onClick={() => handleConfirm(o.genericCustomerOrderId)}>Confirm</Button>
                       )}
+                      {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && (
+                        <Button size="sm" variant="outline" onClick={() => { setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }}>
+                          <CreditCard className="h-3 w-3 mr-1" />Advance
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => handlePrint(o)}><Printer className="h-3 w-3" /></Button>
                       {!["Cancelled", "Fulfilled"].includes(o.orderStatus) && (
                         <Button size="sm" variant="ghost" className="text-red-600" onClick={() => handleCancel(o.genericCustomerOrderId)}>Cancel</Button>
                       )}
@@ -244,6 +322,14 @@ export default function CustomerOrdersPage() {
                                 {o.orderStatus === "Draft" && (
                                   <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); handleConfirm(o.genericCustomerOrderId) }}>Confirm</Button>
                                 )}
+                                {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && (
+                                  <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }} title="Record advance payment">
+                                    <CreditCard className="h-3 w-3" />
+                                  </Button>
+                                )}
+                                <Button size="sm" variant="ghost" onClick={e => { e.stopPropagation(); handlePrint(o) }} title="Print order">
+                                  <Printer className="h-3 w-3" />
+                                </Button>
                                 {!["Cancelled", "Fulfilled"].includes(o.orderStatus) && (
                                   <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={e => { e.stopPropagation(); handleCancel(o.genericCustomerOrderId) }}>Cancel</Button>
                                 )}
@@ -258,6 +344,34 @@ export default function CustomerOrdersPage() {
               </CardContent>
             </Card>
           )}
+          {/* Advance Payment Dialog */}
+          <Dialog open={advanceOpen} onOpenChange={setAdvanceOpen}>
+            <DialogContent className="max-w-sm">
+              <DialogHeader><DialogTitle>Record Advance Payment</DialogTitle></DialogHeader>
+              <div className="space-y-3">
+                <div>
+                  <Label>Amount *</Label>
+                  <Input type="number" step="0.01" min="0" value={advanceAmount} onChange={e => setAdvanceAmount(e.target.value)} placeholder="Enter amount" />
+                </div>
+                <div>
+                  <Label>Payment Method</Label>
+                  <Select value={advanceMethod} onValueChange={setAdvanceMethod}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="MoMo">Mobile Money</SelectItem>
+                      <SelectItem value="Bank">Bank Transfer</SelectItem>
+                      <SelectItem value="Card">Card</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setAdvanceOpen(false)}>Cancel</Button>
+                <Button onClick={handleAdvance} disabled={!advanceAmount || Number(advanceAmount) <= 0}>Record Payment</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </main>
       </div>
     </div>

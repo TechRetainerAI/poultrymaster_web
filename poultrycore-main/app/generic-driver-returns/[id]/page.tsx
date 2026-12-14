@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import {
-  ArrowLeft, Loader2, Truck, Receipt, Users, Package, Coins,
+  ArrowLeft, Loader2, Truck, Receipt, Users, Package, Coins, ClipboardList, CheckCircle2,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -24,6 +24,9 @@ import {
   type DriverReturn, type DriverReturnItem,
   type DriverReturnCustomerSale, type DeliveryExpense,
 } from "@/lib/api/generic-vehicle-loadings"
+import {
+  getDeliveryAssignments, type DeliveryAssignment,
+} from "@/lib/api/generic-customer-orders"
 import { useFmt, useCurrency } from "@/lib/currency"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
@@ -55,6 +58,7 @@ export default function GenericDeliveryRunDetailsPage() {
   const [retItems, setRetItems] = useState<DriverReturnItem[]>([])
   const [customerSales, setCustomerSales] = useState<DriverReturnCustomerSale[]>([])
   const [expenses, setExpenses] = useState<DeliveryExpense[]>([])
+  const [assignments, setAssignments] = useState<DeliveryAssignment[]>([])
   const [busy, setBusy] = useState(true)
 
   useEffect(() => {
@@ -82,6 +86,10 @@ export default function GenericDeliveryRunDetailsPage() {
       }
       setLoading(l)
       setItems(loadingItems)
+
+      // Fetch delivery assignments (order-based delivery)
+      const da = await getDeliveryAssignments(activeFarmId, loadingId).catch(() => [])
+      setAssignments(da)
 
       const forLoading = allReturns.filter(x => x.genericVehicleLoadingId === loadingId)
       const r =
@@ -211,6 +219,48 @@ export default function GenericDeliveryRunDetailsPage() {
                   />
                 )}
               </Section>
+
+              {/* Assigned Customer Orders */}
+              {assignments.length > 0 && (
+                <Section title={`Customer Orders (${assignments.length})`} icon={<ClipboardList className="h-4 w-4 text-slate-500" />}>
+                  <div className="space-y-2">
+                    {assignments.map(da => (
+                      <div key={da.genericDeliveryAssignmentId} className="border rounded-md p-3">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <div className="font-medium">{da.customerName ?? "Customer"}</div>
+                          <div className="flex items-center gap-2">
+                            <Badge className={
+                              da.assignmentStatus === "Delivered" ? "bg-green-100 text-green-700" :
+                              da.assignmentStatus === "PartiallyDelivered" ? "bg-orange-100 text-orange-700" :
+                              da.assignmentStatus === "Failed" ? "bg-red-100 text-red-700" :
+                              "bg-blue-100 text-blue-700"
+                            }>{da.assignmentStatus}</Badge>
+                            {da.generatedSaleId && (
+                              <span className="text-xs text-sky-700">Sale #{da.generatedSaleId}</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-xs text-slate-500 flex flex-wrap gap-3">
+                          {da.orderReference && <span>Ref: {da.orderReference}</span>}
+                          {da.deliveryAddress && <span>Addr: {da.deliveryAddress}</span>}
+                          {da.contactPhone && <span>Tel: {da.contactPhone}</span>}
+                          <span>Items: {da.itemCount}</span>
+                          <span>Qty: {da.totalAssignedQuantity}</span>
+                          <span>Value: {gh(da.plannedOrderValue)}</span>
+                        </div>
+                        {da.deliveryOutcome && (
+                          <div className="mt-1 text-xs">
+                            <span className="text-slate-500">Outcome:</span>{" "}
+                            <span className={da.deliveryOutcome === "Full" ? "text-green-700 font-medium" : "text-orange-700 font-medium"}>{da.deliveryOutcome}</span>
+                            {da.actualDeliveredValue > 0 && <span className="ml-2">Delivered: {gh(da.actualDeliveredValue)}</span>}
+                            {da.customerPaymentAmount > 0 && <span className="ml-2">Paid: {gh(da.customerPaymentAmount)}</span>}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
 
               {/* Reversal history banner */}
               {ret?.notes && /reversed by/i.test(ret.notes) && (

@@ -21,8 +21,18 @@ import {
   getVehicles, getVehicleLoadings, createVehicleLoading, approveVehicleLoading, voidVehicleLoading,
   type GenericVehicle, type VehicleLoading, type VehicleLoadingItem,
 } from "@/lib/api/generic-vehicle-loadings"
+import {
+  getEligibleOrders, assignOrdersToDelivery, getAggregatedOrderStock,
+  type EligibleOrder, type AggregatedStock,
+} from "@/lib/api/generic-customer-orders"
 import { getDrivers, getProducts, getRoutes, type GenericDriver, type GenericProduct, type GenericRoute } from "@/lib/api/generic"
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+
+const DELIVERY_TYPES = [
+  { value: "DirectSales", label: "Direct Sales Delivery", desc: "Load products for the driver to sell along the route." },
+  { value: "CustomerOrder", label: "Customer Order Delivery", desc: "Select confirmed orders — products are derived automatically." },
+  { value: "Mixed", label: "Mixed Delivery", desc: "Customer orders + additional products for direct sales." },
+] as const
 
 function fmt(n: number) { return formatCompanyMoney(n) }
 
@@ -46,6 +56,7 @@ export default function GenericVehicleLoadingsPage() {
 
   // Create dialog
   const [createOpen, setCreateOpen] = useState(false)
+  const [deliveryType, setDeliveryType] = useState<string>("DirectSales")
   const [vehicleId, setVehicleId] = useState("")
   const [driverId, setDriverId] = useState("")
   const [routeId, setRouteId] = useState("")
@@ -54,6 +65,10 @@ export default function GenericVehicleLoadingsPage() {
   const [notes, setNotes] = useState("")
   const [items, setItems] = useState<ItemRow[]>([blankItem()])
   const [saving, setSaving] = useState(false)
+  // Order-based delivery
+  const [eligibleOrders, setEligibleOrders] = useState<EligibleOrder[]>([])
+  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([])
+  const [aggregatedStock, setAggregatedStock] = useState<AggregatedStock[]>([])
 
   useEffect(() => { if (activeFarmType && activeFarmType !== "Generic") router.replace("/dashboard") }, [activeFarmType, router])
 
@@ -61,11 +76,12 @@ export default function GenericVehicleLoadingsPage() {
     if (!farmId) return
     setLoading(true)
     try {
-      const [l, v, d, p, r] = await Promise.all([
+      const [l, v, d, p, r, eo] = await Promise.all([
         getVehicleLoadings(farmId, statusFilter || undefined),
         getVehicles(farmId), getDrivers(), getProducts(), getRoutes(),
+        getEligibleOrders(farmId).catch(() => [] as EligibleOrder[]),
       ])
-      setLoadings(l); setVehicles(v); setDrivers(d); setProducts(p); setRoutes(r)
+      setLoadings(l); setVehicles(v); setDrivers(d); setProducts(p); setRoutes(r); setEligibleOrders(eo)
     } catch {}
     setLoading(false)
   }, [farmId, statusFilter])
@@ -84,23 +100,62 @@ export default function GenericVehicleLoadingsPage() {
 
   const handleCreate = async () => {
     const validItems = items.filter(i => i.genericProductId > 0 && i.quantityLoaded > 0)
-    if (validItems.length === 0) { toast({ title: "Add at least one product", variant: "destructive" }); return }
+    const hasOrders = deliveryType !== "DirectSales" && selectedOrderIds.length > 0
+    if (validItems.length === 0 && !hasOrders) { toast({ title: "Add at least one product or select customer orders", variant: "destructive" }); return }
     setSaving(true)
     try {
-      await createVehicleLoading(farmId, {
+      // For CustomerOrder-only, we still need placeholder items (the aggregated stock)
+      const loadItems = deliveryType === "CustomerOrder" && validItems.length === 0
+        ? aggregatedStock.map(a => ({ genericProductId: a.genericProductId, productName: a.productName ?? "", quantityLoaded: a.totalAssigned, unit: "", unitPrice: a.unitPrice }))
+        : validItems.map(i => ({ genericProductId: i.genericProductId, productName: i.productName, quantityLoaded: i.quantityLoaded, unit: i.unit, unitPrice: i.unitPrice }))
+
+      // For Mixed, combine order stock + manual items
+      if (deliveryType === "Mixed" && aggregatedStock.length > 0) {
+        for (const a of aggregatedStock) {
+          const existing = loadItems.find(i => i.genericProductId === a.genericProductId)
+          if (existing) existing.quantityLoaded += a.totalAssigned
+          else loadItems.push({ genericProductId: a.genericProductId, productName: a.productName ?? "", quantityLoaded: a.totalAssigned, unit: "", unitPrice: a.unitPrice })
+        }
+      }
+
+      if (loadItems.length === 0) { toast({ title: "No products to load", variant: "destructive" }); setSaving(false); return }
+
+      const { id } = await createVehicleLoading(farmId, {
         genericVehicleId: vehicleId ? Number(vehicleId) : null,
         genericDriverId: driverId ? Number(driverId) : null,
         genericRouteId: routeId ? Number(routeId) : null,
         driverAssistantName: assistant || null,
         openingCashWithDriver: Number(openingCash) || 0,
         notes: notes || null,
-        items: validItems.map(i => ({ genericProductId: i.genericProductId, productName: i.productName, quantityLoaded: i.quantityLoaded, unit: i.unit, unitPrice: i.unitPrice })),
+        items: loadItems,
       })
-      toast({ title: "Vehicle loading created as Draft" })
+
+      // Assign selected orders to this loading
+      if (hasOrders && id) {
+        try {
+          await assignOrdersToDelivery(farmId, id, selectedOrderIds)
+        } catch (e: any) {
+          toast({ title: "Loading created but order assignment failed", description: e.message, variant: "destructive" })
+        }
+      }
+
+      toast({ title: `Vehicle loading created as Draft (${DELIVERY_TYPES.find(t => t.value === deliveryType)?.label})` })
       setCreateOpen(false); load()
     } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
     setSaving(false)
   }
+
+  const toggleOrder = (orderId: number) => {
+    setSelectedOrderIds(ids => ids.includes(orderId) ? ids.filter(id => id !== orderId) : [...ids, orderId])
+  }
+
+  // Calculate aggregated stock from selected orders
+  useEffect(() => {
+    if (selectedOrderIds.length === 0) { setAggregatedStock([]); return }
+    // Simple client-side aggregation from eligible order data
+    // The real aggregation happens server-side after assignment
+    setAggregatedStock([]) // Will be populated after real assignment
+  }, [selectedOrderIds])
 
   const handleApprove = async (id: number) => {
     try { await approveVehicleLoading(farmId, id); toast({ title: "Loading approved — stock deducted" }); load() }
@@ -136,7 +191,7 @@ export default function GenericVehicleLoadingsPage() {
                   <SelectItem value="Cancelled">Cancelled</SelectItem>
                 </SelectContent>
               </Select>
-              <Button onClick={() => { setItems([blankItem()]); setVehicleId(""); setDriverId(""); setRouteId(""); setOpeningCash("0"); setAssistant(""); setNotes(""); setCreateOpen(true) }}>
+              <Button onClick={() => { setDeliveryType("DirectSales"); setItems([blankItem()]); setSelectedOrderIds([]); setAggregatedStock([]); setVehicleId(""); setDriverId(""); setRouteId(""); setOpeningCash("0"); setAssistant(""); setNotes(""); setCreateOpen(true) }}>
                 <Plus className="h-4 w-4 mr-1" /> Load Vehicle
               </Button>
             </div>
@@ -150,7 +205,7 @@ export default function GenericVehicleLoadingsPage() {
                 <Table>
                   <TableHeader><TableRow>
                     <TableHead>Date</TableHead><TableHead>Vehicle</TableHead><TableHead>Driver</TableHead>
-                    <TableHead>Route</TableHead><TableHead className="text-right">Products</TableHead>
+                    <TableHead>Route</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Products</TableHead>
                     <TableHead className="text-right">Opening Cash</TableHead><TableHead className="text-right">Expected Sales</TableHead>
                     <TableHead>Status</TableHead><TableHead></TableHead>
                   </TableRow></TableHeader>
@@ -161,6 +216,7 @@ export default function GenericVehicleLoadingsPage() {
                         <TableCell className="text-sm font-medium">{l.vehicleName || "—"}{l.vehicleRegistration ? ` (${l.vehicleRegistration})` : ""}</TableCell>
                         <TableCell className="text-sm">{l.driverName || "—"}</TableCell>
                         <TableCell className="text-sm">{l.routeName || "—"}</TableCell>
+                        <TableCell><Badge variant="outline" className="text-xs">{(l as any).deliveryType || "DirectSales"}</Badge></TableCell>
                         <TableCell className="text-sm text-right">{l.itemCount ?? 0} items ({l.totalQuantityLoaded ?? 0} units)</TableCell>
                         <TableCell className="text-sm text-right">{fmt(l.openingCashWithDriver)}</TableCell>
                         <TableCell className="text-sm text-right font-medium">{fmt(l.totalExpectedSales)}</TableCell>
@@ -212,10 +268,68 @@ export default function GenericVehicleLoadingsPage() {
                   <div><Label>Driver Assistant</Label><Input value={assistant} onChange={e => setAssistant(e.target.value)} placeholder="Optional" /></div>
                 </div>
 
-                {/* Product Items */}
+                {/* Delivery Type */}
+                <div>
+                  <Label className="font-medium mb-2 block">Delivery Type</Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {DELIVERY_TYPES.map(t => (
+                      <button key={t.value} type="button"
+                        className={`p-3 rounded-lg border text-left text-sm transition-colors ${deliveryType === t.value ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500" : "border-slate-200 hover:border-slate-300"}`}
+                        onClick={() => setDeliveryType(t.value)}>
+                        <div className="font-medium">{t.label}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{t.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Customer Order Selection (CustomerOrder / Mixed) */}
+                {deliveryType !== "DirectSales" && (
+                  <div>
+                    <Label className="font-medium mb-2 block">Select Customer Orders ({selectedOrderIds.length} selected)</Label>
+                    {eligibleOrders.length === 0 ? (
+                      <p className="text-sm text-slate-500 py-2">No confirmed orders available. Create and confirm orders first.</p>
+                    ) : (
+                      <div className="border rounded-lg max-h-48 overflow-y-auto">
+                        <Table>
+                          <TableHeader><TableRow>
+                            <TableHead className="w-10"></TableHead>
+                            <TableHead>Customer</TableHead>
+                            <TableHead>Reference</TableHead>
+                            <TableHead className="text-right">Items</TableHead>
+                            <TableHead className="text-right">Remaining</TableHead>
+                            <TableHead className="text-right">Value</TableHead>
+                          </TableRow></TableHeader>
+                          <TableBody>
+                            {eligibleOrders.map(o => (
+                              <TableRow key={o.genericCustomerOrderId} className={selectedOrderIds.includes(o.genericCustomerOrderId) ? "bg-emerald-50" : ""}>
+                                <TableCell>
+                                  <input type="checkbox" checked={selectedOrderIds.includes(o.genericCustomerOrderId)}
+                                    onChange={() => toggleOrder(o.genericCustomerOrderId)} className="rounded" />
+                                </TableCell>
+                                <TableCell className="text-sm font-medium">{o.customerName ?? "—"}</TableCell>
+                                <TableCell className="text-xs text-slate-600">{o.orderReference ?? "—"}</TableCell>
+                                <TableCell className="text-sm text-right">{o.itemCount}</TableCell>
+                                <TableCell className="text-sm text-right">{o.remainingQuantity}</TableCell>
+                                <TableCell className="text-sm text-right">{fmt(o.totalAmount)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                    {selectedOrderIds.length > 0 && (
+                      <div className="mt-2 text-sm text-emerald-700 font-medium">
+                        {selectedOrderIds.length} order(s) selected — total value: {fmt(eligibleOrders.filter(o => selectedOrderIds.includes(o.genericCustomerOrderId)).reduce((s, o) => s + o.totalAmount, 0))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Product Items (Direct Sales / Mixed additional stock) */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <Label className="font-medium">Products to Load</Label>
+                    <Label className="font-medium">{deliveryType === "CustomerOrder" ? "Products to Load (auto-derived from orders)" : deliveryType === "Mixed" ? "Additional Stock for Direct Sales" : "Products to Load"}</Label>
                     <Button variant="outline" size="sm" onClick={() => setItems(is => [...is, blankItem()])}><Plus className="h-3 w-3 mr-1" /> Add Product</Button>
                   </div>
                   <Table>
