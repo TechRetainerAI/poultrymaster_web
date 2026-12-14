@@ -23,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { currencyMeta, searchCurrencies, selectableCurrencies, type CurrencyMeta } from "@/lib/regional/currency-catalog"
 import { buildTimeZoneOptions, searchTimeZones, timeZoneLabel, type TimeZoneOptionView } from "@/lib/regional/timezone-catalog"
+import { countryMeta, searchCountries, selectableCountries, type CountryMeta } from "@/lib/regional/country-catalog"
 
 // ---------------------------------------------------------------------------
 // Currency
@@ -171,6 +172,77 @@ export function TimeZonePicker({
             </CommandGroup>
           </CommandList>
           <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400">{shown.length} of {options.length} time zones · offsets as of now</div>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Country
+// ---------------------------------------------------------------------------
+
+export function CountryPicker({
+  value, onChange, disabled, id, className,
+}: {
+  /** Stored value: a display name ("Ghana", preferred) or an alpha-2 code ("GH"). */
+  value: string
+  onChange: (m: CountryMeta) => void
+  disabled?: boolean
+  id?: string
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const all = useMemo(() => selectableCountries(), [])
+  const shown = useMemo(() => searchCountries(query, all), [query, all])
+  const selected = countryMeta(value)
+
+  useEffect(() => { if (!open) setQuery("") }, [open])
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id} type="button" variant="outline" role="combobox" aria-expanded={open} aria-haspopup="listbox"
+          disabled={disabled}
+          className={cn("h-auto min-h-10 w-full justify-between py-2 text-left font-normal", !selected && "text-slate-500", className)}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Globe className="h-4 w-4 shrink-0 text-slate-400" />
+            <span className="min-w-0 truncate">
+              {selected ? (
+                <><span className="font-medium text-slate-900">{selected.name}</span> <span className="text-slate-500">({selected.code})</span></>
+              ) : (value || "Select country")}
+            </span>
+          </span>
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[min(28rem,calc(100vw-2rem))] p-0" align="start">
+        <Command shouldFilter={false} label="Countries">
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search country or code (GH)…" />
+          <CommandList className="max-h-72 overflow-y-auto" aria-label="Countries">
+            <CommandEmpty>No country matches “{query}”.</CommandEmpty>
+            <CommandGroup>
+              {shown.map((c) => {
+                const isSel = selected?.code === c.code
+                return (
+                  <CommandItem
+                    key={c.code} value={c.code} aria-selected={isSel}
+                    onSelect={() => { onChange(c); setOpen(false) }}
+                    className={cn("min-h-11 items-center gap-2 py-2", isSel && "bg-emerald-50")}
+                  >
+                    <Check className={cn("h-4 w-4 shrink-0 text-emerald-600", isSel ? "opacity-100" : "opacity-0")} />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium">{c.name}</span> <span className="text-slate-500">({c.code})</span>
+                    </span>
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </CommandList>
+          <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400">{shown.length} of {all.length} countries</div>
         </Command>
       </PopoverContent>
     </Popover>

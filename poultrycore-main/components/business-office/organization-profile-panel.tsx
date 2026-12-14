@@ -8,8 +8,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ORG_CURRENCIES } from "@/lib/currency"
+import { CurrencyPicker, CountryPicker } from "@/components/regional/regional-pickers"
 import { Loader2, Copy, Check } from "lucide-react"
 import { setOrganizationCode as apiSetOrgCode, getOrganizationProfile, updateOrganizationProfile } from "@/lib/api/admin"
 import { useToast } from "@/hooks/use-toast"
@@ -147,25 +146,28 @@ export function OrganizationProfilePanel({ showHeading = true }: { showHeading?:
             <div className="space-y-1"><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
             <div className="space-y-1"><Label>Phone</Label><Input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} /></div>
             {/* Was a free-text box, which let any string through and left the
-                Business Office with no reliable symbol to print. Now a fixed
-                list — the stored value is always a code (GHS / USD). A legacy
-                value outside the list shows the placeholder until re-picked. */}
+                Business Office with no reliable symbol to print. Now the full,
+                searchable currency catalogue (every ISO currency, not a short
+                list) — the stored value is always a code (GHS / USD). A legacy
+                value outside the list shows as-is until re-picked. */}
             <div className="space-y-1">
               <Label>Default currency</Label>
-              <Select
-                value={ORG_CURRENCIES.some((c) => c.code === form.businessOfficeCurrency) ? form.businessOfficeCurrency : ""}
-                onValueChange={(v) => setForm({ ...form, businessOfficeCurrency: v })}
-              >
-                <SelectTrigger><SelectValue placeholder="Select currency" /></SelectTrigger>
-                <SelectContent>
-                  {ORG_CURRENCIES.map((c) => (
-                    <SelectItem key={c.code} value={c.code}>{c.symbol} — {c.label} ({c.code})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-slate-500">Used where no single company is in view — e.g. the Business Office company cards.</p>
+              <CurrencyPicker
+                value={form.businessOfficeCurrency}
+                onChange={(m) => setForm({ ...form, businessOfficeCurrency: m.code })}
+              />
+              <p className="text-xs text-slate-500">Used where no single company is in view — e.g. the Business Office company cards, and as the default on the Billing page.</p>
             </div>
-            <div className="space-y-1"><Label>Country</Label><Input value={form.businessOfficeCountry} onChange={(e) => setForm({ ...form, businessOfficeCountry: e.target.value })} placeholder="e.g. Ghana" /></div>
+            {/* Full searchable country list (ISO 3166). Stores the display name
+                ("Ghana") so the old free-text value stays valid; the picker also
+                matches an alpha-2 code. Used to hint the default billing currency. */}
+            <div className="space-y-1">
+              <Label>Country</Label>
+              <CountryPicker
+                value={form.businessOfficeCountry}
+                onChange={(m) => setForm({ ...form, businessOfficeCountry: m.name })}
+              />
+            </div>
           </div>
           <div className="flex justify-end"><Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save changes"}</Button></div>
         </CardContent></Card>
