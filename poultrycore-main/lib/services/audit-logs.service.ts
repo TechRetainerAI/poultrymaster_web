@@ -13,6 +13,19 @@ export interface AuditLog {
   userAgent: string
   timestamp: string
   status: "Success" | "Failed"
+  /** null = ordinary activity; otherwise a sign-in/session event (migration 639). */
+  eventType?: string | null
+  /** Company name for sign-in events (the company the session was in). */
+  companyName?: string | null
+  farmId?: string
+}
+
+export interface AuditLogCapabilities {
+  /** Decided by the server: sign-in events are only sent to people allowed to see them. */
+  canViewLoginActivity: boolean
+  canManageLoginAlerts: boolean
+  /** First recorded sign-in for the organisation. Nothing earlier exists. */
+  loginRecordingSince: string | null
 }
 
 interface AuditLogFilters {
@@ -106,6 +119,20 @@ export class AuditLogsService {
     const query = buildQuery(params)
     const res = await farmGetJson(`AuditLogs${query}`, signal)
     return normalizeListPayload(res)
+  }
+
+  /** Never throws: on any failure the page simply behaves as before (no sign-in events). */
+  static async getCapabilities(farmId: string): Promise<AuditLogCapabilities> {
+    try {
+      const res = (await farmGetJson(`AuditLogs/capabilities?farmId=${encodeURIComponent(farmId)}`)) as Partial<AuditLogCapabilities>
+      return {
+        canViewLoginActivity: !!res?.canViewLoginActivity,
+        canManageLoginAlerts: !!res?.canManageLoginAlerts,
+        loginRecordingSince: typeof res?.loginRecordingSince === "string" ? res.loginRecordingSince : null,
+      }
+    } catch {
+      return { canViewLoginActivity: false, canManageLoginAlerts: false, loginRecordingSince: null }
+    }
   }
 
   static async getById(id: string): Promise<AuditLog> {

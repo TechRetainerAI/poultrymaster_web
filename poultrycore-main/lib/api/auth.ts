@@ -1,5 +1,6 @@
 // API utility functions for authentication
 
+import { refreshTokens, onSignedIn, CLIENT_HEADER } from "@/lib/session/session-client"
 import { DEFAULT_LOGIN_API_HOST } from "@/lib/api/default-api-hosts"
 
 // Use Admin API URL for authentication endpoints
@@ -424,53 +425,10 @@ export async function register(data: RegisterData): Promise<ApiResponse> {
  */
 let refreshInFlight: Promise<boolean> | null = null
 export function tryRefreshAccessToken(): Promise<boolean> {
-  if (typeof window === "undefined") return Promise.resolve(false)
-  if (refreshInFlight) return refreshInFlight
-
-  refreshInFlight = (async () => {
-    try {
-      const accessToken = localStorage.getItem("auth_token") || ""
-      const refreshToken = localStorage.getItem("refresh_token") || ""
-      if (!accessToken || !refreshToken) return false
-
-      // Backend expects the full LoginResponse shape (TokenType objects, not raw
-      // strings). ExpiryTokenDate is checked with `AND token mismatch`, so as
-      // long as the refresh token matches user.RefreshToken the date is ignored.
-      const res = await fetch(getAuthenticationApiUrl("Refresh-Token"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", accept: "*/*" },
-        body: JSON.stringify({
-          accessToken: { token: accessToken, expiryTokenDate: new Date(0).toISOString() },
-          refreshToken: { token: refreshToken, expiryTokenDate: new Date(0).toISOString() },
-        }),
-      })
-      if (!res.ok) return false
-
-      const json = await res.json().catch(() => null)
-      // Wrapper shape: { isSuccess, response: { accessToken: { token, ... }, refreshToken: { token, ... } } }
-      const r = json?.response ?? json
-      const newAccess = r?.accessToken?.token ?? r?.AccessToken?.Token
-      const newRefresh = r?.refreshToken?.token ?? r?.RefreshToken?.Token
-      if (!newAccess) return false
-
-      localStorage.setItem("auth_token", newAccess)
-      if (newRefresh) localStorage.setItem("refresh_token", newRefresh)
-
-      // Sync the axios singleton so Farm API requests pick up the new token too.
-      try {
-        const { apiClient } = await import("@/lib/api/client")
-        apiClient.setToken(newAccess)
-      } catch { /* not critical */ }
-
-      return true
-    } catch {
-      return false
-    } finally {
-      refreshInFlight = null
-    }
-  })()
-
-  return refreshInFlight
+  // One renewal for every tab (lib/session/session-client.ts): the server
+  // rotates the refresh token on each use, so two parallel renewals would
+  // sign each other out.
+  return refreshTokens().then((r) => r.ok)
 }
 
 /** Browser → /api/proxy → Cloud Run: must exceed proxy’s Login/Admin upstream timeout (75s) so the client sees a JSON error instead of a generic abort. */
@@ -495,6 +453,7 @@ export async function login(data: LoginData): Promise<ApiResponse> {
         headers: {
           accept: "*/*",
           "Content-Type": "application/json",
+          ...CLIENT_HEADER,
         },
         body: JSON.stringify(data),
         signal: controller.signal,
@@ -662,8 +621,9 @@ export async function login(data: LoginData): Promise<ApiResponse> {
       // Store refresh token
       if (userData.refreshToken?.token) {
         localStorage.setItem("refresh_token", userData.refreshToken.token)
-        console.log("[Poultry Core] Stored refresh token")
       }
+      // Fresh idle clock + this browser's idle limit; other tabs stop showing "expired".
+      onSignedIn(userData)
 
       // Store user ID - handle both case variations
       const userId = userData.userId || userData.UserId

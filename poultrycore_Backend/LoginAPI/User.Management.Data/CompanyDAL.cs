@@ -208,6 +208,26 @@ namespace User.Management.Data
 
             await conn.OpenAsync();
             await cmd.ExecuteNonQueryAsync();
+
+            // Migration 636: a suspended or terminated membership is not
+            // reopened by ticking the company again (that would silently give
+            // back the old permissions). Say so, instead of reporting success.
+            try
+            {
+                using var check = new NpgsqlCommand(
+                    "SELECT status FROM userfarms WHERE userid = @UserId AND farmid = @FarmId", conn);
+                check.Parameters.AddWithValue("@UserId", userId);
+                check.Parameters.AddWithValue("@FarmId", farmId);
+                var status = await check.ExecuteScalarAsync() as string;
+                if (status == "terminated")
+                    throw new InvalidOperationException("This person's employment at this company was ended. Use Rehire from the ⋯ menu to give them access again.");
+                if (status == "suspended")
+                    throw new InvalidOperationException("This person is suspended at this company. Use Reactivate from the ⋯ menu instead.");
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42703")
+            {
+                // userfarms.status not there yet (507 not applied): nothing to check.
+            }
         }
 
         public async Task RemoveMemberAsync(string userId, string farmId)

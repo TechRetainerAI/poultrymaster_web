@@ -41,10 +41,12 @@ BEGIN
         UNION ALL SELECT 'records', count(*) FROM productionrecords UNION ALL SELECT 'sales', count(*) FROM sale
         UNION ALL SELECT 'saleline', count(*) FROM saleline UNION ALL SELECT 'rmusage', count(*) FROM poultryrawmaterialusage) x;
 
-    -- 1. Test 1/20: OFF by default for every company; no settings row exists for any
-    SELECT count(*) INTO v_n FROM poultryadvcostsettings WHERE enabled;
-    IF v_n > 0 THEN RAISE EXCEPTION 'FAIL 509.1: % company(ies) already enabled', v_n; END IF;
+    -- 1. Test 1/20: OFF by default. A company may have switched it on since install
+    -- (the demo company has), so test the default on a clean slate: this check's
+    -- own company loses any settings row inside the rolled-back transaction.
+    DELETE FROM poultryadvcostsettings WHERE farmid::text = v_farm;
     IF (fnpoultryadvcost_settingsjson(v_farm) ->> 'enabled')::boolean THEN RAISE EXCEPTION 'FAIL 509.1: default is not OFF'; END IF;
+    IF NOT (fnpoultryadvcost_settingsjson(v_farm) ->> 'isDefault')::boolean THEN RAISE EXCEPTION 'FAIL 509.1: no settings row should read as default'; END IF;
     RAISE NOTICE 'ok 509.1 Advanced Flock Costing is OFF for every company by default';
 
     -- 2. while OFF, no allocation can be recorded

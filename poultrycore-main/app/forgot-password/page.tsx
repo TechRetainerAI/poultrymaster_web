@@ -198,6 +198,13 @@ export default function ForgotPasswordPage() {
                   Login
                 </Link>
               </p>
+              <p className="mt-3 text-xs text-slate-400">
+                No email on your account? Ask your company administrator for a recovery code, then{" "}
+                <Link href="/recover-access" className="font-medium text-orange-400 hover:text-orange-300 transition-colors">
+                  enter it here
+                </Link>
+                .
+              </p>
             </div>
           </form>
         </div>

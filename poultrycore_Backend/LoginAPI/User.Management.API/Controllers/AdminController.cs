@@ -5,6 +5,9 @@ using System.Text.Json;
 using User.Management.API.Models;
 using User.Management.Data.Models;
 using User.Management.Service.Services;
+using SessionDAL = User.Management.Data.SessionDAL;
+using SessionTokens = User.Management.Service.Helpers.SessionTokens;
+using SessionRateLimits = User.Management.API.Helpers.SessionRateLimits;
 
 namespace User.Management.API.Controllers
 {
@@ -435,7 +438,7 @@ namespace User.Management.API.Controllers
         /// Delete an employee
         /// </summary>
         [HttpDelete("employees/{id}")]
-        public async Task<ActionResult> DeleteEmployee(string id)
+        public async Task<ActionResult> DeleteEmployee(string id, [FromServices] SessionDAL sessions)
         {
             try
             {
@@ -447,6 +450,24 @@ namespace User.Management.API.Controllers
                 }
 
                 if (await RequireManage(id, "office.employees.delete") is { } deleteDenied) return deleteDenied;
+
+                // Delete removes the whole login, everywhere. Only for an account
+                // nobody has used yet; everyone else is terminated, which keeps
+                // their history and their access to other companies.
+                try
+                {
+                    var blocker = await sessions.DeleteBlockerAsync(CallerId!, id);
+                    if (blocker is not null)
+                        return Conflict(new
+                        {
+                            code = "use_terminate",
+                            message = $"This employee {blocker}, so their account can't be deleted. Use Terminate instead: access ends and their records are kept.",
+                        });
+                }
+                catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+                {
+                    // Before 636-638 the old behaviour stands.
+                }
 
                 _logger.LogInformation("Deleting employee {EmployeeId} from farm: {FarmId}", id, farmId);
 
@@ -473,6 +494,100 @@ namespace User.Management.API.Controllers
             {
                 _logger.LogError(ex, "Error deleting employee {EmployeeId}", id);
                 return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Admin-assisted recovery, the administrator's half: a one-time code
+        /// (15 minutes, single use) for an employee who cannot use the email
+        /// reset. The administrator re-enters their own password first, and must
+        /// have the right to recover the WHOLE login (every company it opens;
+        /// see fniam_mayrecover). The code is shown once and never stored in
+        /// readable form; the employee then chooses their own password.
+        /// </summary>
+        [HttpPost("employees/{id}/recovery-code")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(SessionRateLimits.Recovery)]
+        public async Task<ActionResult> CreateRecoveryCode(
+            string id, [FromBody] RecoveryCodeRequest request,
+            [FromServices] SessionDAL sessions,
+            [FromServices] Microsoft.AspNetCore.Identity.UserManager<ApplicationUser> users,
+            [FromServices] Microsoft.AspNetCore.Identity.SignInManager<ApplicationUser> signIn,
+            [FromServices] IConfiguration config)
+        {
+            var callerId = CallerId;
+            if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+            var ip = SessionTokens.IpOf(HttpContext);
+            Response.Headers.CacheControl = "no-store";
+
+            var caller = await users.FindByIdAsync(callerId);
+            if (caller is null) return Unauthorized();
+
+            // Step-up: a fresh password check, not just a long-lived session.
+            // Wrong guesses count towards the caller's own lockout.
+            if (string.IsNullOrEmpty(request?.CurrentPassword))
+                return BadRequest(new { code = "password_required", message = "Enter your own password to confirm it is you." });
+            var check = await signIn.CheckPasswordSignInAsync(caller, request.CurrentPassword, lockoutOnFailure: true);
+            if (!check.Succeeded)
+            {
+                await sessions.TryRecordEventAsync("Recovery", "Issue", id, callerId, request.FarmId,
+                    "Administrator password check failed", "refused", ip);
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "reauth_failed",
+                    message = check.IsLockedOut
+                        ? "Your account is locked for a few minutes after several wrong passwords."
+                        : "That is not your current password.",
+                });
+            }
+
+            var target = await users.FindByIdAsync(id);
+            if (target is null) return NotFound(new { message = "Employee not found." });
+
+            var code = SessionTokens.NewRecoveryCode();
+            var hash = SessionTokens.HashRecoveryCode(target.Id, code, config["JWT:Secret"] ?? "");
+            var expires = DateTime.UtcNow.AddMinutes(15);
+            try
+            {
+                await sessions.IssueRecoveryCodeAsync(callerId, target.Id, request.FarmId, hash, expires, ip);
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "42501")
+            {
+                await sessions.TryRecordEventAsync("Recovery", "Issue", target.Id, callerId, request.FarmId, ex.MessageText, "refused", ip);
+                return StatusCode(StatusCodes.Status403Forbidden, new { code = "forbidden", message = ex.MessageText });
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { code = "rate_limited", message = ex.MessageText });
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { code = "unavailable", message = "Account recovery needs database update 630. Please contact support." });
+            }
+
+            _logger.LogInformation("Recovery code issued by {Caller} for {Target}.", callerId, target.Id);   // never the code
+            return Ok(new
+            {
+                code,
+                expiresAt = DateTime.SpecifyKind(expires, DateTimeKind.Utc),
+                username = target.UserName,
+            });
+        }
+
+        /// <summary>Can this administrator recover this employee? (for the button and its explanation)</summary>
+        [HttpGet("employees/{id}/recovery-eligibility")]
+        public async Task<ActionResult> RecoveryEligibility(string id, [FromServices] SessionDAL sessions)
+        {
+            var callerId = CallerId;
+            if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized();
+            try
+            {
+                var reason = await sessions.MayRecoverAsync(callerId, id);
+                return Ok(new { allowed = reason is null, reason });
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return Ok(new { allowed = false, reason = "Account recovery needs database update 630." });
             }
         }
 

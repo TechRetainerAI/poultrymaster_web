@@ -6,7 +6,7 @@
 // across all companies in the organization and lets an admin grant/revoke each
 // employee's access to individual companies (UserFarms).
 // Extracted from the page so Business Setup can render it inline in a tab.
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { AddEmployeeDialog } from "@/components/employees/add-employee-dialog"
 import { EditEmployeeDialog } from "@/components/employees/edit-employee-dialog"
 import { EmployeeAccessFields } from "@/components/employees/employee-access-fields"
@@ -24,6 +24,10 @@ import {
   updateEmployee, type OrgEmployee, type UpdateEmployeeData,
 } from "@/lib/api/admin"
 import { getMyCompanies, type Company } from "@/lib/api/companies"
+import { getEmployeeStatuses, type EmployeeStatusRow, type EmploymentStatus } from "@/lib/api/employee-access"
+import {
+  EmployeeActionsMenu, EmployeeLifecycleDialogs, StatusBadge, summarizeStatus, type LifecycleAction,
+} from "@/components/employees/employee-lifecycle"
 import {
   blankPermissionSnapshot, cacheEmployeePermissions, resolveEmployeePermissions,
   type EmployeePermissionSnapshot,
@@ -56,6 +60,19 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
   // toggles above them apply immediately; these are a form, so they need a save.
   const [perms, setPerms] = useState<EmployeePermissionSnapshot>(blankPermissionSnapshot())
   const [permsSaving, setPermsSaving] = useState(false)
+  // Migration 636: status per company (active / suspended / terminated). Null
+  // until loaded; stays null if the server doesn't have 636 yet, and the
+  // status column and filter are then simply not shown.
+  const [statuses, setStatuses] = useState<EmployeeStatusRow[] | null>(null)
+  const [statusFilter, setStatusFilter] = useState<EmploymentStatus | "all">("active")
+  const [lifecycle, setLifecycle] = useState<{ emp: OrgEmployee; action: LifecycleAction } | null>(null)
+  const [manageAfterLoad, setManageAfterLoad] = useState<string | null>(null)
+  useEffect(() => {
+    if (!manageAfterLoad || loading) return
+    const emp = employees.find((x) => x.id === manageAfterLoad)
+    setManageAfterLoad(null)
+    if (emp) setManaged(emp)
+  }, [manageAfterLoad, loading, employees])
 
   // Seed straight from the row rather than re-fetching. GET /Admin/employees/{id}
   // filters by the FarmId claim (the ACTIVE company), but this list is org-wide,
@@ -101,8 +118,14 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
     } finally { setPermsSaving(false) }
   }
 
+  const loadStatuses = useCallback(async () => {
+    const r = await getEmployeeStatuses()
+    setStatuses(r.ok ? (r.data ?? []) : null)
+  }, [])
+
   async function load() {
     setLoading(true)
+    void loadStatuses()
     try {
       const [empRes, comps] = await Promise.all([getOrganizationEmployees(), getMyCompanies().catch(() => [])])
       if (empRes.success) setEmployees(empRes.data || [])
@@ -112,12 +135,53 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
   }
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const statusByUser = useMemo(() => {
+    const m = new Map<string, EmployeeStatusRow[]>()
+    for (const r of statuses ?? []) {
+      const list = m.get(r.userId) ?? []
+      list.push(r)
+      m.set(r.userId, list)
+    }
+    return m
+  }, [statuses])
+  const rowsFor = useCallback((e: OrgEmployee) => statusByUser.get(e.id) ?? [], [statusByUser])
+
+  const statusCounts = useMemo(() => {
+    const c = { active: 0, suspended: 0, terminated: 0, all: employees.length }
+    for (const e of employees) {
+      const rows = statusByUser.get(e.id) ?? []
+      if (rows.length === 0 || rows.some((r) => r.status === "active")) c.active += 1
+      if (rows.some((r) => r.status === "suspended")) c.suspended += 1
+      if (rows.some((r) => r.status === "terminated")) c.terminated += 1
+    }
+    return c
+  }, [employees, statusByUser])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return employees
-    return employees.filter((e) =>
+    let list = employees
+    if (statuses && statusFilter !== "all") {
+      list = list.filter((e) => {
+        const rows = statusByUser.get(e.id) ?? []
+        if (statusFilter === "active") return rows.length === 0 || rows.some((r) => r.status === "active")
+        return rows.some((r) => r.status === statusFilter)
+      })
+    }
+    if (!q) return list
+    return list.filter((e) =>
       [e.firstName, e.lastName, e.email, e.userName, e.farmName].filter(Boolean).some((v) => v!.toLowerCase().includes(q)))
-  }, [employees, query])
+  }, [employees, query, statuses, statusFilter, statusByUser])
+
+  /** Delete is only for someone who never signed in; the server checks records too. */
+  const mayDelete = useCallback((e: OrgEmployee) => {
+    if (!statuses) return true
+    return rowsFor(e).every((r) => !r.lastLoginAt)
+  }, [statuses, rowsFor])
+
+  const openAction = useCallback((emp: OrgEmployee, action: LifecycleAction) => {
+    if (action === "delete") { setDeleteTarget(emp); return }
+    setLifecycle({ emp, action })
+  }, [])
 
   function accessSet(e: OrgEmployee): Set<string> {
     return new Set((e.companies || []).map((c) => c.farmId))
@@ -157,7 +221,17 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
     setDeleting(true)
     try {
       const res = await deleteEmployee(deleteTarget.id)
-      if (!res.success) { toast({ title: "Delete failed", description: res.message, variant: "destructive" }); return }
+      if (!res.success) {
+        if (res.data?.code === "use_terminate") {
+          // Has signed in or has records: their history must stay. Offer Terminate instead.
+          const target = deleteTarget
+          setDeleteTarget(null)
+          toast({ title: "Can't delete this person", description: `${res.message} Use Terminate employment instead; their records are kept.` })
+          setLifecycle({ emp: target, action: "terminate" })
+          return
+        }
+        toast({ title: "Delete failed", description: res.message, variant: "destructive" }); return
+      }
       setEmployees((list) => list.filter((x) => x.id !== deleteTarget.id))
       toast({ title: "Employee deleted", description: `${displayName(deleteTarget)} has been removed.` })
       setDeleteTarget(null)
@@ -178,9 +252,28 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
         <Button onClick={() => setAddOpen(true)}><UserPlus className="h-4 w-4 mr-2" /> Add employee</Button>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employees…" className="pl-9" />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employees…" className="pl-9" />
+        </div>
+        {statuses && (
+          <div role="radiogroup" aria-label="Status" className="inline-flex flex-wrap rounded-lg border bg-white p-0.5 text-sm">
+            {(["active", "suspended", "terminated", "all"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={statusFilter === k}
+                onClick={() => setStatusFilter(k)}
+                className={`rounded-md px-3 py-1.5 transition-colors ${statusFilter === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {k === "all" ? "All" : k[0].toUpperCase() + k.slice(1)}
+                <span className={`ml-1.5 text-xs ${statusFilter === k ? "text-slate-300" : "text-slate-400"}`}>{statusCounts[k]}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -188,8 +281,17 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
       ) : filtered.length === 0 ? (
         <Card><CardContent className="p-10 text-center text-slate-500">
           <ShieldCheck className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-          <p className="font-medium text-slate-700">No employees yet</p>
-          <p className="text-sm">Add your first employee, then assign them to companies.</p>
+          {employees.length > 0 ? (
+            <>
+              <p className="font-medium text-slate-700">No one matches</p>
+              <p className="text-sm">Try another search or status.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium text-slate-700">No employees yet</p>
+              <p className="text-sm">Add your first employee, then assign them to companies.</p>
+            </>
+          )}
         </CardContent></Card>
       ) : (
         <Card><CardContent className="p-0">
@@ -210,9 +312,12 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                 : <span className="text-slate-400">No email on file</span>
             )}
             trailing={(e) => (
-              e.isAdmin
-                ? <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">{e.adminTitle || "Admin"}</Badge>
-                : <Badge variant="secondary">Staff</Badge>
+              <span className="flex flex-col items-end gap-1">
+                {e.isAdmin
+                  ? <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">{e.adminTitle || "Admin"}</Badge>
+                  : <Badge variant="secondary">Staff</Badge>}
+                {statuses && summarizeStatus(rowsFor(e)).status !== "active" && <StatusBadge rows={rowsFor(e)} />}
+              </span>
             )}
             highlights={(e) => {
               const n = (e.companies || []).length
@@ -250,14 +355,18 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                 <Button variant="outline" size="sm" className="h-10 flex-1" onClick={() => setManaged(e)}>
                   <Building2 className="h-4 w-4 mr-1.5" /> Access
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-10 flex-1 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                  onClick={() => setDeleteTarget(e)}
-                >
-                  <Trash2 className="h-4 w-4 mr-1.5" /> Delete
-                </Button>
+                {statuses ? (
+                  <EmployeeActionsMenu compact rows={rowsFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-10 flex-1 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                    onClick={() => setDeleteTarget(e)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+                  </Button>
+                )}
               </>
             )}
             desktopTable={
@@ -267,6 +376,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
               <tr>
                 <th className="text-left font-semibold px-4 py-3">Employee</th>
                 <th className="text-left font-semibold px-4 py-3">Role</th>
+                {statuses && <th className="text-left font-semibold px-4 py-3">Status</th>}
                 <th className="text-left font-semibold px-4 py-3">Company access</th>
                 <th className="text-right font-semibold px-4 py-3">Actions</th>
               </tr>
@@ -282,6 +392,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                     {e.isAdmin ? <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">{e.adminTitle || "Admin"}</Badge>
                       : <Badge variant="secondary">Staff</Badge>}
                   </td>
+                  {statuses && <td className="px-4 py-3"><StatusBadge rows={rowsFor(e)} /></td>}
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {(e.companies || []).length === 0 ? <span className="text-xs text-slate-400">No companies</span> :
@@ -296,14 +407,18 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                         <Pencil className="h-4 w-4 mr-1.5" /> Edit
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setManaged(e)}><Building2 className="h-4 w-4 mr-1.5" /> Manage access</Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                        onClick={() => setDeleteTarget(e)}
-                      >
-                        <Trash2 className="h-4 w-4 mr-1.5" /> Delete
-                      </Button>
+                      {statuses ? (
+                        <EmployeeActionsMenu rows={rowsFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                          onClick={() => setDeleteTarget(e)}
+                        >
+                          <Trash2 className="h-4 w-4 mr-1.5" /> Delete
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -372,6 +487,20 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
 
       <AddEmployeeDialog open={addOpen} onOpenChange={setAddOpen} boMode onCreated={load} />
 
+      <EmployeeLifecycleDialogs
+        person={lifecycle ? { id: lifecycle.emp.id, name: displayName(lifecycle.emp), userName: lifecycle.emp.userName } : null}
+        action={lifecycle?.action ?? null}
+        rows={lifecycle ? rowsFor(lifecycle.emp) : []}
+        onClose={() => setLifecycle(null)}
+        onChanged={() => { void load() }}
+        onRehired={() => {
+          // Rehire brings back no permissions: open the access editor as soon
+          // as the reloaded list has them back in that company.
+          setManageAfterLoad(lifecycle?.emp.id ?? null)
+          setLifecycle(null)
+        }}
+      />
+
       {/* `employee` is passed so the dialog seeds from this org-wide row instead
           of the farm-scoped GET, which 404s for anyone outside the active company. */}
       <EditEmployeeDialog
@@ -388,8 +517,9 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
           <AlertDialogHeader>
             <AlertDialogTitle>Delete employee</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete {deleteTarget ? displayName(deleteTarget) : "this employee"}? They lose access to every company in
-              the organization and can no longer sign in. This cannot be undone.
+              Delete {deleteTarget ? displayName(deleteTarget) : "this employee"}? This is only for someone added by
+              mistake who never signed in: their sign-in is removed for good. For anyone who has worked here, use
+              Terminate employment instead, which keeps their records and history.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
