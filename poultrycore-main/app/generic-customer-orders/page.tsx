@@ -61,6 +61,7 @@ export default function CustomerOrdersPage() {
   const [busy, setBusy] = useState(true)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
 
   // Advance payment dialog
   const [advanceOpen, setAdvanceOpen] = useState(false)
@@ -120,6 +121,24 @@ export default function CustomerOrdersPage() {
     } catch (e: any) {
       toast({ title: "Failed to cancel", description: e?.message, variant: "destructive" })
     }
+  }
+
+  async function handleBulkConfirm() {
+    if (!activeFarmId) return
+    for (const id of selectedIds) {
+      try { await confirmCustomerOrder(activeFarmId, id) } catch {}
+    }
+    toast({ title: `${selectedIds.length} orders confirmed` })
+    setSelectedIds([]); void loadData()
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.length === filtered.length) setSelectedIds([])
+    else setSelectedIds(filtered.map(o => o.genericCustomerOrderId))
+  }
+
+  function toggleSelect(id: number) {
+    setSelectedIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
   }
 
   async function handleAdvance() {
@@ -259,6 +278,15 @@ export default function CustomerOrdersPage() {
             </Select>
           </div>
 
+          {/* Bulk Actions */}
+          {selectedIds.length > 0 && (
+            <div className="mb-3 flex items-center gap-3 bg-sky-50 border border-sky-200 rounded-lg px-4 py-2">
+              <span className="text-sm font-medium text-sky-800">{selectedIds.length} selected</span>
+              <Button size="sm" variant="outline" onClick={handleBulkConfirm}>Confirm All</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>Clear</Button>
+            </div>
+          )}
+
           {/* Data */}
           {busy ? (
             <Card><CardContent className="p-6 flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</CardContent></Card>
@@ -314,6 +342,7 @@ export default function CustomerOrdersPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          <TableHead className="w-10"><input type="checkbox" checked={selectedIds.length === filtered.length && filtered.length > 0} onChange={toggleSelectAll} className="rounded" /></TableHead>
                           <TableHead>#</TableHead>
                           <TableHead>Date</TableHead>
                           <TableHead>Customer</TableHead>
@@ -331,6 +360,7 @@ export default function CustomerOrdersPage() {
                       <TableBody>
                         {filtered.map(o => (
                           <TableRow key={o.genericCustomerOrderId} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/generic-customer-orders/${o.genericCustomerOrderId}`)}>
+                            <TableCell onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(o.genericCustomerOrderId)} onChange={() => toggleSelect(o.genericCustomerOrderId)} className="rounded" /></TableCell>
                             <TableCell className="font-mono text-xs">{o.genericCustomerOrderId}</TableCell>
                             <TableCell className="text-xs whitespace-nowrap">{fmtDateTime(o.orderDate, o)}</TableCell>
                             <TableCell className="font-medium">{o.customerName ?? "—"}</TableCell>

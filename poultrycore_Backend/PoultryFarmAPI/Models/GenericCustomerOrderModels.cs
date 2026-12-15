@@ -144,6 +144,11 @@ namespace PoultryFarmAPIWeb.Models
         public string Severity { get; set; } = "info";
     }
 
+    public class GenericOrderNoteRequest
+    {
+        [Required] public string Text { get; set; } = string.Empty;
+    }
+
     public class GenericCustomerOrderAssignRequest
     {
         [Required] public int GenericVehicleLoadingId { get; set; }

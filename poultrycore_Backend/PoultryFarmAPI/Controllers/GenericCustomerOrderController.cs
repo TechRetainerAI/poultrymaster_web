@@ -37,6 +37,29 @@ namespace PoultryFarmAPIWeb.Controllers
             return order != null ? Ok(order) : NotFound();
         }
 
+        [HttpGet("{id:int}/activity")]
+        public async Task<ActionResult> GetActivity(string farmId, int id)
+            => Ok(await _svc.GetActivityLogAsync(farmId, id));
+
+        [HttpGet("{id:int}/notes")]
+        public async Task<ActionResult> GetNotes(string farmId, int id)
+            => Ok(await _svc.GetNotesAsync(farmId, id));
+
+        [HttpPost("{id:int}/notes")]
+        public async Task<ActionResult> AddNote(string farmId, int id, [FromBody] GenericOrderNoteRequest req)
+        {
+            var noteId = await _svc.AddNoteAsync(farmId, id, req.Text, GetUser());
+            return Ok(new { id = noteId });
+        }
+
+        [HttpGet("aging")]
+        public async Task<ActionResult> AgingReport(string farmId)
+            => Ok(await _svc.GetAgingReportAsync(farmId));
+
+        [HttpGet("customer-history/{customerId:int}")]
+        public async Task<ActionResult> CustomerHistory(string farmId, int customerId)
+            => Ok(await _svc.GetCustomerHistoryAsync(farmId, customerId));
+
         [HttpGet("{id:int}/delivery-tracking")]
         public async Task<ActionResult> GetDeliveryTracking(string farmId, int id)
             => Ok(await _svc.GetDeliveryTrackingAsync(farmId, id));

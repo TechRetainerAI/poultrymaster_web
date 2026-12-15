@@ -514,6 +514,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
           item("/generic-reports/inventory-reconciliation","Inventory Reconciliation",CheckCircle2, canSee("/generic-reports")),
           item("/generic-reports/delivery-report",         "Delivery Report",         Truck, canSee("/generic-reports")),
           item("/generic-reports/customer-orders",         "Customer Orders Report",  ClipboardList, canSee("/generic-reports")),
+          item("/generic-reports/order-aging",             "Order Aging",             Clock, canSee("/generic-reports")),
         ] : []),
       ]),
     },

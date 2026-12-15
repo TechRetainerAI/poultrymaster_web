@@ -123,11 +123,12 @@ export default function NewCustomerOrderPage() {
         setProducts(ps.filter(p => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
         setServices(ss.filter(s => s.isActive))
 
-        // Load existing order for editing
+        // Load existing order for editing or reordering
         const qp = new URLSearchParams(window.location.search)
-        const eid = Number(qp.get("edit"))
+        const reorderId = Number(qp.get("reorder"))
+        const eid = reorderId > 0 ? reorderId : Number(qp.get("edit"))
         if (eid > 0 && activeFarmId) {
-          setEditId(eid)
+          if (!reorderId) setEditId(eid)  // Only set editId for edits, not reorders
           try {
             const [order, orderItems] = await Promise.all([
               getCustomerOrder(activeFarmId, eid),
@@ -263,6 +264,13 @@ export default function NewCustomerOrderPage() {
   const subtotal = rows.reduce((s, r) => s + lineTotal(r), 0)
   const totalTax = rows.reduce((s, r) => s + r.taxAmount, 0)
   const grandTotal = subtotal + totalTax
+
+  // Credit limit warning
+  const selectedCustomer = customers.find(c => c.genericCustomerId === Number(header.genericCustomerId))
+  const creditLimitWarning = selectedCustomer && selectedCustomer.creditLimit > 0 &&
+    (selectedCustomer.currentBalance ?? 0) + grandTotal > selectedCustomer.creditLimit
+    ? `This order (${fmt(grandTotal)}) plus outstanding balance (${fmt(selectedCustomer.currentBalance ?? 0)}) exceeds credit limit (${fmt(selectedCustomer.creditLimit)}).`
+    : null
 
   async function handleSave(confirmAfter: boolean) {
     if (!activeFarmId) return
@@ -406,6 +414,13 @@ export default function NewCustomerOrderPage() {
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Credit Limit Warning */}
+              {creditLimitWarning && (
+                <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  <span className="font-medium">⚠ Credit Limit:</span> {creditLimitWarning}
+                </div>
+              )}
 
               {/* Delivery & Contact */}
               <Card>
