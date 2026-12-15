@@ -55,7 +55,7 @@ export default function GenericVehiclesPage() {
     if (!form.vehicleName?.trim()) return
     setSaving(true)
     try {
-      await upsertVehicle(farmId, { vehicleName: form.vehicleName!, vehicleType: form.vehicleType ?? "Truck", registrationNumber: form.registrationNumber, capacityUnits: form.capacityUnits, capacityDescription: form.capacityDescription, fuelType: form.fuelType, defaultDriverId: form.defaultDriverId, status: form.status ?? "Active", notes: form.notes })
+      await upsertVehicle(farmId, { genericVehicleId: editId, vehicleName: form.vehicleName!, vehicleType: form.vehicleType ?? "Truck", registrationNumber: form.registrationNumber, capacityUnits: form.capacityUnits, capacityDescription: form.capacityDescription, fuelType: form.fuelType, defaultDriverId: form.defaultDriverId, status: form.status ?? "Active", notes: form.notes })
       toast({ title: editId ? "Vehicle updated" : "Vehicle created" })
       setDialog(false); load()
     } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }

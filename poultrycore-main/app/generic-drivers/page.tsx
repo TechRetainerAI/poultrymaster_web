@@ -20,6 +20,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getDrivers, createDriver, updateDriver, deleteDriver, type GenericDriver } from "@/lib/api/generic"
+import { getVehicles, type GenericVehicle } from "@/lib/api/generic-vehicle-loadings"
 
 const TRANSPORT_MODES = ["Car", "Motorcycle", "Bicycle", "Truck", "Van", "Tricycle", "On Foot", "Other"]
 const empty = () => ({ driverName: "", phoneNumber: "", licenseNumber: "", vehicleName: "", vehicleRegistration: "", transportMode: "Car", notes: "" })
@@ -31,6 +32,7 @@ export default function GenericDriversPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
 
   const [rows, setRows] = useState<GenericDriver[]>([])
+  const [vehicles, setVehicles] = useState<GenericVehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<GenericDriver | null>(null)
@@ -45,9 +47,14 @@ export default function GenericDriversPage() {
     void load()
   }, [activeFarmType, router])
 
+  const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
+
   async function load() {
     setLoading(true)
-    try { setRows(await getDrivers()) }
+    try {
+      const [d, v] = await Promise.all([getDrivers(), farmId ? getVehicles(farmId).catch(() => []) : Promise.resolve([])])
+      setRows(d); setVehicles(v as GenericVehicle[])
+    }
     catch (e: any) { toast({ title: "Could not load drivers", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }
@@ -165,7 +172,25 @@ export default function GenericDriversPage() {
             <FormField label="Name *"><Input value={form.driverName} onChange={(e) => setForm((f) => ({ ...f, driverName: e.target.value }))} /></FormField>
             <FormField label="Phone"><Input value={form.phoneNumber} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} /></FormField>
             <FormField label="License number"><Input value={form.licenseNumber} onChange={(e) => setForm((f) => ({ ...f, licenseNumber: e.target.value }))} /></FormField>
-            <FormField label="Vehicle"><Input value={form.vehicleName} onChange={(e) => setForm((f) => ({ ...f, vehicleName: e.target.value }))} /></FormField>
+            <FormField label="Vehicle">
+              {vehicles.length > 0 ? (
+                <Select value={form.vehicleName || "__none__"} onValueChange={(v) => {
+                  if (v === "__none__") { setForm(f => ({ ...f, vehicleName: "", vehicleRegistration: "" })); return }
+                  const veh = vehicles.find(x => x.vehicleName === v)
+                  setForm(f => ({ ...f, vehicleName: v, vehicleRegistration: veh?.registrationNumber ?? f.vehicleRegistration }))
+                }}>
+                  <SelectTrigger><SelectValue placeholder="Select vehicle..." /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {vehicles.filter(v => v.status === "Active").map(v => (
+                      <SelectItem key={v.genericVehicleId} value={v.vehicleName}>{v.vehicleName}{v.registrationNumber ? ` (${v.registrationNumber})` : ""}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input value={form.vehicleName} onChange={(e) => setForm((f) => ({ ...f, vehicleName: e.target.value }))} placeholder="No vehicles saved — type name or add vehicles first" />
+              )}
+            </FormField>
             <FormField label="Vehicle registration"><Input value={form.vehicleRegistration} onChange={(e) => setForm((f) => ({ ...f, vehicleRegistration: e.target.value }))} /></FormField>
             <FormField label="Transport mode">
               <Select value={form.transportMode} onValueChange={(v) => setForm((f) => ({ ...f, transportMode: v }))}>

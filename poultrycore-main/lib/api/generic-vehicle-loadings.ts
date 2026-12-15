@@ -24,6 +24,7 @@ export interface GenericVehicle {
 }
 
 export interface GenericVehicleInput {
+  genericVehicleId?: number | null
   vehicleName: string
   vehicleType: string
   registrationNumber?: string | null
