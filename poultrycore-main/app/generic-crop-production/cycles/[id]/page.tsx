@@ -217,6 +217,8 @@ export default function ProductionCycleDetailPage() {
                   <TabsTrigger value="costs">Costs ({costs.length})</TabsTrigger>
                   <TabsTrigger value="materials">Materials ({materials.length})</TabsTrigger>
                   <TabsTrigger value="harvests">Harvests ({cycle.harvestCount})</TabsTrigger>
+                  <TabsTrigger value="reconciliation">Reconciliation</TabsTrigger>
+                  <TabsTrigger value="profitability">Profitability</TabsTrigger>
                 </TabsList>
 
                 {/* Overview Tab */}
@@ -408,6 +410,149 @@ export default function ProductionCycleDetailPage() {
                       <Link href="/generic-produce-harvest">
                         <Button size="sm" variant="outline" className="mt-3">Go to Harvest Log</Button>
                       </Link>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Reconciliation Tab */}
+                <TabsContent value="reconciliation">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Cost Pool Summary</CardTitle></CardHeader>
+                      <CardContent className="space-y-2 text-sm">
+                        <div className="flex justify-between py-1 border-b border-slate-100">
+                          <span className="text-slate-500">Total recorded costs</span>
+                          <span className="font-medium">{fmt(cycle.totalCosts)}</span>
+                        </div>
+                        <div className="flex justify-between py-1 border-b border-slate-100">
+                          <span className="text-slate-500">Estimated budget</span>
+                          <span className="font-medium">{fmt(cycle.estimatedProductionBudget)}</span>
+                        </div>
+                        <div className="flex justify-between py-1 border-b border-slate-100">
+                          <span className="text-slate-500">Budget variance</span>
+                          <span className={`font-medium ${budgetVariance > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                            {budgetVariance > 0 ? "+" : ""}{fmt(budgetVariance)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between py-1 border-b border-slate-100">
+                          <span className="text-slate-500">Total harvested</span>
+                          <span className="font-medium">{cycle.actualTotalYield.toLocaleString()} {cycle.yieldUnit}</span>
+                        </div>
+                        <div className="flex justify-between py-1 font-semibold">
+                          <span>Cost per unit</span>
+                          <span>{costPerUnit > 0 ? `${fmt(costPerUnit)} / ${cycle.yieldUnit}` : "—"}</span>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Reconciliation Status</CardTitle></CardHeader>
+                      <CardContent className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Badge className={cycle.status === "Finalized" ? "bg-blue-100 text-blue-800" : cycle.status === "ReconciliationRequired" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"}>
+                            {cycle.status === "Finalized" ? "Finalized" : cycle.status === "ReconciliationRequired" ? "Reconciliation Required" : "In Progress"}
+                          </Badge>
+                        </div>
+                        <div className="text-sm text-slate-600 space-y-1">
+                          <p>{costs.length} cost records · {materials.length} material records · {cycle.harvestCount} harvests</p>
+                          {cycle.costRecognitionPolicy === "ExpenseAsIncurred" ? (
+                            <p className="text-xs text-slate-400">Costs are recognized as incurred (no deferred pool).</p>
+                          ) : (
+                            <p className="text-xs text-slate-400">Deferred production cost — costs accumulate until harvest.</p>
+                          )}
+                        </div>
+                        {cycle.status === "HarvestCompleted" && (
+                          <div className="pt-2">
+                            <Button onClick={() => changeStatus("Finalized")} disabled={acting} className="bg-blue-600 hover:bg-blue-700">
+                              <CheckCircle2 className="h-4 w-4 mr-1" /> Finalize Production Costs
+                            </Button>
+                            <p className="text-xs text-slate-500 mt-1">Marks all costs as final. Late costs can still be added with reconciliation.</p>
+                          </div>
+                        )}
+                        {cycle.status !== "HarvestCompleted" && cycle.status !== "Finalized" && cycle.status !== "Cancelled" && (
+                          <div className="pt-2">
+                            <Button variant="outline" onClick={() => changeStatus("ReconciliationRequired")} disabled={acting}>
+                              <AlertTriangle className="h-4 w-4 mr-1" /> Flag for Reconciliation
+                            </Button>
+                          </div>
+                        )}
+                        {cycle.finalizedAt && (
+                          <p className="text-xs text-slate-400 pt-2">Finalized on {cycle.finalizedAt.slice(0, 10)} {cycle.finalizedBy ? `by ${cycle.finalizedBy}` : ""}</p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
+                </TabsContent>
+
+                {/* Profitability Tab */}
+                <TabsContent value="profitability">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Production Cost</CardTitle></CardHeader>
+                      <CardContent>
+                        <p className="text-2xl font-bold">{fmt(cycle.totalCosts)}</p>
+                        <p className="text-xs text-slate-500 mt-1">Total cost across {costs.length} records</p>
+                        {costPerUnit > 0 && <p className="text-sm font-medium text-slate-700 mt-2">{fmt(costPerUnit)} per {cycle.yieldUnit}</p>}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Harvest Output</CardTitle></CardHeader>
+                      <CardContent>
+                        <p className="text-2xl font-bold">{cycle.actualTotalYield.toLocaleString()} {cycle.yieldUnit}</p>
+                        <p className="text-xs text-slate-500 mt-1">{cycle.harvestCount} harvest{cycle.harvestCount !== 1 ? "s" : ""}</p>
+                        {cycle.expectedTotalYield && cycle.expectedTotalYield > 0 && (
+                          <p className={`text-sm mt-2 ${yieldVariance < 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                            {((cycle.actualTotalYield / cycle.expectedTotalYield) * 100).toFixed(0)}% of expected yield
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Budget Performance</CardTitle></CardHeader>
+                      <CardContent>
+                        {cycle.estimatedProductionBudget > 0 ? (
+                          <>
+                            <p className="text-2xl font-bold">{((cycle.totalCosts / cycle.estimatedProductionBudget) * 100).toFixed(0)}%</p>
+                            <p className="text-xs text-slate-500 mt-1">of {fmt(cycle.estimatedProductionBudget)} budget used</p>
+                            <p className={`text-sm mt-2 ${budgetVariance > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                              {budgetVariance > 0 ? "Over" : "Under"} budget by {fmt(Math.abs(budgetVariance))}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-slate-400 text-sm">No budget set</p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {/* Cost breakdown by category */}
+                  {costs.length > 0 && (
+                    <Card className="mt-4">
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">Cost Breakdown</CardTitle></CardHeader>
+                      <CardContent>
+                        <div className="space-y-2">
+                          {Object.entries(costs.reduce((acc, c) => {
+                            const cat = c.costCategory ?? "Other"
+                            acc[cat] = (acc[cat] ?? 0) + c.allocatedAmount
+                            return acc
+                          }, {} as Record<string, number>)).sort((a, b) => b[1] - a[1]).map(([cat, amt]) => (
+                            <div key={cat} className="flex items-center gap-3">
+                              <span className="text-sm text-slate-600 w-32">{cat}</span>
+                              <div className="flex-1 h-6 bg-slate-100 rounded-full overflow-hidden">
+                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, (amt / cycle.totalCosts) * 100)}%` }} />
+                              </div>
+                              <span className="text-sm font-medium w-28 text-right">{fmt(amt)} ({((amt / cycle.totalCosts) * 100).toFixed(0)}%)</span>
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <Card className="mt-4">
+                    <CardContent className="py-6 text-center text-sm text-slate-500">
+                      <TrendingUp className="h-8 w-8 mx-auto text-slate-300 mb-2" />
+                      <p>Full profitability analysis (revenue from sold produce, COGS, gross margin) will be available when harvested produce is sold through the sales system.</p>
                     </CardContent>
                   </Card>
                 </TabsContent>

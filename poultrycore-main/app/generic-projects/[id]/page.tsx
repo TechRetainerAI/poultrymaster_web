@@ -10,8 +10,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 import {
   Archive, Briefcase, Flag, HandCoins, LayoutDashboard, ListChecks, Loader2, Package, Pencil, PiggyBank, Receipt,
-  RotateCcw, ShoppingCart, TrendingUp, Users, Wallet, Handshake,
+  RotateCcw, ShoppingCart, Sprout, TrendingUp, Users, Wallet, Handshake,
 } from "lucide-react"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { Badge } from "@/components/ui/badge"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -51,8 +54,48 @@ const TABS = [
   ["inventory", "Purchases & Inventory", Package], ["sales", "Sales & Receivables", ShoppingCart],
   ["costs", "Expenses & Costs", Receipt], ["cash", "Cash Flow & Funding", Wallet],
   ["pnl", "Profit & Loss", TrendingUp], ["budget", "Budget", PiggyBank],
+  ["production", "Production Cycles", Sprout],
   ["milestones", "Milestones", Flag], ["team", "Team", Users], ["partners", "Partners & Profit Sharing", Handshake],
 ] as const
+
+function ProductionCyclesProjectTab({ projectId }: { projectId: number }) {
+  const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
+  const [cycles, setCycles] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const fmt = useFmt()
+  useEffect(() => {
+    if (!farmId) return
+    import("@/lib/api/generic-crop-production").then(({ getProductionCycles }) =>
+      getProductionCycles(farmId).then((all) => setCycles(all.filter((c: any) => c.genericProjectId === projectId)))
+    ).catch(() => {}).finally(() => setLoading(false))
+  }, [farmId, projectId])
+  if (loading) return <div className="flex items-center gap-2 text-slate-500 py-8"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
+  if (cycles.length === 0) return (
+    <Card><CardContent className="py-8 text-center"><Sprout className="h-10 w-10 mx-auto text-slate-300 mb-3" /><p className="text-sm text-slate-500">No production cycles linked to this project.</p><p className="text-xs text-slate-400 mt-1">Create a production cycle and select this project as the related project.</p></CardContent></Card>
+  )
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Production Cycles</CardTitle></CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader><TableRow><TableHead>Cycle</TableHead><TableHead>Product</TableHead><TableHead>Method</TableHead><TableHead className="text-right">Costs</TableHead><TableHead className="text-right">Harvested</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {cycles.map((c: any) => (
+              <TableRow key={c.genericProductionCycleId}>
+                <TableCell><Link href={`/generic-crop-production/cycles/${c.genericProductionCycleId}`} className="text-blue-600 hover:underline font-medium">{c.cycleName}</Link></TableCell>
+                <TableCell>{c.productName ?? "—"}</TableCell>
+                <TableCell className="text-xs">{c.harvestMethod}</TableCell>
+                <TableCell className="text-right">{fmt(c.totalCosts)}</TableCell>
+                <TableCell className="text-right">{c.totalHarvested > 0 ? `${c.totalHarvested.toLocaleString()} ${c.yieldUnit}` : "—"}</TableCell>
+                <TableCell><Badge variant="outline" className="text-xs">{c.status}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}
 
 function Workspace() {
   const { id } = useParams<{ id: string }>()
@@ -218,6 +261,7 @@ function Workspace() {
         <TabsContent value="cash"><CashTab cash={tx.cash} /></TabsContent>
         <TabsContent value="pnl"><PnlStatement rows={tx.pnl} projectId={projectId} /></TabsContent>
         <TabsContent value="budget">{tab === "budget" && <BudgetTab projectId={projectId} />}</TabsContent>
+        <TabsContent value="production">{tab === "production" && <ProductionCyclesProjectTab projectId={projectId} />}</TabsContent>
         <TabsContent value="milestones">{tab === "milestones" && <MilestonesTab projectId={projectId} openNew={newMilestone} />}</TabsContent>
         <TabsContent value="team">{tab === "team" && <TeamTab projectId={projectId} />}</TabsContent>
         {showPartners && <TabsContent value="partners">{tab === "partners" && <ProjectWorkspacePartnersTab projectId={projectId} />}</TabsContent>}
