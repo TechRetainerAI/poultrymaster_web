@@ -309,30 +309,30 @@ export default function GenericTaxSettingsPage() {
                       <div className="grid grid-cols-3 gap-4">
                         <div>
                           <Label>Default Sales Tax Profile</Label>
-                          <Select value={String(settingsForm.defaultSalesTaxProfileId ?? "")} onValueChange={v => setSettingsForm(f => ({ ...f, defaultSalesTaxProfileId: v ? Number(v) : null }))} disabled={!canEdit}>
+                          <Select value={settingsForm.defaultSalesTaxProfileId ? String(settingsForm.defaultSalesTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultSalesTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
                             <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="">None</SelectItem>
+                              <SelectItem value="__none__">None</SelectItem>
                               {salesProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         </div>
                         <div>
                           <Label>Default Purchase Tax Profile</Label>
-                          <Select value={String(settingsForm.defaultPurchaseTaxProfileId ?? "")} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPurchaseTaxProfileId: v ? Number(v) : null }))} disabled={!canEdit}>
+                          <Select value={settingsForm.defaultPurchaseTaxProfileId ? String(settingsForm.defaultPurchaseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPurchaseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
                             <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="">None</SelectItem>
+                              <SelectItem value="__none__">None</SelectItem>
                               {purchaseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         </div>
                         <div>
                           <Label>Default Expense Tax Profile</Label>
-                          <Select value={String(settingsForm.defaultExpenseTaxProfileId ?? "")} onValueChange={v => setSettingsForm(f => ({ ...f, defaultExpenseTaxProfileId: v ? Number(v) : null }))} disabled={!canEdit}>
+                          <Select value={settingsForm.defaultExpenseTaxProfileId ? String(settingsForm.defaultExpenseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultExpenseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
                             <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="">None</SelectItem>
+                              <SelectItem value="__none__">None</SelectItem>
                               {expenseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
                             </SelectContent>
                           </Select>
@@ -754,7 +754,7 @@ export default function GenericTaxSettingsPage() {
                       <Select value={String(editProfile.genericTaxAuthorityId ?? "")} onValueChange={v => setEditProfile(p => ({ ...p, genericTaxAuthorityId: v ? Number(v) : null }))}>
                         <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}
                         </SelectContent>
                       </Select>
@@ -764,7 +764,7 @@ export default function GenericTaxSettingsPage() {
                       <Select value={String(editProfile.genericTaxRegistrationId ?? "")} onValueChange={v => setEditProfile(p => ({ ...p, genericTaxRegistrationId: v ? Number(v) : null }))}>
                         <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {registrations.filter(r => !editProfile.genericTaxAuthorityId || r.genericTaxAuthorityId === editProfile.genericTaxAuthorityId).map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}
                         </SelectContent>
                       </Select>
