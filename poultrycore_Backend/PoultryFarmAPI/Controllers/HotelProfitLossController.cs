@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using PoultryFarmAPIWeb.Filters;
 using PoultryFarmAPIWeb.Business;
 using PoultryFarmAPIWeb.Models;
+using PoultryFarmAPIWeb.Helpers;
 
 namespace PoultryFarmAPIWeb.Controllers
 {
@@ -13,9 +14,9 @@ namespace PoultryFarmAPIWeb.Controllers
         private readonly IHotelProfitLossService _svc;
         public HotelProfitLossController(IHotelProfitLossService svc) => _svc = svc;
 
-        private static (DateTime start, DateTime end) Range(DateTime? from, DateTime? to)
+        private static (DateTime start, DateTime end) Range(DateTime? from, DateTime? to, DateTime today)
         {
-            var today = DateTime.UtcNow.Date;
+            // today = the company's business day (615), not the server's UTC day.
             var s = from?.Date ?? new DateTime(today.Year, today.Month, 1);
             var e = to?.Date ?? s.AddMonths(1).AddDays(-1);
             return e < s ? (e, s) : (s, e);
@@ -26,7 +27,7 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] string farmId, [FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate)
         {
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
-            var (s, e) = Range(startDate, endDate);
+            var (s, e) = Range(startDate, endDate, await this.CompanyTodayAsync(farmId));
             return Ok(await _svc.GetAsync(farmId, s, e));
         }
 
@@ -36,7 +37,7 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] string? lineKey)
         {
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
-            var (s, e) = Range(startDate, endDate);
+            var (s, e) = Range(startDate, endDate, await this.CompanyTodayAsync(farmId));
             return Ok(await _svc.GetExpenseDetailAsync(farmId, s, e, lineKey));
         }
 
@@ -46,7 +47,7 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] string? lineKey)
         {
             if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
-            var (s, e) = Range(startDate, endDate);
+            var (s, e) = Range(startDate, endDate, await this.CompanyTodayAsync(farmId));
             return Ok(await _svc.GetRevenueDetailAsync(farmId, s, e, lineKey));
         }
     }

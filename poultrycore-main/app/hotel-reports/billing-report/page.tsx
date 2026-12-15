@@ -1,4 +1,5 @@
 "use client"
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -16,6 +17,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelPayments, listHotelBookings, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 export default function BillingReportPage() {
   const router = useRouter()
@@ -34,8 +36,8 @@ export default function BillingReportPage() {
   const today = new Date()
   const thirtyAgo = new Date(today)
   thirtyAgo.setDate(thirtyAgo.getDate() - 30)
-  const [dateFrom, setDateFrom] = useState(thirtyAgo.toISOString().slice(0, 10))
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10))
+  const [dateFrom, setDateFrom] = useState(() => companyDaysFromToday(-30))
+  const [dateTo, setDateTo] = useState(() => companyToday())
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -121,13 +123,13 @@ export default function BillingReportPage() {
       headers,
       rows,
       summaryCards: [
-        { label: "Total Payments", value: `GH\u20B5${totalPayments.toFixed(2)}` },
-        { label: "Cash", value: `GH\u20B5${cashTotal.toFixed(2)}` },
-        { label: "MoMo", value: `GH\u20B5${momoTotal.toFixed(2)}` },
-        { label: "Bank", value: `GH\u20B5${bankTotal.toFixed(2)}` },
+        { label: "Total Payments", value: fmtMoney(totalPayments) },
+        { label: "Cash", value: fmtMoney(cashTotal) },
+        { label: "MoMo", value: fmtMoney(momoTotal) },
+        { label: "Bank", value: fmtMoney(bankTotal) },
       ],
       dateRange: { from: dateFrom, to: dateTo },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 

@@ -1,4 +1,6 @@
 "use client"
+import { addDaysIso, companyToday, dayOfWeekIso } from "@/lib/regional/business-time"
+import { genericFirstDayOfWeek } from "@/lib/regional/generic-regional"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -16,19 +18,17 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelBookings, listHotelPayments, listHotelExpenses, listDailyClosings, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
-function getMonday(d: Date): Date {
-  const day = d.getDay()
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1)
-  const m = new Date(d)
-  m.setDate(diff)
-  return m
+// The start of the company's week containing `today` (its first day of week,
+// Monday unless set otherwise in Setup > Money & time; migration 615).
+function weekStartOf(today: string): string {
+  return addDaysIso(today, -((dayOfWeekIso(today) - genericFirstDayOfWeek() + 7) % 7))
 }
 
+// Pure calendar arithmetic on yyyy-mm-dd (no time zone shift).
 function addDays(d: string, n: number): string {
-  const dt = new Date(d + "T00:00:00")
-  dt.setDate(dt.getDate() + n)
-  return dt.toISOString().slice(0, 10)
+  return addDaysIso(d, n)
 }
 
 export default function WeeklyReportPage() {
@@ -47,7 +47,7 @@ export default function WeeklyReportPage() {
   const [hotelPhone, setHotelPhone] = useState("")
   const [hotelEmail, setHotelEmail] = useState("")
 
-  const [weekStart, setWeekStart] = useState(getMonday(new Date()).toISOString().slice(0, 10))
+  const [weekStart, setWeekStart] = useState(() => weekStartOf(companyToday()))
   const weekEnd = addDays(weekStart, 6)
 
   useEffect(() => {
@@ -137,13 +137,13 @@ export default function WeeklyReportPage() {
       headers,
       rows,
       summaryCards: [
-        { label: "Total Revenue", value: `GH\u20B5${totalRevenue.toFixed(2)}` },
-        { label: "Total Expenses", value: `GH\u20B5${totalExpenses.toFixed(2)}` },
-        { label: "Net Profit", value: `GH\u20B5${netProfit.toFixed(2)}` },
+        { label: "Total Revenue", value: fmtMoney(totalRevenue) },
+        { label: "Total Expenses", value: fmtMoney(totalExpenses) },
+        { label: "Net Profit", value: fmtMoney(netProfit) },
         { label: "Bookings", value: `${totalBookings}` },
       ],
       dateRange: { from: weekStart, to: weekEnd },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
@@ -162,7 +162,7 @@ export default function WeeklyReportPage() {
               <Button variant="outline" size="sm" onClick={() => downloadPdf(getPdfConfig())}><FileText className="h-4 w-4 mr-1" />PDF</Button>
               <Button variant="outline" size="sm" onClick={() => setPdfPreviewOpen(true)}><FileText className="h-4 w-4 mr-1" />Preview</Button>
               <ReportEmailButton getConfig={getPdfConfig} title="Weekly Report" filename="weekly-report" propertyName={hotelName} compact />
-              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: "GH\u20B5" }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: companyCurrency().code }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
             </div>
           </div>
 

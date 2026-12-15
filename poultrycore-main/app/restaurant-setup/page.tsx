@@ -11,16 +11,13 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, Plus, Trash2, Edit2, Settings, Clock, Utensils, Store, MapPin, Phone, Mail, Globe, DollarSign, Users, CheckCircle2, XCircle } from "lucide-react"
+import { Loader2, Plus, Trash2, Edit2, Settings, Clock, Utensils, Store, MapPin, Phone, Mail, Globe, DollarSign, Users, CheckCircle2, XCircle, Globe2, Save, Undo2 } from "lucide-react"
 import { PageSkeleton } from "@/components/restaurant/skeleton-loaders"
 import { OtherSelect, type OtherSelectHandle } from "@/components/restaurant/other-select"
 import { Badge } from "@/components/ui/badge"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useToast } from "@/hooks/use-toast"
-import { CurrencySelect } from "@/components/ui/currency-select"
-import { CompanyTimeZoneField } from "@/components/settings/company-timezone-field"
-import { fetchFarmSettings, updateFarmCurrency, useFarmSettingsStore } from "@/lib/currency"
-import { currencySymbolFor } from "@/lib/constants/currencies"
+import { RegionalSettingsSection, type RegionalSectionHandle } from "@/components/generic/regional-settings-section"
 import {
   getRestaurantProfile, upsertRestaurantProfile,
   listMenuSchedules, createMenuSchedule, updateMenuSchedule, deleteMenuSchedule,
@@ -48,8 +45,8 @@ const CUISINE_TYPES = [
 export default function RestaurantSetupPage() {
   const router = useRouter()
   const { toast } = useToast()
-  const applyFarmSettings = useFarmSettingsStore((st) => st.apply)
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const activeFarmId = useAuthStore((s) => s.activeFarmId)
 
   // Handle on the Cuisine Type dropdown — see saveProfile.
   const cuisineOther = useRef<OtherSelectHandle>(null)
@@ -58,6 +55,18 @@ export default function RestaurantSetupPage() {
   const [saving, setSaving] = useState(false)
   const [profile, setProfile] = useState<RestaurantProfileInput>({ restaurantName: "" })
   const [activeServices, setActiveServices] = useState<Set<string>>(new Set())
+  const [tab, setTab] = useState("profile")
+  // Money & time (migration 615): currency, symbol, time zone and first day of
+  // week, saved by this page's Save through the section's own server rules.
+  const regionalRef = useRef<RegionalSectionHandle>(null)
+  const [regionalDirty, setRegionalDirty] = useState(false)
+  const [regionalCode, setRegionalCode] = useState<string | null>(null)
+  const [hasProfile, setHasProfile] = useState(false)
+  const [baseline, setBaseline] = useState<RestaurantProfileInput | null>(null)
+  // Currency is tracked by the Money & time section (regionalDirty), not the profile.
+  const profileDirty = baseline !== null &&
+    JSON.stringify({ ...baseline, defaultCurrency: "" }) !== JSON.stringify({ ...profile, defaultCurrency: "" })
+  const dirty = !hasProfile || profileDirty || regionalDirty
 
   // Schedules
   const [schedules, setSchedules] = useState<MenuSchedule[]>([])
@@ -93,6 +102,8 @@ export default function RestaurantSetupPage() {
         listModifierGroups(),
         listModifiers(),
       ])
+      setBaseline(p ?? { restaurantName: "" })
+      setHasProfile(!!p)
       if (p) {
         setProfile(p)
         setActiveServices(new Set((p.serviceTypes || "").split(",").filter(Boolean)))
@@ -118,34 +129,34 @@ export default function RestaurantSetupPage() {
     if (!profile.restaurantName?.trim()) { toast({ title: "Restaurant name is required", variant: "destructive" }); return }
     setSaving(true)
     try {
-      await upsertRestaurantProfile(profile)
+      // The profile keeps a copy of the currency code (receipts read it); send
+      // the one chosen in Money & time so the two never disagree.
+      const next = { ...profile, defaultCurrency: regionalCode ?? profile.defaultCurrency }
+      await upsertRestaurantProfile(next)
+      setProfile(next)
+      setBaseline(next)
+      setHasProfile(true)
       // A cuisine typed under "Other" joins the list once the profile holding
       // it saved.
       await cuisineOther.current?.remember()
-      // Currency is a COMPANY setting: it has to reach the company (Farms) row,
-      // which is what useFmt()/fmtMoney() read, not only this profile — the same
-      // sync the Poultry Company Setup does. The symbol is only replaced when
-      // the code actually changes, so a preferred "GHC" is not undone on re-save.
-      try {
-        const current = await fetchFarmSettings()
-        const picked = (profile.defaultCurrency ?? "").toUpperCase()
-        if (picked && picked !== (current?.currencyCode ?? "").toUpperCase()) {
-          const updated = await updateFarmCurrency({
-            currencyCode: picked,
-            currencySymbol: currencySymbolFor(picked),
-            showCurrencySymbol: current?.showCurrencySymbol ?? true,
-          })
-          if (updated) applyFarmSettings(updated)
-        }
-      } catch {
-        toast({ title: "Currency not applied app-wide", description: "The profile saved, but the display currency could not be updated. Set it in Setup > Company.", variant: "destructive" })
-      }
+      // Currency, symbol, time zone and first day of week in one server
+      // transaction (sphospitalityregional_save). It updates the company row
+      // that every money figure reads, and the change history.
+      await regionalRef.current?.save()
       toast({ title: "Profile saved successfully" })
     } catch (e: any) {
       toast({ title: "Save failed", description: e?.message, variant: "destructive" })
     } finally {
       setSaving(false)
     }
+  }
+
+  function discardProfile() {
+    if (baseline) {
+      setProfile(baseline)
+      setActiveServices(new Set((baseline.serviceTypes || "").split(",").filter(Boolean)))
+    }
+    regionalRef.current?.reset()
   }
 
   // ---- Schedules ----
@@ -245,13 +256,13 @@ export default function RestaurantSetupPage() {
                   </div>
                 </div>
               </div>
-              <Button onClick={saveProfile} disabled={saving} className="bg-rose-600 hover:bg-rose-700">
+              <Button onClick={saveProfile} disabled={saving || !dirty} className="bg-rose-600 hover:bg-rose-700">
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
                 Save Changes
               </Button>
             </div>
 
-            <Tabs defaultValue="profile" className="space-y-6">
+            <Tabs value={tab} onValueChange={setTab} className="space-y-6">
               <TabsList className="bg-white border shadow-sm flex-wrap h-auto">
                 <TabsTrigger value="profile" className="data-[state=active]:bg-rose-50 data-[state=active]:text-rose-700">
                   <Store className="h-4 w-4 mr-2" /> Profile
@@ -378,7 +389,7 @@ export default function RestaurantSetupPage() {
                       <Clock className="h-5 w-5 text-rose-500" />
                       <div>
                         <CardTitle className="text-lg">Operations</CardTitle>
-                        <CardDescription>Operating hours, capacity, and financial settings</CardDescription>
+                        <CardDescription>Operating hours, capacity, and charges</CardDescription>
                       </div>
                     </div>
                   </CardHeader>
@@ -397,19 +408,7 @@ export default function RestaurantSetupPage() {
                         <Input type="number" min={0} value={profile.seatingCapacity || 0} onChange={e => setProfile({ ...profile, seatingCapacity: parseInt(e.target.value) || 0 })} className="h-10" />
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 pt-4 border-t">
-                      <div className="space-y-1.5">
-                        <Label className="text-sm font-medium flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-muted-foreground" /> Currency</Label>
-                        {/* The same world-currency picker as Poultry, and saved to
-                            the company row (see saveProfile) — one currency for
-                            the whole company, not one per module. */}
-                        <CurrencySelect value={profile.defaultCurrency || "GHS"}
-                          onChange={(o) => setProfile({ ...profile, defaultCurrency: o.code })} />
-                      </div>
-                      {/* Company time zone lives on the company row and saves
-                          itself, exactly as on the Poultry / Water / Generic
-                          setup pages. */}
-                      <CompanyTimeZoneField />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t">
                       <div className="space-y-1.5">
                         <Label className="text-sm font-medium">Tax Rate (%)</Label>
                         <Input type="number" step="0.01" min={0} value={profile.taxRate || 0} onChange={e => setProfile({ ...profile, taxRate: parseFloat(e.target.value) || 0 })} className="h-10" />
@@ -419,6 +418,30 @@ export default function RestaurantSetupPage() {
                         <Input type="number" step="0.01" min={0} value={profile.serviceChargeRate || 0} onChange={e => setProfile({ ...profile, serviceChargeRate: parseFloat(e.target.value) || 0 })} className="h-10" />
                       </div>
                     </div>
+                  </CardContent>
+                </Card>
+
+                {/* Money & time (615): the same section as Generic's Business profile */}
+                <Card>
+                  <CardHeader className="pb-4">
+                    <div className="flex items-center gap-2">
+                      <Globe2 className="h-5 w-5 text-rose-500" />
+                      <div>
+                        <CardTitle className="text-lg">Money &amp; time</CardTitle>
+                        <CardDescription>The currency your menu and bills are in, and the time zone your day runs on</CardDescription>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {activeFarmId && (
+                      <RegionalSettingsSection
+                        ref={regionalRef}
+                        farmId={activeFarmId}
+                        kind="restaurant"
+                        onCurrencyChange={setRegionalCode}
+                        onDirtyChange={setRegionalDirty}
+                      />
+                    )}
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -582,6 +605,25 @@ export default function RestaurantSetupPage() {
             </Tabs>
           </div>
         </main>
+        {/* Bottom save bar for the Profile tab, pinned to the bottom of the screen
+            (outside the scrolling area), the same as Generic's Business profile.
+            Schedules and Modifiers save through their own dialogs. */}
+        {tab === "profile" && (
+          <div className="shrink-0 border-t border-slate-200 bg-white px-4 md:px-6 py-3 shadow-[0_-2px_8px_rgba(15,23,42,0.06)] mb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:mb-0">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2">
+              {dirty && hasProfile && <span className="w-full text-xs text-amber-700 sm:w-auto sm:mr-auto">You have unsaved changes.</span>}
+              {hasProfile && (
+                <Button type="button" variant="outline" onClick={discardProfile} disabled={saving || !dirty}>
+                  <Undo2 className="h-4 w-4 mr-1" /> Discard
+                </Button>
+              )}
+              <Button type="button" onClick={saveProfile} disabled={saving || !dirty} className="min-w-[150px] flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700">
+                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                Save changes
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Schedule Dialog */}

@@ -178,6 +178,10 @@ namespace PoultryFarmAPIWeb.Business
                 notes            = i.Notes,
                 saleunit         = i.SaleUnit,
                 unitfactor       = i.UnitFactor,
+                taxmode          = i.TaxMode,
+                taxrate          = i.TaxRate,
+                taxamount        = i.TaxAmount,
+                taxinclusive     = i.TaxInclusive,
             }));
 
         // ====================================================================
@@ -321,6 +325,23 @@ namespace PoultryFarmAPIWeb.Business
             return null;
         }
 
+        private static int? OptionalIntItem(NpgsqlDataReader r, string name)
+        {
+            try { var o = r.GetOrdinal(name); return r.IsDBNull(o) ? null : r.GetInt32(o); } catch { return null; }
+        }
+        private static string? OptionalString(NpgsqlDataReader r, string name)
+        {
+            try { var o = r.GetOrdinal(name); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; }
+        }
+        private static decimal OptionalDecimal(NpgsqlDataReader r, string name)
+        {
+            try { var o = r.GetOrdinal(name); return r.IsDBNull(o) ? 0m : r.GetDecimal(o); } catch { return 0m; }
+        }
+        private static bool OptionalBool(NpgsqlDataReader r, string name)
+        {
+            try { var o = r.GetOrdinal(name); return !r.IsDBNull(o) && r.GetBoolean(o); } catch { return false; }
+        }
+
         private static GenericSaleItemModel ReadSaleItem(NpgsqlDataReader r) => new()
         {
             GenericSaleItemId = r.GetInt32(r.GetOrdinal("GenericSaleItemId")),
@@ -338,6 +359,11 @@ namespace PoultryFarmAPIWeb.Business
             Notes             = r.IsDBNull(r.GetOrdinal("Notes")) ? null : r.GetString(r.GetOrdinal("Notes")),
             SaleUnit          = r.IsDBNull(r.GetOrdinal("SaleUnit")) ? null : r.GetString(r.GetOrdinal("SaleUnit")),
             UnitFactor        = r.GetDecimal(r.GetOrdinal("UnitFactor")),
+            TaxMode           = OptionalString(r, "TaxMode"),
+            TaxProfileId      = OptionalIntItem(r, "TaxProfileId"),
+            TaxRate           = OptionalDecimal(r, "TaxRate"),
+            TaxAmount         = OptionalDecimal(r, "TaxAmount"),
+            TaxInclusive      = OptionalBool(r, "TaxInclusive"),
         };
     }
 }

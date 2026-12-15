@@ -91,6 +91,8 @@ namespace PoultryFarmAPIWeb.Business
                     ("details", "TEXT"), ("ipaddress", "TEXT"), ("useragent", "TEXT"),
                     ("timestamp", "TIMESTAMPTZ DEFAULT NOW()"), ("status", "TEXT"),
                     ("data", "TEXT"),
+                    // 639 (login activity). Added here too so reads work before the migration.
+                    ("eventtype", "VARCHAR(40)"), ("orgownerid", "VARCHAR(450)"), ("sessionid", "VARCHAR(100)"),
                 };
                 foreach (var (colName, colType) in cols)
                 {
@@ -139,9 +141,12 @@ namespace PoultryFarmAPIWeb.Business
                 Details = Col(reader, "details") >= 0 ? CellStringNullable(reader, Col(reader, "details")) : null,
                 IpAddress = Col(reader, "ipaddress") >= 0 ? CellStringNullable(reader, Col(reader, "ipaddress")) : null,
                 UserAgent = Col(reader, "useragent") >= 0 ? CellStringNullable(reader, Col(reader, "useragent")) : null,
-                Timestamp = Col(reader, "timestamp") >= 0 ? CellDateTime(reader, Col(reader, "timestamp")) : default,
+                // Stored as UTC without a zone; say so, or browsers read it as local time.
+                Timestamp = Col(reader, "timestamp") >= 0 ? DateTime.SpecifyKind(CellDateTime(reader, Col(reader, "timestamp")), DateTimeKind.Utc) : default,
                 Status = string.IsNullOrEmpty(statusVal) ? "Success" : statusVal,
                 Data = Col(reader, "data") >= 0 ? CellStringNullable(reader, Col(reader, "data")) : null,
+                EventType = Col(reader, "eventtype") >= 0 ? CellStringNullable(reader, Col(reader, "eventtype")) : null,
+                CompanyName = Col(reader, "companyname") >= 0 ? CellStringNullable(reader, Col(reader, "companyname")) : null,
             };
         }
 
@@ -252,6 +257,95 @@ namespace PoultryFarmAPIWeb.Business
 
             var id = await cmd.ExecuteScalarAsync();
             return id?.ToString() ?? string.Empty;
+        }
+
+        public async Task<List<AuditLogModel>> QueryAsync(AuditLogQuery q)
+        {
+            var results = new List<AuditLogModel>();
+            using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            var table = await ResolveAuditLogsTableNameAsync(conn);
+
+            // Two scopes, never mixed up:
+            //   ordinary activity  -> this company's rows (farmid), eventtype NULL, as before;
+            //   security events    -> this ORGANISATION's rows (orgownerid), only when the
+            //                         controller has checked the caller may see them.
+            // A security row is never returned through the farmid branch, so a caller
+            // without login-activity permission cannot reach one by any filter.
+            var wantActivity = q.EventType is null or "activity";
+            var wantSecurity = q.SecurityOrgOwnerId is not null && q.EventType is not "activity";
+            var oneType = q.EventType is not (null or "activity" or "security") ? q.EventType : null;
+            if (oneType is not null) wantActivity = false;
+
+            using var cmd = new NpgsqlCommand($@"
+                SELECT a.*, co.name AS companyname
+                FROM {table} a
+                LEFT JOIN LATERAL (SELECT f.name FROM farms f WHERE f.id = a.farmid OR f.farmid = a.farmid LIMIT 1) co
+                       ON a.eventtype IS NOT NULL
+                WHERE (
+                        (@WantActivity AND a.farmid::text = @FarmId::text AND a.eventtype IS NULL)
+                     OR (@WantSecurity AND a.orgownerid = @Org::text AND a.eventtype IS NOT NULL
+                         AND (@OneType::text IS NULL OR a.eventtype = @OneType::text))
+                      )
+                  AND (@UserId::text IS NULL OR a.userid::text = @UserId::text)
+                  AND (@Status::text IS NULL OR a.status::text = @Status::text)
+                  AND (@StartDate::timestamp IS NULL OR a.""timestamp""::timestamp >= @StartDate::timestamp)
+                  AND (@EndDate::timestamp IS NULL OR a.""timestamp""::timestamp < @EndDate::timestamp)
+                ORDER BY a.""timestamp""::timestamp DESC
+                OFFSET @Offset::int LIMIT @PageSize::int;", conn);
+
+            cmd.Parameters.AddWithValue("@WantActivity", wantActivity);
+            cmd.Parameters.AddWithValue("@WantSecurity", wantSecurity);
+            cmd.Parameters.AddWithValue("@FarmId", q.FarmId);
+            cmd.Parameters.AddWithValue("@Org", (object?)q.SecurityOrgOwnerId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@OneType", (object?)oneType ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@UserId", (object?)q.UserId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Status", (object?)q.Status ?? DBNull.Value);
+            // The column holds UTC wall-clock time without a zone.
+            cmd.Parameters.AddWithValue("@StartDate", q.StartUtc is { } s0 ? DateTime.SpecifyKind(s0.ToUniversalTime(), DateTimeKind.Unspecified) : DBNull.Value);
+            cmd.Parameters.AddWithValue("@EndDate", q.EndUtc is { } e0 ? DateTime.SpecifyKind(e0.ToUniversalTime(), DateTimeKind.Unspecified) : DBNull.Value);
+            cmd.Parameters.AddWithValue("@Offset", Math.Max(0, (q.Page - 1) * q.PageSize));
+            cmd.Parameters.AddWithValue("@PageSize", Math.Clamp(q.PageSize, 1, 5000));
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                results.Add(MapRow(reader));
+            return results;
+        }
+
+        public async Task<string?> GetOrgOwnerAsync(string farmId)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            using var cmd = new NpgsqlCommand(
+                "SELECT NULLIF(f.owneruserid, '') FROM farms f WHERE f.id = @F OR f.farmid = @F LIMIT 1", conn);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            await conn.OpenAsync();
+            var v = await cmd.ExecuteScalarAsync();
+            return v is null or DBNull ? null : v.ToString();
+        }
+
+        public async Task<DateTime?> GetLoginRecordingSinceAsync(string orgOwnerId)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            var table = await ResolveAuditLogsTableNameAsync(conn);
+            using var cmd = new NpgsqlCommand(
+                $"SELECT min(\"timestamp\") FROM {table} WHERE orgownerid = @O AND eventtype = 'USER_LOGIN_SUCCESS'", conn);
+            cmd.Parameters.AddWithValue("@O", orgOwnerId);
+            var v = await cmd.ExecuteScalarAsync();
+            return v is DateTime d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
+        }
+
+        public async Task<string?> GetSecurityOrgOfAsync(string id)
+        {
+            using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            var table = await ResolveAuditLogsTableNameAsync(conn);
+            using var cmd = new NpgsqlCommand(
+                $"SELECT CASE WHEN eventtype IS NULL THEN NULL ELSE COALESCE(orgownerid, '') END FROM {table} WHERE lower(id::text) = lower(@Id)", conn);
+            cmd.Parameters.AddWithValue("@Id", id);
+            var v = await cmd.ExecuteScalarAsync();
+            return v is null or DBNull ? null : v.ToString();
         }
 
         public async Task<(string Database, int RowCount)> GetDebugInfoAsync()

@@ -18,6 +18,7 @@
 //   * The summary has no "added this period" or "amount owed"; they are
 //     worked out from the asset list (this calendar month).
 
+import { companyToday } from "@/lib/regional/business-time"
 import {
   listHotelAssets, listHotelAssetCategories, getHotelAsset, getHotelAssetSummary,
   createHotelAsset, updateHotelAsset, activateHotelAsset, addHotelAssetCost, getHotelAssetCosts,
@@ -127,7 +128,7 @@ export async function listHotelAssetCategoryViews(): Promise<HotelAssetCategoryV
 
 export async function getHotelAssetSummaryView(): Promise<HotelAssetSummaryView> {
   const [s, assets] = await Promise.all([getHotelAssetSummary(), listHotelAssets()])
-  const month = new Date().toISOString().slice(0, 7)
+  const month = companyToday().slice(0, 7)
   const added = assets.filter((a) => a.status !== "Reversed" && day(a.acquisitionDate ?? a.createdAt).startsWith(month))
   return {
     totalAssets: n(s.totalAssets), activeAssets: n(s.activeAssets), draftAssets: n(s.draftAssets),

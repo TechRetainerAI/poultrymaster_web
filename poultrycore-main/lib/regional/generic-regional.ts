@@ -21,7 +21,7 @@ import { farmApiUrl, getAuthHeaders, getUserContext } from "@/lib/api/config"
 import { explainHttpError } from "@/lib/api/http-error"
 import { useFarmSettingsStore } from "@/lib/currency"
 import { cacheCompanyTimeZone } from "@/lib/utils/company-datetime"
-import { isGenericCompanyActive } from "./scope"
+import { activeRegionalKind, isGenericCompanyActive, type RegionalKind } from "./scope"
 
 export interface GenericFinancialActivity {
   category: "records" | "setup" | string
@@ -67,9 +67,16 @@ export interface GenericRegionalHistoryItem {
 }
 
 export { isGenericCompanyActive }
+export type { RegionalKind }
 
-const path = (farmId: string, tail = "") =>
-  `/generic-company/${encodeURIComponent(farmId)}/regional-settings${tail}`
+// Generic: api/generic-company/{farmId}/regional-settings (587).
+// Hotel / Restaurant: api/{hotel|restaurant}/setup/regional-settings?farmId= (615).
+// Same body and answer for all three.
+const path = (farmId: string, kind: RegionalKind = "generic", sub = "", query = "") => {
+  const id = encodeURIComponent(farmId)
+  if (kind === "generic") return `/generic-company/${id}/regional-settings${sub}${query ? `?${query}` : ""}`
+  return `/${kind}/setup/regional-settings${sub}?farmId=${id}${query ? `&${query}` : ""}`
+}
 
 async function readError(res: Response, method: string, p: string): Promise<string> {
   const t = await res.text().catch(() => "")
@@ -80,15 +87,15 @@ async function readError(res: Response, method: string, p: string): Promise<stri
   return explainHttpError(method, p, res.status, t)
 }
 
-export async function fetchGenericRegional(farmId: string): Promise<GenericRegionalSettings> {
-  const p = path(farmId)
+export async function fetchGenericRegional(farmId: string, kind: RegionalKind = "generic"): Promise<GenericRegionalSettings> {
+  const p = path(farmId, kind)
   const res = await fetch(farmApiUrl(p), { headers: getAuthHeaders(), credentials: "include" })
   if (!res.ok) throw new Error(await readError(res, "GET", p))
   return (await res.json()) as GenericRegionalSettings
 }
 
-export async function saveGenericRegional(farmId: string, input: GenericRegionalSaveInput): Promise<GenericRegionalSettings> {
-  const p = path(farmId)
+export async function saveGenericRegional(farmId: string, input: GenericRegionalSaveInput, kind: RegionalKind = "generic"): Promise<GenericRegionalSettings> {
+  const p = path(farmId, kind)
   const res = await fetch(farmApiUrl(p), {
     method: "PUT",
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
@@ -101,8 +108,8 @@ export async function saveGenericRegional(farmId: string, input: GenericRegional
   return s
 }
 
-export async function fetchGenericRegionalHistory(farmId: string, take = 20): Promise<GenericRegionalHistoryItem[]> {
-  const p = path(farmId, `/history?take=${take}`)
+export async function fetchGenericRegionalHistory(farmId: string, take = 20, kind: RegionalKind = "generic"): Promise<GenericRegionalHistoryItem[]> {
+  const p = path(farmId, kind, "/history", `take=${take}`)
   const res = await fetch(farmApiUrl(p), { headers: getAuthHeaders(), credentials: "include" })
   if (!res.ok) throw new Error(await readError(res, "GET", p))
   return (await res.json()) as GenericRegionalHistoryItem[]
@@ -131,19 +138,23 @@ export const useGenericRegionalStore = create<GenericRegionalState>()((set) => (
   },
 }))
 
-/** Load for the active company when it is Generic; a no-op otherwise. */
+/**
+ * Load for the active company when it is Generic, Hotel or Restaurant; a no-op
+ * for Poultry, Water and Livestock (they keep /Water/farm-settings).
+ */
 export async function loadGenericRegional(): Promise<void> {
   const { farmId } = getUserContext()
-  if (!farmId || !isGenericCompanyActive()) return
+  const kind = activeRegionalKind()
+  if (!farmId || !kind) return
   try {
-    const s = await fetchGenericRegional(farmId)
+    const s = await fetchGenericRegional(farmId, kind)
     useGenericRegionalStore.getState().apply(s)
   } catch {
     // Keep the farm-settings defaults; pages still render.
   }
 }
 
-/** The active Generic company's first day of week, Monday when unknown. */
+/** The active company's first day of week (Generic, Hotel, Restaurant), Monday when unknown. */
 export function genericFirstDayOfWeek(): number {
   const s = useGenericRegionalStore.getState().settings
   const { farmId } = getUserContext()

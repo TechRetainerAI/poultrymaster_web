@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { signOut } from '@/lib/session/session-client'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/store/auth-store'
 import { apiClient } from '@/lib/api/client'
@@ -42,14 +43,11 @@ export function useAuth() {
    * Handle logout
    */
   const handleLogout = () => {
+    // Ends the session on the server too, clears this browser, tells other
+    // tabs. First, while the tokens are still in storage.
+    void signOut({ reason: 'logout' })
     logout()
     apiClient.setToken(null)
-    // Clear localStorage
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('auth_token')
-      localStorage.removeItem('auth-storage')
-    }
-    router.push('/login')
   }
 
   return {

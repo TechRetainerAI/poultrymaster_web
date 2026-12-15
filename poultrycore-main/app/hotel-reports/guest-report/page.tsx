@@ -16,6 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelGuests, listHotelBookings, getHotelProfile } from "@/lib/api/hotel"
+import { companyCurrency } from "@/lib/currency"
 
 export default function GuestReportPage() {
   const router = useRouter()
@@ -123,7 +124,7 @@ export default function GuestReportPage() {
         { label: "Repeat", value: `${repeatGuests}` },
         { label: "New", value: `${newGuests}` },
       ],
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 

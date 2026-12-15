@@ -1,6 +1,7 @@
 "use client"
 
 // Generic Business profile > Money & time (regional settings, migration 587).
+// Also Hotel Company setup and Restaurant Setup (migration 615), via `kind`.
 //
 // Currency, display symbol, business time zone and first day of week, with a
 // live money preview and a live business date/time preview. It saves through
@@ -29,7 +30,7 @@ import { formatUtcOffset, offsetMinutesAt, timeZoneLabel } from "@/lib/regional/
 import { getCompanyTimeZones } from "@/lib/api/company-time"
 import {
   fetchGenericRegional, fetchGenericRegionalHistory, saveGenericRegional, WEEKDAY_NAMES,
-  type GenericRegionalHistoryItem, type GenericRegionalSettings,
+  type GenericRegionalHistoryItem, type GenericRegionalSettings, type RegionalKind,
 } from "@/lib/regional/generic-regional"
 
 export interface RegionalSectionHandle {
@@ -68,14 +69,17 @@ function fmtClock(zone: string, at: Date): string {
 
 export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
   farmId: string
+  /** Which endpoint to use: Generic (587, default) or Hotel / Restaurant (615). */
+  kind?: RegionalKind
   readOnly?: boolean
-  openingCashField: ReactNode
-  startDateField: ReactNode
+  /** Generic's opening cash / start date fields; the section is left out when not given. */
+  openingCashField?: ReactNode
+  startDateField?: ReactNode
   /** Tells the page which currency is chosen (for the opening cash label and its own save). */
   onCurrencyChange?: (code: string) => void
   /** Tells the page when these fields have unsaved changes (for its save bar). */
   onDirtyChange?: (dirty: boolean) => void
-}>(function RegionalSettingsSection({ farmId, readOnly, openingCashField, startDateField, onCurrencyChange, onDirtyChange }, ref) {
+}>(function RegionalSettingsSection({ farmId, kind = "generic", readOnly, openingCashField, startDateField, onCurrencyChange, onDirtyChange }, ref) {
   const [saved, setSaved] = useState<GenericRegionalSettings | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [zones, setZones] = useState<string[]>([])
@@ -87,7 +91,7 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
 
   const load = async () => {
     try {
-      const s = await fetchGenericRegional(farmId)
+      const s = await fetchGenericRegional(farmId, kind)
       setSaved(s)
       setDraft({ code: s.currencyCode, symbol: s.currencySymbol, show: s.showCurrencySymbol, tz: s.timeZoneId, dow: s.firstDayOfWeek })
       setError("")
@@ -100,7 +104,7 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
     void load()
     getCompanyTimeZones().then((z) => setZones(z.map((x) => x.timeZoneId))).catch(() => setZones([])).finally(() => setZonesLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [farmId])
+  }, [farmId, kind])
 
   // The business clock ticks; across business midnight "today" moves on by itself.
   useEffect(() => {
@@ -129,13 +133,13 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
         showCurrencySymbol: draft.show,
         timeZoneId: draft.tz,
         firstDayOfWeek: draft.dow,
-      })
+      }, kind)
       setSaved(next)
       setDraft({ code: next.currencyCode, symbol: next.currencySymbol, show: next.showCurrencySymbol, tz: next.timeZoneId, dow: next.firstDayOfWeek })
       setHistory(null)
       return true
     },
-  }), [saved, draft, dirty, farmId])
+  }), [saved, draft, dirty, farmId, kind])
 
   const records = useMemo(() => saved?.activity.filter((a) => a.category === "records") ?? [], [saved])
   const setupAmounts = useMemo(() => saved?.activity.filter((a) => a.category === "setup") ?? [], [saved])
@@ -153,7 +157,7 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
 
   const loadHistory = async () => {
     setShowHistory((v) => !v)
-    if (history === null) setHistory(await fetchGenericRegionalHistory(farmId).catch(() => []))
+    if (history === null) setHistory(await fetchGenericRegionalHistory(farmId, 20, kind).catch(() => []))
   }
 
   const Heading = ({ title, hint }: { title: string; hint: string }) => (
@@ -170,23 +174,23 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
         <Heading title="Currency" hint="The currency your books are kept in and how amounts look. Formatting only: amounts are never converted." />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
-            <Label htmlFor="generic-currency">Currency</Label>
+            <Label htmlFor={`${kind}-currency`}>Currency</Label>
             <CurrencySelect
-              id="generic-currency" value={draft.code} disabled={readOnly} exclude={excludeCode}
+              id={`${kind}-currency`} value={draft.code} disabled={readOnly} exclude={excludeCode}
               onChange={(o) => setDraft({ ...draft, code: o.code, symbol: preferredSymbol(o.code) })}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="generic-symbol">Symbol</Label>
+            <Label htmlFor={`${kind}-symbol`}>Symbol</Label>
             <Input
-              id="generic-symbol" value={draft.symbol} maxLength={10} disabled={readOnly}
+              id={`${kind}-symbol`} value={draft.symbol} maxLength={10} disabled={readOnly}
               placeholder={preferredSymbol(draft.code)}
               onChange={(e) => setDraft({ ...draft, symbol: e.target.value })}
               onBlur={() => { if (!draft.symbol.trim()) setDraft({ ...draft, symbol: preferredSymbol(draft.code) }) }}
             />
           </div>
-          <label htmlFor="generic-show-symbol" className="flex items-center gap-3 self-end rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 sm:col-span-2 lg:col-span-1">
-            <Switch id="generic-show-symbol" checked={draft.show} disabled={readOnly} onCheckedChange={(v) => setDraft({ ...draft, show: v })} />
+          <label htmlFor={`${kind}-show-symbol`} className="flex items-center gap-3 self-end rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 sm:col-span-2 lg:col-span-1">
+            <Switch id={`${kind}-show-symbol`} checked={draft.show} disabled={readOnly} onCheckedChange={(v) => setDraft({ ...draft, show: v })} />
             <span className="text-sm font-medium text-slate-700">Show symbol on amounts</span>
           </label>
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 sm:col-span-2 lg:col-span-1">
@@ -225,16 +229,16 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
         <Heading title="Time zone & week" hint="Decides which day new records fall on, and where Today, This Week and reports start and end." />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="generic-timezone">Business time zone</Label>
+            <Label htmlFor={`${kind}-timezone`}>Business time zone</Label>
             <TimeZonePicker
-              id="generic-timezone" value={draft.tz} zones={zones} loading={zonesLoading}
+              id={`${kind}-timezone`} value={draft.tz} zones={zones} loading={zonesLoading}
               disabled={readOnly} onChange={(tz) => setDraft({ ...draft, tz })}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="generic-dow">First day of week</Label>
+            <Label htmlFor={`${kind}-dow`}>First day of week</Label>
             <Select value={String(draft.dow)} disabled={readOnly} onValueChange={(v) => setDraft({ ...draft, dow: Number(v) })}>
-              <SelectTrigger id="generic-dow"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={`${kind}-dow`}><SelectValue /></SelectTrigger>
               <SelectContent>
                 {[1, 0, 6].map((d) => <SelectItem key={d} value={String(d)}>{WEEKDAY_NAMES[d]}</SelectItem>)}
               </SelectContent>
@@ -273,13 +277,13 @@ export const RegionalSettingsSection = forwardRef<RegionalSectionHandle, {
       </section>
 
       {/* Opening balance ------------------------------------------------------------- */}
-      <section className="py-6">
+      {(openingCashField || startDateField) && <section className="py-6">
         <Heading title="Opening balance" hint="Where the books start." />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-1 lg:col-span-2">{openingCashField}</div>
           <div className="sm:col-span-1 lg:col-span-2">{startDateField}</div>
         </div>
-      </section>
+      </section>}
 
       <div className="pt-4">
       <button type="button" onClick={loadHistory} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700">

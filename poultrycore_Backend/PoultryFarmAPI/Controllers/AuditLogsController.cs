@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Npgsql;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,12 +12,40 @@ namespace PoultryFarmAPIWeb.Controllers
     public class AuditLogsController : ControllerBase
     {
         private readonly IAuditLogService _service;
+        private readonly IIamService _iam;
         private readonly ILogger<AuditLogsController> _logger;
 
-        public AuditLogsController(IAuditLogService service, ILogger<AuditLogsController> logger)
+        /// <summary>Who may see sign-ins, sign-outs and failed sign-ins (migration 640).</summary>
+        public const string LoginActivityPermission = "office.login-activity.view";
+        public const string LoginAlertsEditPermission = "office.login-alerts.edit";
+
+        private static readonly HashSet<string> SecurityEventTypes = new(StringComparer.Ordinal)
+        {
+            "USER_LOGIN_SUCCESS", "USER_LOGIN_FAILURE", "USER_LOGOUT", "SESSION_EXPIRED",
+            "SESSION_REVOKED", "COMPANY_ACCESS_STARTED", "LOGIN_ALERTS_CHANGED",
+        };
+
+        public AuditLogsController(IAuditLogService service, IIamService iam, ILogger<AuditLogsController> logger)
         {
             _service = service;
+            _iam = iam;
             _logger = logger;
+        }
+
+        /// <summary>
+        /// The organisation whose login activity the caller may see from this
+        /// company, or null. The organisation owner always may; anyone else needs
+        /// office.login-activity.view at this company (which also requires being
+        /// an active member of it). Decided here, never by the browser.
+        /// </summary>
+        private async Task<string?> LoginActivityOrgForCallerAsync(string farmId)
+        {
+            var callerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(callerId)) return null;
+            var org = await _service.GetOrgOwnerAsync(farmId);
+            if (org is null) return null;
+            if (org == callerId) return org;
+            return await _iam.HasPermissionAsync(callerId, farmId, LoginActivityPermission) ? org : null;
         }
 
         [HttpGet]
@@ -26,6 +55,7 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] string? status,
             [FromQuery] DateTime? startDate,
             [FromQuery] DateTime? endDate,
+            [FromQuery] string? eventType,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 200)
         {
@@ -34,11 +64,35 @@ namespace PoultryFarmAPIWeb.Controllers
             {
                 return BadRequest("FarmId is required to retrieve farm-scoped audit logs.");
             }
+            if (eventType is not null && eventType is not ("activity" or "security") && !SecurityEventTypes.Contains(eventType))
+                return BadRequest(new { message = "Unknown event type." });
 
             try
             {
-                var logs = await _service.GetAllAsync(userId, farmId, status, startDate, endDate, page, pageSize);
+                var org = await LoginActivityOrgForCallerAsync(farmId);
+                if (org is null && eventType is not null && eventType != "activity")
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "You do not have permission to view login activity." });
+
+                var logs = await _service.QueryAsync(new AuditLogQuery
+                {
+                    FarmId = farmId,
+                    UserId = string.IsNullOrWhiteSpace(userId) ? null : userId,
+                    Status = string.IsNullOrWhiteSpace(status) ? null : status,
+                    StartUtc = startDate,
+                    EndUtc = endDate,
+                    EventType = eventType,
+                    SecurityOrgOwnerId = org,
+                    Page = Math.Max(1, page),
+                    PageSize = pageSize,
+                });
                 return Ok(logs);
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42703" && eventType is null or "activity")
+            {
+                // Migration 639 not applied and the columns could not be added at
+                // runtime: the Activity Log keeps working exactly as before.
+                _logger.LogWarning("AuditLogs: login activity columns missing (apply migration 639); serving ordinary activity only.");
+                return Ok(await _service.GetAllAsync(userId, farmId, status, startDate, endDate, page, pageSize));
             }
             catch (PostgresException ex)
             {
@@ -54,6 +108,31 @@ namespace PoultryFarmAPIWeb.Controllers
             {
                 _logger.LogError(ex, "AuditLogs GetAll failed (configuration)");
                 return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// What this caller may do with login activity from this company, and the
+        /// date login recording began for the organisation (no earlier sign-ins
+        /// exist, and none are invented).
+        /// </summary>
+        [HttpGet("capabilities")]
+        public async Task<ActionResult<object>> Capabilities([FromQuery] string? farmId)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "farmId is required." });
+            try
+            {
+                var callerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var org = await LoginActivityOrgForCallerAsync(farmId);
+                var canManage = org is not null && callerId is not null
+                    && (org == callerId || await _iam.HasPermissionAsync(callerId, farmId, LoginAlertsEditPermission));
+                DateTime? since = org is null ? null : await _service.GetLoginRecordingSinceAsync(org);
+                return Ok(new { canViewLoginActivity = org is not null, canManageLoginAlerts = canManage, loginRecordingSince = since });
+            }
+            catch (PostgresException ex)
+            {
+                _logger.LogError(ex, "AuditLogs capabilities failed (SQL {SqlState})", ex.SqlState);
+                return Ok(new { canViewLoginActivity = false, canManageLoginAlerts = false, loginRecordingSince = (DateTime?)null });
             }
         }
 
@@ -92,6 +171,18 @@ namespace PoultryFarmAPIWeb.Controllers
         {
             try
             {
+                // A security row is only for its own organisation's permitted viewers.
+                var secOrg = await _service.GetSecurityOrgOfAsync(id);
+                if (secOrg is not null)
+                {
+                    var callerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    var farmScope = User.FindFirst("FarmId")?.Value;
+                    var allowed = callerId is not null && (callerId == secOrg
+                        || (!string.IsNullOrWhiteSpace(farmScope)
+                            && await _service.GetOrgOwnerAsync(farmScope) == secOrg
+                            && await _iam.HasPermissionAsync(callerId, farmScope, LoginActivityPermission)));
+                    if (!allowed) return NotFound();
+                }
                 var log = await _service.GetByIdAsync(id);
                 if (log == null) return NotFound();
                 return Ok(log);

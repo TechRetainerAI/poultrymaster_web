@@ -1,5 +1,6 @@
 "use client"
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
 import Link from "next/link"
@@ -98,7 +99,7 @@ export default function HotelDashboardPage() {
       setOpenMaintenance(maint.filter((m: any) => (m.status ?? m.Status) === "Open" || (m.status ?? m.Status) === "InProgress").length)
       setActiveOrders(orders.filter((o: any) => (o.status) === "Placed" || (o.status) === "Preparing").length)
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = companyToday()
       setTodayExpenses(expenses.filter((e: any) => (e.expenseDate ?? e.expensedate ?? "").slice(0, 10) === today).reduce((s: number, e: any) => s + Number(e.amount ?? 0), 0))
 
       // Build checked-in guest balances
@@ -126,10 +127,10 @@ export default function HotelDashboardPage() {
 
   const confirmedBookings = bookings.filter((b) => b.status === "Confirmed")
   const checkedInBookings = bookings.filter((b) => b.status === "CheckedIn")
-  const todayArrivals = confirmedBookings.filter((b) => b.checkInDate?.slice(0, 10) === new Date().toISOString().slice(0, 10))
-  const todayDepartures = checkedInBookings.filter((b) => b.checkOutDate?.slice(0, 10) === new Date().toISOString().slice(0, 10))
+  const todayArrivals = confirmedBookings.filter((b) => b.checkInDate?.slice(0, 10) === companyToday())
+  const todayDepartures = checkedInBookings.filter((b) => b.checkOutDate?.slice(0, 10) === companyToday())
 
-  const todayPayments = payments.filter((p: any) => (p.paymentDate ?? p.paymentdate ?? "").slice(0, 10) === new Date().toISOString().slice(0, 10))
+  const todayPayments = payments.filter((p: any) => (p.paymentDate ?? p.paymentdate ?? "").slice(0, 10) === companyToday())
   const todayRevenue = todayPayments.reduce((s: number, p: any) => s + Number(p.amount ?? 0), 0)
   const totalOutstanding = checkedInBalances.filter((b) => b.balance > 0).reduce((s, b) => s + b.balance, 0)
   const guestsOwing = checkedInBalances.filter((b) => b.balance > 0)

@@ -1869,7 +1869,7 @@ export default function PoultryFarmSetupPage() {
                                 ))}
                                 <p className="px-3 py-2 text-xs text-slate-500">
                                   Shown for context. Change these on the{" "}
-                                  <Link href="/flocks" className="text-blue-600 hover:underline">Flock</Link> page.
+                                  <Link href="/flocks" className="text-blue-600 hover:underline">Flocks</Link> page.
                                 </p>
                               </div>
                             )}
@@ -2984,7 +2984,7 @@ function CompletedPanel({ status, opening, batchRecon, onSetUpMore }: {
             Day-to-day work happens on{" "}
             <Link href="/flock-batch" className="text-blue-600 hover:underline">Batches (Bird Purchases)</Link>,{" "}
             <Link href="/houses" className="text-blue-600 hover:underline">Houses</Link>,{" "}
-            <Link href="/flocks" className="text-blue-600 hover:underline">Flock</Link> and{" "}
+            <Link href="/flocks" className="text-blue-600 hover:underline">Flocks</Link> and{" "}
             <Link href="/production-records" className="text-blue-600 hover:underline">Production Records</Link>.
           </p>
         </CardContent>

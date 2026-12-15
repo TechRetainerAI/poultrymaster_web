@@ -4,6 +4,8 @@
  */
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { isRegionalCompanyActive } from "@/lib/regional/scope"
+import { pdfSafeDeep } from "@/lib/regional/money-format"
 
 export interface PdfReportConfig {
   title: string
@@ -30,6 +32,9 @@ export interface PdfReportConfig {
 }
 
 function buildPdf(config: PdfReportConfig): jsPDF {
+  // Generic, Hotel and Restaurant (587 / 615): signs the PDF font cannot draw
+  // (₵, ₦, −) become their ISO code. Other company types are left as before.
+  if (isRegionalCompanyActive()) config = pdfSafeDeep(config)
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" })
   const pw = doc.internal.pageSize.getWidth()
   const ph = doc.internal.pageSize.getHeight()

@@ -11,6 +11,7 @@
 // purchase lots; the cost reaches Profit & Loss only for stock expensed when
 // consumed (stock expensed when purchased was charged when it was bought).
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -792,7 +793,7 @@ function describeQty(r: HotelInternalUsage): string {
 const round2 = (n: number) => Math.round(n * 100) / 100
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 const round4 = (n: number) => Math.round(n * 10000) / 10000
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => companyToday()
 
 function singular(unit: string) {
   const u = (unit || "unit").trim()

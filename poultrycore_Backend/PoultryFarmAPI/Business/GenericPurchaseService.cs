@@ -120,6 +120,10 @@ namespace PoultryFarmAPIWeb.Business
                 notes            = i.Notes,
                 purchaseunit     = i.PurchaseUnit,
                 unitfactor       = i.UnitFactor > 0 ? i.UnitFactor : 1m,
+                taxmode          = i.TaxMode,
+                taxrate          = i.TaxRate,
+                taxamount        = i.TaxAmount,
+                taxinclusive     = i.TaxInclusive,
             }));
 
         // Draft only (migration 472): rewrites the header and replaces every line.
@@ -302,6 +306,20 @@ namespace PoultryFarmAPIWeb.Business
             Notes                 = r.IsDBNull(r.GetOrdinal("Notes")) ? null : r.GetString(r.GetOrdinal("Notes")),
             PurchaseUnit          = r.IsDBNull(r.GetOrdinal("PurchaseUnit")) ? null : r.GetString(r.GetOrdinal("PurchaseUnit")),
             UnitFactor            = r.GetDecimal(r.GetOrdinal("UnitFactor")),
+            TaxMode               = OptStr(r, "TaxMode"),
+            TaxProfileId          = OptInt(r, "TaxProfileId"),
+            TaxRate               = OptDec(r, "TaxRate"),
+            TaxAmount             = OptDec(r, "TaxAmount"),
+            TaxInclusive          = OptBool(r, "TaxInclusive"),
+            Recoverability        = OptStr(r, "Recoverability"),
+            RecoveryPercent       = OptDec(r, "RecoveryPercent"),
+            RecoverableAmount     = OptDec(r, "RecoverableAmount"),
+            NonRecoverableAmount  = OptDec(r, "NonRecoverableAmount"),
         };
+
+        private static int? OptInt(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetInt32(o); } catch { return null; } }
+        private static string? OptStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }
+        private static decimal OptDec(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? 0m : r.GetDecimal(o); } catch { return 0m; } }
+        private static bool OptBool(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return !r.IsDBNull(o) && r.GetBoolean(o); } catch { return false; } }
     }
 }

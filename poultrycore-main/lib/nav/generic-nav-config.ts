@@ -18,6 +18,7 @@ import {
   Smartphone, Wrench, Shield, ArrowLeftRight, UserPlus, ArrowDownCircle, ArrowUpCircle, FileSignature,
   BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
+  KanbanSquare, ClipboardPlus, Calculator,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -76,6 +77,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     key: "sales",
     label: isSub ? `${labels.customerPlural} & Payments` : "Sales",
     items: gated([
+      ...(!isSub ? [item("/generic-customer-orders", "Customer Orders", ClipboardList, canSee("/generic-customer-orders"))] : []),
       ...(!isSub ? [item("/generic-sales", "Sales", ShoppingCart, canSee("/generic-sales"))] : []),
       // Invoices appear here for all company types when enabled (independent of subscriptions).
       // Subscription businesses also see it under the Billing group for convenience.
@@ -224,6 +226,21 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
+  // ---- Garage workshop (616): job cards for cars and motorbikes, board first ----
+  if (industry === "AutoRepair") {
+    catalog.push({
+      key: "catalog-garage",
+      label: "Garage workshop",
+      items: [
+        item("/generic-garage",          "Job board",          KanbanSquare),
+        item("/generic-garage/new",      "Check in a vehicle", ClipboardPlus),
+        item("/generic-garage/vehicles", "Vehicles",           Car),
+        item("/generic-garage/reports",  "Garage reports",     BarChart3),
+        item("/generic-pos",             "Walk-in counter",    ShoppingCart),
+        item("/generic-garage/settings", "Garage settings",    Cog),
+      ],
+    })
+  }
   // ---- Auto repair (562) ----
   if (industry === "AutoRepair") {
     catalog.push({
@@ -320,7 +337,10 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   ]
   const catalogLogisticsItems: MegaMenuItem[] = [
     item("/generic-deliveries", "Deliveries", Truck),
+    item("/generic-vehicle-loadings", "Vehicle Loadings", PackagePlus),
+    item("/generic-driver-returns", "Driver Returns", ClipboardCheck),
     item("/generic-drivers", "Drivers", Users2),
+    item("/generic-vehicles", "Vehicles", Car),
     item("/generic-routes", "Routes", MapPin),
   ]
   if (catalogStockItems.length > 0) {
@@ -378,6 +398,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-cash-flow",             "Cash Flow",              Wallet, canSee("/generic-cash-flow")),
       item("/generic-financial-activity",    "Financial Activity",     Activity, canSee("/generic-financial-activity")),
       item("/generic-profit-loss",           "Profit & Loss",          TrendingUp, canSee("/generic-profit-loss")),
+      item("/generic-tax-management",        "Tax Management",         Calculator, canSee("/generic-financial-activity")),
       ...(showExisting("enableCashAccounts") ? [
         item("/generic-cash",                "Cash Accounts",    Wallet, canSee("/generic-cash")),
         item("/generic-cash-transfers",      "Cash transfers",     Activity, canSee("/generic-cash-transfers")),
@@ -521,6 +542,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 554: a car dealership's own setup form.
         ...(industry === "CarDealership"
           ? [item("/generic-cars/settings", "Dealership settings", Car, canSee("/generic-cars/settings"))] : []),
+        // 616: a garage's own setup form.
+        ...(industry === "AutoRepair"
+          ? [item("/generic-garage/settings", "Garage settings", Wrench, canSee("/generic-garage/settings"))] : []),
       ]),
     },
     {
@@ -530,6 +554,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-customers",  labels.customerPlural, Users, canSee("/generic-customers")),
         item("/generic-suppliers",  isSub ? "Vendors" : "Suppliers", Truck, canSee("/generic-suppliers")),
         item("/generic-financial-settings", "Financial Settings", Coins, canSee("/generic-financial-settings")),
+        item("/generic-tax-settings", "Tax Settings", Calculator, canSee("/generic-financial-settings")),
         ...(showExisting("enableCashAccounts") ? [
           item("/generic-cash",     "Cash Accounts", Wallet, canSee("/generic-cash")),
         ] : []),

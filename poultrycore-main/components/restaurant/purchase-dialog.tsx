@@ -13,6 +13,7 @@
 // (it appears on Supplier Balances). The caller owns open/close and supplies
 // the ingredients, suppliers and accounts it has already loaded.
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,7 +34,7 @@ import {
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank", "Credit"]
 const roCls = "bg-slate-100 text-slate-600 font-medium pointer-events-none cursor-default border-dashed"
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => companyToday()
 
 export interface RestaurantPurchaseDialogProps {
   open: boolean

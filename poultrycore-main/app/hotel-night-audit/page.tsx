@@ -1,4 +1,5 @@
 "use client"
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -63,7 +64,7 @@ export default function HotelNightAuditPage() {
       ])
       setAudits(auditList)
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = companyToday()
       const totalRooms = roomStatus.reduce((s: number, r: any) => s + (r.roomCount ?? r.RoomCount ?? 0), 0)
       const occupied = roomStatus.find((r: any) => (r.status ?? r.Status) === "Occupied")?.roomCount ?? 0
       const available = roomStatus.find((r: any) => (r.status ?? r.Status) === "Available")?.roomCount ?? 0
@@ -99,7 +100,7 @@ export default function HotelNightAuditPage() {
   async function handleRunAudit() {
     setRunning(true)
     try {
-      const result = await runNightAudit({ closingDate: new Date().toISOString().slice(0, 10) })
+      const result = await runNightAudit({ closingDate: companyToday() })
       const posted = (result as any)?.roomchargesposted ?? 0
       toast({ title: "Night audit completed successfully", description: posted > 0 ? `${posted} room charge(s) auto-posted` : "No room charges to post" })
       setDialogOpen(false)

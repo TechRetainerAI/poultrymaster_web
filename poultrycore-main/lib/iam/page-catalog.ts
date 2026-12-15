@@ -306,7 +306,7 @@ const POULTRY: PageDef[] = [
   pg("poultry", "staff", "Staff", "Employees", "People", ["/poultry-staff"], [M], { actions: CRUD }),
   // --- Setup
   pg("poultry", "houses", "Houses", "Setup", "Farm", ["/houses"], "admin", { actions: CRUD }),
-  pg("poultry", "flocks", "Flock", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
+  pg("poultry", "flocks", "Flocks", "Setup", "Farm", ["/flocks"], "always", { actions: CRUD }),
   pg("poultry", "financial-settings", "Financial Settings", "Setup", "Finance", ["/poultry-financial-settings"], "admin", { actions: ["edit"], sensitive: true }),
   pg("poultry", "products", "Products", "Setup", "Production", ["/poultry-products"], "admin", { actions: CRUD }),
   pg("poultry", "feed-formulas", "Feed Formulas", "Setup", "Production", ["/poultry-feed-formulas"], "admin", { actions: CRUD }),
@@ -382,8 +382,8 @@ const GENERIC: PageDef[] = [
   pg("generic", "coupons", "Coupons", "Sales", "Billing & Subscriptions", ["/generic-coupons"], [S], { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "invoices", "Invoices", "Sales", "Sales", ["/generic-invoices", "/generic-invoice-documents"], [F, S, U], { actions: CRUD }),
   pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions", "/generic-clothing-pos", "/generic-cars/sell"], [S], { actions: ["create"], carry: "generic.sales.create" }),
-  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles", "/generic-cars"], "always", { actions: CRUD }),
-  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports", "/generic-cars/buy", "/generic-cars/reports", "/generic-electronics-reports"], "always", { actions: CRUD }),
+  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles", "/generic-cars", "/generic-garage"], "always", { actions: CRUD }),
+  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports", "/generic-cars/buy", "/generic-cars/reports", "/generic-garage/reports", "/generic-electronics-reports"], "always", { actions: CRUD }),
   pg("generic", "electronics", "Phone & Electronics", "Operations", "Catalog & Stock", ["/generic-electronics-devices", "/generic-electronics-repairs", "/generic-electronics-warranty", "/generic-electronics-trade-ins", "/generic-electronics-installments", "/generic-electronics-history"], "always", { actions: CRUD }),
   pg("generic", "wholesaler", "Wholesale & Distribution", "Operations", "Catalog & Stock", ["/generic-wholesaler-pricing", "/generic-wholesaler-returns", "/generic-wholesaler-reps", "/generic-wholesaler-loadouts", "/generic-wholesaler-reorder", "/generic-wholesaler-reports"], "always", { actions: CRUD }),
   pg("generic", "bakery", "Bakery Operations", "Operations", "Catalog & Stock", ["/generic-bakery-recipes", "/generic-bakery-production", "/generic-bakery-orders", "/generic-bakery-waste", "/generic-bakery-reports"], "always", { actions: CRUD }),
@@ -460,7 +460,7 @@ const GENERIC: PageDef[] = [
     "reports-operations": ["/generic-reports/delivery-report"],
   }),
   pg("generic", "setup", "Business Profile, Features & Settings", "Setup", "Company",
-    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-financial-settings", "/generic-cars/settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
+    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-financial-settings", "/generic-cars/settings", "/generic-garage/settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
 ]
 
 // =============================================================================
@@ -628,6 +628,10 @@ const OFFICE: PageDef[] = [
   pg("office", "employee-status", "Suspend or Terminate Employee", "Employees", "Employees", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.employees", carry: "office.employees.delete" }),
   pg("office", "employee-security", "View Employee Security History", "Employees", "Employees", [], "admin", { sensitive: true, dependsOn: "office.employees", carry: "office.access.view" }),
   pg("office", "audit-log", "Activity Log", "Administration", "Administration", ["/audit-logs"], [A], { actions: ["export"], sensitive: true }),
+  pg("office", "login-activity", "View Login Activity", "Administration", "Administration", [], "admin", { sensitive: true, dependsOn: "office.audit-log",
+    carry: "office.access.view", description: "See who signed in, signed out or was refused sign-in, in the Activity Log." }),
+  pg("office", "login-alerts", "Manage Login Alerts", "Administration", "Administration", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.login-activity",
+    carry: "office.access.edit", description: "Turn login alert emails on or off and choose who receives them." }),
   pg("office", "companies", "Companies", "Administration", "Administration", ["/companies", "/business-office/companies"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "billing", "Billing & Subscription", "Administration", "Administration", ["/business-office/billing", "/billing"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "organization", "Organization Profile", "Administration", "Administration", ["/business-office/organization-profile"], "admin", { actions: ["edit"], sensitive: true }),
@@ -649,7 +653,8 @@ export const MEMBER_ROUTES: readonly string[] = [
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */
 export const PUBLIC_ROUTES: readonly string[] = [
-  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account",
+  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account", "/recover-access",
+  "/confirm-login-alerts",
   "/test-email-confirmation", "/pricing", "/restaurant-order-online",
 ]
 

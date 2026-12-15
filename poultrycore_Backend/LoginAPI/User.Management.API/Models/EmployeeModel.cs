@@ -120,5 +120,20 @@ namespace User.Management.API.Models
         public Dictionary<string, bool>? Permissions { get; set; }
         public Dictionary<string, bool>? FeaturePermissions { get; set; }
     }
-}
 
+    /// <summary>Admin-assisted recovery: the administrator confirms with their own password.</summary>
+    public class RecoveryCodeRequest
+    {
+        public string? CurrentPassword { get; set; }
+        public string? FarmId { get; set; }
+    }
+
+    /// <summary>Admin-assisted recovery: the employee sets their own password with the one-time code.</summary>
+    public class RecoverAccessRequest
+    {
+        public string? Username { get; set; }
+        public string? Code { get; set; }
+        public string? NewPassword { get; set; }
+        public string? ConfirmPassword { get; set; }
+    }
+}

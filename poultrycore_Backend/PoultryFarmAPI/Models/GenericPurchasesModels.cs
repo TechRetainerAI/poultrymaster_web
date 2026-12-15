@@ -241,6 +241,19 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>Base units in one PurchaseUnit (1 bag = 50 kg -> 50). Stock rises by Quantity x UnitFactor.</summary>
         [Range(0.0001, double.MaxValue)]
         public decimal UnitFactor { get; set; } = 1;
+
+        // Line-level tax (629)
+        [StringLength(30)]
+        public string? TaxMode { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxRate { get; set; }
+        public decimal TaxAmount { get; set; }
+        public bool TaxInclusive { get; set; }
+        [StringLength(30)]
+        public string? Recoverability { get; set; }
+        public decimal RecoveryPercent { get; set; } = 100;
+        public decimal RecoverableAmount { get; set; }
+        public decimal NonRecoverableAmount { get; set; }
     }
 
     public class GenericPurchaseModel

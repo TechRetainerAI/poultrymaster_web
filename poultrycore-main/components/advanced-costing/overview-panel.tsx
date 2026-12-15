@@ -5,7 +5,7 @@
 // review, and how complete each batch's data is (spec Parts M and P.18.1).
 
 import { useCallback, useEffect, useState } from "react"
-import { AlertTriangle, ClipboardCheck, Download, LayoutDashboard, Loader2, Printer } from "lucide-react"
+import { AlertTriangle, ClipboardCheck, LayoutDashboard, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Kpi, Section, num, useMoney } from "@/components/egg-cost/bits"
 import { cn } from "@/lib/utils"
@@ -22,7 +22,11 @@ const CELL: Record<CompletenessStatus, { label: string; tone: string }> = {
   NotApplicable: { label: "n/a", tone: "bg-white text-slate-400 border-slate-200" },
 }
 
-export function OverviewPanel({ startDate, endDate, onGoTo }: { startDate: string; endDate: string; onGoTo: (tab: string) => void }) {
+export function OverviewPanel({ startDate, endDate, onGoTo, onExportChange }: {
+  startDate: string; endDate: string; onGoTo: (tab: string) => void
+  /** receives the CSV export once the figures have loaded, null otherwise */
+  onExportChange?: (exportCsv: (() => void) | null) => void
+}) {
   const { money } = useMoney()
   const [cmp, setCmp] = useState<CompareView | null>(null)
   const [fp, setFp] = useState<FlockPeriodRow[] | null>(null)
@@ -40,6 +44,34 @@ export function OverviewPanel({ startDate, endDate, onGoTo }: { startDate: strin
   }, [startDate, endDate])
   useEffect(() => { void load() }, [load])
 
+  const exportCsv = useCallback(() => {
+    if (!cmp || !bp || !cp) return
+    downloadCsv(`advanced-flock-costing-${startDate}-${endDate}.csv`, [
+      ["Advanced Flock Costing", `${startDate} to ${endDate}`, `${bp.coverage.analysed} of ${bp.coverage.batches} batches analysed`],
+      [],
+      ["Reconciliation", "Amount"],
+      ...cmp.reconciliation.map((r) => [r.label, r.amount]),
+      [],
+      ["Batch", "Analysed", "Saleable eggs", "Production cost", "Cost per egg", "Cost per crate", "Eggs sold (actual)", "Eggs sold (estimated)",
+        "Egg revenue (actual)", "Egg revenue (estimated)", "Cost of eggs sold", "Other revenue", "Disposal result", "Other cost", "Abnormal mortality",
+        "Closure write-off", "Profit", "Profit is"],
+      ...bp.batches.map((b) => [b.batchCode, b.participates ? "Yes" : "No", b.saleableEggs, b.productionCost, b.costPerEgg, b.costPerCrate, b.eggsSoldActual,
+        b.eggsSoldEstimated, b.eggRevenueActual, b.eggRevenueEstimated, b.costOfEggsSold, b.otherRevenue, b.disposalResult, b.otherCost,
+        b.abnormalMortality, b.closureWriteOff, b.profit, b.profitStatus]),
+      [],
+      ["Batch", ...(cp.batches[0]?.items.map((i) => i.label) ?? [])],
+      ...cp.batches.map((b) => [b.batchCode, ...b.items.map((i) => i.status)]),
+      [],
+      ["Management analysis only. The Standard P&L, cash and stock are unchanged."],
+    ])
+  }, [cmp, bp, cp, startDate, endDate])
+  // the page header shows CSV once the overview has loaded
+  useEffect(() => {
+    onExportChange?.(cmp && bp && cp ? exportCsv : null)
+    return () => onExportChange?.(null)
+  }, [cmp, bp, cp, exportCsv, onExportChange])
+
+
   if (error) return <p className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"><AlertTriangle className="h-4 w-4" />{error}</p>
   if (!cmp || !fp || !bp || !cp) return <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Building the overview…</p>
 
@@ -53,33 +85,8 @@ export function OverviewPanel({ startDate, endDate, onGoTo }: { startDate: strin
   const feedMed = cmp.reconciliation.find((r) => r.key === "Eaten")?.amount ?? 0
   const attributed = cp.farm.direct + cp.farm.allocatedUser + cp.farm.allocatedEstimated
 
-  function exportCsv() {
-    downloadCsv(`advanced-flock-costing-${startDate}-${endDate}.csv`, [
-      ["Advanced Flock Costing", `${startDate} to ${endDate}`, `${bp!.coverage.analysed} of ${bp!.coverage.batches} batches analysed`],
-      [],
-      ["Reconciliation", "Amount"],
-      ...cmp!.reconciliation.map((r) => [r.label, r.amount]),
-      [],
-      ["Batch", "Analysed", "Saleable eggs", "Production cost", "Cost per egg", "Cost per crate", "Eggs sold (actual)", "Eggs sold (estimated)",
-        "Egg revenue (actual)", "Egg revenue (estimated)", "Cost of eggs sold", "Other revenue", "Disposal result", "Other cost", "Abnormal mortality",
-        "Closure write-off", "Profit", "Profit is"],
-      ...bp!.batches.map((b) => [b.batchCode, b.participates ? "Yes" : "No", b.saleableEggs, b.productionCost, b.costPerEgg, b.costPerCrate, b.eggsSoldActual,
-        b.eggsSoldEstimated, b.eggRevenueActual, b.eggRevenueEstimated, b.costOfEggsSold, b.otherRevenue, b.disposalResult, b.otherCost,
-        b.abnormalMortality, b.closureWriteOff, b.profit, b.profitStatus]),
-      [],
-      ["Batch", ...(cp!.batches[0]?.items.map((i) => i.label) ?? [])],
-      ...cp!.batches.map((b) => [b.batchCode, ...b.items.map((i) => i.status)]),
-      [],
-      ["Management analysis only. The Standard P&L, cash and stock are unchanged."],
-    ])
-  }
-
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap justify-end gap-2 print:hidden">
-        <Button size="sm" variant="outline" onClick={exportCsv}><Download className="mr-1 h-4 w-4" />CSV</Button>
-        <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Print</Button>
-      </div>
       {bp.coverage.analysed < bp.coverage.batches && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {bp.coverage.analysed} of {bp.coverage.batches} batches are analysed (not: {bp.coverage.notAnalysed.join(", ")}). Batch figures cover the analysed batches only.

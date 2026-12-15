@@ -1,4 +1,5 @@
 "use client"
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -16,6 +17,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHousekeepingTasks, getHotelProfile } from "@/lib/api/hotel"
+import { companyCurrency } from "@/lib/currency"
 
 export default function HousekeepingReportPage() {
   const router = useRouter()
@@ -33,8 +35,8 @@ export default function HousekeepingReportPage() {
   const today = new Date()
   const thirtyAgo = new Date(today)
   thirtyAgo.setDate(thirtyAgo.getDate() - 30)
-  const [dateFrom, setDateFrom] = useState(thirtyAgo.toISOString().slice(0, 10))
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10))
+  const [dateFrom, setDateFrom] = useState(() => companyDaysFromToday(-30))
+  const [dateTo, setDateTo] = useState(() => companyToday())
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -121,7 +123,7 @@ export default function HousekeepingReportPage() {
         { label: "Completed", value: `${completed}` },
       ],
       dateRange: { from: dateFrom, to: dateTo },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
@@ -140,7 +142,7 @@ export default function HousekeepingReportPage() {
               <Button variant="outline" size="sm" onClick={() => downloadPdf(getPdfConfig())}><FileText className="h-4 w-4 mr-1" />PDF</Button>
               <Button variant="outline" size="sm" onClick={() => setPdfPreviewOpen(true)}><FileText className="h-4 w-4 mr-1" />Preview</Button>
               <ReportEmailButton getConfig={getPdfConfig} title="Housekeeping Report" filename="housekeeping-report" propertyName={hotelName} compact />
-              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: "GH\u20B5" }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
+              <Button variant="outline" size="sm" onClick={() => { const c = getPdfConfig(); printReport({ hotelName, hotelAddress, hotelPhone, hotelEmail, title: c.title, dateRange: c.dateRange, summaryCards: c.summaryCards, headers: c.headers, rows: c.rows, currency: companyCurrency().code }) }}><Printer className="h-4 w-4 mr-1" />Print</Button>
             </div>
           </div>
 

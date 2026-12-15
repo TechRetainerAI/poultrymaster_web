@@ -1,5 +1,6 @@
 "use client"
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -45,7 +46,7 @@ const NEXT_STATUS: Record<string, string[]> = {
 }
 
 const EMPTY_FORM: CateringEventInput = {
-  name: "", eventType: "Corporate", eventDate: new Date().toISOString().split("T")[0],
+  name: "", eventType: "Corporate", eventDate: companyToday(),
   startTime: "18:00", endTime: "22:00", guestCount: 50,
   contactName: "", contactPhone: "", contactEmail: "",
   pricePerHead: undefined, depositAmount: undefined,

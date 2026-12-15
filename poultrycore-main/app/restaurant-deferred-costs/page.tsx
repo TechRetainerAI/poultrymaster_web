@@ -22,6 +22,7 @@
 // deferred anything, which is correct and is why the deferred columns are
 // visually muted rather than showing a bare 0.00 that reads like a mistake.
 
+import { companyToday } from "@/lib/regional/business-time"
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -240,7 +241,7 @@ function DeferredCostsInner() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }))
     const a = document.createElement("a")
     a.href = url
-    a.download = `deferred-inventory-costs-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `deferred-inventory-costs-${companyToday()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

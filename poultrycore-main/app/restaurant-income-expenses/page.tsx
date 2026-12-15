@@ -4,6 +4,7 @@
 // Poultry "Payments" page (payments received). This older Income & Expenses view
 // is kept reachable by URL; it is not in any menu.
 
+import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -28,8 +29,8 @@ export default function RestaurantPaymentsPage() {
   const [loading, setLoading] = useState(true)
   const [orders, setOrders] = useState<Order[]>([])
   const [expenses, setExpenses] = useState<RestaurantExpense[]>([])
-  const [fromDate, setFromDate] = useState(new Date(new Date().setDate(1)).toISOString().slice(0, 10))
-  const [toDate, setToDate] = useState(new Date().toISOString().slice(0, 10))
+  const [fromDate, setFromDate] = useState(companyMonthStart())
+  const [toDate, setToDate] = useState(companyToday())
   const [search, setSearch] = useState("")
 
   useEffect(() => {

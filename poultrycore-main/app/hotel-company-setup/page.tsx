@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -8,27 +8,34 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Building2, CheckCircle2, Clock, Coins, Loader2, MapPin, Settings } from "lucide-react"
+import { Building2, CheckCircle2, Clock, Coins, Globe2, Loader2, MapPin, Save, Settings, Undo2 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getHotelProfile, upsertHotelProfile, type HotelProfileInput } from "@/lib/api/hotel"
-import { CurrencySelect } from "@/components/ui/currency-select"
-import { CompanyTimeZoneField } from "@/components/settings/company-timezone-field"
-import { fetchFarmSettings, updateFarmCurrency, useFarmSettingsStore } from "@/lib/currency"
-import { currencySymbolFor } from "@/lib/constants/currencies"
+import { RegionalSettingsSection, type RegionalSectionHandle } from "@/components/generic/regional-settings-section"
 
 export default function HotelCompanySetupPage() {
   const router = useRouter()
   const { toast } = useToast()
-  const applyFarmSettings = useFarmSettingsStore((st) => st.apply)
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const activeFarmId = useAuthStore((s) => s.activeFarmId)
   const logout = useLogout()
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [isSetUp, setIsSetUp] = useState(false)
   const [profile, setProfile] = useState<HotelProfileInput>({ hotelName: "" })
+  // Money & time (migration 615): currency, symbol, time zone and first day of
+  // week, saved by this page's Save through the section's own server rules.
+  const regionalRef = useRef<RegionalSectionHandle>(null)
+  const [regionalDirty, setRegionalDirty] = useState(false)
+  const [regionalCode, setRegionalCode] = useState<string | null>(null)
+  const [baseline, setBaseline] = useState<HotelProfileInput | null>(null)
+  // Currency is tracked by the Money & time section (regionalDirty), not the profile.
+  const profileDirty = baseline !== null &&
+    JSON.stringify({ ...baseline, defaultCurrency: "" }) !== JSON.stringify({ ...profile, defaultCurrency: "" })
+  const dirty = !isSetUp || profileDirty || regionalDirty
 
   useEffect(() => {
     if (activeFarmType === null || activeFarmType === undefined) return
@@ -42,7 +49,8 @@ export default function HotelCompanySetupPage() {
       // A hotel that has never been set up has no profile row yet — the API
       // answers 404, which is expected here rather than an error worth showing.
       const p = await getHotelProfile().catch(() => null)
-      if (p) { setProfile(p); setIsSetUp(true) }
+      if (p) { setProfile(p); setBaseline(p); setIsSetUp(true) }
+      else setBaseline({ hotelName: "" })
     } finally {
       setLoading(false)
     }
@@ -52,32 +60,28 @@ export default function HotelCompanySetupPage() {
     if (!profile.hotelName?.trim()) { toast({ title: "Hotel name is required", variant: "destructive" }); return }
     setSaving(true)
     try {
-      await upsertHotelProfile(profile)
+      // The profile keeps a copy of the currency code (bills read it); send the
+      // one chosen in Money & time so the two never disagree.
+      const next = { ...profile, defaultCurrency: regionalCode ?? profile.defaultCurrency }
+      await upsertHotelProfile(next)
+      setProfile(next)
+      setBaseline(next)
       setIsSetUp(true)
-      // Currency is a COMPANY setting: it has to reach the company (Farms) row,
-      // which is what useFmt()/fmtMoney() read, not only this profile — the same
-      // sync the Poultry Company Setup does. The symbol is only replaced when
-      // the code actually changes, so a preferred "GHC" is not undone on re-save.
-      try {
-        const current = await fetchFarmSettings()
-        const picked = (profile.defaultCurrency ?? "").toUpperCase()
-        if (picked && picked !== (current?.currencyCode ?? "").toUpperCase()) {
-          const updated = await updateFarmCurrency({
-            currencyCode: picked,
-            currencySymbol: currencySymbolFor(picked),
-            showCurrencySymbol: current?.showCurrencySymbol ?? true,
-          })
-          if (updated) applyFarmSettings(updated)
-        }
-      } catch {
-        toast({ title: "Currency not applied app-wide", description: "The profile saved, but the display currency could not be updated. Set it in Setup > Company.", variant: "destructive" })
-      }
+      // Currency, symbol, time zone and first day of week in one server
+      // transaction (sphospitalityregional_save). It updates the company row
+      // that every money figure reads, and the change history.
+      await regionalRef.current?.save()
       toast({ title: "Profile saved" })
     } catch (e: any) {
       toast({ title: "Save failed", description: e?.message, variant: "destructive" })
     } finally {
       setSaving(false)
     }
+  }
+
+  function discard() {
+    if (baseline) setProfile(baseline)
+    regionalRef.current?.reset()
   }
 
   if (loading) {
@@ -114,7 +118,7 @@ export default function HotelCompanySetupPage() {
                   <p className="text-sm text-muted-foreground">Your hotel&apos;s identity, contact details, service hours and charges</p>
                 </div>
               </div>
-              <Button onClick={saveProfile} disabled={saving} className="bg-violet-600 hover:bg-violet-700">
+              <Button onClick={saveProfile} disabled={saving || !dirty} className="bg-violet-600 hover:bg-violet-700">
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
                 Save Changes
               </Button>
@@ -180,32 +184,64 @@ export default function HotelCompanySetupPage() {
               </CardContent>
             </Card>
 
-            {/* Currency & Charges */}
+            {/* Money & time (615): the same section as Generic's Business profile */}
+            <Card>
+              <CardHeader className="pb-4">
+                <div className="flex items-center gap-2">
+                  <Globe2 className="h-5 w-5 text-violet-500" />
+                  <div>
+                    <CardTitle className="text-lg">Money &amp; time</CardTitle>
+                    <CardDescription>The currency your rates and bills are in, and the time zone your day runs on</CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {activeFarmId && (
+                  <RegionalSettingsSection
+                    ref={regionalRef}
+                    farmId={activeFarmId}
+                    kind="hotel"
+                    onCurrencyChange={setRegionalCode}
+                    onDirtyChange={setRegionalDirty}
+                  />
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Charges */}
             <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2">
                   <Coins className="h-5 w-5 text-violet-500" />
                   <div>
-                    <CardTitle className="text-lg">Currency &amp; Charges</CardTitle>
-                    <CardDescription>The currency rates are quoted in, and the percentages added to a bill</CardDescription>
+                    <CardTitle className="text-lg">Charges</CardTitle>
+                    <CardDescription>The percentages added to a bill</CardDescription>
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {/* The same world-currency picker as Poultry (was free text), and
-                    saved to the company row (see saveProfile) — one currency for
-                    the whole company, not one per module. */}
-                <div><Label>Currency</Label><CurrencySelect value={profile.defaultCurrency ?? "GHS"}
-                  onChange={(o) => setProfile({ ...profile, defaultCurrency: o.code })} /></div>
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div><Label>Tax Rate (%)</Label><Input type="number" step="0.01" value={profile.taxRate ?? 0} onChange={(e) => setProfile({ ...profile, taxRate: Number(e.target.value) })} /></div>
                 <div><Label>Service Charge (%)</Label><Input type="number" step="0.01" value={profile.serviceChargeRate ?? 0} onChange={(e) => setProfile({ ...profile, serviceChargeRate: Number(e.target.value) })} /></div>
-                {/* Company time zone lives on the company row and saves itself,
-                    exactly as on the Poultry / Water / Generic setup pages. */}
-                <CompanyTimeZoneField />
               </CardContent>
             </Card>
           </div>
         </main>
+        {/* Bottom save bar, pinned to the bottom of the screen (outside the
+            scrolling area), the same as Generic's Business profile. */}
+        <div className="shrink-0 border-t border-slate-200 bg-white px-4 md:px-6 py-3 shadow-[0_-2px_8px_rgba(15,23,42,0.06)] mb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:mb-0">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-end gap-2">
+            {dirty && isSetUp && <span className="w-full text-xs text-amber-700 sm:w-auto sm:mr-auto">You have unsaved changes.</span>}
+            {isSetUp && (
+              <Button type="button" variant="outline" onClick={discard} disabled={saving || !dirty}>
+                <Undo2 className="h-4 w-4 mr-1" /> Discard
+              </Button>
+            )}
+            <Button type="button" onClick={saveProfile} disabled={saving || !dirty} className="min-w-[150px] flex-1 sm:flex-none bg-violet-600 hover:bg-violet-700">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+              Save changes
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   )

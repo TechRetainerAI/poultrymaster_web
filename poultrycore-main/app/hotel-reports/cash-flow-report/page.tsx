@@ -1,4 +1,5 @@
 "use client"
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -49,8 +50,8 @@ export default function CashFlowReportPage() {
 
   const today = new Date()
   const thirtyAgo = new Date(today); thirtyAgo.setDate(thirtyAgo.getDate() - 30)
-  const [dateFrom, setDateFrom] = useState(thirtyAgo.toISOString().slice(0, 10))
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10))
+  const [dateFrom, setDateFrom] = useState(() => companyDaysFromToday(-30))
+  const [dateTo, setDateTo] = useState(() => companyToday())
   const [filterAccount, setFilterAccount] = useState("all")
   const [filterSource, setFilterSource] = useState("all")
 

@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,8 @@ import Link from "next/link"
 import { SuccessModal } from "@/components/auth/success-modal"
 import { FarmIllustration } from "@/components/login/farm-illustration"
 import { useAuthStore } from "@/lib/store/auth-store"
+import { resumeAfterSignIn } from "@/lib/session/resume"
+import { sessionEndedText } from "@/lib/session/session-core"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -29,6 +31,13 @@ export default function LoginPage() {
   // the SuccessModal's "Go to Dashboard" button so Water/Generic signups don't
   // land on the Poultry dashboard.
   const [postLoginHome, setPostLoginHome] = useState<string>("/dashboard")
+  // Why the person is here, when the app sent them (session ended). Read from
+  // the address after mount; the reason is a word like "idle", never a secret.
+  const [endedNotice, setEndedNotice] = useState<string | null>(null)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get("expired") === "1") setEndedNotice(sessionEndedText(q.get("reason")).body)
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -36,7 +45,9 @@ export default function LoginPage() {
     setIsLoading(true)
 
     const result = await login({
-      username,
+      // Ignore stray spaces before/after the username or email (copy-paste,
+      // autofill). The password is sent exactly as typed.
+      username: username.trim(),
       password,
       rememberMe,
     })
@@ -85,6 +96,13 @@ export default function LoginPage() {
       try {
         useAuthStore.getState().clearActiveCompany()
       } catch {}
+
+      // Signed out by the session timing out: straight back to that page and company.
+      const back = await resumeAfterSignIn()
+      if (back) {
+        router.push(back)
+        return
+      }
       setPostLoginHome("/business-office")
 
       setShowSuccess(true)
@@ -175,6 +193,12 @@ export default function LoginPage() {
               <h1 className="text-3xl font-bold text-white mb-2">Sign In</h1>
             </div>
 
+            {endedNotice && !error && (
+              <div role="status" className="mb-6 p-4 bg-amber-900/20 border border-amber-500/30 rounded-lg text-left">
+                <p className="text-sm text-amber-200">{endedNotice}</p>
+              </div>
+            )}
+
             {/* Error Message */}
             {error && (
               <div className="mb-6 p-4 bg-red-900/20 border border-red-500/30 rounded-lg max-h-72 overflow-y-auto text-left">
@@ -242,12 +266,20 @@ export default function LoginPage() {
                     Remember me
                   </Label>
                 </div>
-                <Link
-                  href="/forgot-password"
-                  className="text-sm font-medium text-orange-400 hover:text-orange-300 transition-colors"
-                >
-                  Forgot password?
-                </Link>
+                <div className="flex flex-col items-end gap-1">
+                  <Link
+                    href="/forgot-password"
+                    className="text-sm font-medium text-orange-400 hover:text-orange-300 transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                  <Link
+                    href="/recover-access"
+                    className="text-xs text-slate-300 hover:text-white transition-colors"
+                  >
+                    Have a recovery code?
+                  </Link>
+                </div>
               </div>
 
               {/* Login Button */}

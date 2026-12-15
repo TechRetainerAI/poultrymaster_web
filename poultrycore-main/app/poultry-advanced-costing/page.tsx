@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { AlertTriangle, Bird, Egg, History, LayoutDashboard, Scale, Layers, ListTree, Loader2, Settings2, Sparkles, Sprout, Users } from "lucide-react"
+import { AlertTriangle, Bird, Download, Egg, History, LayoutDashboard, Printer, Scale, Layers, ListTree, Loader2, Settings2, Sparkles, Sprout, Users } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
@@ -71,6 +71,9 @@ export default function AdvancedFlockCostingPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  // CSV of the Overview, handed up by OverviewPanel once its figures have loaded
+  const [exportCsv, setExportCsv] = useState<(() => void) | null>(null)
+  const onExportChange = useCallback((fn: (() => void) | null) => setExportCsv(() => fn), [])
 
   const [startDate, endDate] = useMemo((): [string, string] => {
     if (!today) return ["", ""]
@@ -139,15 +142,21 @@ export default function AdvancedFlockCostingPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <DashboardHeader />
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-16 sm:p-6 lg:pb-6">
-          <div className="mx-auto max-w-7xl space-y-4">
-            <div className="flex items-start gap-3">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100"><Sprout className="h-5 w-5 text-emerald-700" /></div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <h1 className="text-2xl font-bold text-slate-900">Advanced Flock Costing &amp; Profitability</h1>
                 <p className="text-sm text-slate-500">
                   The economic cost of each batch -- from chicks to spent layers -- alongside your Standard P&amp;L, which stays exactly as it is.
                 </p>
               </div>
+              {canView && settings?.enabled && tab === "overview" && (
+                <div className="flex shrink-0 gap-2 print:hidden">
+                  <Button size="sm" variant="outline" disabled={!exportCsv} onClick={() => exportCsv?.()}><Download className="mr-1 h-4 w-4" />CSV</Button>
+                  <Button size="sm" variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />Print</Button>
+                </div>
+              )}
             </div>
 
             {!canView ? (
@@ -183,17 +192,11 @@ export default function AdvancedFlockCostingPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    {period === "custom" ? (
-                      <div className="grid grid-cols-2 gap-2 lg:col-span-2">
-                        <div className="space-y-1"><Label htmlFor="afc-from" className="text-xs">From</Label><Input id="afc-from" type="date" value={customStart || startDate} onChange={(e) => setCustomStart(e.target.value)} /></div>
-                        <div className="space-y-1"><Label htmlFor="afc-to" className="text-xs">To</Label><Input id="afc-to" type="date" value={customEnd || endDate} onChange={(e) => setCustomEnd(e.target.value)} /></div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1 lg:col-span-2">
-                        <Label className="text-xs">Dates</Label>
-                        <p className="flex h-9 items-center text-sm text-slate-700">{startDate} → {endDate}{loading ? " · loading…" : ""}</p>
-                      </div>
-                    )}
+                    {/* From / To are always shown: a preset fills them, editing either one switches to Custom range */}
+                    <div className="grid grid-cols-2 gap-2 lg:col-span-2">
+                      <div className="space-y-1"><Label htmlFor="afc-from" className="text-xs">From</Label><Input id="afc-from" type="date" value={startDate} max={endDate || undefined} onChange={(e) => { setCustomStart(e.target.value); setCustomEnd(endDate); setPeriod("custom") }} /></div>
+                      <div className="space-y-1"><Label htmlFor="afc-to" className="text-xs">To{loading ? " · loading…" : ""}</Label><Input id="afc-to" type="date" value={endDate} min={startDate || undefined} onChange={(e) => { setCustomEnd(e.target.value); setCustomStart(startDate); setPeriod("custom") }} /></div>
+                    </div>
                     <div className="space-y-1">
                       <Label className="text-xs">Coverage</Label>
                       <p className={`flex h-9 items-center text-sm ${partial ? "text-amber-800" : "text-slate-700"}`}>
@@ -232,7 +235,7 @@ export default function AdvancedFlockCostingPage() {
                 </TabsContent>
 
                 <TabsContent value="overview" className="mt-4">
-                  {tab === "overview" && <OverviewPanel startDate={startDate} endDate={endDate} onGoTo={setTab} />}
+                  {tab === "overview" && <OverviewPanel startDate={startDate} endDate={endDate} onGoTo={setTab} onExportChange={onExportChange} />}
                 </TabsContent>
 
                 <TabsContent value="compare" className="mt-4">

@@ -1,4 +1,5 @@
 "use client"
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -16,6 +17,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listHotelBookings, getHotelProfile } from "@/lib/api/hotel"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 function statusBadge(status: string) {
   const s = (status ?? "").toLowerCase()
@@ -43,8 +45,8 @@ export default function BookingsReportPage() {
   const today = new Date()
   const thirtyAgo = new Date(today)
   thirtyAgo.setDate(thirtyAgo.getDate() - 30)
-  const [dateFrom, setDateFrom] = useState(thirtyAgo.toISOString().slice(0, 10))
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10))
+  const [dateFrom, setDateFrom] = useState(() => companyDaysFromToday(-30))
+  const [dateTo, setDateTo] = useState(() => companyToday())
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -134,10 +136,10 @@ export default function BookingsReportPage() {
         { label: "Total Bookings", value: `${totalBookings}` },
         { label: "Confirmed", value: `${confirmed}` },
         { label: "Checked In", value: `${checkedIn}` },
-        { label: "Total Revenue", value: `GH\u20B5${totalRevenue.toFixed(2)}` },
+        { label: "Total Revenue", value: fmtMoney(totalRevenue) },
       ],
       dateRange: { from: dateFrom, to: dateTo },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 

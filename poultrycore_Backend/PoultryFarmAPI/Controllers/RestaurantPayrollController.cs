@@ -140,6 +140,11 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<IActionResult> MarkPaid(int id, [FromQuery] string farmId, [FromBody] RestaurantPayrollPayRequest req)
         { var d = Deny(farmId); if (d != null) return d; await _svc.MarkPaidAsync(farmId, id, req, Me); return Ok(); }
 
+        // 626. Approve and pay in one step: both or neither.
+        [HttpPost("payroll/runs/{id:int}/approve-and-pay")]
+        public async Task<IActionResult> ApproveAndPay(int id, [FromQuery] string farmId, [FromBody] RestaurantPayrollPayRequest req)
+        { var d = Deny(farmId); if (d != null) return d; return Ok(new { cashTxnId = await _svc.ApproveAndPayAsync(farmId, id, req, Me) }); }
+
         [HttpGet("payroll/report")]
         public async Task<IActionResult> Report([FromQuery] string farmId, [FromQuery] DateTime from, [FromQuery] DateTime to)
         { var d = Deny(farmId); if (d != null) return d; return Ok(await _svc.PayrollReportAsync(farmId, from, to)); }

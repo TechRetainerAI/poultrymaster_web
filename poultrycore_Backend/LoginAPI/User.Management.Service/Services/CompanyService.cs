@@ -191,8 +191,9 @@ namespace User.Management.Service.Services
             user.FarmName = company.Name;
             await _userManager.UpdateAsync(user);
 
-            // Re-issue JWT with new FarmId / FarmName claims.
-            return await _userManagement.GetJwtTokenAsync(user);
+            // Re-issue JWT with new FarmId / FarmName claims, inside the same
+            // session (same idle clock and device), not a new sign-in.
+            return await _userManagement.IssueForCurrentSessionAsync(user);
         }
     }
 }

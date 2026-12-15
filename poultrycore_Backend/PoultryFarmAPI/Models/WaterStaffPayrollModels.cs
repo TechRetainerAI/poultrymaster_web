@@ -205,6 +205,14 @@ namespace PoultryFarmAPIWeb.Models
     public class WaterPayrollRunMarkPaidRequest
     {
         public DateTime? PayDate { get; set; }
+        /// <summary>624. Pay from this account instead of the run's own (null = keep).</summary>
+        public int? WaterCashAccountId { get; set; }
+    }
+
+    /// <summary>624. Change a run's paid-from account before it is paid. Null = none.</summary>
+    public class WaterPayrollRunSetCashAccountRequest
+    {
+        public int? WaterCashAccountId { get; set; }
     }
 
     public class WaterPayrollRunCancelRequest

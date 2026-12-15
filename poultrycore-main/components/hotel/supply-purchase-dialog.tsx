@@ -6,6 +6,7 @@
 // cost, what was paid now and from which account. The rest is owed to the
 // supplier and appears on Supplier Balances.
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,7 +25,7 @@ import { createSupplyPurchase, COST_MODE_LABELS, type HotelSupplyCostModeRow } f
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank", "Credit"]
 const roCls = "bg-slate-100 text-slate-600 font-medium pointer-events-none cursor-default border-dashed"
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => companyToday()
 
 export interface HotelSupplyPurchaseDialogProps {
   open: boolean

@@ -510,6 +510,14 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(50)]
         public string? SaleUnit { get; set; }
         public decimal UnitFactor { get; set; } = 1;
+
+        // Line-level tax (629)
+        [StringLength(30)]
+        public string? TaxMode { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxRate { get; set; }
+        public decimal TaxAmount { get; set; }
+        public bool TaxInclusive { get; set; }
     }
 
     public class GenericSaleModel

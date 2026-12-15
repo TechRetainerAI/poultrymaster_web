@@ -1,5 +1,6 @@
 "use client"
 
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -109,7 +110,7 @@ export default function HotelSetupPage() {
   }), [amenities, amSearch, amCatFilter])
 
   const filteredRates = useMemo(() => {
-    const now = new Date().toISOString().slice(0, 10)
+    const now = companyToday()
     return rates.filter((r: any) => {
       const name = (r.ratename ?? r.rateName ?? "").toLowerCase()
       const rtName = r.roomtypename ?? r.roomTypeName ?? ""
@@ -513,7 +514,7 @@ export default function HotelSetupPage() {
                             const start = (r.startdate ?? r.startDate ?? "").slice(0, 10)
                             const end = (r.enddate ?? r.endDate ?? "").slice(0, 10)
                             const isWeekend = r.isweekend ?? r.isWeekend ?? false
-                            const now = new Date().toISOString().slice(0, 10)
+                            const now = companyToday()
                             const isCurrent = start <= now && end >= now
                             const rtName = r.roomtypename ?? r.roomTypeName ?? roomTypes.find(rt => rt.hotelRoomTypeId === (r.hotelroomtypeid ?? r.hotelRoomTypeId))?.name ?? "—"
                             return (

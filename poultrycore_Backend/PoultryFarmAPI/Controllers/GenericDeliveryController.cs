@@ -100,8 +100,32 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpGet] public async Task<ActionResult<IEnumerable<GenericDriverModel>>> List(string farmId)
             => Ok(await _svc.ListAsync(farmId));
 
+        [HttpGet("list-for-farm")] public async Task<ActionResult<IEnumerable<GenericDriverModel>>> ListForFarm([FromQuery] string farmId)
+            => string.IsNullOrWhiteSpace(farmId) ? BadRequest("Company ID is required.") : Ok(await _svc.ListForFarmAsync(farmId));
+
         [HttpPost] public async Task<ActionResult<int>> Create(string farmId, [FromBody] GenericDriverInput req)
         { req.FarmId = farmId; return Ok(await _svc.CreateAsync(req)); }
+
+        [HttpPost("from-employee")] public async Task<ActionResult<GenericDriverModel>> CreateFromEmployee([FromBody] GenericDriverFromEmployeeRequest req)
+        {
+            if (req is null || string.IsNullOrWhiteSpace(req.FarmId)) return BadRequest("Company ID is required.");
+            if (string.IsNullOrWhiteSpace(req.EmployeeUserId)) return BadRequest("Employee is required.");
+            var created = await _svc.UpsertForEmployeeAsync(req);
+            return Ok(created);
+        }
+
+        [HttpGet("job-roles")] public async Task<ActionResult<IEnumerable<string>>> GetJobRoles([FromQuery] string farmId, [FromQuery] string employeeUserId)
+            => (string.IsNullOrWhiteSpace(farmId) || string.IsNullOrWhiteSpace(employeeUserId))
+                ? BadRequest("Company ID and employee are required.")
+                : Ok(await _svc.GetJobRolesAsync(employeeUserId, farmId));
+
+        [HttpPost("job-roles")] public async Task<IActionResult> SetJobRoles([FromBody] GenericEmployeeJobRolesRequest req)
+        {
+            if (req is null || string.IsNullOrWhiteSpace(req.FarmId) || string.IsNullOrWhiteSpace(req.EmployeeUserId))
+                return BadRequest("Company ID and employee are required.");
+            await _svc.SetJobRolesAsync(req.EmployeeUserId, req.FarmId, req.RolesCsv);
+            return NoContent();
+        }
 
         [HttpPut("{id:int}")] public async Task<IActionResult> Update(string farmId, int id, [FromBody] GenericDriverInput req)
         { req.FarmId = farmId; await _svc.UpdateAsync(id, req); return Ok(); }

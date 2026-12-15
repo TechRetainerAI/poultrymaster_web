@@ -39,11 +39,6 @@ class ApiClient {
   private client: AxiosInstance
   private token: string | null = null
   private refreshToken: string | null = null
-  private isRefreshing = false
-  private failedQueue: Array<{
-    resolve: (token: string) => void
-    reject: (error: any) => void
-  }> = []
 
   constructor(baseURL: string) {
     this.client = axios.create({
@@ -88,53 +83,31 @@ class ApiClient {
           if (m !== "get" && m !== "head") announceRefusal(error.response.data)
         }
 
-        // If 401 and not already retrying
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          if (this.isRefreshing) {
-            // If already refreshing, queue the request
-            return new Promise((resolve, reject) => {
-              this.failedQueue.push({ resolve, reject })
-            })
-              .then((token) => {
+        // 401 / 403 with a session code: the same rules as every fetch
+        // (lib/session). An expired token is renewed (one renewal for all tabs)
+        // and the request resent; any other 401 resends reads only, so a write
+        // is never replayed on a guess; an ended session shows the notice.
+        if (typeof window !== "undefined" && (error.response?.status === 401 || error.response?.status === 403)) {
+          const session = await import("@/lib/session/session-client")
+          const core = await import("@/lib/session/session-core")
+          const failure = core.classifyAuthResponse(error.response.status, error.response.data)
+          if (failure?.kind === "company_access_ended") {
+            session.notifyAccessChanged({ status: failure.status, farmId: failure.farmId, message: failure.message })
+          } else if (error.response.status === 401 && !originalRequest?._retry && session.hasToken() && !session.isSessionEnded()) {
+            if (failure?.kind === "session_ended") {
+              session.notifySessionEnded(failure.reason, failure.message)
+            } else {
+              const renewed = await session.refreshTokens()
+              if (!renewed.ok) {
+                if (renewed.reason !== "network") session.notifySessionEnded(renewed.reason)
+              } else if (core.mayRetryAfterRefresh(failure, originalRequest?.method ?? "get")) {
+                originalRequest._retry = true
+                const token = localStorage.getItem("auth_token")
+                this.token = token
                 originalRequest.headers.Authorization = `Bearer ${token}`
                 return this.client(originalRequest)
-              })
-              .catch((err) => {
-                return Promise.reject(err)
-              })
-          }
-
-          originalRequest._retry = true
-          this.isRefreshing = true
-
-          try {
-            // Try to refresh the token
-            if (this.refreshToken) {
-              const response = await axios.post(`${baseURL}/api/Authentication/refresh-token`, {
-                refreshToken: this.refreshToken,
-              })
-
-              const { token, refreshToken } = response.data
-              this.setTokens(token, refreshToken)
-
-              // Process the queue
-              this.processQueue(null, token)
-
-              // Retry the original request
-              originalRequest.headers.Authorization = `Bearer ${token}`
-              return this.client(originalRequest)
+              }
             }
-            // No refresh token available — the session is over. Fall through to
-            // the catch so we log out completely (N7).
-            throw new Error('No refresh token')
-          } catch (refreshError) {
-            this.processQueue(refreshError, null)
-            // N7: when the session truly expires, log the user out COMPLETELY —
-            // clear every auth artefact so the app can't re-hydrate a stale login.
-            this.clearAllAuthAndRedirect()
-            return Promise.reject(refreshError)
-          } finally {
-            this.isRefreshing = false
           }
         }
 
@@ -158,39 +131,10 @@ class ApiClient {
     )
   }
 
-  private processQueue(error: any, token: string | null) {
-    this.failedQueue.forEach((prom) => {
-      if (error) {
-        prom.reject(error)
-      } else {
-        prom.resolve(token!)
-      }
-    })
-
-    this.failedQueue = []
-  }
-
   setTokens(token: string | null, refreshToken?: string | null) {
     this.token = token
     if (refreshToken !== undefined) {
       this.refreshToken = refreshToken
-    }
-  }
-
-  // N7: wipe every auth artefact (in-memory + persisted) and send the user to
-  // the login screen, so an expired session can't silently re-hydrate.
-  private clearAllAuthAndRedirect() {
-    this.token = null
-    this.refreshToken = null
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('auth_token')
-        localStorage.removeItem('auth-storage')
-        localStorage.removeItem('farmId')
-        localStorage.removeItem('farmName')
-        localStorage.removeItem('farmType')
-      } catch {}
-      if (window.location.pathname !== '/login') window.location.href = '/login'
     }
   }
 

@@ -181,9 +181,20 @@ export const deleteGenericPayrollItem = (itemId: number) =>
 export const approveGenericPayrollRun = (id: number) =>
   jsend<void>(`/Generic/payroll-runs/${id}/approve?farmId=${fid()}&approvedBy=${encodeURIComponent(currentUserId() || "")}`, "POST")
 
-export const markGenericPayrollRunPaid = (id: number, payDate?: string) =>
+/** 622. `genericCashAccountId` pays from that account instead of the run's own. */
+export const markGenericPayrollRunPaid = (id: number, payDate?: string, genericCashAccountId?: number | null) =>
   jsend<void>(`/Generic/payroll-runs/${id}/mark-paid?farmId=${fid()}&paidBy=${encodeURIComponent(currentUserId() || "")}`,
-    "POST", { payDate: payDate ?? null })
+    "POST", { payDate: payDate ?? null, genericCashAccountId: genericCashAccountId || null })
+
+/** 622. Approve and pay in one step. If the payment is refused, nothing is approved. */
+export const approveAndPayGenericPayrollRun = (id: number, payDate?: string, genericCashAccountId?: number | null) =>
+  jsend<void>(`/Generic/payroll-runs/${id}/approve-and-pay?farmId=${fid()}&by=${encodeURIComponent(currentUserId() || "")}`,
+    "POST", { payDate: payDate ?? null, genericCashAccountId: genericCashAccountId || null })
+
+/** 622. Change the account a run will be paid from (before it is paid). null = none. */
+export const setGenericPayrollRunCashAccount = (id: number, genericCashAccountId: number | null) =>
+  jsend<void>(`/Generic/payroll-runs/${id}/cash-account?farmId=${fid()}&updatedBy=${encodeURIComponent(currentUserId() || "")}`,
+    "POST", { genericCashAccountId: genericCashAccountId || null })
 
 export const cancelGenericPayrollRun = (id: number, reason?: string) =>
   jsend<void>(`/Generic/payroll-runs/${id}/cancel?farmId=${fid()}&cancelledBy=${encodeURIComponent(currentUserId() || "")}`,

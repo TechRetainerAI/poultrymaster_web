@@ -75,6 +75,61 @@ namespace User.Management.Service.Services
             return ResponseMessages.GetEmailSuccessMessage(string.Join(", ", recipients));
         }
 
+        public async Task<string?> SendTrackedAsync(Message message, string idempotencyKey, string? plainText, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(_emailConfig.Password) || string.IsNullOrWhiteSpace(_emailConfig.From))
+                throw new EmailSendException("Email is not configured (EmailConfiguration Password/From).", isPermanent: false);
+
+            var recipients = message.To.Select(a => a.Address).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+            if (recipients.Count == 0) throw new EmailSendException("No recipient.", isPermanent: true);
+
+            var payload = new Dictionary<string, object?>
+            {
+                ["from"] = _emailConfig.From,
+                ["to"] = recipients,
+                ["subject"] = message.Subject ?? string.Empty,
+                ["html"] = message.Content ?? string.Empty,
+                ["text"] = string.IsNullOrWhiteSpace(plainText) ? HtmlToPlainText(message.Content) : plainText,
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "emails")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _emailConfig.Password.Trim());
+            // Resend keeps idempotency keys for 24 hours; max 256 characters.
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey.Length <= 256 ? idempotencyKey : idempotencyKey[..256]);
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await _http.SendAsync(request, ct);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                throw new EmailSendException("Email provider unreachable: " + ex.Message, isPermanent: false);
+            }
+            using (response)
+            {
+                var body = await response.Content.ReadAsStringAsync(ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(body);
+                        return doc.RootElement.TryGetProperty("id", out var id) ? id.GetString() : null;
+                    }
+                    catch (JsonException) { return null; }
+                }
+                var code = (int)response.StatusCode;
+                // 429 and 5xx are worth retrying, and so are 401/403: a bad or
+                // revoked API key is our configuration, and the email should go
+                // once it is fixed. Other 4xx (bad address, invalid payload)
+                // will fail the same way every time.
+                var permanent = code >= 400 && code < 500 && code is not (429 or 409 or 401 or 403);
+                throw new EmailSendException($"Provider rejected the email ({code}): {(body.Length > 300 ? body[..300] : body)}", permanent);
+            }
+        }
+
         // Minimal HTML→text for the plain-text alternative part. Not a full parser — strips
         // tags, drops style/script, collapses whitespace, and decodes entities.
         private static string HtmlToPlainText(string html)

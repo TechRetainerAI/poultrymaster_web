@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { type BakeryRecipe, type RecipeIngredient, getRecipes, createRecipe, updateRecipe, deleteRecipe, addIngredient, deleteIngredient } from "@/lib/api/generic-bakery"
+import { getServices as getGenericServices, createService as createGenericService, getProducts, createGenericProduct, type GenericService, type GenericProduct } from "@/lib/api/generic"
 
 export default function RecipesPage() { return <Suspense fallback={null}><Recipes /></Suspense> }
 
@@ -29,6 +30,8 @@ function Recipes() {
   const [filterCat, setFilterCat] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<BakeryRecipe | null>(null)
+  const [genericServices, setGenericServices] = useState<GenericService[]>([])
+  const [genericProducts, setGenericProducts] = useState<GenericProduct[]>([])
   const [form, setForm] = useState({ recipename: "", category: "Bread", yieldsquantity: "1", yieldsunit: "loaves", prepminutes: "0", bakeminutes: "0", sellingprice: "0", instructions: "" })
   const [saving, setSaving] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
@@ -36,7 +39,7 @@ function Recipes() {
   const [ingRecipeId, setIngRecipeId] = useState<number | null>(null)
   const [ingForm, setIngForm] = useState({ ingredientname: "", quantity: "0", unit: "kg", unitcost: "0", totalcost: "0" })
 
-  const load = useCallback(async () => { setLoading(true); try { setRecipes(await getRecipes()) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
+  const load = useCallback(async () => { setLoading(true); try { const [r, gs, gp] = await Promise.all([getRecipes(), getGenericServices().catch(() => [] as GenericService[]), getProducts().catch(() => [] as GenericProduct[])]); setRecipes(r); setGenericServices(gs); setGenericProducts(gp) } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) } finally { setLoading(false) } }, [toast])
   useEffect(() => { load() }, [load])
 
   const openNew = () => { setEditing(null); setForm({ recipename: "", category: "Bread", yieldsquantity: "1", yieldsunit: "loaves", prepminutes: "0", bakeminutes: "0", sellingprice: "0", instructions: "" }); setDialogOpen(true) }
@@ -47,8 +50,16 @@ function Recipes() {
     setSaving(true)
     try {
       const data = { ...form, yieldsquantity: parseInt(form.yieldsquantity) || 1, prepminutes: parseInt(form.prepminutes) || 0, bakeminutes: parseInt(form.bakeminutes) || 0, sellingprice: parseFloat(form.sellingprice) || 0 }
-      if (editing) { await updateRecipe(editing.genericbakeryrecipeid, data); toast({ title: "Updated" }) }
-      else { await createRecipe(data); toast({ title: "Recipe created" }) }
+      if (editing) { await updateRecipe(editing.genericbakeryrecipeid, data); const matchGs = genericServices.find((gs) => gs.serviceName.toLowerCase() === editing.recipename.toLowerCase()); if (matchGs) { import("@/lib/api/generic").then(({ updateService }) => updateService(matchGs.genericServiceId, { serviceName: data.recipename, defaultPrice: data.sellingprice, estimatedCost: undefined, description: data.instructions || undefined }).catch(() => {})) }; toast({ title: "Updated" }) }
+      else {
+        await createRecipe(data)
+        await createGenericService({ serviceName: data.recipename, defaultPrice: data.sellingprice, pricingUnit: "Per Item", description: `Bakery: ${data.category}`, isActive: true }).catch(() => {})
+        // Also create as a product if not already there
+        if (!genericProducts.some((p) => p.productName.toLowerCase() === data.recipename.toLowerCase())) {
+          await createGenericProduct({ productName: data.recipename, costPrice: 0, sellingPrice: data.sellingprice, openingStock: 0, minimumStockAlert: 0, trackInventory: false, isActive: true, canSell: true, notes: `Bakery ${data.category} — auto-synced from recipes`, itemType: "Product" } as any).catch(() => {})
+        }
+        toast({ title: "Recipe created (synced to products & services)" })
+      }
       setDialogOpen(false); load()
     } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) } finally { setSaving(false) }
   }
@@ -76,6 +87,7 @@ function Recipes() {
         <div className="rounded-lg border bg-white p-3"><p className="text-xs text-slate-500">Avg Profit/Unit</p><p className="text-lg font-semibold text-green-700">{fmt(recipes.length > 0 ? recipes.reduce((s, r) => s + r.profitperunit, 0) / recipes.length : 0)}</p></div>
       </div>
 
+      <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">Recipes are automatically synced to the main Services page for P&L tracking.</div>
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px]"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input placeholder="Search recipes..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         <Select value={filterCat} onValueChange={setFilterCat}><SelectTrigger className="w-[130px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All types</SelectItem>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
@@ -93,6 +105,7 @@ function Recipes() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-slate-900">{r.recipename}</span>
                   <Badge variant="outline" className="bg-amber-50 text-amber-800">{r.category}</Badge>
+                  {genericServices.some((gs) => gs.serviceName.toLowerCase() === r.recipename.toLowerCase()) && <Badge variant="outline" className="bg-green-50 text-green-700 text-[10px]">Synced</Badge>}
                   {!r.isactive && <Badge variant="outline" className="bg-slate-100">Inactive</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-x-4 mt-1 text-xs text-slate-500">

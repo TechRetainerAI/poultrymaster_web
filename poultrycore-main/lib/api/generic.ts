@@ -197,6 +197,12 @@ export interface GenericSaleItem {
   notes?: string | null
   saleUnit?: string | null
   unitFactor?: number
+  // Line-level tax (629)
+  taxMode?: string | null
+  taxProfileId?: number | null
+  taxRate?: number
+  taxAmount?: number
+  taxInclusive?: boolean
 }
 
 export interface GenericSale {
@@ -1248,6 +1254,16 @@ export interface GenericPurchaseItem {
   purchaseUnit?: string | null
   /** Base units in one purchaseUnit (1 bag = 50 kg → 50). Stock rises by quantity × unitFactor. */
   unitFactor?: number
+  // Line-level tax (629)
+  taxMode?: string | null
+  taxProfileId?: number | null
+  taxRate?: number
+  taxAmount?: number
+  taxInclusive?: boolean
+  recoverability?: string | null
+  recoveryPercent?: number
+  recoverableAmount?: number
+  nonRecoverableAmount?: number
 }
 
 export interface GenericPurchaseCreateInput {

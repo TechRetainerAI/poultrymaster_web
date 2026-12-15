@@ -98,6 +98,14 @@ namespace PoultryFarmAPIWeb.Models
     public class GenericPayRunMarkPaidRequest
     {
         public DateTime? PayDate { get; set; }
+        /// <summary>622. Pay from this account instead of the run's own (null = keep).</summary>
+        public int? GenericCashAccountId { get; set; }
+    }
+
+    /// <summary>622. Change a run's paid-from account before it is paid. Null = none.</summary>
+    public class GenericPayRunSetCashAccountRequest
+    {
+        public int? GenericCashAccountId { get; set; }
     }
 
     public class GenericPayRunCancelRequest

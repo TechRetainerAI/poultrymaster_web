@@ -907,8 +907,19 @@ export async function approveHotelPayrollRun(id: number): Promise<void> {
 
 // Mark paid, cancel and reopen take a JSON body: the API reads farmId from it.
 // (Mark paid and cancel used to send query strings only, which the API rejected.)
-export async function markHotelPayrollRunPaid(id: number, payDate?: string): Promise<void> {
-  await jsend<void>(`/Hotel/payroll-runs/${id}/mark-paid`, "POST", { farmId: activeFarmId(), payDate: payDate || undefined })
+/** 625. `hotelCashAccountId` pays from that account instead of the run's own. */
+export async function markHotelPayrollRunPaid(id: number, payDate?: string, hotelCashAccountId?: number | null): Promise<void> {
+  await jsend<void>(`/Hotel/payroll-runs/${id}/mark-paid`, "POST", { farmId: activeFarmId(), payDate: payDate || undefined, hotelCashAccountId: hotelCashAccountId || null })
+}
+
+/** 625. Approve and pay in one step. If paying fails, nothing is approved. */
+export async function approveAndPayHotelPayrollRun(id: number, payDate?: string, hotelCashAccountId?: number | null): Promise<void> {
+  await jsend<void>(`/Hotel/payroll-runs/${id}/approve-and-pay`, "POST", { farmId: activeFarmId(), payDate: payDate || undefined, hotelCashAccountId: hotelCashAccountId || null })
+}
+
+/** 625. Change the account a Draft/Approved run will be paid from. null = none. */
+export async function setHotelPayrollRunCashAccount(id: number, hotelCashAccountId: number | null): Promise<void> {
+  await jsend<void>(`/Hotel/payroll-runs/${id}/cash-account`, "POST", { farmId: activeFarmId(), hotelCashAccountId: hotelCashAccountId || null })
 }
 
 export async function cancelHotelPayrollRun(id: number, reason?: string): Promise<void> {

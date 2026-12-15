@@ -22,7 +22,8 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PayrollTemplatesPanel } from "@/components/generic/payroll-templates"
 import { usePermissions } from "@/hooks/use-permissions"
-import { Plus, Loader2, Banknote, Eye, Users, Trash2, CheckCircle2, RotateCcw, XCircle, HandCoins, Pencil, PiggyBank, Briefcase } from "lucide-react"
+import { Plus, Loader2, Banknote, Eye, Users, Trash2, CheckCircle2, RotateCcw, XCircle, HandCoins, Pencil, PiggyBank, Briefcase, Wallet, Coins } from "lucide-react"
+import { recordOwnerEntry } from "@/lib/api/generic-money-out"
 import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, type SingleProjectValue } from "@/components/generic/projects/form-project-field"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import Link from "next/link"
@@ -43,6 +44,7 @@ import {
   saveGenericPayrollDeduction,
   upsertGenericPayrollItem, deleteGenericPayrollItem,
   approveGenericPayrollRun, markGenericPayrollRunPaid, cancelGenericPayrollRun,
+  approveAndPayGenericPayrollRun, setGenericPayrollRunCashAccount,
   unapproveGenericPayrollRun, deleteGenericPayrollRun,
   listGenericCashAccounts, listGenericStaff,
   GENERIC_PAYMENT_METHODS,
@@ -119,7 +121,7 @@ export default function GenericPayrollPage() {
 
   // create run
   const [open, setOpen] = useState(false)
-  const blankForm = () => ({ templateId: 0, periodStart: today(), periodEnd: today(), payDate: "", genericCashAccountId: 0, notes: "" })
+  const blankForm = () => ({ templateId: 0, periodStart: today(), periodEnd: today(), payDate: "", genericCashAccountId: 0, notes: "", ownerCover: false, ownerAmount: 0 })
   const [form, setForm] = useState(blankForm())
   const [saving, setSaving] = useState(false)
   // Projects & Contracts: the new run's project (or split). Approved runs change it with "Project".
@@ -180,9 +182,43 @@ export default function GenericPayrollPage() {
   const [onLineLoanIds, setOnLineLoanIds] = useState<Set<number>>(new Set())
   const itemFormRef = useRef<HTMLDivElement>(null)
 
-  // mark paid
-  const [paidRun, setPaidRun] = useState<GenericPayrollRun | null>(null)
+  // 622. Approve (pay now or later) / Mark paid -- one dialog. The pay date
+  // starts at the run's own pay date, the account at the run's own account;
+  // both can be changed here.
+  const [payDlg, setPayDlg] = useState<{ run: GenericPayrollRun; mode: "approve" | "pay" } | null>(null)
+  const [payNow, setPayNow] = useState(true)
   const [payDate, setPayDate] = useState(today())
+  const [payAccountId, setPayAccountId] = useState(0)
+  const [payBusy, setPayBusy] = useState(false)
+  function openPay(run: GenericPayrollRun, mode: "approve" | "pay") {
+    setPayDlg({ run, mode }); setPayNow(true)
+    setPayDate(run.payDate ? run.payDate.split("T")[0] : today())
+    setPayAccountId(run.genericCashAccountId ?? 0)
+  }
+
+  // 622. Change the cash account on a run that is not yet paid.
+  const [acctRun, setAcctRun] = useState<GenericPayrollRun | null>(null)
+  const [acctId, setAcctId] = useState(0)
+
+  // 622. Owner contribution to cover a payroll -- the same record the Owner
+  // Money page makes, prefilled with the run's net pay and account.
+  const [ownerRun, setOwnerRun] = useState<GenericPayrollRun | null>(null)
+  const [ownerForm, setOwnerForm] = useState({ amount: 0, accountId: 0, date: today(), ownerName: "", notes: "" })
+  const [ownerBusy, setOwnerBusy] = useState(false)
+  function openOwner(run: GenericPayrollRun) {
+    setOwnerRun(run)
+    setOwnerForm({ amount: run.totalNetPay, accountId: run.genericCashAccountId ?? 0, date: today(), ownerName: "",
+      notes: `To cover payroll ${run.periodStart.split("T")[0]} → ${run.periodEnd.split("T")[0]}` })
+  }
+  async function recordOwnerCover(run: { genericPayrollRunId: number; periodStart: string; periodEnd: string }, amount: number, accountId: number, date: string, ownerName: string, notes: string) {
+    await recordOwnerEntry({
+      entryType: "Contribution", amount, cashAccountId: accountId,
+      entryDate: date ? `${date}T00:00:00Z` : null, paymentMethod: null,
+      ownerName: ownerName.trim() || null,
+      reference: `Payroll #${run.genericPayrollRunId}`,
+      notes: notes.trim() || `To cover payroll ${run.periodStart.split("T")[0]} → ${run.periodEnd.split("T")[0]}`,
+    })
+  }
 
   // reason (cancel / unapprove)
   const [reasonDlg, setReasonDlg] = useState<{ open: boolean; run?: GenericPayrollRun; kind?: "cancel" | "unapprove" }>({ open: false })
@@ -220,11 +256,31 @@ export default function GenericPayrollPage() {
     setForm(blankForm()); setProject(EMPTY_SINGLE_PROJECT); pickTemplate(t.genericPayrollTemplateId, t); setTab("runs"); setOpen(true)
   }
 
+  /** 622. The owner-contribution tick on New payroll run needs an amount and an account. */
+  function ownerCoverValid() {
+    if (!form.ownerCover) return true
+    if (!(form.ownerAmount > 0)) { toast({ title: "Enter the owner contribution amount", variant: "destructive" }); return false }
+    if (!form.genericCashAccountId) { toast({ title: "Pick the cash account the owner's money goes into", variant: "destructive" }); return false }
+    return true
+  }
+  /** 622. After the run exists: record the owner contribution, if ticked. The run stays either way. */
+  async function coverAfterCreate(runId: number) {
+    if (!form.ownerCover) return
+    try {
+      await recordOwnerCover({ genericPayrollRunId: runId, periodStart: form.periodStart, periodEnd: form.periodEnd },
+        form.ownerAmount, form.genericCashAccountId, form.payDate || today(), "", form.notes)
+      toast({ title: "Owner contribution recorded", description: `${gh(form.ownerAmount)} into the payroll's cash account. It shows on Owner Money.` })
+    } catch (e: any) {
+      toast({ title: "Payroll created, but the owner contribution failed", description: e?.message, variant: "destructive" })
+    }
+  }
+
   async function createRun() {
     if (form.templateId) return createRunFromTemplate()
+    if (!ownerCoverValid()) return
     setSaving(true)
     try {
-      await createGenericPayrollRun({
+      const { genericPayrollRunId } = await createGenericPayrollRun({
         periodStart: form.periodStart, periodEnd: form.periodEnd,
         payDate: form.payDate || null,
         genericCashAccountId: form.genericCashAccountId || null,
@@ -232,6 +288,7 @@ export default function GenericPayrollPage() {
         projects: runProjects(),
       })
       toast({ title: "Payroll run created" })
+      await coverAfterCreate(genericPayrollRunId)
       setOpen(false); setForm(blankForm())
       await load()
     } catch (e: any) { toast({ title: "Could not create run", description: e?.message, variant: "destructive" }) }
@@ -244,6 +301,7 @@ export default function GenericPayrollPage() {
    * adding a line by hand does, and open the lines for review.
    */
   async function createRunFromTemplate() {
+    if (!ownerCoverValid()) return
     setSaving(true)
     try {
       const { genericPayrollRunId } = await createGenericPayrollRunFromTemplate(form.templateId, {
@@ -262,6 +320,7 @@ export default function GenericPayrollPage() {
           ? `Advance repayments added: ${added.join(", ")}. Review the lines, then approve.`
           : "Review the lines (change anything different this period), then approve.",
       })
+      await coverAfterCreate(genericPayrollRunId)
       setOpen(false); setForm(blankForm())
       setTemplatesRefresh((n) => n + 1)
       await load()
@@ -484,14 +543,49 @@ export default function GenericPayrollPage() {
     }
   }
 
-  async function approve(run: GenericPayrollRun) {
-    try { await approveGenericPayrollRun(run.genericPayrollRunId); toast({ title: "Run approved", description: "A linked expense was created, with any advance repayments and kept wages." }); await load() }
-    catch (e: any) { toast({ title: "Approve failed", description: e?.message, variant: "destructive" }) }
+  /** 622. Approve-and-pay, approve-pay-later, or mark paid -- whichever the dialog is set to. */
+  async function confirmPay() {
+    if (!payDlg) return
+    const { run, mode } = payDlg
+    const paying = mode === "pay" || payNow
+    if (paying && !payDate) return toast({ title: "Pick the pay date", variant: "destructive" })
+    setPayBusy(true)
+    try {
+      if (mode === "pay") {
+        await markGenericPayrollRunPaid(run.genericPayrollRunId, payDate, payAccountId || null)
+        toast({ title: "Payroll paid", description: payAccountId ? "Cash-out posted to the selected account." : undefined })
+      } else if (payNow) {
+        await approveAndPayGenericPayrollRun(run.genericPayrollRunId, payDate, payAccountId || null)
+        toast({ title: "Payroll approved and paid", description: payAccountId ? "Expense created and cash-out posted." : "Expense created." })
+      } else {
+        if ((payAccountId || null) !== (run.genericCashAccountId ?? null))
+          await setGenericPayrollRunCashAccount(run.genericPayrollRunId, payAccountId || null)
+        await approveGenericPayrollRun(run.genericPayrollRunId)
+        toast({ title: "Payroll approved", description: "A linked expense was created, with any advance repayments and kept wages. Use Mark paid when the money goes out." })
+      }
+      setPayDlg(null); await load()
+    } catch (e: any) {
+      toast({ title: mode === "pay" ? "Payment failed" : "Approve failed", description: e?.message, variant: "destructive" })
+    } finally { setPayBusy(false) }
   }
-  async function confirmMarkPaid() {
-    if (!paidRun) return
-    try { await markGenericPayrollRunPaid(paidRun.genericPayrollRunId, payDate); toast({ title: "Run marked paid", description: "Cash-out posted to the selected account." }); setPaidRun(null); await load() }
-    catch (e: any) { toast({ title: "Mark paid failed", description: e?.message, variant: "destructive" }) }
+  async function confirmAccount() {
+    if (!acctRun) return
+    try {
+      await setGenericPayrollRunCashAccount(acctRun.genericPayrollRunId, acctId || null)
+      toast({ title: "Cash account changed" }); setAcctRun(null); await load()
+    } catch (e: any) { toast({ title: "Could not change the cash account", description: e?.message, variant: "destructive" }) }
+  }
+  async function confirmOwner() {
+    if (!ownerRun) return
+    if (!(ownerForm.amount > 0)) return toast({ title: "Enter an amount", variant: "destructive" })
+    if (!ownerForm.accountId) return toast({ title: "Pick the cash account the money goes into", variant: "destructive" })
+    setOwnerBusy(true)
+    try {
+      await recordOwnerCover(ownerRun, ownerForm.amount, ownerForm.accountId, ownerForm.date, ownerForm.ownerName, ownerForm.notes)
+      toast({ title: "Owner contribution recorded", description: `${gh(ownerForm.amount)} added to the cash account. It shows on Owner Money.` })
+      setOwnerRun(null); await load()
+    } catch (e: any) { toast({ title: "Could not record the contribution", description: e?.message, variant: "destructive" }) }
+    finally { setOwnerBusy(false) }
   }
   async function confirmReason() {
     if (!reasonDlg.run || !reasonDlg.kind) return
@@ -686,6 +780,21 @@ export default function GenericPayrollPage() {
                   </SelectContent>
                 </Select>
               </FormField>
+            </FormSection>
+            <FormSection title="Owner contribution (optional)" color="amber" columns={1}>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={form.ownerCover}
+                  onChange={(e) => setForm((f) => ({ ...f, ownerCover: e.target.checked,
+                    ownerAmount: f.ownerAmount || (templates.find((t) => t.genericPayrollTemplateId === f.templateId)?.totalNet ?? 0) }))} />
+                <span>The owner is putting in money to cover this payroll.
+                  <span className="block text-xs text-slate-500">Recorded as an owner contribution into the cash account above, exactly as on Owner Money. Leave unticked and nothing changes.</span>
+                </span>
+              </label>
+              {form.ownerCover && (
+                <FormField label="Contribution amount *">
+                  <NumberInput value={form.ownerAmount} onChange={(e) => setForm((f) => ({ ...f, ownerAmount: Number(e.target.value) || 0 }))} />
+                </FormField>
+              )}
             </FormSection>
             {projectLabels.enabled && (
               <FormSection title="Project / contract" color="slate" columns={1}>
@@ -997,24 +1106,142 @@ export default function GenericPayrollPage() {
               ) : (
                 <p className="text-sm text-slate-500">Lines can only be edited while the run is a Draft.</p>
               )}
+              {canApprove && (itemsRun.status === "Draft" || itemsRun.status === "Reopened") && (itemsRun.items ?? []).length > 0 && (
+                <div className="flex justify-end border-t pt-4">
+                  <Button className="bg-blue-600 text-white hover:bg-blue-700" disabled={itemSaving}
+                    onClick={() => { const r = itemsRun; setItemsRun(null); openPay(r, "approve") }}>
+                    <CheckCircle2 className="h-4 w-4 mr-2" />Approve payroll
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* Mark paid */}
-      <Dialog open={!!paidRun} onOpenChange={(v) => { if (!v) setPaidRun(null) }}>
+      {/* 622. Approve (pay now / later) or Mark paid */}
+      <Dialog open={!!payDlg} onOpenChange={(v) => { if (!v) setPayDlg(null) }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-green-600" /> Mark paid</DialogTitle>
-            <DialogDescription>Posts a cash-out of {paidRun ? gh(paidRun.totalNetPay) : ""} to {paidRun?.cashAccountName ?? "the run's cash account"}.</DialogDescription>
+            <DialogTitle className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-green-600" /> {payDlg?.mode === "approve" ? "Approve payroll" : "Mark paid"}</DialogTitle>
+            <DialogDescription>
+              {payDlg ? `${payDlg.run.periodStart.split("T")[0]} → ${payDlg.run.periodEnd.split("T")[0]} · Net ${gh(payDlg.run.totalNetPay)}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {payDlg && (() => {
+            const paying = payDlg.mode === "pay" || payNow
+            const acct = accounts.find((a) => a.genericCashAccountId === payAccountId)
+            const short = paying && acct && !acct.allowNegativeBalance && acct.currentBalance < payDlg.run.totalNetPay
+            return (
+              <div className="space-y-4">
+                {payDlg.mode === "approve" && (
+                  <div className="grid gap-2">
+                    {[{ v: true, t: "Approve and pay now", d: "Approves the payroll and posts the cash-out in one step." },
+                      { v: false, t: "Approve, pay later", d: "Approves only. Use Mark paid when the money goes out." }].map((o) => (
+                      <label key={String(o.v)} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${payNow === o.v ? "border-blue-500 bg-blue-50" : "border-slate-200"}`}>
+                        <input type="radio" className="mt-1" checked={payNow === o.v} onChange={() => setPayNow(o.v)} />
+                        <span><span className="font-medium">{o.t}</span><span className="block text-xs text-slate-500">{o.d}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {paying && (
+                  <FormField label="Pay date *">
+                    <div className="flex gap-2">
+                      <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                      <Button type="button" variant="outline" onClick={() => setPayDate(today())}>Today</Button>
+                    </div>
+                  </FormField>
+                )}
+                <FormField label={paying ? "Pay from cash account" : "Cash account (paid from)"}>
+                  <Select value={String(payAccountId)} onValueChange={(v) => setPayAccountId(Number(v))}>
+                    <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">— None —</SelectItem>
+                      {accounts.filter((a) => a.isActive || a.genericCashAccountId === payDlg.run.genericCashAccountId).map((a) => (
+                        <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName} · {gh(a.currentBalance)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                {paying && !payAccountId && <p className="text-xs text-amber-700">No cash account picked: the payroll is marked paid but no cash-out is posted, so no balance moves.</p>}
+                {short && (
+                  <div className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+                    {acct!.accountName} has {gh(acct!.currentBalance)}, less than {gh(payDlg.run.totalNetPay)}. The payment will be refused unless the owner puts money in first.
+                    <Button type="button" size="sm" variant="link" className="h-auto p-0 pl-1 text-xs" onClick={() => { const r = { ...payDlg.run, genericCashAccountId: payAccountId }; setPayDlg(null); openOwner(r) }}>Record owner contribution</Button>
+                  </div>
+                )}
+                <div className="flex gap-3 justify-end pt-2">
+                  <Button variant="ghost" onClick={() => setPayDlg(null)}>Cancel</Button>
+                  <Button onClick={confirmPay} disabled={payBusy}>
+                    {payBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                    {payDlg.mode === "pay" ? "Mark paid" : payNow ? "Approve and pay" : "Approve"}
+                  </Button>
+                </div>
+              </div>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* 622. Change cash account */}
+      <Dialog open={!!acctRun} onOpenChange={(v) => { if (!v) setAcctRun(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Wallet className="w-5 h-5 text-indigo-600" /> Change cash account</DialogTitle>
+            <DialogDescription>The account this payroll will be paid from. No money moves until it is paid.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <FormField label="Pay date"><Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></FormField>
-            {paidRun && !paidRun.genericCashAccountId && <p className="text-xs text-amber-700">No cash account is set on this run — no cash-out will be posted.</p>}
+            <FormField label="Cash account (paid from)">
+              <Select value={String(acctId)} onValueChange={(v) => setAcctId(Number(v))}>
+                <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">— None —</SelectItem>
+                  {accounts.filter((a) => a.isActive).map((a) => (
+                    <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName} · {gh(a.currentBalance)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
             <div className="flex gap-3 justify-end pt-2">
-              <Button variant="ghost" onClick={() => setPaidRun(null)}>Cancel</Button>
-              <Button onClick={confirmMarkPaid}>Mark paid</Button>
+              <Button variant="ghost" onClick={() => setAcctRun(null)}>Cancel</Button>
+              <Button onClick={confirmAccount}>Save</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 622. Owner contribution to cover a payroll */}
+      <Dialog open={!!ownerRun} onOpenChange={(v) => { if (!v) setOwnerRun(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Coins className="w-5 h-5 text-amber-600" /> Owner covers this payroll</DialogTitle>
+            <DialogDescription>Records an owner contribution into the cash account, exactly as on Owner Money. The payroll itself does not change.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <FormField label="Amount *"><NumberInput value={ownerForm.amount} onChange={(e) => setOwnerForm((f) => ({ ...f, amount: Number(e.target.value) || 0 }))} /></FormField>
+            <FormField label="Into cash account *">
+              <Select value={String(ownerForm.accountId)} onValueChange={(v) => setOwnerForm((f) => ({ ...f, accountId: Number(v) }))}>
+                <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">— Select —</SelectItem>
+                  {accounts.filter((a) => a.isActive).map((a) => (
+                    <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName} · {gh(a.currentBalance)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField label="Date">
+              <div className="flex gap-2">
+                <Input type="date" value={ownerForm.date} onChange={(e) => setOwnerForm((f) => ({ ...f, date: e.target.value }))} />
+                <Button type="button" variant="outline" onClick={() => setOwnerForm((f) => ({ ...f, date: today() }))}>Today</Button>
+              </div>
+            </FormField>
+            <FormField label="Owner name"><Input value={ownerForm.ownerName} onChange={(e) => setOwnerForm((f) => ({ ...f, ownerName: e.target.value }))} /></FormField>
+            <FormField label="Notes"><Input value={ownerForm.notes} onChange={(e) => setOwnerForm((f) => ({ ...f, notes: e.target.value }))} /></FormField>
+            <div className="flex gap-3 justify-end pt-2">
+              <Button variant="ghost" onClick={() => setOwnerRun(null)}>Cancel</Button>
+              <Button onClick={confirmOwner} disabled={ownerBusy}>{ownerBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}Record contribution</Button>
             </div>
           </div>
         </DialogContent>
@@ -1076,8 +1303,10 @@ export default function GenericPayrollPage() {
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/generic-payroll/${r.genericPayrollRunId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
         {r.status === "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="Edit lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {r.status !== "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="View lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
-        {canApprove && (r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => approve(r)} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
-        {canApprove && r.status === "Approved" && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => { setPaidRun(r); setPayDate(today()) }} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
+        {canApprove && (r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => openPay(r, "approve")} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
+        {canApprove && r.status === "Approved" && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => openPay(r, "pay")} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}
+        {(canCreate || canApprove) && !["Paid", "Cancelled"].includes(r.status) && <Button size="sm" variant={v} className={`${cls} text-indigo-700`} onClick={() => { setAcctRun(r); setAcctId(r.genericCashAccountId ?? 0) }} title="Change cash account"><Wallet className="h-4 w-4 mr-1" />{label("Account")}</Button>}
+        {r.status !== "Cancelled" && r.totalNetPay > 0 && <Button size="sm" variant={v} className={`${cls} text-amber-600`} onClick={() => openOwner(r)} title="Owner covers this payroll"><Coins className="h-4 w-4 mr-1" />{label("Owner covers")}</Button>}
         {(r.status === "Approved" || r.status === "Paid") && <Button size="sm" variant={v} className={`${cls} text-amber-700`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "unapprove" }); setReason("") }} title="Reopen"><RotateCcw className="h-4 w-4 mr-1" />{label("Reopen")}</Button>}
         {projectLabels.enabled && r.status !== "Cancelled" && <Button size="sm" variant={v} className={`${cls} text-indigo-700`} onClick={() => setProjectFor({ kind: "PayrollRun", id: r.genericPayrollRunId, amount: Number(r.totalGrossPay) || 0, label: `Payroll ${fmtDateTime(r.periodStart, r)} → ${fmtDateTime(r.periodEnd, r)}` })} title="Project / contract (change or split, no reversal needed)"><Briefcase className="h-4 w-4 mr-1" />{label("Project")}</Button>}
         {(r.status === "Draft" || r.status === "Approved") && <Button size="sm" variant={v} className={`${cls} text-rose-600`} onClick={() => { setReasonDlg({ open: true, run: r, kind: "cancel" }); setReason("") }} title="Cancel"><XCircle className="h-4 w-4 mr-1" />{label("Cancel")}</Button>}

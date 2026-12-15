@@ -18,6 +18,10 @@ using User.Management.Service.Models.Authentication.SignUp;
 using User.Management.Service.Models.Authentication.User;
 using User.Management.Service.Services;
 using User.Management.Service.Helpers;
+using User.Management.Data;
+using User.Management.API.Helpers;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Text.Json;
 using static Humanizer.In;
 using static System.Net.WebRequestMethods;
 
@@ -35,14 +39,19 @@ namespace User.Management.API.Controllers
         private readonly string _frontendAppBaseUrl;
         private readonly string? _connStr;
         private readonly IAuditLogger _audit;
+        private readonly SessionDAL _sessions;
+        private readonly IConfiguration _configuration;
 
         public AuthenticationController(UserManager<ApplicationUser> userManager,
             IEmailService emailService,
             IUserManagement user,
             IConfiguration configuration,
             ILogger<AuthenticationController> logger,
-            IAuditLogger audit)
+            IAuditLogger audit,
+            SessionDAL sessions)
         {
+            _sessions = sessions;
+            _configuration = configuration;
             _userManager = userManager;
             _emailService = emailService;
             _user= user;
@@ -245,6 +254,7 @@ namespace User.Management.API.Controllers
 
         [HttpPost]
         [Route("login")]
+        [EnableRateLimiting(SessionRateLimits.SignIn)]
         public async Task<IActionResult> Login([FromBody] LoginModel loginModel)
         {
             var loginOtpResponse = await _user.GetOtpByLoginAsync(loginModel);
@@ -252,7 +262,22 @@ namespace User.Management.API.Controllers
             // Check if login was successful
             if (!loginOtpResponse.IsSuccess)
             {
-                return Unauthorized(new Response { IsSuccess = false, Message = loginOtpResponse.Message ?? "Invalid login attempt." });
+                // Security history: a failed sign-in for a real account (never the password).
+                var known = string.IsNullOrWhiteSpace(loginModel?.Username) ? null : await _userManager.FindByNameAsync(loginModel.Username);
+                if (known is not null)
+                {
+                    await _sessions.TryRecordEventAsync("Session", "LoginFail", known.Id, known.Id, null,
+                        loginOtpResponse.Message ?? "Sign-in refused", "refused", SessionTokens.IpOf(HttpContext));
+                    // Activity Log (639). Unknown usernames are not recorded: there
+                    // is no account, so no organisation to show them to.
+                    await _sessions.TryRecordLoginFailureAsync(known.Id,
+                        loginOtpResponse.StatusCode == 403 ? "no company access" : (loginOtpResponse.Message ?? "invalid sign-in"),
+                        SessionTokens.IpOf(HttpContext), SessionTokens.UserAgentOf(HttpContext));
+                }
+                // 403 = right password but no company to open (suspended / terminated).
+                return loginOtpResponse.StatusCode == 403
+                    ? StatusCode(StatusCodes.Status403Forbidden, new Response { IsSuccess = false, Status = "AccessEnded", Message = loginOtpResponse.Message })
+                    : Unauthorized(new Response { IsSuccess = false, Message = loginOtpResponse.Message ?? "Invalid login attempt." });
             }
             
             // Check if we have a valid response
@@ -412,6 +437,7 @@ namespace User.Management.API.Controllers
 
         [HttpPost]
         [Route("login-2FA")]
+        [EnableRateLimiting(SessionRateLimits.SignIn)]
         public async Task<IActionResult> LoginWithOTP([FromBody]  Otp model)
         {
             var jwt =await _user.LoginUserWithJWTokenAsync(model.OtpCode, model.UserName);
@@ -422,77 +448,215 @@ namespace User.Management.API.Controllers
                 Helpers.LoginActivityRecorder.Record(_connStr, _logger, loggedInUser?.Id);
                 return Ok(jwt);
             }
+            var codeUser = string.IsNullOrWhiteSpace(model?.UserName) ? null : await _userManager.FindByNameAsync(model.UserName);
+            if (codeUser is not null)
+                await _sessions.TryRecordLoginFailureAsync(codeUser.Id, "wrong or expired sign-in code",
+                    SessionTokens.IpOf(HttpContext), SessionTokens.UserAgentOf(HttpContext));
             return StatusCode(StatusCodes.Status404NotFound,
                 new Response { Status = "Failed", Message = $"Invalid Code" });
         }
 
-
-        //Only checks if refresh tokens are saved and removing them.
-        //Since I do not really use refresh tokens at the moment, this functionality is not exactly useful. I could do the logout entirely in the webapp
-        [HttpPost]
-        [Route("logout")]
-        public async Task<IActionResult> Logout()
+        /// <summary>
+        /// The link in a "confirm you want login alerts" email (migration 639).
+        /// Public: the token is the proof. Says only what happened to THIS token.
+        /// </summary>
+        [HttpPost("login-alerts/confirm")]
+        [AllowAnonymous]
+        [EnableRateLimiting(SessionRateLimits.SignIn)]
+        public async Task<IActionResult> ConfirmLoginAlerts([FromBody] JsonElement body)
         {
+            var token = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String
+                ? t.GetString() : null;
+            if (string.IsNullOrWhiteSpace(token) || token.Length > 200)
+                return BadRequest(new { result = "invalid", message = "This link is not valid." });
             try
             {
-                ClaimsPrincipal principal = HttpContext.User as ClaimsPrincipal;
-                var claim = principal.Claims.FirstOrDefault(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress");
-                var user = await _userManager.FindByEmailAsync(claim.Value);
-                // Example: Assume you have the tokens stored in headers, cookies, or obtain them some other way
-                //var accessToken = Request.Headers["Authorization"].ToString().Split(" ").Last();
-                
-                if (user == null)
-                {                                                                                                                                                                                                                                                       
-                    return StatusCode(StatusCodes.Status400BadRequest,
-                    new Response { IsSuccess = false, Status = "Failed", Message = "Logout Unsuccessful and refresh tokens are still saved in db" });
-                }
-                var refreshToken = Request.Cookies["RefreshToken"];
-                if (!string.IsNullOrEmpty(refreshToken))   // Invalidate the refresh token in the database or token store
+                var (result, email, org) = await _sessions.ConfirmLoginAlertRecipientAsync(SessionTokens.Hash(token.Trim()));
+                return result switch
                 {
-                    await _user.InvalidateToken(refreshToken, user);
-                }
-
-                // Remove the "access_token" cookie
-                Response.Cookies.Delete("access_token");
-
-                // Optionally, log the logout attempt
-                //_logger.LogInformation("User logged out successfully, tokens invalidated.");
-
-                return StatusCode(StatusCodes.Status200OK,
-                    new Response { IsSuccess = true, Status = "Success", Message = "Logout successful and tokens invalidated" });
+                    "ok" => Ok(new { result, email, organization = org, message = "Confirmed. This address will now get login alerts." }),
+                    "already" => Ok(new { result, email, organization = org, message = "This address was already confirmed." }),
+                    "expired" => BadRequest(new { result, message = "This link has expired. Ask your administrator to send a new one." }),
+                    _ => BadRequest(new { result = "invalid", message = "This link is not valid." }),
+                };
             }
-            catch (Exception ex)
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
             {
-                // Log any errors that occur during logout
-                //_logger.LogError(ex, "Error occurred during logout");
-                return StatusCode(StatusCodes.Status500InternalServerError,
-                    new Response { IsSuccess = false, Status = "Error", Message = "Logout failed due to an exception" });
+                return BadRequest(new { result = "invalid", message = "Login alerts are not set up on this server yet." });
             }
         }
 
 
-        //I think this will not apply to my application -- for now.
-        //Dynamic Information: User data like email addresses, roles, preferences, or subscription statuses might change regularly.
-        //Authorization Consistency: Changes in user roles or permissions should reflect quickly to avoid discrepancies in access control.
-        //User Experience: Users expect accurate and up-to-date information in the app, like profile details or recent activity.
+        /// <summary>
+        /// Sign out: ends this session on the server. Works with an expired
+        /// access token too: the browser sends its refresh token in the body,
+        /// which identifies the session without needing a valid JWT.
+        /// </summary>
+        [HttpPost]
+        [Route("logout")]
+        [AllowAnonymous]
+        public async Task<IActionResult> Logout([FromBody] JsonElement? body)
+        {
+            var reason = "logout";
+            string? refresh = null;
+            if (body is { ValueKind: JsonValueKind.Object } b)
+            {
+                if (b.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String
+                    && r.GetString() is "idle" or "logout") reason = r.GetString()!;
+                refresh = ReadToken(b, "refreshToken");
+            }
 
+            try
+            {
+                var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var sid = User.FindFirst(SessionTokens.SessionClaim)?.Value;
+                if (string.IsNullOrEmpty(sid) && !string.IsNullOrWhiteSpace(refresh))
+                {
+                    var found = await _sessions.FindByRefreshAsync(SessionTokens.Hash(refresh));
+                    if (found is { } f) { sid = f.SessionId; userId = f.UserId; }
+                }
+                if (!string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(userId))
+                    await _sessions.EndAsync(sid, userId, reason, userId, SessionTokens.IpOf(HttpContext));
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                // Before 637 there is no session to end.
+            }
+            catch (Exception ex)
+            {
+                // Signing out must always succeed for the browser.
+                _logger.LogWarning(ex, "Logout: could not end the session on the server.");
+            }
+
+            Response.Cookies.Delete("access_token");
+            return Ok(new Response { IsSuccess = true, Status = "Success", Message = "Signed out" });
+        }
+
+        /// <summary>
+        /// Swap a refresh token for new tokens. Accepts the web shape
+        /// ({accessToken:{token}, refreshToken:{token}}) and the mobile shape
+        /// ({accessToken:"..", refreshToken:".."}). Never moves the idle clock.
+        /// </summary>
         [HttpPost]
         [Route("Refresh-Token")]
-        public async Task<IActionResult> RefreshToken(LoginResponse tokens)
+        [AllowAnonymous]
+        [EnableRateLimiting(SessionRateLimits.Refresh)]
+        public async Task<IActionResult> RefreshToken([FromBody] JsonElement body)
         {
-            var jwt = await _user.RenewAccessTokenAsync(tokens);
+            var access = body.ValueKind == JsonValueKind.Object ? ReadToken(body, "accessToken") : null;
+            var refresh = body.ValueKind == JsonValueKind.Object ? ReadToken(body, "refreshToken") : null;
+
+            var jwt = await _user.RenewAccessTokenAsync(access, refresh);
             if (jwt.IsSuccess)
             {
                 return Ok(jwt);
             }
-            return StatusCode(StatusCodes.Status404NotFound,
-                new Response { Status = "Success", Message = $"Invalid Code" });
+            var reason = jwt.Message?.StartsWith("session_ended:") == true ? jwt.Message["session_ended:".Length..] : "revoked";
+            return StatusCode(StatusCodes.Status401Unauthorized, new
+            {
+                code = "session_ended",
+                reason,
+                message = SessionMessages.ForReason(reason),
+            });
         }
 
-        //
+        /// <summary>Where this session stands. Does not count as activity.</summary>
+        [HttpGet("session")]
+        [Authorize]
+        public async Task<IActionResult> GetSession()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var sid = User.FindFirst(SessionTokens.SessionClaim)?.Value;
+            if (string.IsNullOrEmpty(sid)) return Ok(LegacySession());
+            try
+            {
+                var st = await _sessions.GetStateAsync(sid, userId, null, null);
+                return SessionResult(st);
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return Ok(LegacySession());
+            }
+        }
+
+        /// <summary>
+        /// The person did something (typed, clicked, touched). The only call that
+        /// moves the idle clock; the web app sends it at most once a minute while
+        /// someone is actually using the page. "Stay signed in" uses it too.
+        /// </summary>
+        [HttpPost("session/activity")]
+        [Authorize]
+        [EnableRateLimiting(SessionRateLimits.Activity)]
+        public async Task<IActionResult> SessionActivity()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var sid = User.FindFirst(SessionTokens.SessionClaim)?.Value;
+            if (string.IsNullOrEmpty(sid)) return Ok(LegacySession());
+            try
+            {
+                var st = await _sessions.RecordActivityAsync(sid, userId);
+                return SessionResult(st);
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return Ok(LegacySession());
+            }
+        }
+
+        private IActionResult SessionResult(SessionState st)
+        {
+            if (!st.IsOk && st.State != "company_ended")
+            {
+                return StatusCode(StatusCodes.Status401Unauthorized, new
+                {
+                    code = "session_ended",
+                    reason = st.State,
+                    message = SessionMessages.ForReason(st.State),
+                });
+            }
+            return Ok(new
+            {
+                state = "ok",
+                legacy = false,
+                idleMinutes = st.IdleMinutes,
+                warningSeconds = WarningSeconds,
+                lastActivityAt = st.LastActivityAt,
+                idleExpiresAt = st.IdleExpiresAt,
+                hardExpiresAt = st.HardExpiresAt,
+                serverTime = DateTime.UtcNow,
+            });
+        }
+
+        private object LegacySession() => new
+        {
+            state = "ok",
+            legacy = true,
+            // Tokens from before sessions have no server idle clock; the web app
+            // still applies the platform idle limit on its side.
+            idleMinutes = int.TryParse(_configuration["Session:IdleMinutes"], out var m) ? m : 30,
+            warningSeconds = WarningSeconds,
+            serverTime = DateTime.UtcNow,
+        };
+
+        private int WarningSeconds => int.TryParse(_configuration["Session:WarningSeconds"], out var s) ? s : 120;
+
+        private static string? ReadToken(JsonElement obj, string name)
+        {
+            foreach (var p in obj.EnumerateObject())
+            {
+                if (!string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (p.Value.ValueKind == JsonValueKind.String) return p.Value.GetString();
+                if (p.Value.ValueKind == JsonValueKind.Object)
+                    foreach (var q in p.Value.EnumerateObject())
+                        if (string.Equals(q.Name, "token", StringComparison.OrdinalIgnoreCase) && q.Value.ValueKind == JsonValueKind.String)
+                            return q.Value.GetString();
+            }
+            return null;
+        }
 
         #region RESET PASSWORD
         [HttpPost("ForgotPassword")]
+        [EnableRateLimiting(SessionRateLimits.Recovery)]
         public async Task<IActionResult> ForgotPassword(ForgotPassword model)
         {
             if (!ModelState.IsValid)
@@ -591,6 +755,7 @@ namespace User.Management.API.Controllers
         }
 
         [HttpPost("ResetPassword")]
+        [EnableRateLimiting(SessionRateLimits.Recovery)]
         public async Task<IActionResult> ResetPassword(ResetPassword model)
         {
             if (!ModelState.IsValid)
@@ -609,12 +774,120 @@ namespace User.Management.API.Controllers
 
             var result = await _userManager.ResetPasswordAsync(user, model.Token, model.Password);
             if (result.Succeeded)
+            {
+                // A new password ends every existing session, on every device.
+                await EndSessionsAfterPasswordChange(user, user.Id, "email");
                 return Ok();
+            }
 
             foreach (var error in result.Errors)
                 ModelState.AddModelError(string.Empty, error.Description);
 
             return BadRequest(ModelState);
+        }
+
+        /// <summary>
+        /// Admin-assisted recovery, the employee's half: username + the one-time
+        /// code their administrator gave them + a new password of their own.
+        /// Every failure gives the same answer, so the form cannot be used to
+        /// find out which usernames exist.
+        /// </summary>
+        [HttpPost("recover-access")]
+        [AllowAnonymous]
+        [EnableRateLimiting(SessionRateLimits.Recovery)]
+        public async Task<IActionResult> RecoverAccess([FromBody] RecoverAccessRequest model)
+        {
+            const string generic = "That username and recovery code do not match, or the code has expired. Ask your administrator for a new code.";
+            if (model is null || string.IsNullOrWhiteSpace(model.Username) || string.IsNullOrWhiteSpace(model.Code)
+                || string.IsNullOrWhiteSpace(model.NewPassword))
+                return BadRequest(new { code = "invalid", message = "Enter your username, the recovery code and a new password." });
+            if (model.NewPassword != model.ConfirmPassword)
+                return BadRequest(new { code = "mismatch", message = "The two passwords do not match." });
+
+            var name = model.Username.Trim();
+            var user = await _userManager.FindByNameAsync(name);
+            if (user is null)
+            {
+                var ne = _userManager.NormalizeEmail(name);
+                user = _userManager.Users.Where(u => u.NormalizedEmail == ne).OrderBy(u => u.Id).FirstOrDefault();
+            }
+
+            var secret = _configuration["JWT:Secret"] ?? "";
+            var hash = SessionTokens.HashRecoveryCode(user?.Id ?? "none", model.Code, secret);
+            var ip = SessionTokens.IpOf(HttpContext);
+
+            (string Result, long? CodeId) consumed;
+            try
+            {
+                consumed = await _sessions.ConsumeRecoveryCodeAsync(user?.Id, hash, ip);
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { code = "unavailable", message = "Account recovery is not available yet. Please contact support." });
+            }
+
+            if (user is null || consumed.Result != "ok")
+            {
+                var msg = consumed.Result == "locked"
+                    ? "Too many wrong tries for this code. Ask your administrator for a new one."
+                    : generic;
+                return BadRequest(new { code = consumed.Result == "locked" ? "locked" : "invalid", message = msg });
+            }
+
+            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var result = await _userManager.ResetPasswordAsync(user, token, model.NewPassword);
+            if (!result.Succeeded)
+            {
+                // The code was good; let the person try a different password with it.
+                if (consumed.CodeId is { } id) await _sessions.ReleaseRecoveryCodeAsync(id);
+                return BadRequest(new
+                {
+                    code = "password_rejected",
+                    message = string.Join(" ", result.Errors.Select(e => e.Description)),
+                });
+            }
+
+            // A forgotten password often ends in a lockout; the new one should work at once.
+            await _userManager.SetLockoutEndDateAsync(user, null);
+            await _userManager.ResetAccessFailedCountAsync(user);
+            await EndSessionsAfterPasswordChange(user, user.Id, "recovery");
+
+            // Tell the person through their own email, when they have one. The
+            // whole point of this route is that email may not work, so this is
+            // a courtesy, never a condition.
+            if (!string.IsNullOrWhiteSpace(user.Email))
+            {
+                try
+                {
+                    _emailService.SendEmail(new Message(new[] { user.Email }, "Your VisibilityCore password was changed",
+                        $"<p>Hello {System.Net.WebUtility.HtmlEncode(user.FirstName ?? user.UserName)},</p>" +
+                        "<p>Your VisibilityCore password was just changed using a recovery code from your administrator, " +
+                        "and every device that was signed in has been signed out.</p>" +
+                        "<p>If this was not you, contact your administrator straight away.</p>"));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogInformation(ex, "Recovery: could not send the password-changed notice.");
+                }
+            }
+
+            return Ok(new { message = "Your new password is set. Sign in with it now." });
+        }
+
+        private async Task EndSessionsAfterPasswordChange(ApplicationUser user, string actorId, string method)
+        {
+            await _userManager.UpdateSecurityStampAsync(user);
+            try
+            {
+                await _sessions.PasswordChangedAsync(user.Id, actorId, method, SessionTokens.IpOf(HttpContext));
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                // Before 638: at least clear the old single refresh slot.
+                user.RefreshToken = null;
+                await _userManager.UpdateAsync(user);
+            }
         }
         #endregion
 

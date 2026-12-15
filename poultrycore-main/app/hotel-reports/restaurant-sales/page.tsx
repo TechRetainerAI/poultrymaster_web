@@ -1,4 +1,5 @@
 "use client"
+import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -17,6 +18,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { listRestaurantOrders, getHotelProfile } from "@/lib/api/hotel"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
+import { fmtMoney, companyCurrency } from "@/lib/currency"
 
 function orderStatusBadge(status: string) {
   const s = (status ?? "").toLowerCase()
@@ -44,8 +46,8 @@ export default function RestaurantSalesPage() {
   const today = new Date()
   const thirtyAgo = new Date(today)
   thirtyAgo.setDate(thirtyAgo.getDate() - 30)
-  const [dateFrom, setDateFrom] = useState(thirtyAgo.toISOString().slice(0, 10))
-  const [dateTo, setDateTo] = useState(today.toISOString().slice(0, 10))
+  const [dateFrom, setDateFrom] = useState(() => companyDaysFromToday(-30))
+  const [dateTo, setDateTo] = useState(() => companyToday())
 
   useEffect(() => {
     if (!activeFarmType) return
@@ -113,12 +115,12 @@ export default function RestaurantSalesPage() {
       rows,
       summaryCards: [
         { label: "Total Orders", value: `${totalOrders}` },
-        { label: "Total Revenue", value: `GH\u20B5${totalRevenue.toFixed(2)}` },
-        { label: "Avg Order", value: `GH\u20B5${avgOrderValue.toFixed(2)}` },
+        { label: "Total Revenue", value: fmtMoney(totalRevenue) },
+        { label: "Avg Order", value: fmtMoney(avgOrderValue) },
         { label: "Served", value: `${servedCount}` },
       ],
       dateRange: { from: dateFrom, to: dateTo },
-      currency: "GH\u20B5",
+      currency: companyCurrency().code,
     }
   }
 
@@ -186,7 +188,7 @@ export default function RestaurantSalesPage() {
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="date" tick={{ fontSize: 12 }} />
                         <YAxis tick={{ fontSize: 12 }} />
-                        <Tooltip formatter={(val: number) => `GH\u20B5${val.toFixed(2)}`} />
+                        <Tooltip formatter={(val: number) => fmtMoney(val)} />
                         <Legend />
                         <Bar dataKey="total" name="Revenue" fill="#7c3aed" radius={[4, 4, 0, 0]} />
                       </BarChart>

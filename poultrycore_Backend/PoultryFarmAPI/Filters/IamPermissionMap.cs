@@ -36,6 +36,8 @@ namespace PoultryFarmAPIWeb.Filters
         private static readonly string[] Exempt =
         {
             "iam", "chat", "email", "test", "weatherforecast", "announcements",
+            // Login alert settings (639): checks the owner / office.login-alerts.* itself.
+            "loginalerts",
             // Guest QR ordering. These endpoints are deliberately anonymous — the
             // person scanning a table's QR code has no account and never will.
             // Without this the IAM filter treats every one of them as an
@@ -526,6 +528,15 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/cars/report"] = "generic.inventory",
             ["generic-company/cars/sales"] = "generic.sales",
             ["generic-company/cars/cheques"] = "generic.sales",
+            // Auto repair garage job cards (616). The board, vehicles and job cards are read by every
+            // member ("~"); billing and taking money sit with Sales, the report with Inventory (like cars).
+            ["generic-company/garage/settings"] = "~generic.setup",
+            ["generic-company/garage/setup"] = "~generic.products",
+            ["generic-company/garage/vehicles"] = "~generic.products",
+            ["generic-company/garage/jobs"] = "~generic.products",
+            ["generic-company/garage/jobs/bill"] = "generic.sales",
+            ["generic-company/garage/jobs/pay"] = "generic.sales",
+            ["generic-company/garage/reports"] = "generic.inventory",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the
@@ -737,6 +748,7 @@ namespace PoultryFarmAPIWeb.Filters
         private static readonly string[] ApproveSegments =
         {
             "approve", "unapprove", "post", "unpost", "confirm", "authorize", "release",
+            "approve-and-pay",   // 621/623: approving is the stronger half
         };
 
         /// <summary>

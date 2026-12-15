@@ -1,4 +1,5 @@
 "use client"
+import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -31,7 +32,7 @@ export default function HotelHKSchedulePage() {
   const [taskTypes, setTaskTypes] = useState<HotelHKTaskType[]>([])
   const [staff, setStaff] = useState<any[]>([])
   const [loading, setLoading] = useState(true); const [bulking, setBulking] = useState(false)
-  const [schedDate, setSchedDate] = useState(new Date().toISOString().slice(0, 10))
+  const [schedDate, setSchedDate] = useState(companyToday())
   const [open, setOpen] = useState(false); const [saving, setSaving] = useState(false)
   // Handle on the Task Type dropdown -- see handleSave.
   const taskTypeOther = useRef<HotelOtherSelectHandle>(null)

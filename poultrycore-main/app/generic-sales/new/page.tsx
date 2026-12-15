@@ -17,6 +17,7 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
+import { resolveTax } from "@/lib/api/generic-tax"
 // 608: a stock line sells one project's stock (or General); warn on shortage, offer a transfer
 import { SaleLineStockScope } from "@/components/generic/sales/sale-line-stock-scope"
 import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
@@ -101,6 +102,9 @@ type Row = {
   unitFactor: number
   /** 483: this line's own project split; null = follows "Related project". */
   projects?: ProjectSplit[] | null
+  // Line-level tax (629)
+  taxRate: number
+  taxAmount: number
 }
 
 const blankRow = (): Row => ({
@@ -112,11 +116,14 @@ const blankRow = (): Row => ({
   discountAmount: 0,
   saleUnit: "",
   unitFactor: 1,
+  taxRate: 0,
+  taxAmount: 0,
 })
 
 export default function NewGenericSalePage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const farmId = useAuthStore((s) => s.activeFarmId)
   const modules = useGenericModules()
   // A car dealership sells cars, not services: no "Service" line type (kept on a line that already is one).
   const isCar = modules.industry === "CarDealership"
@@ -271,6 +278,8 @@ export default function NewGenericSalePage() {
                 discountAmount: Number(i.discountAmount) || 0,
                 saleUnit: i.saleUnit ?? "",
                 unitFactor: Number(i.unitFactor) || 1,
+                taxRate: Number(i.taxRate) || 0,
+                taxAmount: Number(i.taxAmount) || 0,
               })))
               // The sale's project / contract, line by line (a reversed sale keeps
               // its tags), so neither a repost nor an edit is left General.
@@ -288,6 +297,44 @@ export default function NewGenericSalePage() {
             toast({ title: `Sale #${correctsId} was not found`, description: "Enter the sale from scratch.", variant: "destructive" })
           }
         }
+        // Barbershop pre-fill: ?from=barbershop reads sessionStorage
+        if (!isEdit && !Number.isFinite(correctsId)) {
+          const qp2 = new URLSearchParams(window.location.search)
+          if (qp2.get("from") === "barbershop") {
+            try {
+              const raw = sessionStorage.getItem("barbershop_sale_prefill")
+              if (raw) {
+                sessionStorage.removeItem("barbershop_sale_prefill")
+                const prefill = JSON.parse(raw) as { customerId?: number | null; customerName?: string; serviceName?: string; servicePrice?: number; notes?: string }
+                // Pre-fill customer
+                if (prefill.customerId) {
+                  setHeader((h) => ({ ...h, genericCustomerId: String(prefill.customerId), salesType: "ServiceSale" }))
+                } else if (prefill.customerName) {
+                  setWalkInName(prefill.customerName)
+                  setHeader((h) => ({ ...h, salesType: "WalkInSale" }))
+                }
+                // Pre-fill service line: match by name or create an inline service row
+                const matchedSvc = ss.find((s) => s.serviceName.toLowerCase() === (prefill.serviceName ?? "").toLowerCase())
+                const svcRow: Row = {
+                  itemType: "Service",
+                  genericServiceId: matchedSvc?.genericServiceId,
+                  description: prefill.serviceName ?? "",
+                  quantity: 1,
+                  unitPrice: prefill.servicePrice ?? matchedSvc?.defaultPrice ?? 0,
+                  discountAmount: 0,
+                  saleUnit: matchedSvc?.pricingUnit ?? "Per Job",
+                  unitFactor: 1,
+                }
+                setRows([svcRow])
+                if (prefill.notes) setHeader((h) => ({ ...h, notes: prefill.notes! }))
+                // Auto-fill amount paid = total
+                setHeader((h) => ({ ...h, amountPaid: String(prefill.servicePrice ?? 0) }))
+                setAmountPaidTouched(true)
+              }
+            } catch {}
+          }
+        }
+
       } catch (e: any) {
         if (!cancelled) toast({ title: "Could not load options", description: e?.message ?? String(e), variant: "destructive" })
       } finally { if (!cancelled) setLoading(false) }
@@ -298,13 +345,14 @@ export default function NewGenericSalePage() {
   const totals = useMemo(() => {
     const subtotal = rows.reduce((s, r) => s + (r.quantity * r.unitPrice - r.discountAmount), 0)
     const headerDisc = Number(header.headerDiscountAmount) || 0
-    const tax = Number(header.taxAmount) || 0
+    const lineTaxTotal = rows.reduce((s, r) => s + (r.taxAmount || 0), 0)
+    const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
     const total = subtotal - headerDisc + tax
     const creditApplied = Number(header.applyCreditAmount) || 0
     const paid = Number(header.amountPaid) || 0
     const balance = total - paid - creditApplied
     const overpayment = paid > total - creditApplied ? paid - (total - creditApplied) : 0
-    return { subtotal, headerDisc, tax, total, paid, creditApplied, balance, overpayment }
+    return { subtotal, headerDisc, tax, total, paid, creditApplied, balance, overpayment, lineTaxTotal }
   }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, header.applyCreditAmount])
 
   // Auto-fill amountPaid with invoice total when untouched
@@ -329,19 +377,48 @@ export default function NewGenericSalePage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
+  // Auto-resolve tax for a sale line
+  const resolveLineTax = useCallback(async (idx: number, itemType: string, itemId: number | undefined, taxableAmount: number) => {
+    if (!farmId || !itemId || taxableAmount <= 0) {
+      updateRow(idx, { taxRate: 0, taxAmount: 0 })
+      return
+    }
+    try {
+      const res = await resolveTax(farmId, { transactionType: "Sale", itemType, itemId })
+      if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
+        updateRow(idx, { taxRate: 0, taxAmount: 0 })
+        return
+      }
+      const rate = res.resolvedRate
+      let tax: number
+      if (res.taxInclusive) {
+        tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
+      } else {
+        tax = Math.round(taxableAmount * rate / 100 * 100) / 100
+      }
+      updateRow(idx, { taxRate: rate, taxAmount: tax })
+    } catch {
+      // Silently leave tax at 0 if resolver fails
+    }
+  }, [farmId])
+
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
     if (!p) {
-      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1 })
+      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 })
       return
     }
+    const price = p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice
+    const qty = rows[idx].quantity || 1
+    const disc = rows[idx].discountAmount || 0
     updateRow(idx, {
       genericProductId: p.genericProductId,
       description: p.productName,
-      unitPrice: p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice,
+      unitPrice: price,
       saleUnit: p.salesUnit || p.unitOfMeasure || "",
       unitFactor: unitOptionsFor(p, conversions, companyUnits).find((o) => sameUnit(o.unit, p.salesUnit || p.unitOfMeasure))?.factor ?? 1,
     })
+    resolveLineTax(idx, "Product", p.genericProductId, qty * price - disc)
   }
 
   const onPickService = (idx: number, serviceId: string) => {
@@ -358,14 +435,17 @@ export default function NewGenericSalePage() {
       updateRow(idx, { genericServiceId: undefined, description: "", saleUnit: "", unitFactor: 1 })
       return
     }
+    const price = s.defaultPrice > 0 ? s.defaultPrice : rows[idx].unitPrice
+    const qty = rows[idx].quantity || 1
     updateRow(idx, {
       genericServiceId: s.genericServiceId,
       description: s.serviceName,
-      unitPrice: s.defaultPrice > 0 ? s.defaultPrice : rows[idx].unitPrice,
+      unitPrice: price,
       saleUnit: s.pricingUnit || "Job",
       unitFactor: 1,
-      quantity: rows[idx].quantity || 1,
+      quantity: qty,
     })
+    resolveLineTax(idx, "Service", s.genericServiceId, qty * price)
   }
 
   const handleInlineServiceSave = async () => {
@@ -456,6 +536,8 @@ export default function NewGenericSalePage() {
         discountAmount: r.discountAmount,
         saleUnit: r.saleUnit || null,
         unitFactor: r.unitFactor,
+        taxRate: r.taxRate || 0,
+        taxAmount: r.taxAmount || 0,
       }))
 
     if (items.length === 0) {
@@ -490,7 +572,7 @@ export default function NewGenericSalePage() {
         salesType: header.salesType,
         salesChannel: null,
         headerDiscountAmount: Number(header.headerDiscountAmount) || 0,
-        taxAmount: Number(header.taxAmount) || 0,
+        taxAmount: totals.lineTaxTotal > 0 ? totals.lineTaxTotal : (Number(header.taxAmount) || 0),
         amountPaid: Number(header.amountPaid) || 0,
         paymentMethod: header.paymentMethod,
         genericCashAccountId: header.genericCashAccountId ? Number(header.genericCashAccountId) : null,
@@ -619,6 +701,7 @@ export default function NewGenericSalePage() {
                           <TableHead className="w-[120px] text-right">Unit price</TableHead>
                           <TableHead className="w-[110px] text-right">Discount</TableHead>
                           <TableHead className="w-[120px] text-right">Line total</TableHead>
+                          <TableHead className="w-[90px] text-right">Tax</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -705,6 +788,7 @@ export default function NewGenericSalePage() {
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.unitPrice} onChange={(e) => updateRow(idx, { unitPrice: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="text-right font-semibold leading-8">{fmt(line)}</TableCell>
+                              <TableCell className="text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
                               <TableCell>
                                 <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
                                   <X className="h-4 w-4 text-rose-600" />

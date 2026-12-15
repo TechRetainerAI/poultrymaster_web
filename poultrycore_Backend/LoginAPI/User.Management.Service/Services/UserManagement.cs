@@ -19,6 +19,7 @@ using System.Security.Cryptography;
 using User.Management.Data;
 using DocumentFormat.OpenXml.Wordprocessing;
 using System.Text.Json;
+using User.Management.Service.Helpers;
 
 namespace User.Management.Service.Services
 {
@@ -54,12 +55,17 @@ namespace User.Management.Service.Services
         // Signup creates its first company through the SAME path as the Business
         // Office (ICompanyDAL -> spcompany_create). See CreateUserWithTokenAsync.
         private readonly ICompanyDAL _companyDal;
+        private readonly SessionDAL _sessions;
+        private readonly IHttpContextAccessor? _http;
 
         public UserManagement(UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager,
             SignInManager<ApplicationUser> signInManager, IConfiguration configuration,
-            ISubscriptionService subscriptionService, ICompanyDAL companyDal)
+            ISubscriptionService subscriptionService, ICompanyDAL companyDal,
+            SessionDAL sessions, IHttpContextAccessor? http = null)
         {
+            _sessions = sessions;
+            _http = http;
             _userManager = userManager;
             _roleManager = roleManager;
             _signInManager = signInManager;
@@ -353,6 +359,9 @@ namespace User.Management.Service.Services
         {
             try
             {
+                // Ignore stray spaces before/after the username or email, so " John"
+                // finds "John". The password is never trimmed.
+                loginModel.Username = loginModel.Username?.Trim();
                 Console.WriteLine($"[Login] Attempting login for: {loginModel.Username}");
                 
                 // Try to find user by username first
@@ -478,14 +487,16 @@ namespace User.Management.Service.Services
                             {
                                 IsSuccess = false,
                                 StatusCode = 401,
-                                Message = $"Invalid password. User: {user.UserName}, Email: {user.Email}"
+                                // Same words as an unknown username, so the sign-in
+                                // form cannot be used to find out which accounts exist.
+                                Message = "Incorrect username or password."
                             };
                         }
                     }
                     
                     // Page access upgrade: a staff member suspended or terminated at
                     // every company they belong to cannot sign in at all.
-                    if (user.IsStaff && !await _companyDal.HasUsableMembershipAsync(user.Id))
+                    if (user.IsStaff && !await HasUsableMembershipAsync(user.Id))
                     {
                         return new ApiResponse<LoginOtpResponse>
                         {
@@ -537,8 +548,8 @@ namespace User.Management.Service.Services
                     return new ApiResponse<LoginOtpResponse>
                     {
                         IsSuccess = false,
-                        StatusCode = 404,
-                        Message = $"User doesnot exist."
+                        StatusCode = 401,
+                        Message = "Incorrect username or password."
                     };
                 }
             }
@@ -556,33 +567,86 @@ namespace User.Management.Service.Services
             }
         }
 
-        public async Task<ApiResponse<LoginResponse>> GetJwtTokenAsync(ApplicationUser user)
+        /// <summary>
+        /// A new sign-in: starts a new session (migration 637), which also writes
+        /// the one USER_LOGIN_SUCCESS row in the Activity Log (migration 639).
+        /// Call this ONLY when the person has just proved who they are.
+        /// </summary>
+        public Task<ApiResponse<LoginResponse>> GetJwtTokenAsync(ApplicationUser user)
+            => IssueTokensAsync(user, existingSessionId: null, isSignIn: true, authMethod: "password");
+
+        /// <summary>
+        /// New tokens inside the caller's current session (company switch): the
+        /// idle clock, the device and the session id carry on; only the
+        /// company claims and the refresh token change.
+        /// </summary>
+        public Task<ApiResponse<LoginResponse>> IssueForCurrentSessionAsync(ApplicationUser user)
+        {
+            var sid = _http?.HttpContext?.User?.FindFirst(SessionTokens.SessionClaim)?.Value;
+            // A token from before 637 has no session to continue: a new session
+            // is made, but nobody signed in, so no login row and no alert.
+            return IssueTokensAsync(user, string.IsNullOrWhiteSpace(sid) ? null : sid, isSignIn: false, authMethod: "continued");
+        }
+
+        private int PlatformIdleMinutes => int.TryParse(_configuration["Session:IdleMinutes"], out var m) ? m : 30;
+        private int WarningSeconds => int.TryParse(_configuration["Session:WarningSeconds"], out var s) ? s : 120;
+        private int SessionAccessMinutes => int.TryParse(_configuration["Session:AccessTokenMinutes"], out var m) && m > 0 ? m : 15;
+
+        private async Task<ApiResponse<LoginResponse>> IssueTokensAsync(ApplicationUser user, string? existingSessionId,
+            bool isSignIn, string authMethod)
         {
             var subscription = _subscriptionService.GetSubscriberByCustomerId(user.CustomerId);  //TODO -- can make this await/async as well
-            DateTime expDate;
-            var isSubscriber = false;
+            var isSubscriber = subscription != null && subscription.Status == "active";
 
-            if (subscription != null && subscription.Status == "active")
+            _ = int.TryParse(_configuration["JWT:RefreshTokenValidity"], out int refreshTokenValidity);
+            if (refreshTokenValidity <= 0) refreshTokenValidity = 30;
+            var refreshToken = SessionTokens.NewRefreshToken();
+            var refreshExpiry = DateTime.UtcNow.AddDays(refreshTokenValidity);
+
+            // Session first (637). If the migration is not applied yet, fall back
+            // to the old single refresh slot on aspnetusers so sign-in keeps working.
+            var ctx = _http?.HttpContext;
+            string? sessionId = null;
+            var idleMinutes = 0;
+            try
             {
-                isSubscriber = true;
-                expDate = subscription.CurrentPeriodEnd;
+                if (existingSessionId is not null)
+                {
+                    var rotated = await _sessions.RotateAsync(existingSessionId, user.Id, user.FarmId,
+                        SessionTokens.Hash(refreshToken), refreshExpiry);
+                    if (rotated == "ok")
+                    {
+                        sessionId = existingSessionId;
+                        var state = await _sessions.GetStateAsync(sessionId, user.Id, null, null);
+                        idleMinutes = state.IdleMinutes;
+                    }
+                }
+                if (sessionId is null)
+                {
+                    sessionId = SessionTokens.NewSessionId();
+                    var client = SessionTokens.ClientOf(ctx);
+                    var ua = SessionTokens.UserAgentOf(ctx);
+                    (idleMinutes, _) = await _sessions.StartAsync(sessionId, user.Id, user.FarmId, client,
+                        SessionTokens.IpOf(ctx), ua, SessionTokens.DescribeDevice(ua),
+                        SessionTokens.Hash(refreshToken), refreshExpiry,
+                        client == "web" ? PlatformIdleMinutes : 0,
+                        isSignIn, authMethod);
+                }
             }
-            else
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
             {
-                expDate = DateTime.Now.AddDays(Convert.ToDouble(_configuration["TokenValidityInMinutes"]));
+                sessionId = null;
             }
 
-            // Add role
             var userRole = user.IsStaff ? "Staff" : "FarmAdmin";
-
             var authClaims = new List<Claim>
             {
                 new Claim(ClaimTypes.Name, user.UserName),
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
-                new Claim(ClaimTypes.Email, user.Email),
+                new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-                // Issued-at: lets the Farm API reject tokens issued before
-                // "sign out everywhere" or a suspension (IamUserSecurity.TokensValidFrom).
+                // Issued-at: lets both APIs reject tokens issued before
+                // "sign out everywhere", a password change or a suspension.
                 new Claim(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
                 new Claim("isSubscriber", isSubscriber.ToString()),
                 new Claim("IsStaff", user.IsStaff.ToString().ToLower()),
@@ -593,6 +657,7 @@ namespace User.Management.Service.Services
                 new Claim("FarmName", user.FarmName ?? string.Empty),
                 new Claim(ClaimTypes.Role, userRole)
             };
+            if (sessionId is not null) authClaims.Add(new Claim(SessionTokens.SessionClaim, sessionId));
 
             //todo - USE THE ROLE TABLES IN THE DB SO THAT THIS WILL RETURN SOMETHING
             var userRoles = await _userManager.GetRolesAsync(user);
@@ -601,29 +666,32 @@ namespace User.Management.Service.Services
                 authClaims.Add(new Claim(ClaimTypes.Role, role));
             }
 
-            var jwtToken = GetToken(authClaims); //access token
-            var refreshToken = GenerateRefreshToken();
-            _ = int.TryParse(_configuration["JWT:RefreshTokenValidity"], out int refreshTokenValidity);
+            // Session tokens are short-lived and renewed quietly; the session row
+            // decides how long someone stays signed in. Legacy tokens keep the
+            // configured lifetime.
+            var jwtToken = GetToken(authClaims, sessionId is not null ? SessionAccessMinutes : null);
 
-            user.RefreshToken = refreshToken;
-            user.RefreshTokenExpiry = DateTime.UtcNow.AddDays(refreshTokenValidity);
+            if (sessionId is null)
+            {
+                user.RefreshToken = refreshToken;
+                user.RefreshTokenExpiry = refreshExpiry;
+            }
             user.IsSubscriber = isSubscriber;
-
-          await  _userManager.UpdateAsync(user);
+            await _userManager.UpdateAsync(user);
 
             return new ApiResponse<LoginResponse>
-            { 
-                Response=new LoginResponse()
+            {
+                Response = new LoginResponse()
                 {
-                    AccessToken=new TokenType()
+                    AccessToken = new TokenType()
                     {
                         Token = new JwtSecurityTokenHandler().WriteToken(jwtToken),
                         ExpiryTokenDate = jwtToken.ValidTo
                     },
-                    RefreshToken=new TokenType()
+                    RefreshToken = new TokenType()
                     {
-                        Token = user.RefreshToken,
-                        ExpiryTokenDate = (DateTime)user.RefreshTokenExpiry
+                        Token = refreshToken,
+                        ExpiryTokenDate = refreshExpiry
                     },
                     UserId = user.Id,
                     Username = user.UserName,
@@ -636,8 +704,9 @@ namespace User.Management.Service.Services
                     IsAdmin = user.IsAdmin,
                     AdminTitle = user.AdminTitle,
                     Permissions = DeserializePermissions(user.Permissions),
-                    FeaturePermissions = DeserializePermissions(user.FeaturePermissions)
-
+                    FeaturePermissions = DeserializePermissions(user.FeaturePermissions),
+                    SessionIdleMinutes = idleMinutes,
+                    SessionWarningSeconds = WarningSeconds,
                 },
 
                 IsSuccess = true,
@@ -649,7 +718,8 @@ namespace User.Management.Service.Services
         {
             // Robust lookup: by username, then by email (the user may have signed in
             // with either). FirstOrDefault — not FindByEmailAsync — so duplicate
-            // emails don't throw.
+            // emails don't throw. Stray spaces before/after the name are ignored.
+            userName = userName?.Trim();
             var user = await _userManager.FindByNameAsync(userName);
             if (user == null && !string.IsNullOrWhiteSpace(userName))
             {
@@ -667,7 +737,7 @@ namespace User.Management.Service.Services
                 // security stamp + time window — no cookie required.
                 var valid = await _userManager.VerifyTwoFactorTokenAsync(user, "Email", otp.Trim());
                 if (valid)
-                    return await GetJwtTokenAsync(user);
+                    return await IssueTokensAsync(user, existingSessionId: null, isSignIn: true, authMethod: "password+email-code");
             }
 
             return new ApiResponse<LoginResponse>()
@@ -708,40 +778,141 @@ namespace User.Management.Service.Services
 
 
 
-        public async Task<ApiResponse<LoginResponse>> RenewAccessTokenAsync(LoginResponse tokens)
+        /// <summary>
+        /// Swap a refresh token for new tokens. Session refresh tokens (637)
+        /// rotate inside their session and never move its idle clock. A token
+        /// from before 637 (the single slot on aspnetusers) is accepted once and
+        /// moves the person onto a real session.
+        /// </summary>
+        public async Task<ApiResponse<LoginResponse>> RenewAccessTokenAsync(string? accessToken, string? refreshToken)
         {
-            var accessToken = tokens.AccessToken;
-            var refreshToken = tokens.RefreshToken;
-            var principal= GetClaimsPrincipal(accessToken.Token);
-            var user =await _userManager.FindByNameAsync(principal.Identity.Name);
-            // Reject when the refresh token does not match the stored one OR the
-            // STORED expiry has passed (was &&, and trusted the client's date).
-            // Revocation clears the stored token, so a signed-out or suspended
-            // person cannot renew either.
-            if (user is null
-                || string.IsNullOrEmpty(user.RefreshToken)
-                || refreshToken?.Token != user.RefreshToken
-                || (user.RefreshTokenExpiry is { } stored && stored <= DateTime.UtcNow)
-                || (user.IsStaff && !await _companyDal.HasUsableMembershipAsync(user.Id)))
+            static ApiResponse<LoginResponse> Fail(string reason) => new()
             {
-                return new ApiResponse<LoginResponse>
-                {
-                   
-                    IsSuccess = false,
-                    StatusCode = 400,
-                    Message = $"Token invalid or expired"
-                };
+                IsSuccess = false,
+                StatusCode = 401,
+                Message = reason,
+            };
+
+            if (string.IsNullOrWhiteSpace(refreshToken)) return Fail("session_ended:revoked");
+
+            var newRefresh = SessionTokens.NewRefreshToken();
+            _ = int.TryParse(_configuration["JWT:RefreshTokenValidity"], out int days);
+            if (days <= 0) days = 30;
+
+            SessionRefreshResult? session = null;
+            try
+            {
+                session = await _sessions.RefreshAsync(SessionTokens.Hash(refreshToken), SessionTokens.Hash(newRefresh), DateTime.UtcNow.AddDays(days));
             }
-            var response = await GetJwtTokenAsync(user);
-            return response;
-         }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                session = null;
+            }
+
+            if (session is not null)
+            {
+                if (session.State != "ok") return Fail("session_ended:" + session.State);
+                var sessionUser = await _userManager.FindByIdAsync(session.UserId);
+                if (sessionUser is null) return Fail("session_ended:revoked");
+                return await IssueTokensFixedAsync(sessionUser, session.SessionId, newRefresh, DateTime.UtcNow.AddDays(days));
+            }
+
+            // Legacy path: identify the person from the (expired) access token.
+            if (string.IsNullOrWhiteSpace(accessToken)) return Fail("session_ended:revoked");
+            ClaimsPrincipal principal;
+            try { principal = GetClaimsPrincipal(accessToken); }
+            catch { return Fail("session_ended:revoked"); }
+            var user = await _userManager.FindByNameAsync(principal.Identity?.Name ?? "");
+            if (user is null) return Fail("session_ended:revoked");
+
+            bool legacyOk;
+            try
+            {
+                legacyOk = await _sessions.TakeLegacyRefreshAsync(user.Id, refreshToken);
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                // Before 637: the old check, unchanged.
+                legacyOk = !string.IsNullOrEmpty(user.RefreshToken)
+                           && refreshToken == user.RefreshToken
+                           && !(user.RefreshTokenExpiry is { } stored && stored <= DateTime.UtcNow);
+            }
+            if (!legacyOk) return Fail("session_ended:revoked");
+            if (user.IsStaff && !await HasUsableMembershipAsync(user.Id)) return Fail("session_ended:no_access");
+
+            // Moving an old token onto a session is not a sign-in (639).
+            return await IssueTokensAsync(user, existingSessionId: null, isSignIn: false, authMethod: "continued");
+        }
+
+        /// <summary>The refresh hash is already stored by spsession_refresh; issue the matching tokens.</summary>
+        private async Task<ApiResponse<LoginResponse>> IssueTokensFixedAsync(ApplicationUser user, string sessionId, string refreshToken, DateTime refreshExpiry)
+        {
+            var state = await _sessions.GetStateAsync(sessionId, user.Id, null, null);
+            var authClaims = new List<Claim>
+            {
+                new Claim(ClaimTypes.Name, user.UserName),
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                new Claim(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
+                new Claim("isSubscriber", user.IsSubscriber.ToString()),
+                new Claim("IsStaff", user.IsStaff.ToString().ToLower()),
+                new Claim("FarmId", user.FarmId ?? string.Empty),
+                new Claim("FarmName", user.FarmName ?? string.Empty),
+                new Claim(ClaimTypes.Role, user.IsStaff ? "Staff" : "FarmAdmin"),
+                new Claim(SessionTokens.SessionClaim, sessionId),
+            };
+            foreach (var role in await _userManager.GetRolesAsync(user))
+                authClaims.Add(new Claim(ClaimTypes.Role, role));
+
+            var jwtToken = GetToken(authClaims, SessionAccessMinutes);
+            return new ApiResponse<LoginResponse>
+            {
+                Response = new LoginResponse
+                {
+                    AccessToken = new TokenType { Token = new JwtSecurityTokenHandler().WriteToken(jwtToken), ExpiryTokenDate = jwtToken.ValidTo },
+                    RefreshToken = new TokenType { Token = refreshToken, ExpiryTokenDate = refreshExpiry },
+                    UserId = user.Id,
+                    Username = user.UserName,
+                    IsStaff = user.IsStaff,
+                    FarmId = user.FarmId,
+                    FarmName = user.FarmName,
+                    BusinessOfficeName = user.BusinessOfficeName,
+                    OrganizationCode = user.OrganizationCode,
+                    IsSubscriber = user.IsSubscriber,
+                    IsAdmin = user.IsAdmin,
+                    AdminTitle = user.AdminTitle,
+                    Permissions = DeserializePermissions(user.Permissions),
+                    FeaturePermissions = DeserializePermissions(user.FeaturePermissions),
+                    SessionIdleMinutes = state.IdleMinutes,
+                    SessionWarningSeconds = WarningSeconds,
+                },
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "Token created",
+            };
+        }
+
+        /// <summary>fniam_hasusablemembership (636), else the 507 rule.</summary>
+        public async Task<bool> HasUsableMembershipAsync(string userId)
+        {
+            try
+            {
+                return await _sessions.HasUsableMembershipAsync(userId);
+            }
+            catch (Npgsql.PostgresException ex) when (SessionDAL.IsMissingSchema(ex))
+            {
+                return await _companyDal.HasUsableMembershipAsync(userId);
+            }
+        }
 
 
         #region PrivateMethods
-        private JwtSecurityToken GetToken(List<Claim> authClaims)
+        private JwtSecurityToken GetToken(List<Claim> authClaims, int? minutes = null)
         {
             var authSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["JWT:Secret"]));
             _ = int.TryParse(_configuration["JWT:TokenValidityInMinutes"], out int tokenValidityInMinutes);
+            if (minutes is > 0) tokenValidityInMinutes = minutes.Value;
             var expirationTimeUtc = DateTime.UtcNow.AddMinutes(tokenValidityInMinutes);
             var localTimeZone = TimeZoneInfo.Local;
             var expirationTimeInLocalTimeZone = TimeZoneInfo.ConvertTimeFromUtc(expirationTimeUtc, localTimeZone);
