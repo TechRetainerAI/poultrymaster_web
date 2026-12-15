@@ -41,6 +41,10 @@ namespace PoultryFarmAPIWeb.Models
         // Derived
         public long ItemCount { get; set; }
         public decimal TotalOrderedQuantity { get; set; }
+        // Delivery tracking (653)
+        public string? DriverName { get; set; }
+        public DateTime? DeliveryDate { get; set; }
+        public DateTime? DeliveryRunDate { get; set; }
     }
 
     public class GenericCustomerOrderItemModel

@@ -18,6 +18,7 @@ namespace PoultryFarmAPIWeb.Business
         Task RecordAdvanceAsync(string farmId, int id, decimal amount, string? paymentMethod, string? reference, string? recordedBy);
         Task UpdateAsync(string farmId, int id, GenericCustomerOrderCreateRequest req, string? updatedBy);
         Task<List<GenericOrderAlertModel>> GetAlertsAsync(string farmId);
+        Task<List<Dictionary<string, object?>>> GetDeliveryTrackingAsync(string farmId, int orderId);
     }
 
     public class GenericCustomerOrderService : IGenericCustomerOrderService
@@ -274,6 +275,25 @@ namespace PoultryFarmAPIWeb.Business
             return list;
         }
 
+        public async Task<List<Dictionary<string, object?>>> GetDeliveryTrackingAsync(string farmId, int orderId)
+        {
+            var list = new List<Dictionary<string, object?>>();
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT * FROM spgenericcustomerorder_deliverytracking(p_farmid => @F::text, p_orderid => @Id::int)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", orderId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var row = new Dictionary<string, object?>();
+                for (int i = 0; i < r.FieldCount; i++)
+                    row[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                list.Add(row);
+            }
+            return list;
+        }
+
         // --- Helpers ---
         private static GenericCustomerOrderModel ReadOrder(NpgsqlDataReader r) => new()
         {
@@ -300,6 +320,9 @@ namespace PoultryFarmAPIWeb.Business
             CreatedBy = OStr(r, "createdby"),
             CreatedAt = r.GetDateTime(r.GetOrdinal("createdat")),
             ConfirmedAt = ODate(r, "confirmedat"),
+            DriverName = OStr(r, "drivername"),
+            DeliveryDate = ODate(r, "deliverydate"),
+            DeliveryRunDate = ODate(r, "deliveryrundate"),
         };
 
         private static GenericCustomerOrderModel ReadOrderDetail(NpgsqlDataReader r) => new()

@@ -37,6 +37,10 @@ namespace PoultryFarmAPIWeb.Controllers
             return order != null ? Ok(order) : NotFound();
         }
 
+        [HttpGet("{id:int}/delivery-tracking")]
+        public async Task<ActionResult> GetDeliveryTracking(string farmId, int id)
+            => Ok(await _svc.GetDeliveryTrackingAsync(farmId, id));
+
         [HttpGet("{id:int}/items")]
         public async Task<ActionResult> GetItems(string farmId, int id)
             => Ok(await _svc.GetItemsAsync(farmId, id));

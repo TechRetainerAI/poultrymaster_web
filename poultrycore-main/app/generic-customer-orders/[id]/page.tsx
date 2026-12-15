@@ -16,7 +16,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getCustomerOrder, getCustomerOrderItems,
+  getCustomerOrder, getCustomerOrderItems, getCustomerOrderDeliveryTracking,
   confirmCustomerOrder,
   type CustomerOrder, type CustomerOrderItem,
 } from "@/lib/api/generic-customer-orders"
@@ -46,6 +46,7 @@ export default function CustomerOrderDetailPage() {
   const orderId = Number(params?.id)
   const [order, setOrder] = useState<CustomerOrder | null>(null)
   const [items, setItems] = useState<CustomerOrderItem[]>([])
+  const [tracking, setTracking] = useState<any[]>([])
   const [busy, setBusy] = useState(true)
 
   useEffect(() => {
@@ -60,11 +61,12 @@ export default function CustomerOrderDetailPage() {
     if (!activeFarmId) return
     setBusy(true)
     try {
-      const [o, its] = await Promise.all([
+      const [o, its, trk] = await Promise.all([
         getCustomerOrder(activeFarmId, orderId),
         getCustomerOrderItems(activeFarmId, orderId),
+        getCustomerOrderDeliveryTracking(activeFarmId, orderId).catch(() => []),
       ])
-      setOrder(o); setItems(its)
+      setOrder(o); setItems(its); setTracking(trk)
     } catch (e: any) {
       toast({ title: "Failed to load order", description: e?.message, variant: "destructive" })
     } finally { setBusy(false) }
@@ -240,6 +242,51 @@ export default function CustomerOrderDetailPage() {
                   </TableBody>
                 </Table>
               </Section>
+
+              {/* Delivery Tracking */}
+              {tracking.length > 0 && (
+                <Section title="Delivery Tracking" icon={<Truck className="h-4 w-4 text-slate-500" />}>
+                  <div className="space-y-3">
+                    {tracking.map((t: any, i: number) => (
+                      <div key={t.genericdeliveryassignmentid ?? i} className="border rounded-lg p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="font-medium text-sm">
+                            Delivery Run #{t.genericvehicleloadingid}
+                          </div>
+                          <Badge className={
+                            t.assignmentstatus === "Delivered" ? "bg-green-100 text-green-700" :
+                            t.assignmentstatus === "PartiallyDelivered" ? "bg-orange-100 text-orange-700" :
+                            t.assignmentstatus === "Failed" ? "bg-red-100 text-red-700" :
+                            "bg-blue-100 text-blue-700"
+                          }>{t.assignmentstatus}</Badge>
+                        </div>
+                        <dl className="grid grid-cols-2 md:grid-cols-3 gap-y-1 gap-x-4 text-sm">
+                          <Row label="Driver" value={<span className="font-medium">{t.drivername ?? "—"}</span>} />
+                          <Row label="Vehicle" value={t.vehiclename ?? "—"} />
+                          <Row label="Route" value={t.routename ?? "—"} />
+                          <Row label="Load Date" value={t.loaddate ? new Date(t.loaddate).toLocaleDateString() : "—"} />
+                          <Row label="Delivered" value={t.actualdeliverydate ? new Date(t.actualdeliverydate).toLocaleString() : "Pending"} />
+                          {t.deliveryoutcome && <Row label="Outcome" value={<span className={t.deliveryoutcome === "Full" ? "text-green-700 font-medium" : "text-orange-700"}>{t.deliveryoutcome}</span>} />}
+                          {t.recipientname && <Row label="Received by" value={t.recipientname} />}
+                          <Row label="Planned Value" value={gh(t.plannedordervalue ?? 0)} />
+                          <Row label="Delivered Value" value={gh(t.actualdeliveredvalue ?? 0)} />
+                          {t.generatedsaleid && <Row label="Sale" value={<span className="text-sky-700">Sale #{t.generatedsaleid}</span>} />}
+                        </dl>
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              {tracking.length === 0 && order.orderStatus !== "Draft" && (
+                <Section title="Delivery Tracking" icon={<Truck className="h-4 w-4 text-slate-500" />}>
+                  <div className="text-sm text-slate-500 py-2">
+                    {order.orderStatus === "Confirmed" ? "This order has not been assigned to a delivery run yet." :
+                     order.orderStatus === "Cancelled" ? "This order was cancelled." :
+                     "No delivery information available."}
+                  </div>
+                </Section>
+              )}
 
               {/* Financial Summary */}
               <Section title="Financial Summary" icon={<CreditCard className="h-4 w-4 text-slate-500" />}>

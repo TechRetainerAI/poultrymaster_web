@@ -44,6 +44,9 @@ export interface CustomerOrder {
   confirmedAt?: string | null
   itemCount?: number
   totalOrderedQuantity?: number
+  driverName?: string | null
+  deliveryDate?: string | null
+  deliveryRunDate?: string | null
 }
 
 export interface CustomerOrderItem {
@@ -176,6 +179,9 @@ export const getCustomerOrder = (farmId: string, id: number) =>
 
 export const getCustomerOrderItems = (farmId: string, id: number) =>
   get<CustomerOrderItem[]>(`${base(farmId)}/${id}/items`)
+
+export const getCustomerOrderDeliveryTracking = (farmId: string, id: number) =>
+  get<any[]>(`${base(farmId)}/${id}/delivery-tracking`)
 
 export const createCustomerOrder = (farmId: string, m: CustomerOrderCreateInput) =>
   post<{ id: number }>(`${base(farmId)}`, m)

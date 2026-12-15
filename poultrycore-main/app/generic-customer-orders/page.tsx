@@ -316,6 +316,7 @@ export default function CustomerOrdersPage() {
                           <TableHead>Customer</TableHead>
                           <TableHead>Reference</TableHead>
                           <TableHead>Delivery</TableHead>
+                          <TableHead>Driver</TableHead>
                           <TableHead className="text-center">Items</TableHead>
                           <TableHead className="text-right">Total</TableHead>
                           <TableHead>Status</TableHead>
@@ -331,7 +332,8 @@ export default function CustomerOrdersPage() {
                             <TableCell className="text-xs whitespace-nowrap">{fmtDateTime(o.orderDate, o)}</TableCell>
                             <TableCell className="font-medium">{o.customerName ?? "—"}</TableCell>
                             <TableCell className="text-xs text-slate-600">{o.orderReference ?? "—"}</TableCell>
-                            <TableCell className="text-xs">{o.requestedDeliveryDate ? String(o.requestedDeliveryDate).split("T")[0] : "—"}</TableCell>
+                            <TableCell className="text-xs">{o.deliveryDate ? new Date(o.deliveryDate).toLocaleDateString() : o.requestedDeliveryDate ? String(o.requestedDeliveryDate).split("T")[0] : "—"}</TableCell>
+                            <TableCell className="text-xs">{o.driverName ?? "—"}</TableCell>
                             <TableCell className="text-center tabular-nums">{o.itemCount}</TableCell>
                             <TableCell className="text-right tabular-nums font-medium">{gh(o.totalAmount)}</TableCell>
                             <TableCell><Badge className={STATUS_COLORS[o.orderStatus] ?? ""}>{o.orderStatus}</Badge></TableCell>
