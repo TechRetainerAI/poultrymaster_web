@@ -17,7 +17,7 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
-import { resolveTax } from "@/lib/api/generic-tax"
+import { resolveTax, getCompanyTaxSettings } from "@/lib/api/generic-tax"
 // 608: a stock line sells one project's stock (or General); warn on shortage, offer a transfer
 import { SaleLineStockScope } from "@/components/generic/sales/sale-line-stock-scope"
 import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
@@ -164,6 +164,11 @@ export default function NewGenericSalePage() {
     applyCreditAmount: "0",
   }})
 
+  // Tax inclusive/exclusive toggle — loaded from company settings, user can override
+  const [taxInclusive, setTaxInclusive] = useState(false)
+  // Track whether user has manually edited the Tax field
+  const [taxTouched, setTaxTouched] = useState(false)
+
   // Track whether user has manually edited amountPaid
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
 
@@ -222,6 +227,10 @@ export default function NewGenericSalePage() {
         getUnitsOfMeasure()
           .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
           .catch(() => {})
+        // Load company tax settings for inclusive/exclusive default
+        if (farmId) getCompanyTaxSettings(farmId).then((ts) => {
+          if (!cancelled && ts?.taxEnabled) setTaxInclusive(ts.defaultPricingMethod === "TaxInclusive")
+        }).catch(() => {})
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter((p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
@@ -351,13 +360,17 @@ export default function NewGenericSalePage() {
     const headerDisc = Number(header.headerDiscountAmount) || 0
     const lineTaxTotal = rows.reduce((s, r) => s + (r.taxAmount || 0), 0)
     const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
-    const total = subtotal - headerDisc + tax
+    // Tax-inclusive: total stays at subtotal (tax is extracted from within, not added on top)
+    // Tax-exclusive: tax is added on top of subtotal
+    const total = taxInclusive
+      ? subtotal - headerDisc          // inclusive: price already contains tax
+      : subtotal - headerDisc + tax    // exclusive: tax added on top
     const creditApplied = Number(header.applyCreditAmount) || 0
     const paid = Number(header.amountPaid) || 0
     const balance = total - paid - creditApplied
     const overpayment = paid > total - creditApplied ? paid - (total - creditApplied) : 0
     return { subtotal, headerDisc, tax, total, paid, creditApplied, balance, overpayment, lineTaxTotal }
-  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, header.applyCreditAmount])
+  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, header.applyCreditAmount, taxInclusive])
 
   // Auto-fill amountPaid with invoice total when untouched
   useEffect(() => {
@@ -366,6 +379,43 @@ export default function NewGenericSalePage() {
       setHeader((h) => ({ ...h, amountPaid: totalAfterCredit > 0 ? String(totalAfterCredit) : "0" }))
     }
   }, [totals.total, totals.creditApplied, amountPaidTouched])
+
+  // Auto-sync header Tax field from line taxes (unless user manually changed it)
+  useEffect(() => {
+    if (!taxTouched && totals.lineTaxTotal > 0) {
+      setHeader((h) => ({ ...h, taxAmount: String(totals.lineTaxTotal) }))
+    }
+  }, [totals.lineTaxTotal, taxTouched])
+
+  // Recalculate line taxes when qty/price/discount changes (debounced)
+  useEffect(() => {
+    if (!farmId) return
+    const timer = setTimeout(() => {
+      rows.forEach((r, idx) => {
+        const itemId = r.itemType === "Product" ? r.genericProductId : r.genericServiceId
+        if (!itemId) return
+        const lineAmt = r.quantity * r.unitPrice - r.discountAmount
+        if (lineAmt <= 0) {
+          if (r.taxAmount !== 0) updateRow(idx, { taxRate: 0, taxAmount: 0 })
+          return
+        }
+        // Recalculate using stored rate (avoid re-fetching from API on every keystroke)
+        if (r.taxRate > 0) {
+          let tax: number
+          if (taxInclusive) {
+            tax = Math.round((lineAmt - lineAmt / (1 + r.taxRate / 100)) * 100) / 100
+          } else {
+            tax = Math.round(lineAmt * r.taxRate / 100 * 100) / 100
+          }
+          if (Math.abs(tax - r.taxAmount) > 0.005) {
+            updateRow(idx, { taxAmount: tax })
+          }
+        }
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows.map((r) => `${r.quantity}|${r.unitPrice}|${r.discountAmount}|${r.taxRate}`).join(","), taxInclusive, farmId])
 
   // Customer credit available
   const selectedCustomer = useMemo(() => {
@@ -394,8 +444,10 @@ export default function NewGenericSalePage() {
         return
       }
       const rate = res.resolvedRate
+      // Use the inclusive flag from the toggle (user can override company setting)
+      const inclusive = taxInclusive
       let tax: number
-      if (res.taxInclusive) {
+      if (inclusive) {
         tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
       } else {
         tax = Math.round(taxableAmount * rate / 100 * 100) / 100
@@ -404,7 +456,7 @@ export default function NewGenericSalePage() {
     } catch {
       // Silently leave tax at 0 if resolver fails
     }
-  }, [farmId])
+  }, [farmId, taxInclusive])
 
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
@@ -911,8 +963,20 @@ export default function NewGenericSalePage() {
                       <NumberInput step="0.01" min="0" value={header.headerDiscountAmount} onChange={(e) => setHeader((h) => ({ ...h, headerDiscountAmount: e.target.value }))} />
                     </div>
                     <div>
-                      <Label>Tax</Label>
-                      <NumberInput step="0.01" min="0" value={header.taxAmount} onChange={(e) => setHeader((h) => ({ ...h, taxAmount: e.target.value }))} />
+                      <Label>Tax {totals.lineTaxTotal > 0 && !taxTouched ? "(auto)" : ""}</Label>
+                      <NumberInput step="0.01" min="0" value={header.taxAmount}
+                        onChange={(e) => { setTaxTouched(true); setHeader((h) => ({ ...h, taxAmount: e.target.value })) }} />
+                    </div>
+                    <div className="col-span-2 flex items-center gap-4">
+                      <Label className="text-sm whitespace-nowrap">Pricing:</Label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={!taxInclusive} onChange={() => setTaxInclusive(false)} className="accent-emerald-600" />
+                        Tax excluded (added on top)
+                      </label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={taxInclusive} onChange={() => setTaxInclusive(true)} className="accent-emerald-600" />
+                        Tax included in price
+                      </label>
                     </div>
 
                     {/* Customer credit section */}
@@ -987,9 +1051,9 @@ export default function NewGenericSalePage() {
                   <CardHeader className="pb-2"><CardTitle className="text-base">Totals</CardTitle></CardHeader>
                   <CardContent>
                     <dl className="space-y-1 text-sm">
-                      <SummaryRow label="Subtotal" value={fmt(totals.subtotal)} />
+                      <SummaryRow label={taxInclusive ? "Subtotal (incl. tax)" : "Subtotal"} value={fmt(totals.subtotal)} />
                       <SummaryRow label="Header discount" value={fmt(totals.headerDisc)} />
-                      <SummaryRow label="Tax" value={fmt(totals.tax)} />
+                      <SummaryRow label={taxInclusive ? "Tax (included)" : "Tax"} value={fmt(totals.tax)} />
                       <SummaryRow label="Total" value={fmt(totals.total)} bold />
                       {totals.creditApplied > 0 && (
                         <SummaryRow label="Credit applied" value={`-${fmt(totals.creditApplied)}`} valueClass="text-emerald-700" />

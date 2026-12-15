@@ -119,6 +119,8 @@ type FormState = {
   expenseDate: string
   genericExpenseCategoryId: string
   amount: string
+  taxRate: string
+  taxAmount: string
   paymentMethod: string
   genericCashAccountId: string
   genericSupplierId: string
@@ -132,7 +134,8 @@ type FormState = {
 
 const today = () => companyToday()
 const emptyForm = (): FormState => ({
-  expenseDate: today(), genericExpenseCategoryId: "", amount: "", paymentMethod: "Cash",
+  expenseDate: today(), genericExpenseCategoryId: "", amount: "", taxRate: "", taxAmount: "",
+  paymentMethod: "Cash",
   genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
   amountPaid: "", dueDate: "", description: "", notes: "",
 })
@@ -536,6 +539,8 @@ function GenericExpensesPageInner() {
       dueDate: (e.dueDate ?? "").slice(0, 10),
       description: e.description ?? "",
       notes: e.notes ?? "",
+      taxRate: String((e as any).taxRate ?? ""),
+      taxAmount: String((e as any).taxAmount ?? ""),
     })
     setProject(EMPTY_SINGLE_PROJECT)
     if (projectsEnabled) void loadSingleProject("Expense", e.genericExpenseId).then(setProject)
@@ -591,6 +596,8 @@ function GenericExpensesPageInner() {
       receiptUrl,
       amountPaid: form.paymentStatus === "Paid" ? null : amountPaidNow,
       dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
+      taxAmount: Number(form.taxAmount) || null,
+      taxRate: Number(form.taxRate) || null,
       projects: projectsEnabled ? singleAssignment(project) : undefined,
     }
     try {
@@ -795,6 +802,14 @@ function GenericExpensesPageInner() {
             {exceedsThreshold && (
               <div className="text-xs text-amber-700">Exceeds approval threshold of {approvalThreshold!.toFixed(2)} — will require manager approval.</div>
             )}
+          </div>
+          <div className="space-y-2">
+            <Label className="text-sm font-medium text-slate-700">Tax</Label>
+            <div className="flex items-center gap-2">
+              <NumberInput step="0.01" min="0" value={form.taxAmount} onChange={(e) => setForm((f) => ({ ...f, taxAmount: e.target.value }))}
+                placeholder="0.00" disabled={saving || moneyLocked} className="max-w-[120px]" />
+              {form.taxRate && <span className="text-xs text-slate-500">({form.taxRate}%)</span>}
+            </div>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>

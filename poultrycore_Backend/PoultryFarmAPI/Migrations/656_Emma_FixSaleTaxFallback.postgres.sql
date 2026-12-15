@@ -24,10 +24,14 @@ DECLARE
     v_saleid INT; v_subtotal NUMERIC := 0; v_total NUMERIC; v_balance NUMERIC;
     v_paymentstatus TEXT; v_saledate TIMESTAMP;
     v_autotax BOOLEAN := FALSE; v_linetaxtotal NUMERIC := 0; v_headertax NUMERIC;
+    v_inclusive BOOLEAN := FALSE;
 BEGIN
     v_saledate := COALESCE(p_saledate, (now() AT TIME ZONE 'utc'));
-    SELECT TaxEnabled INTO v_autotax FROM GenericCompanyTaxSettings WHERE lower(FarmId) = lower(p_farmid);
+    SELECT TaxEnabled, COALESCE(DefaultPricingMethod, 'TaxExclusive') = 'TaxInclusive'
+      INTO v_autotax, v_inclusive
+      FROM GenericCompanyTaxSettings WHERE lower(FarmId) = lower(p_farmid);
     v_autotax := COALESCE(v_autotax, FALSE);
+    v_inclusive := COALESCE(v_inclusive, FALSE);
 
     SELECT COALESCE(SUM(it.quantity * it.unitprice - COALESCE(it.discountamount, 0)), 0) INTO v_subtotal
     FROM jsonb_to_recordset(p_items) AS it(itemtype text, genericproductid integer, genericserviceid integer, description text, quantity numeric, unitprice numeric, discountamount numeric, costamount numeric, notes text, saleunit text, unitfactor numeric, taxmode text, taxrate numeric, taxamount numeric, taxinclusive boolean);
@@ -42,7 +46,13 @@ BEGIN
         v_headertax := COALESCE(p_taxamount, 0);
     END IF;
 
-    v_total := v_subtotal - COALESCE(p_headerdiscountamount, 0) + v_headertax;
+    -- Tax-inclusive: price already contains tax, don't add it on top
+    -- Tax-exclusive: add tax on top of subtotal
+    IF v_inclusive THEN
+        v_total := v_subtotal - COALESCE(p_headerdiscountamount, 0);
+    ELSE
+        v_total := v_subtotal - COALESCE(p_headerdiscountamount, 0) + v_headertax;
+    END IF;
     v_balance := v_total - COALESCE(p_amountpaid, 0) - COALESCE(p_applycreditamount, 0);
     v_paymentstatus := CASE
         WHEN (COALESCE(p_amountpaid, 0) + COALESCE(p_applycreditamount, 0)) = 0 THEN 'Unpaid'
@@ -92,6 +102,7 @@ DECLARE
     v_autotax   boolean := FALSE;
     v_linetaxtotal numeric := 0;
     v_headertax numeric;
+    v_inclusive  boolean := FALSE;
 BEGIN
     SELECT gs.status INTO v_status
       FROM genericsales gs
@@ -133,8 +144,11 @@ BEGIN
       FROM jsonb_to_recordset(p_items) AS it(quantity numeric, unitprice numeric, discountamount numeric);
 
     -- Autotax: same logic as insert, with fallback to manual tax
-    SELECT TaxEnabled INTO v_autotax FROM GenericCompanyTaxSettings WHERE lower(FarmId) = lower(p_farmid);
+    SELECT TaxEnabled, COALESCE(DefaultPricingMethod, 'TaxExclusive') = 'TaxInclusive'
+      INTO v_autotax, v_inclusive
+      FROM GenericCompanyTaxSettings WHERE lower(FarmId) = lower(p_farmid);
     v_autotax := COALESCE(v_autotax, FALSE);
+    v_inclusive := COALESCE(v_inclusive, FALSE);
 
     IF v_autotax THEN
         SELECT COALESCE(SUM(tax.out_taxamount), 0) INTO v_linetaxtotal
@@ -145,7 +159,12 @@ BEGIN
         v_headertax := COALESCE(p_taxamount, 0);
     END IF;
 
-    v_total   := v_subtotal - COALESCE(p_headerdiscountamount, 0) + v_headertax;
+    -- Tax-inclusive: price already contains tax, don't add on top
+    IF v_inclusive THEN
+        v_total := v_subtotal - COALESCE(p_headerdiscountamount, 0);
+    ELSE
+        v_total := v_subtotal - COALESCE(p_headerdiscountamount, 0) + v_headertax;
+    END IF;
     v_balance := v_total - COALESCE(p_amountpaid, 0) - COALESCE(p_applycreditamount, 0);
     v_paystatus :=
         CASE
