@@ -8,16 +8,24 @@ import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { NumberInput } from "@/components/ui/number-input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowLeft, Loader2, Sprout, DollarSign, Boxes, TrendingUp, Play, PauseCircle, CheckCircle2, AlertTriangle } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { ArrowLeft, Loader2, Sprout, DollarSign, Boxes, TrendingUp, Play, PauseCircle, CheckCircle2, AlertTriangle, Plus, Package } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
   getProductionCycle, getProductionCosts, getProductionMaterials, updateCycleStatus,
+  saveProductionCost, saveProductionMaterial, COST_CATEGORIES,
   type ProductionCycle, type ProductionCost, type ProductionMaterial,
 } from "@/lib/api/generic-crop-production"
+import { getProducts, type GenericProduct } from "@/lib/api/generic"
+import { companyToday } from "@/lib/regional/business-time"
 import { fmtMoney as fmt } from "@/lib/currency"
 
 function statusBadge(s: string) {
@@ -54,18 +62,28 @@ export default function ProductionCycleDetailPage() {
   const [cycle, setCycle] = useState<ProductionCycle | null>(null)
   const [costs, setCosts] = useState<ProductionCost[]>([])
   const [materials, setMaterials] = useState<ProductionMaterial[]>([])
+  const [products, setProducts] = useState<GenericProduct[]>([])
   const [tab, setTab] = useState("overview")
+  // Record Material dialog
+  const [matDialogOpen, setMatDialogOpen] = useState(false)
+  const [matSaving, setMatSaving] = useState(false)
+  const [matForm, setMatForm] = useState({ genericProductId: "", quantity: "", unit: "kg", usageDate: companyToday(), purpose: "", notes: "" })
+  // Add Cost dialog
+  const [costDialogOpen, setCostDialogOpen] = useState(false)
+  const [costSaving, setCostSaving] = useState(false)
+  const [costForm, setCostForm] = useState({ description: "", costCategory: "Other", costAmount: "", costDate: companyToday() })
 
   const load = async () => {
     if (!farmId) return
     setLoading(true)
     try {
-      const [c, co, m] = await Promise.all([
+      const [c, co, m, p] = await Promise.all([
         getProductionCycle(farmId, id),
         getProductionCosts(farmId, id),
         getProductionMaterials(farmId, id),
+        getProducts(),
       ])
-      setCycle(c); setCosts(co); setMaterials(m)
+      setCycle(c); setCosts(co); setMaterials(m); setProducts(p)
     } catch (e: any) {
       toast({ title: "Could not load cycle", description: e?.message, variant: "destructive" })
     } finally { setLoading(false) }
@@ -76,6 +94,49 @@ export default function ProductionCycleDetailPage() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [farmId, activeFarmType, id])
+
+  const handleSaveMaterial = async () => {
+    if (!matForm.genericProductId || !Number(matForm.quantity)) { toast({ title: "Select product and quantity", variant: "destructive" }); return }
+    setMatSaving(true)
+    try {
+      await saveProductionMaterial(farmId, {
+        genericProductionCycleId: id,
+        genericProductId: Number(matForm.genericProductId),
+        quantity: Number(matForm.quantity),
+        unit: matForm.unit,
+        usageDate: matForm.usageDate || null,
+        purpose: matForm.purpose || null,
+        notes: matForm.notes || null,
+      } as any)
+      toast({ title: "Material usage recorded" })
+      setMatDialogOpen(false)
+      setMatForm({ genericProductId: "", quantity: "", unit: "kg", usageDate: companyToday(), purpose: "", notes: "" })
+      await load()
+    } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
+    finally { setMatSaving(false) }
+  }
+
+  const handleSaveCost = async () => {
+    if (!Number(costForm.costAmount)) { toast({ title: "Enter a cost amount", variant: "destructive" }); return }
+    setCostSaving(true)
+    try {
+      await saveProductionCost(farmId, {
+        genericProductionCycleId: id,
+        description: costForm.description || null,
+        costCategory: costForm.costCategory,
+        sourceType: "Manual",
+        costAmount: Number(costForm.costAmount),
+        allocatedAmount: Number(costForm.costAmount),
+        allocationMethod: "Direct",
+        costDate: costForm.costDate || null,
+      } as any)
+      toast({ title: "Cost recorded" })
+      setCostDialogOpen(false)
+      setCostForm({ description: "", costCategory: "Other", costAmount: "", costDate: companyToday() })
+      await load()
+    } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
+    finally { setCostSaving(false) }
+  }
 
   const changeStatus = async (status: string) => {
     setActing(true)
@@ -247,6 +308,11 @@ export default function ProductionCycleDetailPage() {
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                       <CardTitle className="text-base">Production Costs</CardTitle>
+                      {cycle.status !== "Finalized" && cycle.status !== "Cancelled" && (
+                        <Button size="sm" onClick={() => setCostDialogOpen(true)} className="bg-amber-600 hover:bg-amber-700">
+                          <Plus className="h-4 w-4 mr-1" /> Add Cost
+                        </Button>
+                      )}
                     </CardHeader>
                     <CardContent className="p-0">
                       {costs.length === 0 ? (
@@ -288,6 +354,11 @@ export default function ProductionCycleDetailPage() {
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                       <CardTitle className="text-base">Materials Used</CardTitle>
+                      {cycle.status !== "Finalized" && cycle.status !== "Cancelled" && (
+                        <Button size="sm" onClick={() => setMatDialogOpen(true)} className="bg-emerald-600 hover:bg-emerald-700">
+                          <Plus className="h-4 w-4 mr-1" /> Record Materials
+                        </Button>
+                      )}
                     </CardHeader>
                     <CardContent className="p-0">
                       {materials.length === 0 ? (
@@ -343,6 +414,96 @@ export default function ProductionCycleDetailPage() {
               </Tabs>
             </>
           )}
+
+          {/* Record Materials Used Dialog */}
+          <Dialog open={matDialogOpen} onOpenChange={setMatDialogOpen}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2"><Package className="h-5 w-5 text-emerald-600" /> Record Materials Used</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label>Product / Material *</Label>
+                  <Select value={matForm.genericProductId} onValueChange={(v) => setMatForm((f) => ({ ...f, genericProductId: v }))}>
+                    <SelectTrigger><SelectValue placeholder="Select material" /></SelectTrigger>
+                    <SelectContent>
+                      {products.filter((p) => p.trackInventory !== false).map((p) => (
+                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <Label>Quantity *</Label>
+                    <NumberInput step="0.01" min="0" value={matForm.quantity} onChange={(e) => setMatForm((f) => ({ ...f, quantity: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Unit</Label>
+                    <Input value={matForm.unit} onChange={(e) => setMatForm((f) => ({ ...f, unit: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Usage Date</Label>
+                    <Input type="date" value={matForm.usageDate} onChange={(e) => setMatForm((f) => ({ ...f, usageDate: e.target.value }))} />
+                  </div>
+                </div>
+                <div>
+                  <Label>Purpose</Label>
+                  <Input value={matForm.purpose} onChange={(e) => setMatForm((f) => ({ ...f, purpose: e.target.value }))} placeholder="e.g. Fertilizer application" />
+                </div>
+                <div>
+                  <Label>Notes</Label>
+                  <Input value={matForm.notes} onChange={(e) => setMatForm((f) => ({ ...f, notes: e.target.value }))} />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setMatDialogOpen(false)}>Cancel</Button>
+                <Button onClick={handleSaveMaterial} disabled={matSaving} className="bg-emerald-600 hover:bg-emerald-700">
+                  {matSaving && <Loader2 className="h-4 w-4 animate-spin mr-1" />} Save
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Add Cost Dialog */}
+          <Dialog open={costDialogOpen} onOpenChange={setCostDialogOpen}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2"><DollarSign className="h-5 w-5 text-amber-600" /> Add Production Cost</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label>Description</Label>
+                  <Input value={costForm.description} onChange={(e) => setCostForm((f) => ({ ...f, description: e.target.value }))} placeholder="e.g. Weeding labour" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Category</Label>
+                    <Select value={costForm.costCategory} onValueChange={(v) => setCostForm((f) => ({ ...f, costCategory: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {COST_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Date</Label>
+                    <Input type="date" value={costForm.costDate} onChange={(e) => setCostForm((f) => ({ ...f, costDate: e.target.value }))} />
+                  </div>
+                </div>
+                <div>
+                  <Label>Amount *</Label>
+                  <NumberInput step="0.01" min="0" value={costForm.costAmount} onChange={(e) => setCostForm((f) => ({ ...f, costAmount: e.target.value }))} />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setCostDialogOpen(false)}>Cancel</Button>
+                <Button onClick={handleSaveCost} disabled={costSaving} className="bg-amber-600 hover:bg-amber-700">
+                  {costSaving && <Loader2 className="h-4 w-4 animate-spin mr-1" />} Save
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </main>
       </div>
     </div>
