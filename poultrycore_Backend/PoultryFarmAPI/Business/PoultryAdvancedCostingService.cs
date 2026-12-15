@@ -56,6 +56,9 @@ namespace PoultryFarmAPIWeb.Business
         Task ReopenMonthAsync(string farmId, DateTime month, string reason, string? by);
         // 514: data completeness
         Task<string> GetCompletenessAsync(string farmId, DateTime start, DateTime end);
+
+        // 655: bird cost on the batch records vs in flocks
+        Task<string> GetBirdCostCheckAsync(string farmId, DateTime asOf);
     }
 
     public class AdvancedCostingStaffAssignmentInput
@@ -336,5 +339,10 @@ namespace PoultryFarmAPIWeb.Business
         public Task<string> GetCompletenessAsync(string farmId, DateTime start, DateTime end) =>
             RunAsync("SELECT sppoultryadvcost_completenessjson(p_farmid => @FarmId::text, p_from => @Start::date, p_to => @End::date)::text",
                 p => { p.AddWithValue("@FarmId", farmId); p.AddWithValue("@Start", start.Date); p.AddWithValue("@End", end.Date); }, Json);
+
+        // ---------------------------------------------------------------- 655
+        public Task<string> GetBirdCostCheckAsync(string farmId, DateTime asOf) =>
+            RunAsync("SELECT sppoultryadvcost_birdcostcheckjson(p_farmid => @FarmId::text, p_asof => @AsOf::date)::text",
+                p => { p.AddWithValue("@FarmId", farmId); p.AddWithValue("@AsOf", asOf.Date); }, Json);
     }
 }

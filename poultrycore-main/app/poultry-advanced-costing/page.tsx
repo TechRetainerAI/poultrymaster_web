@@ -39,9 +39,13 @@ import { BatchProfitPanel } from "@/components/advanced-costing/batch-profit-pan
 import { ComparePanel } from "@/components/advanced-costing/compare-panel"
 import { OverviewPanel } from "@/components/advanced-costing/overview-panel"
 
-type Period = "month" | "last30" | "quarter" | "year" | "custom"
+type Period = "all" | "month" | "last30" | "quarter" | "year" | "custom"
 const DAY = 86_400_000
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY)
+// the reports accept three years at most (509-514), suggestions one year at a time (510)
+const MAX_REPORT_DAYS = 1100
+const MAX_SUGGEST_DAYS = 365
 
 export default function AdvancedFlockCostingPage() {
   const router = useRouter()
@@ -63,9 +67,10 @@ export default function AdvancedFlockCostingPage() {
 
   const [settings, setSettings] = useState<AdvancedCostingSettings | null>(null)
   const [batches, setBatches] = useState<AdvancedCostingBatch[]>([])
+  const [batchesLoaded, setBatchesLoaded] = useState(false)
   const [sources, setSources] = useState<SourceCosts | null>(null)
   const [tab, setTab] = useState("overview")
-  const [period, setPeriod] = useState<Period>("month")
+  const [period, setPeriod] = useState<Period>("all")
   const [customStart, setCustomStart] = useState("")
   const [customEnd, setCustomEnd] = useState("")
   const [loading, setLoading] = useState(false)
@@ -78,13 +83,21 @@ export default function AdvancedFlockCostingPage() {
   const [startDate, endDate] = useMemo((): [string, string] => {
     if (!today) return ["", ""]
     switch (period) {
+      case "all": {
+        // from the first batch, at most three years back; wait for the batches so nothing loads twice
+        if (!batchesLoaded) return ["", ""]
+        const first = batches.map((b) => b.startDate?.slice(0, 10)).filter(Boolean).sort()[0] ?? `${today.slice(0, 4)}-01-01`
+        const floor = shift(today, -MAX_REPORT_DAYS)
+        return [first < floor ? floor : first > today ? today : first, today]
+      }
       case "month": return [`${today.slice(0, 8)}01`, today]
       case "last30": return [shift(today, -29), today]
       case "quarter": return [shift(today, -89), today]
       case "year": return [`${today.slice(0, 4)}-01-01`, today]
       case "custom": return [customStart || shift(today, -29), customEnd || today]
     }
-  }, [period, today, customStart, customEnd])
+  }, [period, today, customStart, customEnd, batches, batchesLoaded])
+  const allTimeCapped = period === "all" && !!today && startDate === shift(today, -MAX_REPORT_DAYS)
 
   const loadSettings = useCallback(async () => {
     if (!activeFarmId) return
@@ -96,6 +109,7 @@ export default function AdvancedFlockCostingPage() {
   const loadBatches = useCallback(async () => {
     const r = await getAdvancedCostingBatches()
     if (r.success && r.data) setBatches(r.data.batches)
+    setBatchesLoaded(true)
   }, [])
 
   const loadSources = useCallback(async () => {
@@ -116,10 +130,15 @@ export default function AdvancedFlockCostingPage() {
 
   async function generate() {
     setGenerating(true)
-    const r = await generateSuggestions(startDate, endDate)
+    // one year per call (the server's limit), oldest first
+    const d = { suggested: 0, autoApproved: 0, noBasis: 0 }
+    for (let from = startDate; from <= endDate; from = shift(from, MAX_SUGGEST_DAYS + 1)) {
+      const to = daysBetween(from, endDate) > MAX_SUGGEST_DAYS ? shift(from, MAX_SUGGEST_DAYS) : endDate
+      const r = await generateSuggestions(from, to)
+      if (!r.success || !r.data) { setGenerating(false); toast({ title: "No suggestions made", description: r.message, variant: "destructive" }); refresh(); return }
+      d.suggested += r.data.suggested; d.autoApproved += r.data.autoApproved; d.noBasis += r.data.noBasis
+    }
     setGenerating(false)
-    if (!r.success || !r.data) { toast({ title: "No suggestions made", description: r.message, variant: "destructive" }); return }
-    const d = r.data
     toast({
       title: `${d.suggested} suggestion(s)${d.autoApproved ? `, ${d.autoApproved} allocated by rules` : ""}`,
       description: d.noBasis ? `${d.noBasis} cost(s) had no evidence to split by and stay unallocated.` : "Review them below before they count.",
@@ -184,6 +203,7 @@ export default function AdvancedFlockCostingPage() {
                       <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="all">All time</SelectItem>
                           <SelectItem value="month">This month</SelectItem>
                           <SelectItem value="last30">Last 30 days</SelectItem>
                           <SelectItem value="quarter">Last 90 days</SelectItem>
@@ -195,7 +215,7 @@ export default function AdvancedFlockCostingPage() {
                     {/* From / To are always shown: a preset fills them, editing either one switches to Custom range */}
                     <div className="grid grid-cols-2 gap-2 lg:col-span-2">
                       <div className="space-y-1"><Label htmlFor="afc-from" className="text-xs">From</Label><Input id="afc-from" type="date" value={startDate} max={endDate || undefined} onChange={(e) => { setCustomStart(e.target.value); setCustomEnd(endDate); setPeriod("custom") }} /></div>
-                      <div className="space-y-1"><Label htmlFor="afc-to" className="text-xs">To{loading ? " · loading…" : ""}</Label><Input id="afc-to" type="date" value={endDate} min={startDate || undefined} onChange={(e) => { setCustomEnd(e.target.value); setCustomStart(startDate); setPeriod("custom") }} /></div>
+                      <div className="space-y-1"><Label htmlFor="afc-to" className="text-xs">To{allTimeCapped ? " · all time is capped at 3 years" : ""}{loading ? " · loading…" : ""}</Label><Input id="afc-to" type="date" value={endDate} min={startDate || undefined} onChange={(e) => { setCustomEnd(e.target.value); setCustomStart(startDate); setPeriod("custom") }} /></div>
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">Coverage</Label>

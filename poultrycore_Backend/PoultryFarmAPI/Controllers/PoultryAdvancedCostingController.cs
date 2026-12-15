@@ -306,5 +306,11 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpGet("completeness")]
         public Task<IActionResult> Completeness([FromQuery] string farmId, [FromQuery] DateTime startDate, [FromQuery] DateTime endDate) =>
             Guard(farmId, async () => Content(await _svc.GetCompletenessAsync(farmId, startDate, endDate), "application/json"));
+
+        // ---------------------------------------------------------------- 655: bird cost check
+        /// <summary>Per batch, the bird cost on the batch record against what reached its flocks (the establishment tile), with the reason for each difference.</summary>
+        [HttpGet("bird-cost-check")]
+        public Task<IActionResult> BirdCostCheck([FromQuery] string farmId, [FromQuery] DateTime? asOf) =>
+            Guard(farmId, async () => Content(await _svc.GetBirdCostCheckAsync(farmId, asOf ?? DateTime.UtcNow.Date), "application/json"));
     }
 }
