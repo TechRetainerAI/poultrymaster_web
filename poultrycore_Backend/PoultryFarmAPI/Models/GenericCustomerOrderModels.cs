@@ -132,6 +132,14 @@ namespace PoultryFarmAPIWeb.Models
         public string? Reference { get; set; }
     }
 
+    public class GenericOrderAlertModel
+    {
+        public string AlertType { get; set; } = string.Empty;
+        public string AlertMessage { get; set; } = string.Empty;
+        public long Count { get; set; }
+        public string Severity { get; set; } = "info";
+    }
+
     public class GenericCustomerOrderAssignRequest
     {
         [Required] public int GenericVehicleLoadingId { get; set; }

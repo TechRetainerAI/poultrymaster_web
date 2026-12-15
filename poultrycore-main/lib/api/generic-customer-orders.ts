@@ -161,6 +161,16 @@ export const getCustomerOrders = (farmId: string, status?: string, customerId?: 
 export const getCustomerOrderSummary = (farmId: string) =>
   get<CustomerOrderSummary>(`${base(farmId)}/summary`)
 
+export interface OrderAlert {
+  alertType: string
+  alertMessage: string
+  count: number
+  severity: string
+}
+
+export const getCustomerOrderAlerts = (farmId: string) =>
+  get<OrderAlert[]>(`${base(farmId)}/alerts`)
+
 export const getCustomerOrder = (farmId: string, id: number) =>
   get<CustomerOrder>(`${base(farmId)}/${id}`)
 

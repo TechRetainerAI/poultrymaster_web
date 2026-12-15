@@ -93,6 +93,19 @@ export interface GenericBusinessSettings {
   requireReconciliationWarning: boolean
   reconciliationReminderFrequency: string
 
+  // customer orders (649)
+  enableCustomerOrders?: boolean
+  reserveInventoryOnConfirm?: boolean
+  allowBackorders?: boolean
+  allowPartialFulfillment?: boolean
+  allowMultiRunAssignment?: boolean
+  defaultDeliveryType?: string
+  allowCreditSalesDuringDelivery?: boolean
+  requireDeliveryConfirmation?: boolean
+  requireApprovalForStockRelease?: boolean
+  requireApprovalForPriceOverride?: boolean
+  defaultFulfillmentMethod?: string
+
   // dashboard cards
   showMrr: boolean
   showBurnRate: boolean

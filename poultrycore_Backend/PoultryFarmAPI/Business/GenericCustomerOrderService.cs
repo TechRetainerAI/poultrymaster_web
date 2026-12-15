@@ -17,6 +17,7 @@ namespace PoultryFarmAPIWeb.Business
         Task AssignToLoadingAsync(string farmId, int id, int loadingId);
         Task RecordAdvanceAsync(string farmId, int id, decimal amount, string? paymentMethod, string? reference, string? recordedBy);
         Task UpdateAsync(string farmId, int id, GenericCustomerOrderCreateRequest req, string? updatedBy);
+        Task<List<GenericOrderAlertModel>> GetAlertsAsync(string farmId);
     }
 
     public class GenericCustomerOrderService : IGenericCustomerOrderService
@@ -253,6 +254,24 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = itemsJson });
             try { await cmd.ExecuteNonQueryAsync(); }
             catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task<List<GenericOrderAlertModel>> GetAlertsAsync(string farmId)
+        {
+            var list = new List<GenericOrderAlertModel>();
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT * FROM fngenericcustomerorder_alerts(p_farmid => @F::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) list.Add(new GenericOrderAlertModel
+            {
+                AlertType = r.GetString(r.GetOrdinal("alerttype")),
+                AlertMessage = r.GetString(r.GetOrdinal("alertmessage")),
+                Count = r.GetInt64(r.GetOrdinal("count")),
+                Severity = r.GetString(r.GetOrdinal("severity")),
+            });
+            return list;
         }
 
         // --- Helpers ---

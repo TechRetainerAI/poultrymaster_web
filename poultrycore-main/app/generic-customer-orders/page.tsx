@@ -21,9 +21,9 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getCustomerOrders, getCustomerOrderSummary, getCustomerOrderItems,
+  getCustomerOrders, getCustomerOrderSummary, getCustomerOrderItems, getCustomerOrderAlerts,
   confirmCustomerOrder, cancelCustomerOrder, recordCustomerOrderAdvance,
-  type CustomerOrder, type CustomerOrderSummary, type CustomerOrderItem,
+  type CustomerOrder, type CustomerOrderSummary, type CustomerOrderItem, type OrderAlert,
   ORDER_STATUSES,
 } from "@/lib/api/generic-customer-orders"
 import { useFmt } from "@/lib/currency"
@@ -57,6 +57,7 @@ export default function CustomerOrdersPage() {
 
   const [orders, setOrders] = useState<CustomerOrder[]>([])
   const [summary, setSummary] = useState<CustomerOrderSummary | null>(null)
+  const [alerts, setAlerts] = useState<OrderAlert[]>([])
   const [busy, setBusy] = useState(true)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
@@ -83,12 +84,14 @@ export default function CustomerOrdersPage() {
     if (!activeFarmId) return
     setBusy(true)
     try {
-      const [ords, sum] = await Promise.all([
+      const [ords, sum, al] = await Promise.all([
         getCustomerOrders(activeFarmId),
         getCustomerOrderSummary(activeFarmId),
+        getCustomerOrderAlerts(activeFarmId).catch(() => [] as OrderAlert[]),
       ])
       setOrders(ords)
       setSummary(sum)
+      setAlerts(al)
     } catch (e: any) {
       toast({ title: "Failed to load orders", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
@@ -221,6 +224,23 @@ export default function CustomerOrdersPage() {
               <StatCard icon={<CheckCircle2 className="h-4 w-4 text-green-500" />} label="Completed" value={summary.fulfilledOrders} />
               <StatCard icon={<XCircle className="h-4 w-4 text-red-400" />} label="Cancelled" value={summary.cancelledOrders} />
               <StatCard icon={<DollarSign className="h-4 w-4 text-violet-500" />} label="Outstanding" value={gh(summary.outstandingOrderValue)} />
+            </div>
+          )}
+
+          {/* Alerts */}
+          {alerts.length > 0 && (
+            <div className="mb-4 space-y-2">
+              {alerts.map(a => (
+                <div key={a.alertType} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  a.severity === "urgent" ? "border-red-200 bg-red-50 text-red-800" :
+                  a.severity === "warning" ? "border-amber-200 bg-amber-50 text-amber-800" :
+                  "border-blue-200 bg-blue-50 text-blue-800"
+                }`}>
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span className="font-medium">{a.count}</span>
+                  <span>{a.alertMessage}</span>
+                </div>
+              ))}
             </div>
           )}
 

@@ -22,6 +22,10 @@ namespace PoultryFarmAPIWeb.Controllers
             [FromQuery] DateTime? from, [FromQuery] DateTime? to)
             => Ok(await _svc.GetAllAsync(farmId, status, customerId, from, to));
 
+        [HttpGet("alerts")]
+        public async Task<ActionResult> GetAlerts(string farmId)
+            => Ok(await _svc.GetAlertsAsync(farmId));
+
         [HttpGet("summary")]
         public async Task<ActionResult> GetSummary(string farmId)
             => Ok(await _svc.GetSummaryAsync(farmId));

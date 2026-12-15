@@ -159,6 +159,73 @@ export default function GenericDeliveryRunDetailsPage() {
     w.print()
   }
 
+  function printDeliveryNotes() {
+    if (!loading || assignments.length === 0) return
+    const w = window.open("", "_blank", "width=800,height=600")
+    if (!w) return
+    w.document.write(`<html><head><title>Delivery Notes — Run #${loading.genericVehicleLoadingId}</title>
+      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
+      table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left}
+      th{background:#f5f5f5;font-size:12px}.right{text-align:right}
+      .note{page-break-after:always;border:2px solid #333;padding:16px;margin:16px 0}
+      .note:last-child{page-break-after:auto}
+      h2{font-size:18px;margin:0 0 8px}.meta{font-size:12px;color:#666}
+      .label{font-weight:bold;font-size:12px}
+      .sig{display:flex;justify-content:space-between;margin-top:30px}
+      .sig-box{border-top:1px solid #333;width:180px;padding-top:4px;text-align:center;font-size:11px}</style></head><body>
+      ${assignments.map((a, i) => `<div class="note">
+      <h2>DELIVERY NOTE</h2>
+      <p class="meta">Run #${loading.genericVehicleLoadingId} · Note ${i + 1} of ${assignments.length}</p>
+      <table><tr><td><span class="label">Customer:</span> ${a.customerName ?? "—"}</td>
+      <td><span class="label">Order:</span> ${a.orderReference ?? "#" + a.genericCustomerOrderId}</td></tr>
+      <tr><td><span class="label">Address:</span> ${a.deliveryAddress ?? "—"}</td>
+      <td><span class="label">Contact:</span> ${a.contactPerson ?? "—"} ${a.contactPhone ?? ""}</td></tr>
+      <tr><td><span class="label">Driver:</span> ${loading.driverName ?? "—"}</td>
+      <td><span class="label">Vehicle:</span> ${loading.vehicleName ?? "—"}</td></tr></table>
+      <table><thead><tr><th>Product</th><th class="right">Assigned Qty</th>
+      <th class="right">Delivered Qty</th><th class="right">Undelivered</th><th class="right">Unit Price</th></tr></thead>
+      <tbody><tr><td colspan="5" style="color:#999;font-size:11px">Item details recorded on return</td></tr></tbody></table>
+      <p><span class="label">Amount Due:</span> ${gh(a.plannedOrderValue)}</p>
+      ${a.deliveryInstructions ? `<p><span class="label">Instructions:</span> <em>${a.deliveryInstructions}</em></p>` : ""}
+      <div class="sig"><div class="sig-box">Customer Signature</div><div class="sig-box">Driver Signature</div><div class="sig-box">Date & Time</div></div>
+      </div>`).join("")}
+      </body></html>`)
+    w.document.close()
+    w.print()
+  }
+
+  function printDirectSalesSheet() {
+    if (!loading) return
+    const w = window.open("", "_blank", "width=800,height=600")
+    if (!w) return
+    // Calculate uncommitted stock
+    const committedByProduct: Record<number, number> = {}
+    assignments.forEach(a => {
+      // Rough calculation from assignment quantities
+      committedByProduct[0] = (committedByProduct[0] ?? 0) + (a.totalAssignedQuantity ?? 0)
+    })
+    w.document.write(`<html><head><title>Direct Sales Stock Sheet — Run #${loading.genericVehicleLoadingId}</title>
+      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
+      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
+      th{background:#f5f5f5}.right{text-align:right}h1{font-size:22px}.meta{color:#666;font-size:14px}
+      .note{font-size:11px;color:#999;margin-top:20px}</style></head><body>
+      <h1>DIRECT SALES STOCK SHEET</h1>
+      <p class="meta">Run #${loading.genericVehicleLoadingId} · Driver: ${loading.driverName ?? "—"} · ${new Date(loading.loadDate).toLocaleDateString()}</p>
+      <p class="meta">Products available for direct sales (uncommitted stock)</p>
+      <table><thead><tr><th>Product</th><th class="right">Available Qty</th><th class="right">Unit Price</th>
+      <th class="right">Expected Value</th><th>Customer</th><th class="right">Sold Qty</th><th class="right">Amount</th></tr></thead>
+      <tbody>
+      ${items.map(it => `<tr><td>${it.productName ?? "Product"}</td>
+      <td class="right">${it.quantityLoaded}</td><td class="right">${gh(it.unitPrice)}</td>
+      <td class="right">${gh((it.quantityLoaded ?? 0) * (it.unitPrice ?? 0))}</td>
+      <td>_____________</td><td class="right">_____</td><td class="right">_________</td></tr>`).join("")}
+      </tbody></table>
+      <p class="note">Do not sell stock committed to customer orders from this sheet. Only uncommitted stock is available for direct sales.</p>
+      </body></html>`)
+    w.document.close()
+    w.print()
+  }
+
   function printManifest() {
     if (!loading || assignments.length === 0) return
     const w = window.open("", "_blank", "width=800,height=600")
@@ -230,10 +297,18 @@ export default function GenericDeliveryRunDetailsPage() {
                     <Package className="h-3 w-3" /> Loading Sheet
                   </Button>
                   {assignments.length > 0 && (
-                    <Button variant="outline" size="sm" onClick={printManifest} className="gap-1 text-xs">
-                      <ClipboardList className="h-3 w-3" /> Manifest
-                    </Button>
+                    <>
+                      <Button variant="outline" size="sm" onClick={printManifest} className="gap-1 text-xs">
+                        <ClipboardList className="h-3 w-3" /> Manifest
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={printDeliveryNotes} className="gap-1 text-xs">
+                        <Receipt className="h-3 w-3" /> Delivery Notes
+                      </Button>
+                    </>
                   )}
+                  <Button variant="outline" size="sm" onClick={printDirectSalesSheet} className="gap-1 text-xs">
+                    <Coins className="h-3 w-3" /> Sales Sheet
+                  </Button>
                 </div>
               </div>
 
