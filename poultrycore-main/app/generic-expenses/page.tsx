@@ -64,6 +64,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { expenseSourceLabel, isRecognitionAdjustmentRow, listRecognitionAdjustments, policyShortLabel, type RecognitionAdjustment } from "@/lib/api/generic-costing"
 import { RecognitionAdjustmentDialog } from "@/components/generic/cost-recognition"
 import { useGenericModules } from "@/hooks/use-generic-modules"
+import { getProductionCycles, type ProductionCycle } from "@/lib/api/generic-crop-production"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -131,6 +132,7 @@ type FormState = {
   dueDate: string
   description: string
   notes: string
+  genericProductionCycleId: string
 }
 
 const today = () => companyToday()
@@ -138,7 +140,7 @@ const emptyForm = (): FormState => ({
   expenseDate: today(), genericExpenseCategoryId: "", amount: "", taxRate: "", taxAmount: "",
   paymentMethod: "Cash",
   genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
-  amountPaid: "", dueDate: "", description: "", notes: "",
+  amountPaid: "", dueDate: "", description: "", notes: "", genericProductionCycleId: "",
 })
 
 const OTHER = "Other"
@@ -217,6 +219,7 @@ function GenericExpensesPageInner() {
   const [categories, setCategories] = useState<GenericExpenseCategory[]>([])
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
+  const [productionCycles, setProductionCycles] = useState<ProductionCycle[]>([])
 
   // filters (committed + mobile drafts, as on Poultry)
   const [searchQuery, setSearchQuery] = useState("")
@@ -284,6 +287,8 @@ function GenericExpensesPageInner() {
     Promise.all([getExpenseCategories(), getSuppliers(), getCashAccounts()])
       .then(([cs, ss, as]) => { setCategories(cs); setSuppliers(ss); setCashAccounts(as) })
       .catch(() => { /* the form says what is missing */ })
+    const fid = getUserContext().farmId
+    if (fid) getProductionCycles(fid).then(setProductionCycles).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
 
@@ -542,6 +547,7 @@ function GenericExpensesPageInner() {
       notes: e.notes ?? "",
       taxRate: String((e as any).taxRate ?? ""),
       taxAmount: String((e as any).taxAmount ?? ""),
+      genericProductionCycleId: String((e as any).genericProductionCycleId ?? ""),
     })
     setProject(EMPTY_SINGLE_PROJECT)
     if (projectsEnabled) void loadSingleProject("Expense", e.genericExpenseId).then(setProject)
@@ -599,6 +605,7 @@ function GenericExpensesPageInner() {
       dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
       taxAmount: Number(form.taxAmount) || null,
       taxRate: Number(form.taxRate) || null,
+      genericProductionCycleId: form.genericProductionCycleId ? Number(form.genericProductionCycleId) : null,
       projects: projectsEnabled ? singleAssignment(project) : undefined,
     }
     try {
@@ -905,6 +912,27 @@ function GenericExpensesPageInner() {
           )}
         </div>
       </div>
+      {productionCycles.length > 0 && (
+        <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Production Cycle</div>
+          <div className="p-4 bg-white space-y-2">
+            <Label className="text-sm font-medium text-slate-700">Related Production Cycle</Label>
+            <Select value={form.genericProductionCycleId || "__none__"} disabled={saving}
+              onValueChange={(v) => setForm((f) => ({ ...f, genericProductionCycleId: v === "__none__" ? "" : v }))}>
+              <SelectTrigger><SelectValue placeholder="Not related to crop production" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Not related to crop production</SelectItem>
+                {productionCycles.filter((c) => c.status !== "Cancelled" && c.status !== "Finalized").map((c) => (
+                  <SelectItem key={c.genericProductionCycleId} value={String(c.genericProductionCycleId)}>
+                    {c.cycleName} {c.productName ? `(${c.productName})` : ""} — {c.status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500">Link this expense to a crop production cycle to track production costs.</p>
+          </div>
+        </div>
+      )}
       {projectsEnabled && (
         <div className="rounded-xl border border-slate-200 overflow-hidden">
           <div className="bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Project / Contract</div>

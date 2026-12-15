@@ -478,6 +478,8 @@ namespace PoultryFarmAPIWeb.Models
         public decimal? TaxAmount { get; set; }
         /// <summary>657: Tax rate (%) applied to the expense.</summary>
         public decimal? TaxRate { get; set; }
+        /// <summary>668: Link to a crop production cycle.</summary>
+        public int? GenericProductionCycleId { get; set; }
     }
 
     public class GenericExpenseDeleteRequest

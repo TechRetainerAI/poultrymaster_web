@@ -24,6 +24,7 @@ import {
   createExpense, getCashAccounts, getExpenseCategories, getSuppliers,
   type GenericCashAccount, type GenericExpenseCategory, type GenericSupplier,
 } from "@/lib/api/generic"
+import { getProductionCycles, type ProductionCycle } from "@/lib/api/generic-crop-production"
 
 import { companyToday } from "@/lib/regional/business-time"
 // Each entry is [stored-value, display-label]. We keep MoMo as the stored value
@@ -49,6 +50,7 @@ export default function NewGenericExpensePage() {
   const [categories, setCategories] = useState<GenericExpenseCategory[]>([])
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
+  const [productionCycles, setProductionCycles] = useState<ProductionCycle[]>([])
 
   // 483: Projects & Contracts ("Add expense" inside a project preselects it).
   const { enabled: projectsEnabled } = useProjectsEnabled()
@@ -69,6 +71,7 @@ export default function NewGenericExpensePage() {
     genericCashAccountId: "",
     genericSupplierId: "",
     notes: "",
+    genericProductionCycleId: "",
   })
 
   useEffect(() => {
@@ -79,6 +82,8 @@ export default function NewGenericExpensePage() {
         const [cs, ss, as] = await Promise.all([getExpenseCategories(), getSuppliers(), getCashAccounts()])
         if (cancelled) return
         setCategories(cs); setSuppliers(ss); setCashAccounts(as)
+        const fid = useAuthStore.getState().activeFarmId
+        if (fid) getProductionCycles(fid).then((pc) => { if (!cancelled) setProductionCycles(pc) }).catch(() => {})
         // Use expense-specific default, then general payment default, then first active
         const expenseDefaultId = modules.businessSettings?.defaultExpenseCashAccountId
         const paymentDefaultId = modules.businessSettings?.defaultCashAccountForPayments
@@ -126,6 +131,7 @@ export default function NewGenericExpensePage() {
         paymentMethod: form.paymentMethod,
         genericCashAccountId: isCredit ? null : Number(form.genericCashAccountId),
         notes: form.notes || null,
+        genericProductionCycleId: form.genericProductionCycleId ? Number(form.genericProductionCycleId) : null,
         projects: projectsEnabled ? singleAssignment(project) : undefined,
       })
       if (created) {
@@ -212,6 +218,23 @@ export default function NewGenericExpensePage() {
                       <SelectTrigger><SelectValue placeholder="Pick supplier…" /></SelectTrigger>
                       <SelectContent>
                         {suppliers.map((s) => <SelectItem key={s.genericSupplierId} value={String(s.genericSupplierId)}>{s.supplierName}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {productionCycles.length > 0 && (
+                  <div className="md:col-span-2">
+                    <Label>Related Production Cycle</Label>
+                    <Select value={form.genericProductionCycleId || "__none__"} onValueChange={(v) => setForm((f) => ({ ...f, genericProductionCycleId: v === "__none__" ? "" : v }))}>
+                      <SelectTrigger><SelectValue placeholder="Not related to crop production" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Not related to crop production</SelectItem>
+                        {productionCycles.filter((c) => !["Cancelled", "Finalized"].includes(c.status)).map((c) => (
+                          <SelectItem key={c.genericProductionCycleId} value={String(c.genericProductionCycleId)}>
+                            {c.cycleName} {c.productName ? `(${c.productName})` : ""} — {c.status}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

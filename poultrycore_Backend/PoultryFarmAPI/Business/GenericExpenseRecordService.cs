@@ -40,7 +40,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> InsertAsync(GenericExpenseModel m)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var projectCall = "spgenericexpense_insert(p_farmid => @FarmId::text, p_expensedate => @ExpenseDate::timestamp, p_genericexpensecategoryid => @GenericExpenseCategoryId::int, p_genericsupplierid => @GenericSupplierId::int, p_description => @Description::text, p_amount => @Amount::numeric, p_paidto => @PaidTo::text, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receipturl => @ReceiptUrl::text, p_branchid => @BranchId::int, p_staffid => @StaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_amountpaid => @AmountPaid::numeric, p_duedate => @DueDate::date, p_taxamount => @TaxAmount::numeric, p_taxrate => @TaxRate::numeric)";
+            var projectCall = "spgenericexpense_insert(p_farmid => @FarmId::text, p_expensedate => @ExpenseDate::timestamp, p_genericexpensecategoryid => @GenericExpenseCategoryId::int, p_genericsupplierid => @GenericSupplierId::int, p_description => @Description::text, p_amount => @Amount::numeric, p_paidto => @PaidTo::text, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receipturl => @ReceiptUrl::text, p_branchid => @BranchId::int, p_staffid => @StaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_amountpaid => @AmountPaid::numeric, p_duedate => @DueDate::date, p_taxamount => @TaxAmount::numeric, p_taxrate => @TaxRate::numeric, p_genericproductioncycleid => @GenericProductionCycleId::int)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(m.Projects)
                 ? GenericProjectAttach.WrapInsert(projectCall, "Expense")
                 : "SELECT * FROM " + projectCall, conn);
@@ -64,6 +64,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@DueDate", m.DueDate.HasValue ? m.DueDate.Value.Date : (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@TaxAmount", (object?)m.TaxAmount ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@TaxRate", (object?)m.TaxRate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GenericProductionCycleId", (object?)m.GenericProductionCycleId ?? DBNull.Value);
 
             await conn.OpenAsync();
             // 520: a reposted expense is saved and linked to the reversed one in ONE

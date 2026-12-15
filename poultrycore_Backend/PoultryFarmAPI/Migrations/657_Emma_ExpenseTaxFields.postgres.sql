@@ -13,7 +13,8 @@ CREATE OR REPLACE FUNCTION public.spgenericexpense_insert(
     p_receipturl text DEFAULT NULL, p_branchid integer DEFAULT NULL, p_staffid integer DEFAULT NULL,
     p_notes text DEFAULT NULL, p_createdby text DEFAULT NULL,
     p_amountpaid numeric DEFAULT NULL, p_duedate date DEFAULT NULL,
-    p_taxamount numeric DEFAULT NULL, p_taxrate numeric DEFAULT NULL)
+    p_taxamount numeric DEFAULT NULL, p_taxrate numeric DEFAULT NULL,
+    p_genericproductioncycleid integer DEFAULT NULL)
 RETURNS integer
 LANGUAGE plpgsql
 AS $fn$
@@ -26,14 +27,20 @@ BEGIN
     INSERT INTO genericexpenses (
         farmid, expensedate, genericexpensecategoryid, genericsupplierid, description, amount, paidto,
         paymentmethod, genericcashaccountid, receipturl, branchid, staffid, status, notes, createdby,
-        amountpaid, duedate, taxamount, taxrate)
+        amountpaid, duedate, taxamount, taxrate, genericproductioncycleid)
     VALUES (
         p_farmid, COALESCE(p_expensedate, (now() AT TIME ZONE 'utc')), p_genericexpensecategoryid, p_genericsupplierid,
         p_description, p_amount, p_paidto, n.o_method, n.o_cashaccountid, p_receipturl, p_branchid, p_staffid,
         'Draft', p_notes, p_createdby,
         n.o_amountpaid, CASE WHEN n.o_amountpaid IS NULL THEN NULL ELSE p_duedate END,
-        COALESCE(p_taxamount, 0), COALESCE(p_taxrate, 0))
+        COALESCE(p_taxamount, 0), COALESCE(p_taxrate, 0), p_genericproductioncycleid)
     RETURNING genericexpenses.genericexpenseid INTO v_newid;
+    -- Auto-create production cost record if linked to a cycle
+    IF p_genericproductioncycleid IS NOT NULL THEN
+        INSERT INTO GenericProductionCosts (FarmId, GenericProductionCycleId, SourceType, SourceId, Description, CostCategory, CostAmount, AllocatedAmount, CostDate, CreatedBy)
+        VALUES (p_farmid, p_genericproductioncycleid, 'Expense', v_newid, p_description, 'Other', COALESCE(p_amount, 0), COALESCE(p_amount, 0), COALESCE(p_expensedate::date, CURRENT_DATE), p_createdby);
+        UPDATE GenericProductionCycles SET ActualTotalCost = COALESCE((SELECT SUM(AllocatedAmount) FROM GenericProductionCosts WHERE GenericProductionCycleId = p_genericproductioncycleid AND Status = 'Active'), 0), UpdatedAt = NOW() WHERE GenericProductionCycleId = p_genericproductioncycleid AND FarmId = p_farmid;
+    END IF;
     RETURN v_newid;
 END
 $fn$;

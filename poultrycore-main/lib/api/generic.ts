@@ -1311,6 +1311,8 @@ export interface GenericExpenseCreateInput {
   /** 629: tax fields */
   taxAmount?: number | null
   taxRate?: number | null
+  /** 668: crop production cycle link */
+  genericProductionCycleId?: number | null
 }
 
 export interface GenericCustomerPayment {
