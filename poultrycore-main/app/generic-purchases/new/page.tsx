@@ -689,6 +689,7 @@ export default function NewGenericPurchasePage() {
                     <Input value={header.invoiceNumber} onChange={(e) => setHeader((h) => ({ ...h, invoiceNumber: e.target.value }))} maxLength={60} />
                   </div>
                   <RelatedProjectField value={projectId} onChange={setProjectId}
+                    budgetCheck={{ kind: "Purchase", amount: totals.total }}
                     hint="Inventory is assigned to the project selected on each item. Acquisition costs are recognized according to each item's cost recognition policy." />
                 </CardContent>
               </Card>

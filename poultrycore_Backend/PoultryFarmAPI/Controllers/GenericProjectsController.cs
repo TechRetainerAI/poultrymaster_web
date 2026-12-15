@@ -366,20 +366,113 @@ namespace PoultryFarmAPIWeb.Controllers
 
         // ------------------------------------------------------------ budget
 
+        // 663: budget vs actual + the approved and open versions in full, and
+        // whether the signed-in user may approve the open one.
+        private string? UserId() => User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        private async Task<IActionResult> BudgetOverview(string farmId, int id)
+            => JsonText(await _db.JsonAsync("spgenericproject_budgetoverview",
+                Text("p_farmid", farmId), Int("p_projectid", id), Text("p_userid", UserId())));
+
         [HttpGet("projects/{id:int}/budget")]
         public Task<IActionResult> Budget(string farmId, int id)
-            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budget",
-                Text("p_farmid", farmId), Int("p_projectid", id))));
+            => Run(farmId, false, _ => BudgetOverview(farmId, id));
 
-        /// <summary>Body: {lines:[{category, plannedAmount, notes?}], effectiveDate?} -- saves a new budget version.</summary>
+        /// <summary>
+        /// Saves the open (draft) version, creating one when none is open.
+        /// Body: {spreadBy: None|Milestone|Month, reason?, lines:[{category, plannedAmount?, notes?,
+        /// items?:[{description, quantity?, unit?, unitPrice?, amount?}], spread?:[{milestoneId?|month, amount}]}]}
+        /// </summary>
         [HttpPut("projects/{id:int}/budget")]
         public Task<IActionResult> SaveBudget(string farmId, int id, [FromBody] JsonElement body)
             => Run(farmId, true, async by =>
             {
-                await _db.IntAsync("spgenericproject_savebudget", Text("p_farmid", farmId), Int("p_projectid", id),
-                    Jsonb("p_lines", Prop(body, "lines")?.GetRawText() ?? "[]"), Date("p_effectivedate", DateOf(body, "effectiveDate")),
+                await _db.IntAsync("spgenericproject_savebudgetdraft", Text("p_farmid", farmId), Int("p_projectid", id),
+                    Jsonb("p_budget", Raw(body)), Text("p_userid", UserId()), Text("p_by", by));
+                return await BudgetOverview(farmId, id);
+            });
+
+        /// <summary>664: the transactions behind one budget line's actual figure. basis: committed | cash | recognised.</summary>
+        [HttpGet("projects/{id:int}/budget/actuals")]
+        public Task<IActionResult> BudgetActuals(string farmId, int id, [FromQuery] string category, [FromQuery] string basis)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budgetactualdetail",
+                Text("p_farmid", farmId), Int("p_projectid", id), Text("p_category", category), Text("p_basis", basis))));
+
+        /// <summary>
+        /// 666: what a cost about to be recorded does to its budget line. Warn only.
+        /// kind: Purchase | Expense; expenseCategoryId and costClass pick the expense's line.
+        /// </summary>
+        [HttpGet("projects/{id:int}/budget/check")]
+        public Task<IActionResult> BudgetCheck(string farmId, int id, [FromQuery] string kind, [FromQuery] decimal amount,
+            [FromQuery] int? expenseCategoryId, [FromQuery] string? costClass, [FromQuery] int? excludeExpenseId)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budgetcheck",
+                Text("p_farmid", farmId), Int("p_projectid", id), Text("p_kind", kind), Int("p_expensecategoryid", expenseCategoryId),
+                Text("p_costclass", costClass), Num("p_amount", amount), Int("p_excludeexpenseid", excludeExpenseId))));
+
+        // 667: templates, copying another project, and how lines came out on finished projects.
+
+        [HttpGet("projects/{id:int}/budget/starts")]
+        public Task<IActionResult> BudgetStarts(string farmId, int id)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budgetstarts",
+                Text("p_farmid", farmId), Int("p_projectid", id))));
+
+        [HttpGet("projects/{id:int}/budget/history")]
+        public Task<IActionResult> BudgetHistory(string farmId, int id)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budgethistory",
+                Text("p_farmid", farmId), Int("p_projectid", id))));
+
+        /// <summary>Save a project's budget version as a template. Body: {name, description?}</summary>
+        [HttpPost("projects/{id:int}/budget/{version:int}/template")]
+        public Task<IActionResult> SaveBudgetTemplate(string farmId, int id, int version, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.IntAsync("spgenericproject_budgetsavetemplate", Text("p_farmid", farmId), Int("p_projectid", id),
+                    Int("p_version", version), Text("p_name", Str(body, "name")), Text("p_description", Str(body, "description")),
                     Text("p_by", by));
-                return JsonText(await _db.JsonAsync("spgenericproject_budget", Text("p_farmid", farmId), Int("p_projectid", id)));
+                return JsonText(await _db.JsonAsync("spgenericproject_budgetstarts", Text("p_farmid", farmId), Int("p_projectid", id)));
+            });
+
+        [HttpDelete("projects/budget/templates/{templateId:int}")]
+        public Task<IActionResult> DeleteBudgetTemplate(string farmId, int templateId)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericproject_budgetdeletetemplate", Text("p_farmid", farmId),
+                    Int("p_templateid", templateId), Text("p_by", by));
+                return NoContent();
+            });
+
+        [HttpGet("projects/{id:int}/budget/versions/{version:int}")]
+        public Task<IActionResult> BudgetVersion(string farmId, int id, int version)
+            => Run(farmId, false, async _ => JsonText(await _db.JsonAsync("spgenericproject_budgetversion",
+                Text("p_farmid", farmId), Int("p_projectid", id), Int("p_version", version))));
+
+        [HttpPost("projects/{id:int}/budget/{version:int}/submit")]
+        public Task<IActionResult> SubmitBudget(string farmId, int id, int version)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericproject_budgetsubmit", Text("p_farmid", farmId), Int("p_projectid", id),
+                    Int("p_version", version), Text("p_userid", UserId()), Text("p_by", by));
+                return await BudgetOverview(farmId, id);
+            });
+
+        [HttpPost("projects/{id:int}/budget/{version:int}/withdraw")]
+        public Task<IActionResult> WithdrawBudget(string farmId, int id, int version)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericproject_budgetwithdraw", Text("p_farmid", farmId), Int("p_projectid", id),
+                    Int("p_version", version), Text("p_by", by));
+                return await BudgetOverview(farmId, id);
+            });
+
+        /// <summary>Body: {decision: Approve|Return, note?}. The database decides who may approve (663).</summary>
+        [HttpPost("projects/{id:int}/budget/{version:int}/approve")]
+        public Task<IActionResult> DecideBudget(string farmId, int id, int version, [FromBody] JsonElement body)
+            => Run(farmId, true, async by =>
+            {
+                await _db.ExecAsync("spgenericproject_budgetdecide", Text("p_farmid", farmId), Int("p_projectid", id),
+                    Int("p_version", version), Text("p_decision", Str(body, "decision")), Text("p_note", Str(body, "note")),
+                    Text("p_userid", UserId()), Text("p_by", by));
+                return await BudgetOverview(farmId, id);
             });
 
         /// <summary>Which budget line an expense category counts against. Body: {budgetCategory|null}</summary>

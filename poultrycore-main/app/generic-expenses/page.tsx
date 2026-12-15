@@ -910,6 +910,7 @@ function GenericExpensesPageInner() {
           <div className="bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Project / Contract</div>
           <div className="p-4 bg-white">
             <SingleProjectField value={project} onChange={setProject} amount={amountNum} label="Related project / contract"
+              budgetCheck={{ kind: "Expense", expenseCategoryId: Number(form.genericExpenseCategoryId) || null, excludeExpenseId: editing?.genericExpenseId ?? null }}
               hint="Recorded once, for the company. This only says which project the cost belongs to; share it to split one bill between projects." />
           </div>
         </div>

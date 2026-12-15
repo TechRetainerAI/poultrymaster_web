@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ProjectPage } from "@/components/generic/projects/project-page"
 import { ProjectKpis } from "@/components/generic/projects/project-kpis"
 import { ProjectStatusBadge } from "@/components/generic/projects/project-status-badge"
+import { ProjectPicker } from "@/components/generic/projects/project-picker"
 import {
   BudgetTab, CashTab, ExpensesTab, InventoryTab, MilestonesTab, PnlStatement, SalesTab, TransactionsTab,
 } from "@/components/generic/projects/project-tabs"
@@ -131,6 +132,10 @@ function Workspace() {
         {project.expectedEndDate && <> · Due {project.expectedEndDate}</>}
       </>}
       actions={<>
+        {/* Jump to another project, staying on the same tab. */}
+        <ProjectPicker value={projectId} includeClosed allowGeneral={false} placeholder="Switch project…"
+          className="h-9 w-64 min-w-0"
+          onChange={(p) => { if (p != null && p !== projectId) router.push(`/generic-projects/${p}?tab=${tab}`) }} />
         {!archived && can("generic.projects.edit") && <>
           <Button variant="outline" size="sm" asChild><Link href={`/generic-projects/${projectId}/edit`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button>
           <Button variant="outline" size="sm" onClick={() => { setNewStatus(project.status); setStatusOpen(true) }}><Flag className="mr-1 h-4 w-4" />Status</Button>
@@ -176,7 +181,7 @@ function Workspace() {
         </Card>
       )}
 
-      <Tabs value={tab} onValueChange={go}>
+      <Tabs key={projectId} value={tab} onValueChange={go}>
         {/* One row of pill tabs; scrolls sideways on narrow screens instead of wrapping. */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
           <TabsList className="flex h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">

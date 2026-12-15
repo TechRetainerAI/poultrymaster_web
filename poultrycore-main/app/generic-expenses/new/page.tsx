@@ -218,6 +218,7 @@ export default function NewGenericExpensePage() {
                 )}
 
                 <SingleProjectField className="md:col-span-2" value={project} onChange={setProject} amount={Number(form.amount) || 0}
+                  budgetCheck={{ kind: "Expense", expenseCategoryId: Number(form.genericExpenseCategoryId) || null }}
                   hint="The expense is recorded once, for the company. This only says which project it is for." />
 
                 <div className="md:col-span-2">
