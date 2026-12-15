@@ -18,6 +18,13 @@ namespace PoultryFarmAPIWeb.Business
         Task RecordAdvanceAsync(string farmId, int id, decimal amount, string? paymentMethod, string? reference, string? recordedBy);
         Task UpdateAsync(string farmId, int id, GenericCustomerOrderCreateRequest req, string? updatedBy);
         Task<List<GenericOrderAlertModel>> GetAlertsAsync(string farmId);
+        Task<List<Dictionary<string, object?>>> GetDeliveryTrackingAsync(string farmId, int orderId);
+        Task<List<Dictionary<string, object?>>> GetActivityLogAsync(string farmId, int orderId);
+        Task AddActivityAsync(string farmId, int orderId, string type, string description, string? by, string? metadata);
+        Task<List<Dictionary<string, object?>>> GetNotesAsync(string farmId, int orderId);
+        Task<int> AddNoteAsync(string farmId, int orderId, string text, string? by);
+        Task<Dictionary<string, object?>> GetCustomerHistoryAsync(string farmId, int customerId);
+        Task<List<Dictionary<string, object?>>> GetAgingReportAsync(string farmId);
     }
 
     public class GenericCustomerOrderService : IGenericCustomerOrderService
@@ -274,6 +281,86 @@ namespace PoultryFarmAPIWeb.Business
             return list;
         }
 
+        public async Task<List<Dictionary<string, object?>>> GetDeliveryTrackingAsync(string farmId, int orderId)
+        {
+            var list = new List<Dictionary<string, object?>>();
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT * FROM spgenericcustomerorder_deliverytracking(p_farmid => @F::text, p_orderid => @Id::int)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", orderId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var row = new Dictionary<string, object?>();
+                for (int i = 0; i < r.FieldCount; i++)
+                    row[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                list.Add(row);
+            }
+            return list;
+        }
+
+        public async Task<List<Dictionary<string, object?>>> GetActivityLogAsync(string farmId, int orderId)
+        {
+            return await DynQuery("SELECT * FROM spgenericorderactivity_getbyorder(p_farmid => @F::text, p_orderid => @Id::int)",
+                cmd => { cmd.Parameters.AddWithValue("@F", farmId); cmd.Parameters.AddWithValue("@Id", orderId); });
+        }
+
+        public async Task AddActivityAsync(string farmId, int orderId, string type, string description, string? by, string? metadata)
+        {
+            await using var c = new NpgsqlConnection(_cs); await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericorderactivity_add(@F::text, @Id::int, @T::varchar, @D::text, @By::text, @M::jsonb)", c);
+            cmd.Parameters.AddWithValue("@F", farmId); cmd.Parameters.AddWithValue("@Id", orderId);
+            cmd.Parameters.AddWithValue("@T", type); cmd.Parameters.AddWithValue("@D", description);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("@M", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = (object?)metadata ?? DBNull.Value });
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task<List<Dictionary<string, object?>>> GetNotesAsync(string farmId, int orderId)
+        {
+            return await DynQuery("SELECT * FROM spgenericordernote_getbyorder(p_farmid => @F::text, p_orderid => @Id::int)",
+                cmd => { cmd.Parameters.AddWithValue("@F", farmId); cmd.Parameters.AddWithValue("@Id", orderId); });
+        }
+
+        public async Task<int> AddNoteAsync(string farmId, int orderId, string text, string? by)
+        {
+            await using var c = new NpgsqlConnection(_cs); await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericordernote_add(@F::text, @Id::int, @T::text, @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId); cmd.Parameters.AddWithValue("@Id", orderId);
+            cmd.Parameters.AddWithValue("@T", text); cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
+        public async Task<Dictionary<string, object?>> GetCustomerHistoryAsync(string farmId, int customerId)
+        {
+            var rows = await DynQuery("SELECT * FROM fngenericcustomer_orderhistory(p_farmid => @F::text, p_customerid => @C::int)",
+                cmd => { cmd.Parameters.AddWithValue("@F", farmId); cmd.Parameters.AddWithValue("@C", customerId); });
+            return rows.FirstOrDefault() ?? new Dictionary<string, object?>();
+        }
+
+        public async Task<List<Dictionary<string, object?>>> GetAgingReportAsync(string farmId)
+        {
+            return await DynQuery("SELECT * FROM fngenericcustomerorder_aging(p_farmid => @F::text)",
+                cmd => cmd.Parameters.AddWithValue("@F", farmId));
+        }
+
+        private async Task<List<Dictionary<string, object?>>> DynQuery(string sql, Action<NpgsqlCommand> addParams)
+        {
+            var list = new List<Dictionary<string, object?>>();
+            await using var c = new NpgsqlConnection(_cs); await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            addParams(cmd);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var row = new Dictionary<string, object?>();
+                for (int i = 0; i < r.FieldCount; i++) row[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                list.Add(row);
+            }
+            return list;
+        }
+
         // --- Helpers ---
         private static GenericCustomerOrderModel ReadOrder(NpgsqlDataReader r) => new()
         {
@@ -300,6 +387,9 @@ namespace PoultryFarmAPIWeb.Business
             CreatedBy = OStr(r, "createdby"),
             CreatedAt = r.GetDateTime(r.GetOrdinal("createdat")),
             ConfirmedAt = ODate(r, "confirmedat"),
+            DriverName = OStr(r, "drivername"),
+            DeliveryDate = ODate(r, "deliverydate"),
+            DeliveryRunDate = ODate(r, "deliveryrundate"),
         };
 
         private static GenericCustomerOrderModel ReadOrderDetail(NpgsqlDataReader r) => new()

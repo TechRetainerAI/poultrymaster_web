@@ -55,7 +55,7 @@ export default function GenericVehiclesPage() {
     if (!form.vehicleName?.trim()) return
     setSaving(true)
     try {
-      await upsertVehicle(farmId, { vehicleName: form.vehicleName!, vehicleType: form.vehicleType ?? "Truck", registrationNumber: form.registrationNumber, capacityUnits: form.capacityUnits, capacityDescription: form.capacityDescription, fuelType: form.fuelType, defaultDriverId: form.defaultDriverId, status: form.status ?? "Active", notes: form.notes })
+      await upsertVehicle(farmId, { genericVehicleId: editId, vehicleName: form.vehicleName!, vehicleType: form.vehicleType ?? "Truck", registrationNumber: form.registrationNumber, capacityUnits: form.capacityUnits, capacityDescription: form.capacityDescription, fuelType: form.fuelType, defaultDriverId: form.defaultDriverId, status: form.status ?? "Active", notes: form.notes })
       toast({ title: editId ? "Vehicle updated" : "Vehicle created" })
       setDialog(false); load()
     } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
@@ -120,7 +120,7 @@ export default function GenericVehiclesPage() {
                   <div><Label>Fuel Type</Label><Select value={form.fuelType ?? ""} onValueChange={v => setForm(f => ({ ...f, fuelType: v || undefined }))}><SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger><SelectContent>{FUEL_TYPES.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div><Label>Default Driver</Label><Select value={String(form.defaultDriverId ?? "")} onValueChange={v => setForm(f => ({ ...f, defaultDriverId: v ? Number(v) : undefined }))}><SelectTrigger><SelectValue placeholder="None" /></SelectTrigger><SelectContent><SelectItem value="">None</SelectItem>{drivers.filter(d => d.isActive).map(d => <SelectItem key={d.genericDriverId} value={String(d.genericDriverId)}>{d.driverName}</SelectItem>)}</SelectContent></Select></div>
+                  <div><Label>Default Driver</Label><Select value={form.defaultDriverId ? String(form.defaultDriverId) : "__none__"} onValueChange={v => setForm(f => ({ ...f, defaultDriverId: v === "__none__" ? undefined : Number(v) }))}><SelectTrigger><SelectValue placeholder="None" /></SelectTrigger><SelectContent><SelectItem value="__none__">None</SelectItem>{drivers.filter(d => d.isActive).map(d => <SelectItem key={d.genericDriverId} value={String(d.genericDriverId)}>{d.driverName}</SelectItem>)}</SelectContent></Select></div>
                   <div><Label>Status</Label><Select value={form.status ?? "Active"} onValueChange={v => setForm(f => ({ ...f, status: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{VEHICLE_STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
                 </div>
                 <div><Label>Notes</Label><Textarea value={form.notes ?? ""} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>

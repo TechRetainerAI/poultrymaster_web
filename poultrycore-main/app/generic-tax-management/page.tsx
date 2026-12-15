@@ -471,22 +471,22 @@ export default function GenericTaxManagementPage() {
                         </TableRow></TableHeader>
                         <TableBody>
                           {returns.map((r: any, i: number) => (
-                            <TableRow key={i}>
-                              <TableCell className="text-sm font-medium">{r.PeriodStart} to {r.PeriodEnd}</TableCell>
-                              <TableCell className="text-sm">{r.AuthorityName || "—"}</TableCell>
-                              <TableCell className="text-sm">{r.RegistrationNumber || "—"}</TableCell>
-                              <TableCell className="text-sm text-right">{fmt(r.ReportableOutputTax)}</TableCell>
-                              <TableCell className="text-sm text-right">{fmt(r.EligibleInputTax)}</TableCell>
-                              <TableCell className="text-sm text-right font-bold">{fmt(r.NetDeclaredAmount)}</TableCell>
-                              <TableCell><Badge variant={r.FilingStatus === "Filed" ? "default" : r.FilingStatus === "ReadyForFiling" ? "outline" : "secondary"}>{r.FilingStatus}</Badge></TableCell>
-                              <TableCell><Badge variant={r.PaymentStatus === "Paid" ? "default" : r.PaymentStatus === "Overdue" ? "destructive" : "secondary"}>{r.PaymentStatus}</Badge></TableCell>
-                              <TableCell className="text-sm text-slate-500">{r.FilingDeadline || "—"}</TableCell>
+                            <TableRow key={r.generictaxreturnid ?? i}>
+                              <TableCell className="text-sm font-medium">{r.periodstart ?? r.PeriodStart} to {r.periodend ?? r.PeriodEnd}</TableCell>
+                              <TableCell className="text-sm">{r.authorityname ?? r.AuthorityName ?? "—"}</TableCell>
+                              <TableCell className="text-sm">{r.registrationnumber ?? r.RegistrationNumber ?? "—"}</TableCell>
+                              <TableCell className="text-sm text-right">{fmt(r.reportableoutputtax ?? r.ReportableOutputTax ?? 0)}</TableCell>
+                              <TableCell className="text-sm text-right">{fmt(r.eligibleinputtax ?? r.EligibleInputTax ?? 0)}</TableCell>
+                              <TableCell className="text-sm text-right font-bold">{fmt(r.netdeclaredamount ?? r.NetDeclaredAmount ?? 0)}</TableCell>
+                              <TableCell><Badge variant={(r.filingstatus ?? r.FilingStatus) === "Filed" ? "default" : (r.filingstatus ?? r.FilingStatus) === "ReadyForFiling" ? "outline" : "secondary"}>{r.filingstatus ?? r.FilingStatus}</Badge></TableCell>
+                              <TableCell><Badge variant={(r.paymentstatus ?? r.PaymentStatus) === "Paid" ? "default" : (r.paymentstatus ?? r.PaymentStatus) === "Overdue" ? "destructive" : "secondary"}>{r.paymentstatus ?? r.PaymentStatus}</Badge></TableCell>
+                              <TableCell className="text-sm text-slate-500">{r.filingdeadline ?? r.FilingDeadline ?? "—"}</TableCell>
                               <TableCell>
-                                {r.FilingStatus !== "Filed" && (
+                                {(r.filingstatus ?? r.FilingStatus) !== "Filed" && (
                                   <div className="flex gap-1">
                                     <Button size="sm" variant="outline" onClick={async () => {
                                       try {
-                                        await updateTaxReturnStatus(farmId, r.GenericTaxReturnId, "ReadyForFiling")
+                                        await updateTaxReturnStatus(farmId, r.generictaxreturnid ?? r.GenericTaxReturnId, "ReadyForFiling")
                                         toast({ title: "Marked ready for filing" })
                                         setReturns(await getTaxReturns(farmId))
                                       } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
@@ -494,14 +494,14 @@ export default function GenericTaxManagementPage() {
                                     <Button size="sm" onClick={async () => {
                                       const ref = prompt("Filing reference number (optional):")
                                       try {
-                                        await fileTaxReturn(farmId, r.GenericTaxReturnId, ref || undefined)
+                                        await fileTaxReturn(farmId, r.generictaxreturnid ?? r.GenericTaxReturnId, ref || undefined)
                                         toast({ title: "Tax return filed" })
                                         setReturns(await getTaxReturns(farmId))
                                       } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
                                     }}>File</Button>
                                   </div>
                                 )}
-                                {r.FilingStatus === "Filed" && <span className="text-xs text-slate-500">{r.FilingReference || "Filed"}</span>}
+                                {(r.filingstatus ?? r.FilingStatus) === "Filed" && <span className="text-xs text-slate-500">{r.filingreference ?? r.FilingReference ?? "Filed"}</span>}
                               </TableCell>
                             </TableRow>
                           ))}
@@ -560,16 +560,16 @@ export default function GenericTaxManagementPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label>Tax Authority</Label>
-                      <Select value={String(returnForm.taxAuthorityId ?? "")} onValueChange={v => setReturnForm(f => ({ ...f, taxAuthorityId: v ? Number(v) : undefined }))}>
+                      <Select value={returnForm.taxAuthorityId ? String(returnForm.taxAuthorityId) : "__none__"} onValueChange={v => setReturnForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent><SelectItem value="">None</SelectItem>{authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}</SelectContent>
+                        <SelectContent><SelectItem value="__none__">None</SelectItem>{authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label>Registration</Label>
-                      <Select value={String(returnForm.taxRegistrationId ?? "")} onValueChange={v => setReturnForm(f => ({ ...f, taxRegistrationId: v ? Number(v) : undefined }))}>
+                      <Select value={returnForm.taxRegistrationId ? String(returnForm.taxRegistrationId) : "__none__"} onValueChange={v => setReturnForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent><SelectItem value="">None</SelectItem>{registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}</SelectContent>
+                        <SelectContent><SelectItem value="__none__">None</SelectItem>{registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                   </div>
@@ -627,20 +627,20 @@ export default function GenericTaxManagementPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label>Tax Authority</Label>
-                      <Select value={String(payForm.taxAuthorityId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v ? Number(v) : undefined }))}>
+                      <Select value={payForm.taxAuthorityId ? String(payForm.taxAuthorityId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label>Registration</Label>
-                      <Select value={String(payForm.taxRegistrationId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v ? Number(v) : undefined }))}>
+                      <Select value={payForm.taxRegistrationId ? String(payForm.taxRegistrationId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}
                         </SelectContent>
                       </Select>
@@ -662,10 +662,10 @@ export default function GenericTaxManagementPage() {
                   </div>
                   <div>
                     <Label>Cash Account</Label>
-                    <Select value={String(payForm.genericCashAccountId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v ? Number(v) : undefined }))}>
+                    <Select value={payForm.genericCashAccountId ? String(payForm.genericCashAccountId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v === "__none__" ? undefined : Number(v) }))}>
                       <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="__none__">None</SelectItem>
                         {cashAccounts.filter(a => a.isActive).map(a => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}
                       </SelectContent>
                     </Select>

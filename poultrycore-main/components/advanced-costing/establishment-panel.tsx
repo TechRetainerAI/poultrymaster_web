@@ -17,10 +17,18 @@ import { Textarea } from "@/components/ui/textarea"
 import { PromptDialog } from "@/components/ui/prompt-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Kpi, Section, num, useMoney } from "@/components/egg-cost/bits"
+import { CostLinesDialog } from "@/components/advanced-costing/cost-lines-dialog"
 import {
   categoryLabel, getEstablishment, getFlockCostLines, saveAssumption, withdrawAssumption,
   type AdvancedCostingBatch, type AssumptionInput, type EstablishmentFlock, type EstablishmentView, type FlockCostLine,
 } from "@/lib/api/advanced-costing"
+
+/** "18 months (1.5 years)"; whole years read "24 months (2 years)", under a year just months. */
+function lifeText(months: number) {
+  const m = Math.round(months * 100) / 100
+  const y = Math.round((m / 12) * 100) / 100
+  return m >= 12 ? `${m} months (${y} ${y === 1 ? "year" : "years"})` : `${m} months`
+}
 
 const STATUS_TEXT: Record<string, string> = {
   Scheduled: "Being spread", OpeningPosition: "Spread from an opening value", BeyondProductiveLife: "Past expected productive life",
@@ -100,32 +108,8 @@ export function EstablishmentPanel({ batches, canManage, today }: { batches: Adv
         onSubmit={(reason) => withdrawing != null ? withdraw(withdrawing, reason) : undefined} />
 
       <AssumptionDialog flock={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />
-      <Dialog open={drill != null} onOpenChange={(o) => { if (!o) setDrill(null) }}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Where {drill?.flock.name}&apos;s costs come from</DialogTitle>
-            <DialogDescription>Every cost on this flock, the stage it falls in, and how it reached the flock.</DialogDescription>
-          </DialogHeader>
-          {!drill?.lines ? <Loader2 className="h-4 w-4 animate-spin" /> : drill.lines.length === 0 ? <p className="text-sm text-slate-500">No costs on this flock.</p> : (
-            <table className="w-full text-xs">
-              <thead className="text-left uppercase tracking-wide text-slate-500">
-                <tr><th className="py-1 pr-2 font-medium">Date</th><th className="py-1 pr-2 font-medium">Category</th><th className="py-1 pr-2 font-medium">Stage</th><th className="py-1 pr-2 font-medium">How</th><th className="py-1 text-right font-medium">Amount</th></tr>
-              </thead>
-              <tbody>
-                {drill.lines.map((l, i) => (
-                  <tr key={i} className="border-t border-slate-100">
-                    <td className="py-1 pr-2">{l.sourcedate.slice(0, 10)}</td>
-                    <td className="py-1 pr-2">{categoryLabel(l.costcategory)}{l.isestimate && <span className="ml-1 text-violet-700">(estimate)</span>}</td>
-                    <td className="py-1 pr-2">{l.stage === "Establishment" ? "Establishment" : l.stage === "RearingNotEligible" ? "Rearing (not eligible)" : l.stage}</td>
-                    <td className="py-1 pr-2 text-slate-500">{l.splitbasis}</td>
-                    <td className="py-1 text-right tabular-nums">{money(l.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </DialogContent>
-      </Dialog>
+      <CostLinesDialog flockName={drill?.flock.name ?? null} layingStartDate={drill?.flock.layingStartDate ?? null}
+        lines={drill?.lines ?? null} money={money} onClose={() => setDrill(null)} />
     </div>
   )
 }
@@ -205,7 +189,7 @@ function FlockCard({ f, money, canManage, onEdit, onDrill, onWithdraw }: {
                         {canManage && <button type="button" className="text-xs text-sky-700 underline" onClick={() => onWithdraw(a.assumptionid)}>withdraw</button>}
                       </div>
                       <span className="text-xs text-slate-600">
-                        {a.productivelifemonths != null && `${a.productivelifemonths} months laying · `}
+                        {a.productivelifemonths != null && `${lifeText(a.productivelifemonths)} laying · `}
                         {a.residualmethod === "Stated" ? `residual ${money(a.residualvalue)}` : a.residualmethod === "PerBird" ? `residual ${money(a.residualperbird)} a surviving bird less ${a.sellingcostpct ?? 0}% selling cost` : "no residual"}
                         {a.expectedmortalitypct != null && ` · ${a.expectedmortalitypct}% expected mortality`}
                         {a.expectedlifetimeeggs != null && ` · ${num(a.expectedlifetimeeggs)} lifetime eggs`}
@@ -265,8 +249,14 @@ function AssumptionDialog({ flock, onClose, onSaved }: { flock: EstablishmentFlo
   const [a, setA] = useState<AssumptionInput>({})
   const [saving, setSaving] = useState(false)
   const [lastId, setLastId] = useState<number | null>(null)
+  // laying life: a Months box and a Years box that fill each other; saved as months
+  const [lifeMonths, setLifeMonths] = useState("")
+  const [lifeYears, setLifeYears] = useState("")
   if (flock && flock.flockId !== lastId) {
     setLastId(flock.flockId)
+    const curLife = flock.assumptions.find((x) => x.status === "Active" && x.kind === "Assumption")?.productivelifemonths ?? null
+    setLifeMonths(curLife == null ? "" : String(curLife))
+    setLifeYears(curLife == null ? "" : String(Math.round((curLife / 12) * 100) / 100))
     const cur = flock.assumptions.find((x) => x.status === "Active" && x.kind === "Assumption")
     setA({
       kind: "Assumption", effectiveFrom: (flock.layingStartDate ?? flock.startDate)?.slice(0, 10) ?? null,
@@ -278,6 +268,15 @@ function AssumptionDialog({ flock, onClose, onSaved }: { flock: EstablishmentFlo
   }
   const n = (v: string) => (v === "" ? null : Number(v))
   const set = (k: keyof AssumptionInput, v: unknown) => setA({ ...a, [k]: v })
+  const round2 = (x: number) => Math.round(x * 100) / 100
+  function typeLife(text: string, unit: "months" | "years") {
+    const v = n(text)
+    const ok = v != null && !Number.isNaN(v)
+    const months = ok ? round2(unit === "years" ? v * 12 : v) : null
+    if (unit === "months") { setLifeMonths(text); setLifeYears(ok ? String(round2(v / 12)) : "") }
+    else { setLifeYears(text); setLifeMonths(ok ? String(months) : "") }
+    set("productiveLifeMonths", months)
+  }
 
   async function save() {
     if (!flock) return
@@ -310,7 +309,22 @@ function AssumptionDialog({ flock, onClose, onSaved }: { flock: EstablishmentFlo
             </Select>
           </div>
           <div className="space-y-1"><Label className="text-xs">Applies from</Label><Input type="date" value={a.effectiveFrom ?? ""} onChange={(e) => set("effectiveFrom", e.target.value)} /></div>
-          <div className="space-y-1"><Label className="text-xs">Productive (laying) life, months</Label><Input type="number" step="0.5" value={a.productiveLifeMonths ?? ""} onChange={(e) => set("productiveLifeMonths", n(e.target.value))} /></div>
+          <div className="space-y-1">
+            <Label className="text-xs">Productive (laying) life</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="relative">
+                <Input aria-label="Productive life in months" type="number" min={0} step="0.5" className="pr-16"
+                  value={lifeMonths} onChange={(e) => typeLife(e.target.value, "months")} />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-500">months</span>
+              </div>
+              <div className="relative">
+                <Input aria-label="Productive life in years" type="number" min={0} step="0.25" className="pr-14"
+                  value={lifeYears} onChange={(e) => typeLife(e.target.value, "years")} />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-500">years</span>
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500">Type in either box; the other fills in.</p>
+          </div>
           {a.kind === "OpeningPosition" && (
             <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Carrying value on that date</Label><Input type="number" step="0.01" value={a.openingCarryingValue ?? ""} onChange={(e) => set("openingCarryingValue", n(e.target.value))} /></div>
           )}

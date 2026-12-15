@@ -44,6 +44,9 @@ export interface CustomerOrder {
   confirmedAt?: string | null
   itemCount?: number
   totalOrderedQuantity?: number
+  driverName?: string | null
+  deliveryDate?: string | null
+  deliveryRunDate?: string | null
 }
 
 export interface CustomerOrderItem {
@@ -177,6 +180,9 @@ export const getCustomerOrder = (farmId: string, id: number) =>
 export const getCustomerOrderItems = (farmId: string, id: number) =>
   get<CustomerOrderItem[]>(`${base(farmId)}/${id}/items`)
 
+export const getCustomerOrderDeliveryTracking = (farmId: string, id: number) =>
+  get<any[]>(`${base(farmId)}/${id}/delivery-tracking`)
+
 export const createCustomerOrder = (farmId: string, m: CustomerOrderCreateInput) =>
   post<{ id: number }>(`${base(farmId)}`, m)
 
@@ -300,3 +306,19 @@ export const fulfillDeliveryAssignment = (farmId: string, assignmentId: number, 
 }) => post<{ fulfilled: boolean }>(`${abase(farmId)}/${assignmentId}/fulfill`, body)
 
 export const DELIVERY_OUTCOMES = ["Full", "Partial", "Refused", "Unavailable", "Rescheduled", "Damaged"] as const
+
+// --- Order Activity Log & Notes (654) ---
+export const getOrderActivityLog = (farmId: string, orderId: number) =>
+  get<any[]>(`${base(farmId)}/${orderId}/activity`)
+
+export const getOrderNotes = (farmId: string, orderId: number) =>
+  get<any[]>(`${base(farmId)}/${orderId}/notes`)
+
+export const addOrderNote = (farmId: string, orderId: number, text: string) =>
+  post<{ id: number }>(`${base(farmId)}/${orderId}/notes`, { text })
+
+export const getOrderAgingReport = (farmId: string) =>
+  get<any[]>(`${base(farmId)}/aging`)
+
+export const getCustomerOrderHistory = (farmId: string, customerId: number) =>
+  get<any>(`${base(farmId)}/customer-history/${customerId}`)

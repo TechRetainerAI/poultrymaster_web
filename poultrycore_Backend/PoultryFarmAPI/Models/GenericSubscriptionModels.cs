@@ -110,6 +110,8 @@ namespace PoultryFarmAPIWeb.Models
         /// change in the partner audit log. Switching off never deletes history.
         /// </summary>
         public bool? EnablePartnerships { get; set; }
+        /// <summary>651: Tax Management toggle.</summary>
+        public bool? EnableTax { get; set; }
     }
 
     /// <summary>

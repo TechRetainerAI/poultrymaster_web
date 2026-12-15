@@ -129,10 +129,10 @@ export default function GenericDriverReturnsPage() {
               <p className="text-sm text-slate-500 mt-1">Reconcile delivery runs — record sold, returned, damaged, cash collected, and expenses.</p>
             </div>
             <div className="flex gap-2">
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter || "__all__"} onValueChange={v => setStatusFilter(v === "__all__" ? "" : v)}>
                 <SelectTrigger className="w-36"><SelectValue placeholder="All statuses" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All</SelectItem>
+                  <SelectItem value="__all__">All</SelectItem>
                   <SelectItem value="Draft">Draft</SelectItem>
                   <SelectItem value="Approved">Approved</SelectItem>
                   <SelectItem value="Cancelled">Cancelled</SelectItem>

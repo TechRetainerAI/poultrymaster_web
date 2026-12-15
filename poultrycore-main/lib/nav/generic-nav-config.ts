@@ -398,7 +398,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       item("/generic-cash-flow",             "Cash Flow",              Wallet, canSee("/generic-cash-flow")),
       item("/generic-financial-activity",    "Financial Activity",     Activity, canSee("/generic-financial-activity")),
       item("/generic-profit-loss",           "Profit & Loss",          TrendingUp, canSee("/generic-profit-loss")),
-      item("/generic-tax-management",        "Tax Management",         Calculator, canSee("/generic-financial-activity")),
+      ...(showNew("enableTax") ? [item("/generic-tax-management", "Tax Management", Calculator, canSee("/generic-financial-activity"))] : []),
       ...(showExisting("enableCashAccounts") ? [
         item("/generic-cash",                "Cash Accounts",    Wallet, canSee("/generic-cash")),
         item("/generic-cash-transfers",      "Cash transfers",     Activity, canSee("/generic-cash-transfers")),
@@ -513,9 +513,20 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
           item("/generic-reports/restock-forecast",        "Restock Forecast",        TrendingUp, canSee("/generic-reports")),
           item("/generic-reports/inventory-reconciliation","Inventory Reconciliation",CheckCircle2, canSee("/generic-reports")),
           item("/generic-reports/delivery-report",         "Delivery Report",         Truck, canSee("/generic-reports")),
+          item("/generic-reports/customer-orders",         "Customer Orders Report",  ClipboardList, canSee("/generic-reports")),
+          item("/generic-reports/order-aging",             "Order Aging",             Clock, canSee("/generic-reports")),
         ] : []),
       ]),
     },
+    ...(showNew("enableTax") ? [{
+      key: "reports-tax",
+      label: "Tax",
+      items: gated([
+        item("/generic-reports/tax-summary",    "Tax Summary",       Calculator, canSee("/generic-reports")),
+        item("/generic-reports/tax-collected",   "Tax Collected",     Receipt, canSee("/generic-reports")),
+        item("/generic-reports/tax-paid",        "Tax Paid on Purchases", Receipt, canSee("/generic-reports")),
+      ]),
+    }] : []),
     ...(isSub ? [{
       key: "reports-subscription",
       label: "Subscription",
@@ -554,7 +565,7 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-customers",  labels.customerPlural, Users, canSee("/generic-customers")),
         item("/generic-suppliers",  isSub ? "Vendors" : "Suppliers", Truck, canSee("/generic-suppliers")),
         item("/generic-financial-settings", "Financial Settings", Coins, canSee("/generic-financial-settings")),
-        item("/generic-tax-settings", "Tax Settings", Calculator, canSee("/generic-financial-settings")),
+        ...(showNew("enableTax") ? [item("/generic-tax-settings", "Tax Settings", Calculator, canSee("/generic-financial-settings"))] : []),
         ...(showExisting("enableCashAccounts") ? [
           item("/generic-cash",     "Cash Accounts", Wallet, canSee("/generic-cash")),
         ] : []),

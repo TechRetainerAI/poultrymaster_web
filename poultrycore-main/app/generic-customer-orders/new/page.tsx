@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -8,25 +8,31 @@ import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowLeft, Loader2, Plus, X, ClipboardList, Save, CheckCircle2 } from "lucide-react"
+import { ArrowLeft, Loader2, Plus, X, ClipboardList, Save, CheckCircle2, CreditCard } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  createCustomerOrder, FULFILLMENT_METHODS,
+  createCustomerOrder, updateCustomerOrder, getCustomerOrder, getCustomerOrderItems,
+  FULFILLMENT_METHODS,
   type CustomerOrderItemInput,
 } from "@/lib/api/generic-customer-orders"
 import {
   getCustomers, getProducts, getServices,
+  getCashAccounts,
+  getUomConversions, getUnitsOfMeasure,
   type GenericCustomer, type GenericProduct, type GenericService,
+  type GenericUomConversion, type GenericCashAccount,
 } from "@/lib/api/generic"
 import { resolveTax } from "@/lib/api/generic-tax"
 import { companyToday } from "@/lib/regional/business-time"
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
+import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
 function fmt(n: number) { return formatCompanyMoney(n) }
 
@@ -76,9 +82,13 @@ export default function NewCustomerOrderPage() {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [editId, setEditId] = useState<number | null>(null)
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [services, setServices] = useState<GenericService[]>([])
+  const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
+  const [conversions, setConversions] = useState<GenericUomConversion[]>([])
+  const [companyUnits, setCompanyUnits] = useState<string[]>([])
 
   const [header, setHeader] = useState(() => {
     const now = new Date()
@@ -99,6 +109,11 @@ export default function NewCustomerOrderPage() {
       deliveryInstructions: "",
       paymentTerms: "",
       advancePaymentAmount: "0",
+      headerDiscountAmount: "0",
+      taxAmount: "0",
+      amountPaid: "",
+      paymentMethod: "Cash",
+      genericCashAccountId: "",
       specialInstructions: "",
       internalNotes: "",
     }
@@ -111,15 +126,71 @@ export default function NewCustomerOrderPage() {
     let cancelled = false
     ;(async () => {
       try {
-        const [cs, ps, ss] = await Promise.all([
+        const [cs, ps, ss, as_] = await Promise.all([
           getCustomers(),
           getProducts(),
           getServices().catch(() => [] as GenericService[]),
+          getCashAccounts(),
         ])
+        getUomConversions().then(c => { if (!cancelled) setConversions(c ?? []) }).catch(() => {})
+        getUnitsOfMeasure().then(us => { if (!cancelled) setCompanyUnits(us.filter(u => u.isActive !== false).map(u => u.unitName)) }).catch(() => {})
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter(p => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
         setServices(ss.filter(s => s.isActive))
+        setCashAccounts(as_)
+        const firstCash = as_.find(a => a.isActive)
+        if (firstCash) setHeader(h => ({ ...h, genericCashAccountId: String(firstCash.genericCashAccountId) }))
+
+        // Load existing order for editing or reordering
+        const qp = new URLSearchParams(window.location.search)
+        const reorderId = Number(qp.get("reorder"))
+        const eid = reorderId > 0 ? reorderId : Number(qp.get("edit"))
+        if (eid > 0 && activeFarmId) {
+          if (!reorderId) setEditId(eid)  // Only set editId for edits, not reorders
+          try {
+            const [order, orderItems] = await Promise.all([
+              getCustomerOrder(activeFarmId, eid),
+              getCustomerOrderItems(activeFarmId, eid),
+            ])
+            if (order && !cancelled) {
+              setHeader(h => ({
+                ...h,
+                orderDate: order.orderDate ? String(order.orderDate).split("T")[0] : "",
+                genericCustomerId: order.genericCustomerId ? String(order.genericCustomerId) : "",
+                orderReference: order.orderReference ?? "",
+                customerPOReference: order.customerPOReference ?? "",
+                billingAddress: order.billingAddress ?? "",
+                deliveryAddress: order.deliveryAddress ?? "",
+                contactPerson: order.contactPerson ?? "",
+                contactPhone: order.contactPhone ?? "",
+                requestedDeliveryDate: order.requestedDeliveryDate ? String(order.requestedDeliveryDate).split("T")[0] : "",
+                fulfillmentMethod: order.fulfillmentMethod ?? "CompanyDelivery",
+                deliveryInstructions: order.deliveryInstructions ?? "",
+                paymentTerms: order.paymentTerms ?? "",
+                advancePaymentAmount: String(order.advancePaymentAmount ?? 0),
+                specialInstructions: order.specialInstructions ?? "",
+                internalNotes: order.internalNotes ?? "",
+              }))
+              if (orderItems.length > 0) {
+                setRows(orderItems.map(i => ({
+                  itemType: (i.itemType as "Product" | "Service") ?? "Product",
+                  genericProductId: i.genericProductId ?? undefined,
+                  genericServiceId: i.genericServiceId ?? undefined,
+                  description: i.productName ?? i.description ?? "",
+                  orderedQuantity: i.orderedQuantity,
+                  salesUnit: i.salesUnit ?? "",
+                  unitFactor: i.unitFactor ?? 1,
+                  agreedUnitPrice: i.agreedUnitPrice,
+                  discountAmount: i.discountAmount ?? 0,
+                  taxRate: i.taxRate ?? 0,
+                  taxAmount: i.taxAmount ?? 0,
+                  notes: i.notes ?? "",
+                })))
+              }
+            }
+          } catch {}
+        }
       } catch (e: any) {
         toast({ title: "Failed to load data", description: e?.message, variant: "destructive" })
       } finally {
@@ -209,10 +280,39 @@ export default function NewCustomerOrderPage() {
     if (lineAmt > 0) resolveLineTax(idx, "Service", s.genericServiceId, lineAmt)
   }
 
+  const getUnitOptions = useCallback((row: Row) => {
+    if (row.itemType !== "Product" || !row.genericProductId) return []
+    const p = products.find(x => x.genericProductId === row.genericProductId)
+    if (!p) return []
+    const opts = unitOptionsFor(p, conversions, companyUnits)
+      .map(o => ({ label: o.unit, unit: o.unit, factor: o.factor ?? 1, known: o.factor != null, price: p.sellingPrice }))
+    if (row.salesUnit && !opts.some(o => sameUnit(o.unit, row.salesUnit)))
+      opts.push({ label: row.salesUnit, unit: row.salesUnit, factor: row.unitFactor || 1, known: true, price: row.agreedUnitPrice })
+    return opts
+  }, [products, conversions, companyUnits])
+
+  const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
+
   const lineTotal = (r: Row) => r.orderedQuantity * r.agreedUnitPrice - r.discountAmount
   const subtotal = rows.reduce((s, r) => s + lineTotal(r), 0)
-  const totalTax = rows.reduce((s, r) => s + r.taxAmount, 0)
-  const grandTotal = subtotal + totalTax
+  const headerDisc = Number(header.headerDiscountAmount) || 0
+  const lineTaxTotal = rows.reduce((s, r) => s + r.taxAmount, 0)
+  const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
+  const grandTotal = subtotal - headerDisc + tax
+  const paid = Number(header.amountPaid) || 0
+  const balance = grandTotal - paid
+
+  // Credit limit warning
+  const selectedCustomer = customers.find(c => c.genericCustomerId === Number(header.genericCustomerId))
+
+  const customerCreditAvailable = useMemo(() => {
+    if (!selectedCustomer) return 0
+    return selectedCustomer.currentBalance < 0 ? Math.abs(selectedCustomer.currentBalance) : 0
+  }, [selectedCustomer])
+  const creditLimitWarning = selectedCustomer && selectedCustomer.creditLimit > 0 &&
+    (selectedCustomer.currentBalance ?? 0) + grandTotal > selectedCustomer.creditLimit
+    ? `This order (${fmt(grandTotal)}) plus outstanding balance (${fmt(selectedCustomer.currentBalance ?? 0)}) exceeds credit limit (${fmt(selectedCustomer.creditLimit)}).`
+    : null
 
   async function handleSave(confirmAfter: boolean) {
     if (!activeFarmId) return
@@ -241,7 +341,7 @@ export default function NewCustomerOrderPage() {
         notes: r.notes || null,
       }))
 
-      const { id } = await createCustomerOrder(activeFarmId, {
+      const orderData = {
         orderDate: header.orderDate || null,
         genericCustomerId: Number(header.genericCustomerId) || null,
         orderReference: header.orderReference || null,
@@ -258,14 +358,23 @@ export default function NewCustomerOrderPage() {
         specialInstructions: header.specialInstructions || null,
         internalNotes: header.internalNotes || null,
         items,
-      })
+      }
 
-      if (confirmAfter) {
+      let id: number
+      if (editId) {
+        await updateCustomerOrder(activeFarmId, editId, orderData)
+        id = editId
+      } else {
+        const result = await createCustomerOrder(activeFarmId, orderData)
+        id = result.id
+      }
+
+      if (confirmAfter && !editId) {
         const { confirmCustomerOrder } = await import("@/lib/api/generic-customer-orders")
         await confirmCustomerOrder(activeFarmId, id)
       }
 
-      toast({ title: confirmAfter ? "Order created & confirmed" : "Order saved as draft" })
+      toast({ title: editId ? "Order updated" : confirmAfter ? "Order created & confirmed" : "Order saved as draft" })
       router.push("/generic-customer-orders")
     } catch (e: any) {
       toast({ title: "Failed to save order", description: e?.message, variant: "destructive" })
@@ -288,7 +397,7 @@ export default function NewCustomerOrderPage() {
 
           <div className="mb-4 flex items-center gap-2">
             <ClipboardList className="h-6 w-6 text-sky-600" />
-            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">New Customer Order</h1>
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">{editId ? `Edit Order #${editId}` : "New Customer Order"}</h1>
           </div>
 
           {loading ? (
@@ -348,6 +457,13 @@ export default function NewCustomerOrderPage() {
                 </CardContent>
               </Card>
 
+              {/* Credit Limit Warning */}
+              {creditLimitWarning && (
+                <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  <span className="font-medium">⚠ Credit Limit:</span> {creditLimitWarning}
+                </div>
+              )}
+
               {/* Delivery & Contact */}
               <Card>
                 <CardHeader><CardTitle className="text-base">Delivery & Contact</CardTitle></CardHeader>
@@ -385,91 +501,238 @@ export default function NewCustomerOrderPage() {
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-[100px]">Type</TableHead>
-                        <TableHead className="min-w-[200px]">Product / Service</TableHead>
-                        <TableHead className="w-[80px] text-right">Qty</TableHead>
-                        <TableHead className="w-[100px] text-right">Unit Price</TableHead>
-                        <TableHead className="w-[80px] text-right">Discount</TableHead>
-                        <TableHead className="w-[80px] text-right">Tax</TableHead>
-                        <TableHead className="w-[100px] text-right">Line Total</TableHead>
-                        <TableHead className="w-[40px]"></TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rows.map((row, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell>
+                <CardContent className="p-0">
+                  <div className="hidden lg:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-[110px]">Type</TableHead>
+                          <TableHead>Product</TableHead>
+                          <TableHead className="w-[100px]">Unit</TableHead>
+                          <TableHead className="w-[80px] text-right">Factor</TableHead>
+                          <TableHead className="w-[90px] text-right">Qty</TableHead>
+                          <TableHead className="w-[120px] text-right">Unit price</TableHead>
+                          <TableHead className="w-[110px] text-right">Discount</TableHead>
+                          <TableHead className="w-[120px] text-right">Line total</TableHead>
+                          <TableHead className="w-[40px]"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((row, idx) => {
+                          const line = lineTotal(row)
+                          const unitOpts = getUnitOptions(row)
+                          return (
+                            <TableRow key={idx} className="[&>td]:align-top">
+                              <TableCell>
+                                <Select value={row.itemType} onValueChange={v => updateRow(idx, { itemType: v as "Product" | "Service", genericProductId: undefined, genericServiceId: undefined, description: "", agreedUnitPrice: 0, salesUnit: "", unitFactor: 1 })}>
+                                  <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Product">Product</SelectItem>
+                                    <SelectItem value="Service">Service</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </TableCell>
+                              <TableCell>
+                                {row.itemType === "Product" ? (
+                                  <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
+                                    <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
+                                    <SelectContent>
+                                      {products.map(p => (
+                                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
+                                          {p.productName}{p.sku ? ` (${p.sku})` : ""}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
+                                    <SelectTrigger className="h-8"><SelectValue placeholder="— select service —" /></SelectTrigger>
+                                    <SelectContent>
+                                      {services.map(s => (
+                                        <SelectItem key={s.genericServiceId} value={String(s.genericServiceId)}>
+                                          {s.serviceName}{s.serviceCode ? ` (${s.serviceCode})` : ""}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                {row.itemType === "Product" && unitOpts.length > 0 ? (
+                                  <Select value={row.salesUnit || unitOpts[0]?.unit || ""} onValueChange={v => {
+                                    const opt = unitOpts.find(o => o.unit === v)
+                                    updateRow(idx, { salesUnit: v, unitFactor: opt?.factor ?? 1, agreedUnitPrice: opt?.price ?? row.agreedUnitPrice })
+                                  }}>
+                                    <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                      {unitOpts.map(o => <SelectItem key={o.unit} value={o.unit}>{o.label}</SelectItem>)}
+                                    </SelectContent>
+                                  </Select>
+                                ) : <span className="text-xs text-slate-400">—</span>}
+                              </TableCell>
+                              <TableCell>
+                                {row.itemType === "Product" ? (
+                                  <NumberInput className="h-8 text-right" step="0.01" min="0.0001" value={row.unitFactor}
+                                    onChange={e => updateRow(idx, { unitFactor: Number(e.target.value) || 1 })} />
+                                ) : <span className="text-xs text-slate-400">—</span>}
+                              </TableCell>
+                              <TableCell><NumberInput className="h-8 text-right" step="0.001" min="0" value={row.orderedQuantity} onChange={e => updateRow(idx, { orderedQuantity: Number(e.target.value) || 0 })} /></TableCell>
+                              <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={row.agreedUnitPrice} onChange={e => updateRow(idx, { agreedUnitPrice: Number(e.target.value) || 0 })} /></TableCell>
+                              <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={row.discountAmount} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
+                              <TableCell className="text-right font-semibold leading-8">{fmt(line)}</TableCell>
+                              <TableCell>
+                                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows(rs => rs.filter((_, i) => i !== idx))}>
+                                  <X className="h-4 w-4 text-rose-600" />
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  {/* Mobile card stack */}
+                  <div className="lg:hidden p-3 space-y-3">
+                    {rows.map((row, idx) => {
+                      const line = lineTotal(row)
+                      return (
+                        <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 space-y-3">
+                          <div className="flex items-center gap-2">
                             <Select value={row.itemType} onValueChange={v => updateRow(idx, { itemType: v as "Product" | "Service", genericProductId: undefined, genericServiceId: undefined, description: "", agreedUnitPrice: 0 })}>
-                              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                              <SelectTrigger className="h-9 w-28 shrink-0"><SelectValue /></SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="Product">Product</SelectItem>
                                 <SelectItem value="Service">Service</SelectItem>
                               </SelectContent>
                             </Select>
-                          </TableCell>
-                          <TableCell>
-                            {row.itemType === "Product" ? (
-                              <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
-                                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select product" /></SelectTrigger>
-                                <SelectContent>
-                                  {products.map(p => (
-                                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
-                                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select service" /></SelectTrigger>
-                                <SelectContent>
-                                  {services.map(s => (
-                                    <SelectItem key={s.genericServiceId} value={String(s.genericServiceId)}>{s.serviceName}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Input type="number" step="1" min="0" value={row.orderedQuantity || ""} onChange={e => updateRow(idx, { orderedQuantity: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-20" />
-                          </TableCell>
-                          <TableCell>
-                            <Input type="number" step="0.01" min="0" value={row.agreedUnitPrice || ""} onChange={e => updateRow(idx, { agreedUnitPrice: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-24" />
-                          </TableCell>
-                          <TableCell>
-                            <Input type="number" step="0.01" min="0" value={row.discountAmount || ""} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} className="h-8 text-xs text-right w-20" />
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-xs text-slate-500">
-                            {row.taxRate > 0 ? <span>{row.taxRate}% = {fmt(row.taxAmount)}</span> : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-sm font-medium">
-                            {fmt(lineTotal(row) + row.taxAmount)}
-                          </TableCell>
-                          <TableCell>
-                            {rows.length > 1 && (
-                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-600"
-                                onClick={() => setRows(rs => rs.filter((_, i) => i !== idx))}>
-                                <X className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-
-                  {/* Totals */}
-                  <div className="mt-4 flex justify-end">
-                    <div className="w-64 space-y-1 text-sm">
-                      <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span className="tabular-nums font-medium">{fmt(subtotal)}</span></div>
-                      <div className="flex justify-between"><span className="text-slate-500">Tax</span><span className="tabular-nums">{fmt(totalTax)}</span></div>
-                      <div className="flex justify-between border-t pt-1 font-semibold"><span>Total</span><span className="tabular-nums">{fmt(grandTotal)}</span></div>
-                    </div>
+                            <div className="flex-1 min-w-0">
+                              {row.itemType === "Product" ? (
+                                <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
+                                  <SelectTrigger className="h-9"><SelectValue placeholder="— select product —" /></SelectTrigger>
+                                  <SelectContent>
+                                    {products.map(p => (
+                                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
+                                  <SelectTrigger className="h-9"><SelectValue placeholder="— select service —" /></SelectTrigger>
+                                  <SelectContent>
+                                    {services.map(s => (
+                                      <SelectItem key={s.genericServiceId} value={String(s.genericServiceId)}>{s.serviceName}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </div>
+                            <Button size="icon" variant="ghost" className="shrink-0" onClick={() => setRows(rs => rs.filter((_, i) => i !== idx))}>
+                              <X className="h-4 w-4 text-rose-600" />
+                            </Button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-xs text-slate-500">Qty</label>
+                              <NumberInput className="h-9 text-right tabular-nums" step="0.001" min="0" value={row.orderedQuantity} onChange={e => updateRow(idx, { orderedQuantity: Number(e.target.value) || 0 })} />
+                            </div>
+                            <div>
+                              <label className="text-xs text-slate-500">Unit price</label>
+                              <NumberInput className="h-9 text-right tabular-nums" step="0.01" min="0" value={row.agreedUnitPrice} onChange={e => updateRow(idx, { agreedUnitPrice: Number(e.target.value) || 0 })} />
+                            </div>
+                            <div>
+                              <label className="text-xs text-slate-500">Discount</label>
+                              <NumberInput className="h-9 text-right tabular-nums" step="0.01" min="0" value={row.discountAmount} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} />
+                            </div>
+                            <div>
+                              <label className="text-xs text-slate-500">Line total</label>
+                              <div className="h-9 flex items-center justify-end font-semibold tabular-nums pr-2">{fmt(line)}</div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Payment + Totals */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Payment</CardTitle></CardHeader>
+                  <CardContent className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>Discount (header)</Label>
+                      <NumberInput step="0.01" min="0" value={header.headerDiscountAmount} onChange={e => setHeader(h => ({ ...h, headerDiscountAmount: e.target.value }))} />
+                    </div>
+                    <div>
+                      <Label>Tax</Label>
+                      <NumberInput step="0.01" min="0" value={header.taxAmount} onChange={e => setHeader(h => ({ ...h, taxAmount: e.target.value }))} />
+                    </div>
+
+                    {customerCreditAvailable > 0 && (
+                      <div className="col-span-2 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+                        <div className="flex items-center gap-2">
+                          <CreditCard className="h-4 w-4 text-emerald-600" />
+                          <span className="text-sm font-medium text-emerald-800">
+                            {selectedCustomer?.customerName} has {fmt(customerCreditAvailable)} credit available
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <Label>Amount paid</Label>
+                      <NumberInput step="0.01" min="0" value={header.amountPaid} onChange={e => setHeader(h => ({ ...h, amountPaid: e.target.value }))} />
+                    </div>
+                    <div>
+                      <Label>Method</Label>
+                      <Select value={header.paymentMethod} onValueChange={v => setHeader(h => ({ ...h, paymentMethod: v }))}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{PAY_METHODS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <div className="col-span-2">
+                      <Label>Cash account (receives payment)</Label>
+                      <Select value={header.genericCashAccountId || "__none__"} onValueChange={v => setHeader(h => ({ ...h, genericCashAccountId: v === "__none__" ? "" : v }))}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">— none / credit sale —</SelectItem>
+                          {cashAccounts.filter(a => a.isActive).map(a => (
+                            <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName} ({a.accountType})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-base">Totals</CardTitle></CardHeader>
+                  <CardContent>
+                    <dl className="space-y-1 text-sm">
+                      <div className="flex justify-between"><dt className="text-slate-600">Subtotal</dt><dd>{fmt(subtotal)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-slate-600">Header discount</dt><dd>{fmt(headerDisc)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-slate-600">Tax</dt><dd>{fmt(tax)}</dd></div>
+                      <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{fmt(grandTotal)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-slate-600">Paid</dt><dd className="text-emerald-700">{fmt(paid)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-slate-600">Balance</dt><dd className={balance > 0 ? "text-rose-700 font-bold" : ""}>{fmt(Math.max(balance, 0))}</dd></div>
+                    </dl>
+
+                    <div className="flex justify-end gap-2 mt-4">
+                      <Button variant="outline" onClick={() => router.push("/generic-customer-orders")}>Cancel</Button>
+                      <Button variant="outline" disabled={saving} onClick={() => handleSave(false)}>
+                        {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                        <Save className="h-4 w-4 mr-1" /> Save as Draft
+                      </Button>
+                      <Button disabled={saving} onClick={() => handleSave(true)}>
+                        {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                        <CheckCircle2 className="h-4 w-4 mr-1" /> Confirm Order
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
 
               {/* Notes */}
               <Card>
@@ -485,19 +748,6 @@ export default function NewCustomerOrderPage() {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* Actions */}
-              <div className="flex flex-wrap gap-2 justify-end pb-6">
-                <Link href="/generic-customer-orders">
-                  <Button variant="outline">Cancel</Button>
-                </Link>
-                <Button variant="outline" disabled={saving} onClick={() => handleSave(false)} className="gap-1">
-                  <Save className="h-4 w-4" /> {saving ? "Saving…" : "Save as Draft"}
-                </Button>
-                <Button disabled={saving} onClick={() => handleSave(true)} className="gap-1">
-                  <CheckCircle2 className="h-4 w-4" /> {saving ? "Saving…" : "Confirm Order"}
-                </Button>
-              </div>
             </div>
           )}
         </main>

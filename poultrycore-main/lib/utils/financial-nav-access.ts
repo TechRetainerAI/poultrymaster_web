@@ -183,6 +183,11 @@ export function isFinancialNavItemVisible(
       || href === "/generic-reports/partnership") return Boolean(isAdmin)
   if (href === "/generic-setup" || href === "/generic-settings" || href === "/generic-business-features" || href === "/generic-financial-settings") return isAdmin
 
+  // Customer Orders & Delivery (642-650)
+  if (href === "/generic-customer-orders" || href === "/generic-customer-orders/new") return isAdmin || f.canEnterSales || f.canViewCustomers
+  if (href === "/generic-tax-management") return isAdmin || f.canViewFinancial
+  if (href === "/generic-tax-settings") return isAdmin
+
   return false
 }
 

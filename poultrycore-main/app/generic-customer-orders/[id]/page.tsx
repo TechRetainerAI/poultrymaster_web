@@ -16,10 +16,13 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  getCustomerOrder, getCustomerOrderItems,
+  getCustomerOrder, getCustomerOrderItems, getCustomerOrderDeliveryTracking,
+  getOrderActivityLog, getOrderNotes, addOrderNote, getCustomerOrderHistory,
   confirmCustomerOrder,
   type CustomerOrder, type CustomerOrderItem,
 } from "@/lib/api/generic-customer-orders"
+import { Input } from "@/components/ui/input"
+import { Button as Btn } from "@/components/ui/button"
 import { useFmt } from "@/lib/currency"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
@@ -46,6 +49,11 @@ export default function CustomerOrderDetailPage() {
   const orderId = Number(params?.id)
   const [order, setOrder] = useState<CustomerOrder | null>(null)
   const [items, setItems] = useState<CustomerOrderItem[]>([])
+  const [tracking, setTracking] = useState<any[]>([])
+  const [timeline, setTimeline] = useState<any[]>([])
+  const [notes, setNotes] = useState<any[]>([])
+  const [newNote, setNewNote] = useState("")
+  const [customerHistory, setCustomerHistory] = useState<any>(null)
   const [busy, setBusy] = useState(true)
 
   useEffect(() => {
@@ -60,11 +68,21 @@ export default function CustomerOrderDetailPage() {
     if (!activeFarmId) return
     setBusy(true)
     try {
-      const [o, its] = await Promise.all([
+      const [o, its, trk] = await Promise.all([
         getCustomerOrder(activeFarmId, orderId),
         getCustomerOrderItems(activeFarmId, orderId),
+        getCustomerOrderDeliveryTracking(activeFarmId, orderId).catch(() => []),
       ])
-      setOrder(o); setItems(its)
+      setOrder(o); setItems(its); setTracking(trk)
+      // Load timeline, notes, and customer history
+      const [tl, nt] = await Promise.all([
+        getOrderActivityLog(activeFarmId, orderId).catch(() => []),
+        getOrderNotes(activeFarmId, orderId).catch(() => []),
+      ])
+      setTimeline(tl); setNotes(nt)
+      if (o?.genericCustomerId) {
+        getCustomerOrderHistory(activeFarmId, o.genericCustomerId).then(setCustomerHistory).catch(() => {})
+      }
     } catch (e: any) {
       toast({ title: "Failed to load order", description: e?.message, variant: "destructive" })
     } finally { setBusy(false) }
@@ -124,45 +142,6 @@ export default function CustomerOrderDetailPage() {
     w.print()
   }
 
-  function printProForma() {
-    if (!order) return
-    const w = window.open("", "_blank", "width=800,height=600")
-    if (!w) return
-    w.document.write(`<html><head><title>Pro Forma Invoice — Order #${order.genericCustomerOrderId}</title>
-      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
-      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
-      th{background:#f5f5f5}.right{text-align:right}.header{display:flex;justify-content:space-between;margin-bottom:24px}
-      h1{margin:0;font-size:24px}.meta{color:#666;font-size:14px}.label{font-weight:bold}
-      .watermark{text-align:center;color:#ccc;font-size:36px;letter-spacing:8px;margin:20px 0}</style></head><body>
-      <div class="watermark">PRO FORMA INVOICE</div>
-      <div class="header"><div>
-      <p class="meta">Reference: ${order.orderReference || "—"}</p>
-      <p class="meta">Date: ${new Date(order.orderDate).toLocaleDateString()}</p>
-      ${order.requestedDeliveryDate ? `<p class="meta">Delivery by: ${String(order.requestedDeliveryDate).split("T")[0]}</p>` : ""}
-      </div><div style="text-align:right"><p class="label">Customer</p>
-      <p>${order.customerName || "—"}</p>
-      ${order.contactPerson ? `<p>${order.contactPerson}</p>` : ""}
-      ${order.contactPhone ? `<p>${order.contactPhone}</p>` : ""}
-      ${order.deliveryAddress ? `<p>${order.deliveryAddress}</p>` : ""}</div></div>
-      <table><thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Unit Price</th>
-      <th class="right">Discount</th><th class="right">Tax</th><th class="right">Amount</th></tr></thead><tbody>
-      ${items.map((i, idx) => `<tr><td>${idx + 1}</td><td>${i.productName || i.description || "—"}</td>
-      <td class="right">${i.orderedQuantity}</td><td class="right">${gh(i.agreedUnitPrice)}</td>
-      <td class="right">${gh(i.discountAmount)}</td><td class="right">${gh(i.taxAmount)}</td>
-      <td class="right">${gh(i.lineTotal + i.taxAmount)}</td></tr>`).join("")}
-      </tbody></table>
-      <div style="text-align:right;margin-top:16px">
-      <p>Subtotal: ${gh(order.subtotalAmount)}</p>
-      <p>Tax: ${gh(order.taxAmount)}</p>
-      <p style="font-size:20px;font-weight:bold;border-top:2px solid #333;padding-top:8px">Total: ${gh(order.totalAmount)}</p>
-      </div>
-      ${order.paymentTerms ? `<p style="margin-top:24px"><span class="label">Payment Terms:</span> ${order.paymentTerms}</p>` : ""}
-      <p style="margin-top:40px;color:#999;font-size:11px">This is a Pro Forma Invoice and does not represent a finalized tax invoice or proof of payment.</p>
-      </body></html>`)
-    w.document.close()
-    w.print()
-  }
-
   return (
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
@@ -209,8 +188,12 @@ export default function CustomerOrderDetailPage() {
                       <Button size="sm" variant="outline">Edit</Button>
                     </Link>
                   )}
+                  {order.orderStatus === "Fulfilled" && (
+                    <Link href={`/generic-customer-orders/new?reorder=${order.genericCustomerOrderId}`}>
+                      <Button size="sm" variant="outline" className="gap-1">Reorder</Button>
+                    </Link>
+                  )}
                   <Button size="sm" variant="outline" onClick={handlePrint} className="gap-1"><Printer className="h-4 w-4" /> Print Order</Button>
-                  <Button size="sm" variant="outline" onClick={printProForma} className="gap-1"><Printer className="h-4 w-4" /> Pro Forma</Button>
                 </div>
               </div>
 
@@ -281,6 +264,51 @@ export default function CustomerOrderDetailPage() {
                 </Table>
               </Section>
 
+              {/* Delivery Tracking */}
+              {tracking.length > 0 && (
+                <Section title="Delivery Tracking" icon={<Truck className="h-4 w-4 text-slate-500" />}>
+                  <div className="space-y-3">
+                    {tracking.map((t: any, i: number) => (
+                      <div key={t.genericdeliveryassignmentid ?? i} className="border rounded-lg p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="font-medium text-sm">
+                            Delivery Run #{t.genericvehicleloadingid}
+                          </div>
+                          <Badge className={
+                            t.assignmentstatus === "Delivered" ? "bg-green-100 text-green-700" :
+                            t.assignmentstatus === "PartiallyDelivered" ? "bg-orange-100 text-orange-700" :
+                            t.assignmentstatus === "Failed" ? "bg-red-100 text-red-700" :
+                            "bg-blue-100 text-blue-700"
+                          }>{t.assignmentstatus}</Badge>
+                        </div>
+                        <dl className="grid grid-cols-2 md:grid-cols-3 gap-y-1 gap-x-4 text-sm">
+                          <Row label="Driver" value={<span className="font-medium">{t.drivername ?? "—"}</span>} />
+                          <Row label="Vehicle" value={t.vehiclename ?? "—"} />
+                          <Row label="Route" value={t.routename ?? "—"} />
+                          <Row label="Load Date" value={t.loaddate ? new Date(t.loaddate).toLocaleDateString() : "—"} />
+                          <Row label="Delivered" value={t.actualdeliverydate ? new Date(t.actualdeliverydate).toLocaleString() : "Pending"} />
+                          {t.deliveryoutcome && <Row label="Outcome" value={<span className={t.deliveryoutcome === "Full" ? "text-green-700 font-medium" : "text-orange-700"}>{t.deliveryoutcome}</span>} />}
+                          {t.recipientname && <Row label="Received by" value={t.recipientname} />}
+                          <Row label="Planned Value" value={gh(t.plannedordervalue ?? 0)} />
+                          <Row label="Delivered Value" value={gh(t.actualdeliveredvalue ?? 0)} />
+                          {t.generatedsaleid && <Row label="Sale" value={<span className="text-sky-700">Sale #{t.generatedsaleid}</span>} />}
+                        </dl>
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              {tracking.length === 0 && order.orderStatus !== "Draft" && (
+                <Section title="Delivery Tracking" icon={<Truck className="h-4 w-4 text-slate-500" />}>
+                  <div className="text-sm text-slate-500 py-2">
+                    {order.orderStatus === "Confirmed" ? "This order has not been assigned to a delivery run yet." :
+                     order.orderStatus === "Cancelled" ? "This order was cancelled." :
+                     "No delivery information available."}
+                  </div>
+                </Section>
+              )}
+
               {/* Financial Summary */}
               <Section title="Financial Summary" icon={<CreditCard className="h-4 w-4 text-slate-500" />}>
                 <dl className="grid grid-cols-1 md:grid-cols-2 gap-y-1 gap-x-4 text-sm">
@@ -294,6 +322,74 @@ export default function CustomerOrderDetailPage() {
               </Section>
 
               {/* Audit */}
+              {/* Order Timeline */}
+              {timeline.length > 0 && (
+                <Section title="Order Timeline" icon={<CheckCircle2 className="h-4 w-4 text-slate-500" />}>
+                  <div className="relative pl-6 space-y-3">
+                    <div className="absolute left-2 top-1 bottom-1 w-0.5 bg-slate-200"></div>
+                    {timeline.map((t: any, i: number) => {
+                      const colors: Record<string, string> = {
+                        Created: "bg-slate-400", Confirmed: "bg-blue-500", PaymentReceived: "bg-green-500",
+                        AssignedToDelivery: "bg-cyan-500", OutForDelivery: "bg-amber-500",
+                        Delivered: "bg-green-600", Fulfilled: "bg-green-700", Cancelled: "bg-red-500",
+                        Edited: "bg-indigo-400", NoteAdded: "bg-slate-300",
+                      }
+                      return (
+                        <div key={t.genericorderactivitylogid ?? i} className="relative flex gap-3">
+                          <div className={`absolute -left-4 top-1 w-3 h-3 rounded-full border-2 border-white ${colors[t.activitytype] ?? "bg-slate-400"}`}></div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium">{t.activitytype}</span>
+                              <span className="text-xs text-slate-400">{t.performedat ? new Date(t.performedat).toLocaleString() : ""}</span>
+                            </div>
+                            <div className="text-xs text-slate-600">{t.activitydescription}</div>
+                            {t.performedby && <div className="text-xs text-slate-400">by {t.performedby}</div>}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </Section>
+              )}
+
+              {/* Internal Notes */}
+              <Section title={`Notes (${notes.length})`}>
+                <div className="space-y-2 mb-3">
+                  {notes.map((n: any) => (
+                    <div key={n.genericordernoteid} className="bg-slate-50 rounded-lg p-3 text-sm">
+                      <div className="text-slate-900">{n.notetext}</div>
+                      <div className="text-xs text-slate-400 mt-1">{n.createdby} · {n.createdat ? new Date(n.createdat).toLocaleString() : ""}</div>
+                    </div>
+                  ))}
+                  {notes.length === 0 && <div className="text-xs text-slate-400">No notes yet.</div>}
+                </div>
+                <div className="flex gap-2">
+                  <Input placeholder="Add a note…" value={newNote} onChange={e => setNewNote(e.target.value)} className="flex-1"
+                    onKeyDown={e => { if (e.key === "Enter" && newNote.trim()) { addOrderNote(activeFarmId!, orderId, newNote.trim()).then(() => { setNewNote(""); loadData() }).catch(() => {}) } }} />
+                  <Button size="sm" disabled={!newNote.trim()} onClick={() => {
+                    if (!activeFarmId || !newNote.trim()) return
+                    addOrderNote(activeFarmId, orderId, newNote.trim()).then(() => { setNewNote(""); loadData() }).catch(() => {})
+                  }}>Add</Button>
+                </div>
+              </Section>
+
+              {/* Customer Order History */}
+              {customerHistory && (
+                <Section title="Customer Order History">
+                  <dl className="grid grid-cols-2 md:grid-cols-4 gap-y-2 gap-x-4 text-sm">
+                    <Row label="Total Orders" value={customerHistory.totalorders ?? 0} />
+                    <Row label="Total Value" value={gh(customerHistory.totalvalue ?? 0)} />
+                    <Row label="Fulfilled" value={customerHistory.totalfulfilled ?? 0} />
+                    <Row label="Avg Order" value={gh(customerHistory.averageordervalue ?? 0)} />
+                    <Row label="First Order" value={customerHistory.firstorderdate ? new Date(customerHistory.firstorderdate).toLocaleDateString() : "—"} />
+                    <Row label="Last Order" value={customerHistory.lastorderdate ? new Date(customerHistory.lastorderdate).toLocaleDateString() : "—"} />
+                    <Row label="Total Paid" value={gh(customerHistory.totalpaid ?? 0)} />
+                    <Row label="Outstanding" value={gh(customerHistory.totaloutstanding ?? 0)} />
+                  </dl>
+                </Section>
+              )}
+
+              {/* Audit Trail */}
               <Section title="Audit Trail">
                 <dl className="grid grid-cols-1 md:grid-cols-2 gap-y-1 gap-x-4 text-sm">
                   {order.createdBy && <Row label="Created by" value={order.createdBy} />}
