@@ -296,7 +296,10 @@ export default function CustomerOrdersPage() {
                       {o.orderStatus === "Draft" && (
                         <Button size="sm" variant="outline" onClick={() => handleConfirm(o.genericCustomerOrderId)}>Confirm</Button>
                       )}
-                      {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && (
+                      {["Draft", "Confirmed"].includes(o.orderStatus) && (
+                        <Button size="sm" variant="outline" onClick={() => router.push(`/generic-customer-orders/new?edit=${o.genericCustomerOrderId}`)}>Edit</Button>
+                      )}
+                      {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && o.paymentStatus !== "Paid" && (
                         <Button size="sm" variant="outline" onClick={() => { setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }}>
                           <CreditCard className="h-3 w-3 mr-1" />Advance
                         </Button>
@@ -344,7 +347,12 @@ export default function CustomerOrdersPage() {
                                 {o.orderStatus === "Draft" && (
                                   <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); handleConfirm(o.genericCustomerOrderId) }}>Confirm</Button>
                                 )}
-                                {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && (
+                                {["Draft", "Confirmed"].includes(o.orderStatus) && (
+                                  <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); router.push(`/generic-customer-orders/new?edit=${o.genericCustomerOrderId}`) }} title="Edit order">
+                                    Edit
+                                  </Button>
+                                )}
+                                {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && o.paymentStatus !== "Paid" && (
                                   <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }} title="Record advance payment">
                                     <CreditCard className="h-3 w-3" />
                                   </Button>

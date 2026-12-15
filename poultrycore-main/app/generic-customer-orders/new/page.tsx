@@ -17,7 +17,8 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  createCustomerOrder, FULFILLMENT_METHODS,
+  createCustomerOrder, updateCustomerOrder, getCustomerOrder, getCustomerOrderItems,
+  FULFILLMENT_METHODS,
   type CustomerOrderItemInput,
 } from "@/lib/api/generic-customer-orders"
 import {
@@ -76,6 +77,7 @@ export default function NewCustomerOrderPage() {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [editId, setEditId] = useState<number | null>(null)
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [services, setServices] = useState<GenericService[]>([])
@@ -120,6 +122,54 @@ export default function NewCustomerOrderPage() {
         setCustomers(cs)
         setProducts(ps.filter(p => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
         setServices(ss.filter(s => s.isActive))
+
+        // Load existing order for editing
+        const qp = new URLSearchParams(window.location.search)
+        const eid = Number(qp.get("edit"))
+        if (eid > 0 && activeFarmId) {
+          setEditId(eid)
+          try {
+            const [order, orderItems] = await Promise.all([
+              getCustomerOrder(activeFarmId, eid),
+              getCustomerOrderItems(activeFarmId, eid),
+            ])
+            if (order && !cancelled) {
+              setHeader({
+                orderDate: order.orderDate ? String(order.orderDate).split("T")[0] : "",
+                genericCustomerId: order.genericCustomerId ? String(order.genericCustomerId) : "",
+                orderReference: order.orderReference ?? "",
+                customerPOReference: order.customerPOReference ?? "",
+                billingAddress: order.billingAddress ?? "",
+                deliveryAddress: order.deliveryAddress ?? "",
+                contactPerson: order.contactPerson ?? "",
+                contactPhone: order.contactPhone ?? "",
+                requestedDeliveryDate: order.requestedDeliveryDate ? String(order.requestedDeliveryDate).split("T")[0] : "",
+                fulfillmentMethod: order.fulfillmentMethod ?? "CompanyDelivery",
+                deliveryInstructions: order.deliveryInstructions ?? "",
+                paymentTerms: order.paymentTerms ?? "",
+                advancePaymentAmount: String(order.advancePaymentAmount ?? 0),
+                specialInstructions: order.specialInstructions ?? "",
+                internalNotes: order.internalNotes ?? "",
+              })
+              if (orderItems.length > 0) {
+                setRows(orderItems.map(i => ({
+                  itemType: (i.itemType as "Product" | "Service") ?? "Product",
+                  genericProductId: i.genericProductId ?? undefined,
+                  genericServiceId: i.genericServiceId ?? undefined,
+                  description: i.productName ?? i.description ?? "",
+                  orderedQuantity: i.orderedQuantity,
+                  salesUnit: i.salesUnit ?? "",
+                  unitFactor: i.unitFactor ?? 1,
+                  agreedUnitPrice: i.agreedUnitPrice,
+                  discountAmount: i.discountAmount ?? 0,
+                  taxRate: i.taxRate ?? 0,
+                  taxAmount: i.taxAmount ?? 0,
+                  notes: i.notes ?? "",
+                })))
+              }
+            }
+          } catch {}
+        }
       } catch (e: any) {
         toast({ title: "Failed to load data", description: e?.message, variant: "destructive" })
       } finally {
@@ -241,7 +291,7 @@ export default function NewCustomerOrderPage() {
         notes: r.notes || null,
       }))
 
-      const { id } = await createCustomerOrder(activeFarmId, {
+      const orderData = {
         orderDate: header.orderDate || null,
         genericCustomerId: Number(header.genericCustomerId) || null,
         orderReference: header.orderReference || null,
@@ -258,14 +308,23 @@ export default function NewCustomerOrderPage() {
         specialInstructions: header.specialInstructions || null,
         internalNotes: header.internalNotes || null,
         items,
-      })
+      }
 
-      if (confirmAfter) {
+      let id: number
+      if (editId) {
+        await updateCustomerOrder(activeFarmId, editId, orderData)
+        id = editId
+      } else {
+        const result = await createCustomerOrder(activeFarmId, orderData)
+        id = result.id
+      }
+
+      if (confirmAfter && !editId) {
         const { confirmCustomerOrder } = await import("@/lib/api/generic-customer-orders")
         await confirmCustomerOrder(activeFarmId, id)
       }
 
-      toast({ title: confirmAfter ? "Order created & confirmed" : "Order saved as draft" })
+      toast({ title: editId ? "Order updated" : confirmAfter ? "Order created & confirmed" : "Order saved as draft" })
       router.push("/generic-customer-orders")
     } catch (e: any) {
       toast({ title: "Failed to save order", description: e?.message, variant: "destructive" })
@@ -288,7 +347,7 @@ export default function NewCustomerOrderPage() {
 
           <div className="mb-4 flex items-center gap-2">
             <ClipboardList className="h-6 w-6 text-sky-600" />
-            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">New Customer Order</h1>
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">{editId ? `Edit Order #${editId}` : "New Customer Order"}</h1>
           </div>
 
           {loading ? (
