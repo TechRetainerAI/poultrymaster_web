@@ -23,7 +23,8 @@ import {
 } from "@/lib/api/generic-vehicle-loadings"
 import {
   getEligibleOrders, assignOrdersToDelivery, getAggregatedOrderStock,
-  type EligibleOrder, type AggregatedStock,
+  getCustomerOrderItems,
+  type EligibleOrder, type AggregatedStock, type CustomerOrderItem,
 } from "@/lib/api/generic-customer-orders"
 import { getDrivers, getProducts, getRoutes, type GenericDriver, type GenericProduct, type GenericRoute } from "@/lib/api/generic"
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
@@ -149,13 +150,44 @@ export default function GenericVehicleLoadingsPage() {
     setSelectedOrderIds(ids => ids.includes(orderId) ? ids.filter(id => id !== orderId) : [...ids, orderId])
   }
 
-  // Calculate aggregated stock from selected orders
+  // Fetch order items and aggregate products when orders are selected
   useEffect(() => {
     if (selectedOrderIds.length === 0) { setAggregatedStock([]); return }
-    // Simple client-side aggregation from eligible order data
-    // The real aggregation happens server-side after assignment
-    setAggregatedStock([]) // Will be populated after real assignment
-  }, [selectedOrderIds])
+    if (!farmId) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const allItems: CustomerOrderItem[] = []
+        for (const oid of selectedOrderIds) {
+          const orderItems = await getCustomerOrderItems(farmId, oid)
+          allItems.push(...orderItems)
+        }
+        if (cancelled) return
+        // Aggregate by product — combine quantities for the same product across orders
+        const agg = new Map<number, AggregatedStock>()
+        for (const it of allItems) {
+          if (!it.genericProductId) continue
+          const remaining = Math.max((it.orderedQuantity ?? 0) - (it.fulfilledQuantity ?? 0) - (it.cancelledQuantity ?? 0), 0)
+          if (remaining <= 0) continue
+          const existing = agg.get(it.genericProductId)
+          if (existing) {
+            existing.totalAssigned += remaining
+            existing.customerCount += 1
+          } else {
+            agg.set(it.genericProductId, {
+              genericProductId: it.genericProductId,
+              productName: it.productName ?? it.description ?? null,
+              totalAssigned: remaining,
+              customerCount: 1,
+              unitPrice: it.agreedUnitPrice ?? 0,
+            })
+          }
+        }
+        setAggregatedStock(Array.from(agg.values()))
+      } catch {}
+    })()
+    return () => { cancelled = true }
+  }, [selectedOrderIds, farmId])
 
   const handleApprove = async (id: number) => {
     try { await approveVehicleLoading(farmId, id); toast({ title: "Loading approved — stock deducted" }); load() }
@@ -326,10 +358,44 @@ export default function GenericVehicleLoadingsPage() {
                   </div>
                 )}
 
+                {/* Auto-derived products from selected orders (CustomerOrder / Mixed) */}
+                {deliveryType !== "DirectSales" && aggregatedStock.length > 0 && (
+                  <div>
+                    <Label className="font-medium mb-2 block">Products Required for Customer Orders</Label>
+                    <Table>
+                      <TableHeader><TableRow>
+                        <TableHead>Product</TableHead><TableHead className="w-24 text-right">Qty Needed</TableHead>
+                        <TableHead className="w-20 text-right">Customers</TableHead>
+                        <TableHead className="w-28 text-right">Unit Price</TableHead>
+                        <TableHead className="w-28 text-right">Expected</TableHead>
+                      </TableRow></TableHeader>
+                      <TableBody>
+                        {aggregatedStock.map(a => (
+                          <TableRow key={a.genericProductId} className="bg-emerald-50">
+                            <TableCell className="font-medium">{a.productName ?? `Product #${a.genericProductId}`}</TableCell>
+                            <TableCell className="text-right font-bold">{a.totalAssigned}</TableCell>
+                            <TableCell className="text-right">{a.customerCount}</TableCell>
+                            <TableCell className="text-right">{fmt(a.unitPrice)}</TableCell>
+                            <TableCell className="text-right font-medium">{fmt(a.totalAssigned * a.unitPrice)}</TableCell>
+                          </TableRow>
+                        ))}
+                        <TableRow className="bg-emerald-100 font-bold">
+                          <TableCell>Order Total</TableCell>
+                          <TableCell className="text-right">{aggregatedStock.reduce((s, a) => s + a.totalAssigned, 0)}</TableCell>
+                          <TableCell></TableCell>
+                          <TableCell></TableCell>
+                          <TableCell className="text-right">{fmt(aggregatedStock.reduce((s, a) => s + a.totalAssigned * a.unitPrice, 0))}</TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+
                 {/* Product Items (Direct Sales / Mixed additional stock) */}
+                {deliveryType !== "CustomerOrder" && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <Label className="font-medium">{deliveryType === "CustomerOrder" ? "Products to Load (auto-derived from orders)" : deliveryType === "Mixed" ? "Additional Stock for Direct Sales" : "Products to Load"}</Label>
+                    <Label className="font-medium">{deliveryType === "Mixed" ? "Additional Stock for Direct Sales" : "Products to Load"}</Label>
                     <Button variant="outline" size="sm" onClick={() => setItems(is => [...is, blankItem()])}><Plus className="h-3 w-3 mr-1" /> Add Product</Button>
                   </div>
                   <Table>
@@ -358,6 +424,14 @@ export default function GenericVehicleLoadingsPage() {
                   </Table>
                   <div className="text-right mt-2 font-bold">Total Expected: {fmt(totalExpected)}</div>
                 </div>
+                )}
+
+                {/* Combined total for Mixed delivery */}
+                {deliveryType === "Mixed" && aggregatedStock.length > 0 && (
+                  <div className="text-right mt-2 font-bold text-lg">
+                    Combined Total: {fmt(aggregatedStock.reduce((s, a) => s + a.totalAssigned * a.unitPrice, 0) + totalExpected)}
+                  </div>
+                )}
 
                 <div><Label>Notes</Label><Textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} /></div>
               </div>
