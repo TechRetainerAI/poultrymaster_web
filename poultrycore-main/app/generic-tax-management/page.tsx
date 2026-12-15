@@ -560,16 +560,16 @@ export default function GenericTaxManagementPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label>Tax Authority</Label>
-                      <Select value={String(returnForm.taxAuthorityId ?? "")} onValueChange={v => setReturnForm(f => ({ ...f, taxAuthorityId: v ? Number(v) : undefined }))}>
+                      <Select value={returnForm.taxAuthorityId ? String(returnForm.taxAuthorityId) : "__none__"} onValueChange={v => setReturnForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent><SelectItem value="">None</SelectItem>{authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}</SelectContent>
+                        <SelectContent><SelectItem value="__none__">None</SelectItem>{authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label>Registration</Label>
-                      <Select value={String(returnForm.taxRegistrationId ?? "")} onValueChange={v => setReturnForm(f => ({ ...f, taxRegistrationId: v ? Number(v) : undefined }))}>
+                      <Select value={returnForm.taxRegistrationId ? String(returnForm.taxRegistrationId) : "__none__"} onValueChange={v => setReturnForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent><SelectItem value="">None</SelectItem>{registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}</SelectContent>
+                        <SelectContent><SelectItem value="__none__">None</SelectItem>{registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                   </div>
@@ -627,20 +627,20 @@ export default function GenericTaxManagementPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <Label>Tax Authority</Label>
-                      <Select value={String(payForm.taxAuthorityId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v ? Number(v) : undefined }))}>
+                      <Select value={payForm.taxAuthorityId ? String(payForm.taxAuthorityId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
                       <Label>Registration</Label>
-                      <Select value={String(payForm.taxRegistrationId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v ? Number(v) : undefined }))}>
+                      <Select value={payForm.taxRegistrationId ? String(payForm.taxRegistrationId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
                         <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">None</SelectItem>
+                          <SelectItem value="__none__">None</SelectItem>
                           {registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}
                         </SelectContent>
                       </Select>
@@ -662,10 +662,10 @@ export default function GenericTaxManagementPage() {
                   </div>
                   <div>
                     <Label>Cash Account</Label>
-                    <Select value={String(payForm.genericCashAccountId ?? "")} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v ? Number(v) : undefined }))}>
+                    <Select value={payForm.genericCashAccountId ? String(payForm.genericCashAccountId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v === "__none__" ? undefined : Number(v) }))}>
                       <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="__none__">None</SelectItem>
                         {cashAccounts.filter(a => a.isActive).map(a => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}
                       </SelectContent>
                     </Select>
