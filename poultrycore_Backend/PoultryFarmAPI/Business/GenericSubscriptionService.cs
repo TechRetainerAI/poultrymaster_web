@@ -117,6 +117,7 @@ namespace PoultryFarmAPIWeb.Business
             EnableSupplierBalances = Bool(r, "enablesupplierbalances"),
             EnableProjects = Bool(r, "enableprojects"),
             EnablePartnerships = Bool(r, "enablepartnerships"),
+            EnableTax = Bool(r, "enabletax"),
         };
 
         private static GenericBusinessSettings ReadSettings(NpgsqlDataReader r) => new()
@@ -224,6 +225,14 @@ namespace PoultryFarmAPIWeb.Business
                     p.Parameters.AddWithValue("@On", s.EnablePartnerships.Value);
                     p.Parameters.AddWithValue("@By", "Business Features");
                     await p.ExecuteNonQueryAsync();
+                }
+                if (s.EnableTax.HasValue)
+                {
+                    using var t = new NpgsqlCommand(
+                        "UPDATE GenericModuleSettings SET EnableTax = @On WHERE lower(FarmId) = lower(@FarmId)", conn);
+                    t.Parameters.AddWithValue("@FarmId", s.FarmId);
+                    t.Parameters.AddWithValue("@On", s.EnableTax.Value);
+                    await t.ExecuteNonQueryAsync();
                 }
             }
             return await GetModuleSettings(s.FarmId);
