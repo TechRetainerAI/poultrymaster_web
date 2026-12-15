@@ -513,9 +513,19 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
           item("/generic-reports/restock-forecast",        "Restock Forecast",        TrendingUp, canSee("/generic-reports")),
           item("/generic-reports/inventory-reconciliation","Inventory Reconciliation",CheckCircle2, canSee("/generic-reports")),
           item("/generic-reports/delivery-report",         "Delivery Report",         Truck, canSee("/generic-reports")),
+          item("/generic-reports/customer-orders",         "Customer Orders Report",  ClipboardList, canSee("/generic-reports")),
         ] : []),
       ]),
     },
+    ...(showNew("enableTax") ? [{
+      key: "reports-tax",
+      label: "Tax",
+      items: gated([
+        item("/generic-reports/tax-summary",    "Tax Summary",       Calculator, canSee("/generic-reports")),
+        item("/generic-reports/tax-collected",   "Tax Collected",     Receipt, canSee("/generic-reports")),
+        item("/generic-reports/tax-paid",        "Tax Paid on Purchases", Receipt, canSee("/generic-reports")),
+      ]),
+    }] : []),
     ...(isSub ? [{
       key: "reports-subscription",
       label: "Subscription",
