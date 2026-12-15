@@ -34,6 +34,7 @@ import {
   LENDER_TYPE_LABEL, activateLoan, cancelLoan, createLoan, getLoanSummary, listCashAccounts, listLoans, repayLoan, reverseLoan,
   type CashAccount, type LenderType, type Loan, type LoanSummary,
 } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const STATUS_CLS: Record<Loan["status"], string> = {
@@ -123,6 +124,7 @@ export default function LivestockLoansPage() {
                         <TableCell>{l.nextPaymentDue ? formatDateShort(l.nextPaymentDue) : "—"}</TableCell>
                         <TableCell><span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", STATUS_CLS[l.status])}>{l.status === "PaidOff" ? "Paid off" : l.status}</span></TableCell>
                         <TableCell className="text-right whitespace-nowrap">
+                          <ViewImpactButton type="loan" id={l.loanId} />
                           {l.status === "Active" && canCreate && <Button size="sm" variant="outline" className="mr-1" onClick={() => setRepaying(l)}><Wallet className="h-4 w-4 mr-1" /> Repay</Button>}
                           {l.status === "Draft" && canCreate && <Button size="sm" variant="ghost" title="Money received" className="text-emerald-700" onClick={() => setReceiving(l)}><Send className="h-4 w-4" /></Button>}
                           {l.status === "Draft" && canCreate && <Button size="sm" variant="ghost" title="Cancel" onClick={() => setPrompt({ kind: "cancel", loan: l })}><XCircle className="h-4 w-4" /></Button>}
@@ -144,7 +146,7 @@ export default function LivestockLoansPage() {
                                     <TableCell className="text-right tabular-nums">{fmt(r.principal)}</TableCell><TableCell className="text-right tabular-nums">{fmt(r.interest)}</TableCell>
                                     <TableCell className="text-right tabular-nums">{fmt(r.fees)}</TableCell><TableCell className="text-right tabular-nums font-medium">{fmt(r.total)}</TableCell>
                                     <TableCell>{r.accountName}{r.method ? ` · ${r.method}` : ""}</TableCell><TableCell>{r.status}</TableCell>
-                                    <TableCell className="text-right">{r.status === "Posted" && canCreate && <Button size="sm" variant="ghost" className="text-amber-700" onClick={() => setPrompt({ kind: "reverseRepayment", loan: l, id: r.repaymentId })}><Undo2 className="h-4 w-4" /></Button>}</TableCell>
+                                    <TableCell className="text-right whitespace-nowrap"><ViewImpactButton type="loan-repayment" id={r.repaymentId} />{r.status === "Posted" && canCreate && <Button size="sm" variant="ghost" className="text-amber-700" onClick={() => setPrompt({ kind: "reverseRepayment", loan: l, id: r.repaymentId })}><Undo2 className="h-4 w-4" /></Button>}</TableCell>
                                   </TableRow>
                                 ))}
                               </TableBody>

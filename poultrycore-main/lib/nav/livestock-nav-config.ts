@@ -14,7 +14,7 @@
  * egg hiding: hidden from the menus, but the route still opens.
  */
 
-import { DollarSign, HandCoins, Building2 as CompanyIcon, BarChart3, CalendarDays, Pill as PillIcon, ShoppingBag as SalesIcon, Skull, Wheat, CalendarCheck, CalendarX, Route as RouteIcon, Activity, ArrowLeftRight, Banknote, Building2, Calculator, Landmark, PiggyBank, TrendingUp, Users2, Waves, Baby, Bell, Boxes, ShoppingBag, Users, Receipt, Scale as BalanceIcon, Layers as LayersIcon, ListChecks, PackageMinus, ShoppingCart, Wallet, Scale as ScaleIcon, ClipboardList, CreditCard, Factory, FlaskConical, HeartPulse, HelpCircle, Hourglass, Layers, ListTodo, Package, PawPrint, Pill, Scale, Syringe, Tag, Truck, User, Warehouse } from "lucide-react"
+import { DollarSign, HandCoins, Building2 as CompanyIcon, BarChart3, CalendarDays, Pill as PillIcon, ShoppingBag as SalesIcon, Skull, Wheat, CalendarCheck, CalendarX, Route as RouteIcon, Activity, ArrowLeftRight, Banknote, Building2, Calculator, Landmark, PiggyBank, TrendingUp, Users2, Waves, Baby, Bell, Boxes, ShoppingBag, Users, Receipt, Scale as BalanceIcon, Layers as LayersIcon, ListChecks, PackageMinus, ShoppingCart, Wallet, Scale as ScaleIcon, ClipboardList, CreditCard, Factory, FlaskConical, HeartPulse, HelpCircle, Hourglass, Layers, ListTodo, Package, PawPrint, Pill, Scale, Syringe, Tag, Truck, User, Warehouse , ScanSearch } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
 import type { MegaMenuGroup } from "./nav-model"
@@ -165,6 +165,8 @@ function buildLivestockNavConfigUnfiltered({
         items: [
           { id: "cash-flow",           title: "Cash Flow",         icon: Wallet,         href: "/livestock-cash-flow" },
           { id: "financial-activity",  title: "Financial Activity", icon: Activity,      href: "/livestock-financial-activity" },
+          // 628: Transaction Impact Explorer -- each record is gated server-side by its own permission.
+          { id: "transaction-impact",  title: "Transaction Impact", icon: ScanSearch,    href: "/transaction-impact" },
           { id: "profit-loss",         title: "Profit & Loss",     icon: TrendingUp,     href: "/livestock-profit-loss" },
           { id: "owner-money",         title: "Owner Money",       icon: Banknote,       href: "/livestock-owner-money" },
           { id: "loans",               title: "Loans (Financing)", icon: HandCoins,      href: "/livestock-loans" },

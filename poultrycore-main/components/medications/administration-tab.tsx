@@ -19,6 +19,7 @@ import { useFmt } from "@/lib/currency"
 import { downloadCsv } from "@/lib/utils/download-csv"
 import { ADMIN_TYPES, getAdministrationDetail, reverseAdministration, type AdministrationDetail, type AdministrationRow } from "@/lib/api/medications"
 import { Empty, Pill, fmtQ, td, th } from "./bits"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 export function AdministrationTab({
   rows, from, to, onRange, canCreate, canReverse, onRecord, onChanged, healthRecordId, onClearHealth,
@@ -188,11 +189,12 @@ export function AdministrationDetailDialog({ row, canReverse, onClose, onChanged
                   {l.targets.some((t) => t.reversalNote) && <p className="mt-1 text-xs text-slate-500">{l.targets.find((t) => t.reversalNote)?.reversalNote}</p>}
                 </div>
               ))}
-              {row.status === "Posted" && canReverse && (
-                <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                <ViewImpactButton type="medication" id={row.id} label className="border" />
+                {row.status === "Posted" && canReverse && (
                   <Button variant="outline" onClick={() => setReversing(true)}><RotateCcw className="mr-1 h-4 w-4" />Reverse</Button>
-                </div>
-              )}
+                )}
+              </div>
             </>
           )}
         </DialogContent>

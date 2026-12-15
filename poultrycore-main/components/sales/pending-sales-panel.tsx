@@ -15,6 +15,7 @@
 //   Withdraw  the person who entered it changed their mind
 // =============================================================================
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useState } from "react"
 import { Check, Loader2, Pencil, Undo2, X, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -60,6 +61,13 @@ export function PendingStatusBadge({ row }: { row: PendingSale }) {
       {row.submittedByName && <div className="mt-0.5 text-xs text-slate-500">by {row.submittedByName}</div>}
     </div>
   )
+}
+
+/** 628: Transaction Impact type of a waiting sale, for modules whose adapter reads poultrypendingsales. */
+const IMPACT_PENDING_SALE: Partial<Record<SalesModule, string>> = {
+  poultry: "pending-sale",
+  water: "pending-sale",
+  livestock: "pending-sale",
 }
 
 /** Approve / Reject / Edit / Withdraw for one waiting sale. */
@@ -152,6 +160,11 @@ export function PendingSaleActions({ row, info, onEdit, onChanged, labelled = fa
               <Undo2 className="h-3.5 w-3.5" /> Withdraw
             </Button>
           </>
+        )}
+        {/* 628: the projected impact of a waiting sale (nothing is posted yet). */}
+        {IMPACT_PENDING_SALE[module] && (
+          <ViewImpactButton type={IMPACT_PENDING_SALE[module]!} id={row.pendingSaleId} label={labelled}
+                            className={labelled ? "h-10 w-full border" : undefined} />
         )}
       </div>
 

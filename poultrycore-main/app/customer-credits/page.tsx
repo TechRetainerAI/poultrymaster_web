@@ -22,6 +22,8 @@
 // (owner / admin). A customer advance is added through Add credit, which
 // already offers it -- there is no separate Receive advance button.
 
+import { creditModule } from "@/lib/api/credit-module"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
@@ -263,6 +265,9 @@ export default function CustomerCreditsPage() {
     )
   }
 
+  // 628: Poultry (630) and Water (629) explain a refund; Livestock has no refund type.
+  const refundHasImpact = creditModule() !== "Livestock"
+
   const eventActions = (e: CustomerCreditEvent, mobile = false) => {
     const m = canManage ? manualFor(e) : null
     return (
@@ -277,6 +282,9 @@ export default function CustomerCreditsPage() {
             <Undo2 className="mr-1.5 h-4 w-4" /> Reverse
           </Button>
         )}
+        {/* 628: a credit is a payment row (deposit, credit note, opening, kept credit). */}
+        <ViewImpactButton type="customer-payment" id={e.poultryPaymentId} label={mobile}
+                          className={mobile ? "flex-1 h-10 border" : undefined} />
       </>
     )
   }
@@ -599,11 +607,16 @@ export default function CustomerCreditsPage() {
                     { label: "Reason", value: r.reason || "—" },
                     ...(r.status === "Reversed" ? [{ label: "Reversed", value: `${r.reversalDate ? fmtDateTime(r.reversalDate) : ""} ${r.reversalReason ?? ""}`.trim() || "—" }] : []),
                   ]}
-                  actions={(r) => canManage && r.status === "Posted" ? (
-                    <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => { setRefundReverseFor(r); setRefundReverseReason(""); setRefundReverseError(null) }}>
-                      <Undo2 className="mr-1.5 h-4 w-4" /> Reverse refund
-                    </Button>
-                  ) : null}
+                  actions={(r) => (
+                    <>
+                      {canManage && r.status === "Posted" && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => { setRefundReverseFor(r); setRefundReverseReason(""); setRefundReverseError(null) }}>
+                          <Undo2 className="mr-1.5 h-4 w-4" /> Reverse refund
+                        </Button>
+                      )}
+                      {refundHasImpact && <ViewImpactButton type="customer-refund" id={r.refundId} label className="flex-1 h-10 border" />}
+                    </>
+                  )}
                   emptyState={<div className="p-8 text-center text-sm text-slate-500">No refunds yet.</div>}
                   desktopTable={
                     <>
@@ -649,6 +662,7 @@ export default function CustomerCreditsPage() {
                                       <Undo2 className="mr-1.5 h-4 w-4" /> Reverse
                                     </Button>
                                   )}
+                                  {refundHasImpact && <ViewImpactButton type="customer-refund" id={r.refundId} />}
                                 </TableCell>
                               </TableRow>
                             )

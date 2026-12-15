@@ -17,6 +17,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { FormSection, FormField } from "@/components/ui/form-section"
@@ -293,6 +294,7 @@ export default function HotelCashTransfersPage() {
               ]}
               actions={(t) => (
                 <>
+                  <ViewImpactButton type="cash-transfer" id={t.hotelCashTransferId} label className="flex-1 h-10 border bg-white" />
                   {t.status === "Approved" && (
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                             onClick={() => { setReversing(t); setReason("") }}>
@@ -345,7 +347,8 @@ export default function HotelCashTransfersPage() {
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
+                            <ViewImpactButton type="cash-transfer" id={t.hotelCashTransferId} />
                             {t.status === "Approved" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(t); setReason("") }}>

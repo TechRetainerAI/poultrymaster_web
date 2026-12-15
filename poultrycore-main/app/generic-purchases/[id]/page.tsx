@@ -4,6 +4,7 @@
 // no detail page before; projects need one so a purchase's lines can be
 // assigned or split after it was saved (e.g. 60 chairs to Contract A, 40 to B).
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -40,9 +41,12 @@ export default function GenericPurchaseDetailPage() {
   return (
     <ProjectPage title={p ? (p.invoiceNumber || `Purchase #${p.genericPurchaseId}`) : "Purchase"} icon={<Package className="h-5 w-5 text-orange-600" />}
       back="/generic-purchases" projectsBanner={false} subtitle={p ? `${p.supplierName ?? "No supplier"} · ${p.purchaseDate?.slice(0, 10)}` : undefined}
-      actions={p?.status === "Draft"
-        ? <Button variant="outline" asChild><Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button>
-        : p && canViewCosting ? <Button variant="outline" onClick={() => setEffectsOpen(true)}><Layers className="mr-1 h-4 w-4" />Transaction effects</Button> : undefined}>
+      actions={p ? <>
+        {p.status === "Draft"
+          ? <Button variant="outline" asChild><Link href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button>
+          : canViewCosting ? <Button variant="outline" onClick={() => setEffectsOpen(true)}><Layers className="mr-1 h-4 w-4" />Transaction effects</Button> : null}
+        <ViewImpactButton type="purchase" id={p.genericPurchaseId} label className="border" />
+      </> : undefined}>
       <TransactionEffectsDialog type="Purchase" id={p?.genericPurchaseId ?? null} open={effectsOpen} onOpenChange={setEffectsOpen}
         title={p ? (p.invoiceNumber || `Purchase #${p.genericPurchaseId}`) : undefined} />
       {error ? <p className="text-sm text-rose-600">{error}</p> : !p ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : (

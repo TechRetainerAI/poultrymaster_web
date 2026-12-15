@@ -19,6 +19,7 @@
 // approved loan back to Draft (money out again) so it can be corrected and
 // approved again. Cancel discards a Draft.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useEffect, useMemo, useState } from "react"
@@ -165,7 +166,8 @@ function LoanRepaymentTable({ payments, fmt, onReverse }: {
                     {p.status}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right whitespace-nowrap">
+                  <ViewImpactButton type="loan-payment" id={p.genericLoanPaymentId} className="h-8 w-8 mr-1" />
                   {p.status === "Posted" && (
                     <Button size="sm" variant="outline" onClick={() => onReverse(p)}>
                       <Undo2 className="h-3 w-3 mr-1" /> Reverse
@@ -217,6 +219,7 @@ function LoanRepaymentList({ payments, fmt, onReverse }: {
                 : "bg-emerald-100 text-emerald-800 hover:bg-emerald-100")}>
                 {p.status}
               </Badge>
+              <ViewImpactButton type="loan-payment" id={p.genericLoanPaymentId} className="h-7 w-7 ml-1" />
             </div>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
@@ -663,6 +666,7 @@ export default function GenericLoansPage() {
               )}
               actions={(l) => (
                 <>
+                  <ViewImpactButton type="loan" id={l.genericLoanId} label className="flex-1 h-10 border" />
                   {isRepayableLoan(toLoanOption(l)) && (
                     <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openRepay(l)}>
                       <HandCoins className="h-4 w-4 mr-1" /> Repay
@@ -752,6 +756,7 @@ export default function GenericLoansPage() {
                           <TableCell><Badge className={statusClass(l)}>{l.isOverdue ? "Overdue" : l.status}</Badge></TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
+                              <ViewImpactButton type="loan" id={l.genericLoanId} />
                               {isRepayableLoan(toLoanOption(l)) && (
                                 <Button size="sm" variant="outline"
                                         onClick={(e) => { e.stopPropagation(); openRepay(l) }}>

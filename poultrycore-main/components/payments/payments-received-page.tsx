@@ -23,6 +23,8 @@
 // carries their Reverse action -- nothing is lost with the row.
 
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
+import { paymentImpactTarget } from "@/lib/transaction-impact/payment-target"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -843,6 +845,10 @@ export function PaymentsReceivedPage({
                               <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Reverse
                             </Button>
                           )}
+                          {(() => {
+                            const t = paymentImpactTarget(module, "customer", row)
+                            return t && <ViewImpactButton type={t.type} id={t.id} label className="mt-2 h-10 w-full bg-white border" />
+                          })()}
                           {(module === "poultry" || module === "water") && (
                             <PaymentPLToggle row={row} side="customer" onChanged={() => { void load() }} className="mt-2 h-10 w-full" />
                           )}
@@ -1088,6 +1094,8 @@ export function PaymentsReceivedPage({
                                       <Undo2 className="h-3.5 w-3.5" />
                                     </Button>
                                   )}
+                                  {/* 628: the one shared impact drawer. */}
+                                  {(() => { const t = paymentImpactTarget(module, "customer", row); return t && <ViewImpactButton type={t.type} id={t.id} /> })()}
                                 </TableCell>
                               </TableRow>
 

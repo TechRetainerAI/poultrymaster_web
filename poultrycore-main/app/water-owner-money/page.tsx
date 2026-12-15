@@ -54,6 +54,7 @@ import {
   type WaterOwnerMoney, type WaterOwnerMoneySummary,
 } from "@/lib/api/water"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
 const TYPE_FILTERS = ["All", "Contribution", "Draw"] as const
@@ -324,6 +325,7 @@ export default function WaterOwnerMoneyPage() {
               ]}
               actions={(o) => (
                 <>
+                  <ViewImpactButton type="owner-money" id={o.waterOwnerMoneyId} label className="flex-1 h-10 border" />
                   {o.status === "Posted" && (
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                             onClick={() => { setReversing(o); setReason("") }}>
@@ -379,6 +381,7 @@ export default function WaterOwnerMoneyPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
+                            <ViewImpactButton type="owner-money" id={o.waterOwnerMoneyId} />
                             {o.status === "Posted" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(o); setReason("") }}>

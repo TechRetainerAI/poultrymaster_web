@@ -649,6 +649,9 @@ export const MEMBER_ROUTES: readonly string[] = [
   "/", "/dashboard", "/water-dashboard", "/generic-dashboard", "/hotel-dashboard", "/restaurant-dashboard", "/livestock-dashboard",
   "/business-office", "/business-office/help", "/profile", "/help", "/resources", "/support", "/terms", "/chat",
   "/poultry-setup-guide", "/poultry-videos", "/livestock-help", "/generic-setup/wizard",
+  // 628: Transaction Impact Explorer. Any member may open it; every record is
+  // then gated server-side by its own module permission (and cost/bank/payroll).
+  "/transaction-impact",
 ]
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */

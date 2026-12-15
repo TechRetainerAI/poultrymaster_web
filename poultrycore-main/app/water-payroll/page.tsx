@@ -45,6 +45,7 @@ import {
 } from "@/lib/api/water"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const STATUS_COLORS: Record<string, string> = {
   Draft:     "bg-slate-100 text-slate-700",
@@ -432,6 +433,7 @@ export default function WaterPayrollPage() {
                       <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => router.push(`/water-payroll/${r.waterPayrollRunId}`)}>
                         <ExternalLink className="h-4 w-4 mr-1" /> Details
                       </Button>
+                      <ViewImpactButton type="payroll" id={r.waterPayrollRunId} label className="flex-1 h-10 border" />
                       <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEditing(r)}>Open</Button>
                       {isEditable(r) && (
                         <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => doAction(r, "approve")}>
@@ -487,6 +489,7 @@ export default function WaterPayrollPage() {
                               <Button size="sm" variant="ghost" title="Open details page" onClick={() => router.push(`/water-payroll/${r.waterPayrollRunId}`)}>
                                 <ExternalLink className="h-4 w-4 text-slate-500" />
                               </Button>
+                              <ViewImpactButton type="payroll" id={r.waterPayrollRunId} />
                               <Button size="sm" variant="ghost" onClick={() => openEditing(r)}>Open</Button>
                               {isEditable(r) && <Button size="sm" variant="ghost" title={r.status === "Reopened" ? "Re-approve" : "Approve"} onClick={() => doAction(r, "approve")}><CheckCircle2 className="h-4 w-4 text-blue-600" /></Button>}
                               {r.status === "Approved" && <Button size="sm" variant="ghost" onClick={() => doAction(r, "pay")}>Mark paid</Button>}

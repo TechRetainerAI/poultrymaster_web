@@ -40,6 +40,7 @@ import {
   type WaterDeliveryExpense,
 } from "@/lib/api/water"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 // Migration 085 — unified Expenses ledger. The page now shows both regular
 // WaterExpenses ("Direct") and per-delivery WaterDeliveryExpenses ("Delivery")
@@ -451,6 +452,7 @@ export default function WaterExpensesPage() {
                     const d = e.row
                     return (
                       <>
+                        <ViewImpactButton type="expense" id={d.waterExpenseId} label className="flex-1 h-10 border" />
                         {d.status === "Draft" && (
                           <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => doAction(d, "submit")}>Submit</Button>
                         )}
@@ -543,6 +545,7 @@ export default function WaterExpensesPage() {
                                   )}
                                   {/* 430: automatic expenses are undone on their Source, not cancelled here. */}
                                   {d.status !== "Cancelled" && d.status !== "Rejected" && !d.sourceType && <Button size="sm" variant="ghost" title="Cancel expense" onClick={() => setCancelTarget(d)}><XCircle className="h-4 w-4 text-rose-500" /></Button>}
+                                  <ViewImpactButton type="expense" id={d.waterExpenseId} />
                                 </TableCell>
                               </TableRow>
                             )

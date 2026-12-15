@@ -54,6 +54,7 @@ import {
   type PoultryCashAccount, type PoultryCashTransfer,
 } from "@/lib/api/poultry-finance"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const STATUS_FILTERS = ["All", "Approved", "Draft", "Reversed", "Cancelled"] as const
 
@@ -314,6 +315,7 @@ export default function PoultryCashTransfersPage() {
               ]}
               actions={(t) => (
                 <>
+                  <ViewImpactButton type="cash-transfer" id={t.poultryCashTransferId} label className="flex-1 h-10 border" />
                   {t.status === "Approved" && (
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                             onClick={() => { setReversing(t); setReason("") }}>
@@ -367,6 +369,7 @@ export default function PoultryCashTransfersPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right">
+                            <ViewImpactButton type="cash-transfer" id={t.poultryCashTransferId} />
                             {t.status === "Approved" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(t); setReason("") }}>

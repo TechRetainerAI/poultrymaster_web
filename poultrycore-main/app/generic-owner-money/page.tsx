@@ -7,6 +7,7 @@
 // reaches the P&L: profit stays a statement about the business, not about how
 // the owner funds it. Both move cash, and that is all they do.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useState } from "react"
@@ -456,6 +457,7 @@ export default function GenericOwnerMoneyPage() {
               actions={(r) =>
                 r.status === "Posted" ? (
                   <div className="flex gap-2 w-full">
+                    <ViewImpactButton type="owner-money" id={r.genericOwnerEntryId} label className="flex-1 h-10 border" />
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                       onClick={() => openEdit(r)}>
                       <Pencil className="h-4 w-4 mr-1" /> Edit
@@ -517,6 +519,7 @@ export default function GenericOwnerMoneyPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
+                            <ViewImpactButton type="owner-money" id={r.genericOwnerEntryId} className="h-8 w-8 mr-1" />
                             {r.status === "Draft" && (
                               <Link className="text-xs text-sky-700 hover:underline" href="/generic-partners?tab=contributions">Approve on Partners &amp; Capital</Link>
                             )}

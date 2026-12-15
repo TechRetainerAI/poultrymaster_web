@@ -54,6 +54,7 @@ import {
   type PoultryOwnerMoney, type PoultryOwnerMoneySummary,
 } from "@/lib/api/poultry-finance"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
 const TYPE_FILTERS = ["All", "Contribution", "Draw"] as const
@@ -326,6 +327,7 @@ export default function PoultryOwnerMoneyPage() {
               ]}
               actions={(o) => (
                 <>
+                  {o.source === "OwnerMoney" && <ViewImpactButton type="owner-money" id={o.poultryOwnerMoneyId} label className="flex-1 h-10 border" />}
                   {/* Recorded on the Cash page, so it is edited and deleted
                       there. Reversing from here would write a cash row that
                       page knows nothing about. */}
@@ -394,6 +396,7 @@ export default function PoultryOwnerMoneyPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
+                            {o.source === "OwnerMoney" && <ViewImpactButton type="owner-money" id={o.poultryOwnerMoneyId} />}
                             {o.status === "Posted" && o.source === "OwnerMoney" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(o); setReason("") }}>

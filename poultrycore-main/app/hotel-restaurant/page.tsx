@@ -5,6 +5,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -208,7 +209,8 @@ export default function HotelRestaurantPage() {
                       <td className="p-3"><Badge variant="outline" className={ORDER_STATUS_COLOR[o.status] ?? ""}>{o.status}</Badge></td>
                       <td className="p-3 text-right font-semibold">{Number(o.totalAmount ?? o.totalamount ?? 0).toFixed(2)}</td>
                       <td className="p-3 text-xs text-slate-500">{(o.orderTime ?? o.ordertime) ? new Date(o.orderTime ?? o.ordertime).toLocaleString() : "—"}</td>
-                      <td className="p-3 text-right">
+                      <td className="p-3 text-right whitespace-nowrap">
+                        <ViewImpactButton type="restaurant-order" id={id} />
                         {next[o.status] && <Button size="sm" variant="outline" onClick={async () => { try { await updateRestaurantOrderStatus(id, next[o.status]); toast({ title: `→ ${next[o.status]}` }); await load() } catch (e: any) { toast({ title: "Failed", description: e?.message, variant: "destructive" }) } }}>{next[o.status]}</Button>}
                       </td>
                     </tr>

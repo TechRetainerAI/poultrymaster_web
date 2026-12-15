@@ -10,6 +10,7 @@
 // Pay records a payment against a pay-later order (migration 333); an order
 // still open at the till is paid at the POS.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
@@ -214,6 +215,7 @@ function RestaurantSalesContent() {
                 <Button variant="outline" size="sm" className="h-10 w-full" onClick={() => setHistoryOrder(o)}>
                   <History className="h-4 w-4 mr-2" /> Payments
                 </Button>
+                <ViewImpactButton type="order" id={o.orderId} label className="h-10 w-full border" />
                 <Button variant="outline" size="sm" className="h-10 w-full text-red-600 border-red-200 hover:bg-red-50" onClick={() => setDeleteOrder(o)}>
                   <Trash2 className="h-4 w-4 mr-2" /> Delete
                 </Button>
@@ -237,6 +239,7 @@ function RestaurantSalesContent() {
                 <Button variant="ghost" size="sm" onClick={() => setHistoryOrder(o)} aria-label="Payment history" title="Payment history">
                   <History className="h-4 w-4" />
                 </Button>
+                <ViewImpactButton type="order" id={o.orderId} />
                 <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => setDeleteOrder(o)} aria-label="Delete" title="Delete">
                   <Trash2 className="h-4 w-4" />
                 </Button>

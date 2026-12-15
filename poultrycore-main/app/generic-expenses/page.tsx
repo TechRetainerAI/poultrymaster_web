@@ -19,6 +19,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -681,10 +682,13 @@ function GenericExpensesPageInner() {
     // Purchase-originated expenses: view details only, no edit/reverse/delete.
     if (fromPurchase) {
       return (
+      <>
         <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-blue-600")}
           title="View expense details" onClick={() => setViewFor(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View details</span>}
         </Button>
+        <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
+      </>
       )
     }
     return (
@@ -693,6 +697,7 @@ function GenericExpensesPageInner() {
           title="View expense details" onClick={() => setViewFor(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View</span>}
         </Button>
+        <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
         {canApprove && draft && (
           <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-emerald-700 hover:bg-emerald-50")}
             title="Approve: take the money from the cash account and put any unpaid part on the supplier" onClick={() => onApprove(e)}>

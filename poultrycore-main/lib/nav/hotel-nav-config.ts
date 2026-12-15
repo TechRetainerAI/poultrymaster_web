@@ -19,6 +19,7 @@ import {
   Activity, ArrowLeftRight, Banknote, Bell, Boxes, Building2, CalendarSearch, ClipboardCheck, CreditCard,
   DollarSign, FileText, HandCoins, Hourglass, MessageSquare, Package, PackageMinus, Receipt, ScrollText, Search, Settings, Shield, ShoppingCart,
   Scale, TrendingUp, Truck, User, UserCog, Users, Users2, UtensilsCrossed, Wallet, Wrench, Repeat,
+  ScanSearch,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isHotelNavItemVisible } from "@/lib/utils/hotel-nav-access"
@@ -193,6 +194,8 @@ function buildHotelNavConfigUnfiltered({ permissions }: HotelNavDeps): HotelNavC
           // Customer Payments (the Draft -> Approve page) left the menu in 332:
           // Payments and Customer Balances replace it. The route still works.
           { id: "suppliers",         title: "Suppliers",         icon: Truck,   href: "/hotel-suppliers",         visible: vis("/hotel-suppliers") },
+          // 628: Transaction Impact Explorer (shared page, not a Money row: that column mirrors Poultry).
+          { id: "transaction-impact", title: "Transaction Impact", icon: ScanSearch, href: "/transaction-impact" },
         ],
       },
       {

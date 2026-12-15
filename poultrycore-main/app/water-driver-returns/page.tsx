@@ -47,6 +47,7 @@ import {
 import { PromptDialog } from "@/components/ui/prompt-dialog"
 import { fmtMoney, useCurrency } from "@/lib/currency"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const gh = (n: number) => fmtMoney(n)
 
@@ -1128,6 +1129,7 @@ export default function WaterDriverReturnsPage() {
                           <Button asChild size="sm" variant="outline" className="flex-1 h-10">
                             <Link href={`/water-driver-returns/${r.waterVehicleLoadingId}`}>View details</Link>
                           </Button>
+                          <ViewImpactButton type="driver-return" id={r.waterDriverReturnId} label className="flex-1 h-10 border" />
                           {/* Draft → Edit + Approve + Cancel inline. Edit was added 2026-05-30
                               after operators reported needing to fix a Draft mid-flow. */}
                           {r.status === "Draft" && (
@@ -1206,6 +1208,7 @@ export default function WaterDriverReturnsPage() {
                                 <Button asChild size="sm" variant="ghost" title="View details">
                                   <Link href={`/water-driver-returns/${r.waterVehicleLoadingId}`}><Eye className="h-4 w-4" /></Link>
                                 </Button>
+                                <ViewImpactButton type="driver-return" id={r.waterDriverReturnId} />
                                 {r.status === "Draft" && (
                                   <Button size="sm" variant="ghost" onClick={() => openEditReturnDlg(r)} title="Edit this Draft (pre-fills the Record Return dialog)">
                                     <Pencil className="h-4 w-4 text-sky-700" />

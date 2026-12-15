@@ -6,6 +6,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { DataPagination } from "@/components/ui/data-pagination"
@@ -549,6 +550,7 @@ export default function HotelPayrollPage() {
                             <Button variant="ghost" size="icon" title="Details" onClick={() => openDetail(r)}>
                               <Eye className="h-4 w-4" />
                             </Button>
+                            <ViewImpactButton type="payroll" id={r.hotelpayrollrunid} className="h-9 w-9" />
                             {r.status === "Draft" && (
                               <>
                                 <Button variant="ghost" size="icon" title="Approve" onClick={() => openPay(r, "approve")}>

@@ -1,5 +1,6 @@
 "use client"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
@@ -76,6 +77,7 @@ export default function GenericPayrollDetailPage() {
                   Payroll · {d(run.periodStart)} → {d(run.periodEnd)}
                 </h1>
                 <Badge className={STATUS_STYLE[run.status] ?? ""}>{run.status}</Badge>
+                <ViewImpactButton type="payroll" id={id} label className="ml-auto border" />
               </div>
 
               {/* Run summary */}

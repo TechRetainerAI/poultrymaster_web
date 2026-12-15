@@ -19,6 +19,7 @@ import {
   BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
   KanbanSquare, ClipboardPlus, Calculator,
+  ScanSearch,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -397,6 +398,8 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     items: gated([
       item("/generic-cash-flow",             "Cash Flow",              Wallet, canSee("/generic-cash-flow")),
       item("/generic-financial-activity",    "Financial Activity",     Activity, canSee("/generic-financial-activity")),
+      // 628: Transaction Impact Explorer -- each record is gated server-side by its own permission.
+      item("/transaction-impact",            "Transaction Impact",     ScanSearch, true),
       item("/generic-profit-loss",           "Profit & Loss",          TrendingUp, canSee("/generic-profit-loss")),
       ...(showNew("enableTax") ? [item("/generic-tax-management", "Tax Management", Calculator, canSee("/generic-financial-activity"))] : []),
       ...(showExisting("enableCashAccounts") ? [

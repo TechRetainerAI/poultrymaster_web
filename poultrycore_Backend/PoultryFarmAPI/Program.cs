@@ -605,6 +605,8 @@ builder.Services.AddScoped<IHotelSuppliesService>(sp => new HotelSuppliesService
 builder.Services.AddScoped<IHotelFinancialActivityService>(sp => new HotelFinancialActivityService(connectionString));
 builder.Services.AddScoped<IGenericFinancialActivityService>(sp => new GenericFinancialActivityService(connectionString));
 builder.Services.AddScoped<IWaterFinancialActivityService>(sp => new WaterFinancialActivityService(connectionString));   // 461
+builder.Services.AddScoped<ITransactionImpactService>(sp => new TransactionImpactService(connectionString,
+    sp.GetRequiredService<IIamService>(), sp.GetRequiredService<IIamDataGuard>()));   // 628 Transaction Impact Explorer
 builder.Services.AddScoped<IWaterClosingReportService>(sp => new WaterClosingReportService(connectionString));   // 463
 builder.Services.AddScoped<IWaterAlertsService>(sp => new WaterAlertsService(connectionString));   // 465
 // =================================================================

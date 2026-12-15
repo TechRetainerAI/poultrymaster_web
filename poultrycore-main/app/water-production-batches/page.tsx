@@ -37,6 +37,7 @@ import { planDraw, lotsForItem, type DrawPlan } from "@/lib/water-lot-draw"
 import { useFmt } from "@/lib/currency"
 import { packWords, productPackSize } from "@/lib/water/pack-units"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const STATUS_COLORS: Record<string, string> = {
   Draft: "bg-slate-100 text-slate-700",
@@ -533,6 +534,7 @@ export default function WaterProductionBatchesPage() {
                   }}
                   actions={(b) => (
                     <>
+                      <ViewImpactButton type="production-batch" id={b.waterProductionBatchId} label className="flex-1 h-10 border" />
                       {/* View — every batch including Approved (prompt #3). */}
                       <Button asChild size="sm" variant="outline" className="flex-1 h-10">
                         <Link href={`/water-production-batches/${b.waterProductionBatchId}`}>
@@ -617,6 +619,7 @@ export default function WaterProductionBatchesPage() {
                                   <Button asChild size="sm" variant="ghost" title="View details">
                                     <Link href={`/water-production-batches/${b.waterProductionBatchId}`}><Eye className="h-4 w-4" /></Link>
                                   </Button>
+                                  <ViewImpactButton type="production-batch" id={b.waterProductionBatchId} />
                                   {isDailyProductionChild(b) ? (
                                     // Managed from the parent day — see the mobile branch above.
                                     <Button asChild size="sm" variant="ghost" title="Open the batch production that created this record">

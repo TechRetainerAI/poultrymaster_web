@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -186,6 +187,7 @@ function GenericPurchasesPageInner() {
                   ]}
                   actions={(p) => (
                     <>
+                      <ViewImpactButton type="purchase" id={p.genericPurchaseId} label className="flex-1 h-10 border" />
                       {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
                         <Button asChild size="sm" variant="outline" className="flex-1 h-10">
                           <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-4 w-4 mr-1" /> Edit &amp; repost</Link>
@@ -249,6 +251,7 @@ function GenericPurchasesPageInner() {
                             <TableCell className={`text-right ${p.balance > 0 ? "text-rose-700 font-semibold" : ""}`}>{fmt(p.balance)}</TableCell>
                             <TableCell><StatusBadge p={p} /></TableCell>
                             <TableCell>
+                              <ViewImpactButton type="purchase" id={p.genericPurchaseId} className="h-8 w-8 mr-1.5" />
                               {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
                                 <Button asChild size="sm" variant="outline" className="mr-1.5" title="Enter this purchase again, corrected">
                                   <Link href={`/generic-purchases/new?corrects=${p.genericPurchaseId}`}><RotateCcw className="h-3 w-3 mr-1" />Edit &amp; repost</Link>

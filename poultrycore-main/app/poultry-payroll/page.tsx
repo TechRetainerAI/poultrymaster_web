@@ -48,6 +48,7 @@ import {
   type PoultryPayrollRun, type PoultryPayrollItem, type PoultryCashAccount, type PoultryStaff,
 } from "@/lib/api/poultry-finance"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const today = () => new Date().toISOString().split("T")[0]
 const STATUS_STYLE: Record<string, string> = {
@@ -1261,6 +1262,7 @@ export default function PoultryPayrollPage() {
     const buttons = (
       <>
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/poultry-payroll/${r.poultryPayrollRunId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
+        <ViewImpactButton type="payroll" id={r.poultryPayrollRunId} label={mobile} className={mobile ? "h-10 w-full border" : undefined} />
         {r.status === "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="Edit lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {r.status !== "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="View lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {(r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => openPay(r, "approve")} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}

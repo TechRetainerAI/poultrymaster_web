@@ -38,6 +38,7 @@ import {
   listEmployeeLoans, listStaff, repayEmployeeLoan, reverseEmployeeLoan, reverseEmployeeLoanRepayment,
   type CashAccount, type EmployeeLoan, type EmployeeLoanRepayment, type EmployeeLoanSummary, type EmployeeLoanType, type Staff,
 } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const PAGE_SIZE = 25
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
@@ -285,6 +286,7 @@ export default function LivestockEmployeeLoansPage() {
                 actions={(l: EmployeeLoan) => (
                   <>
                     <Button size="sm" variant="outline" className="flex-1 basis-32 h-10" onClick={() => setDetailId(l.loanId)}><Eye className="h-4 w-4 mr-1" /> Details</Button>
+                    <ViewImpactButton type="staff-loan" id={l.loanId} label className="flex-1 basis-32 h-10 border" />
                     {l.status === "Draft" && canCreate && (
                       <Button size="sm" variant="outline" className="flex-1 basis-32 h-10" onClick={() => setDisburseFor(l)}><Wallet className="h-4 w-4 mr-1" /> Hand over</Button>
                     )}
@@ -333,6 +335,7 @@ export default function LivestockEmployeeLoansPage() {
                             <TableCell onClick={(e) => e.stopPropagation()}>
                               <div className="flex gap-1 justify-end">
                                 <Button size="sm" variant="ghost" onClick={() => setDetailId(l.loanId)}><Eye className="h-4 w-4" /></Button>
+                                <ViewImpactButton type="staff-loan" id={l.loanId} />
                                 {l.status === "Draft" && canCreate && <Button size="sm" variant="outline" onClick={() => setDisburseFor(l)}>Hand over</Button>}
                                 {l.status === "Active" && canCreate && <Button size="sm" variant="outline" onClick={() => setRepayFor(l)}>Repay</Button>}
                                 {l.status !== "Reversed" && l.status !== "Cancelled" && (l.status === "Draft" ? canCreate : canReverse) && (

@@ -31,6 +31,7 @@ import { AgeTextInput, BreedSelect } from "@/components/livestock/breed-age-inpu
 import { QuickPensDialog } from "@/components/livestock/quick-pens-dialog"
 import { AnimalPurchaseDialog } from "@/components/livestock/animal-purchase-dialog"
 import { usePermissions } from "@/hooks/use-permissions"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const NONE = "__none"
 
@@ -143,6 +144,7 @@ export default function LivestockBatchesPage() {
                     {b.unallocated > 0 && (
                       <Button variant="outline" size="sm" onClick={() => setDividing(b)}><Split className="h-4 w-4 mr-1" />Divide</Button>
                     )}
+                    <ViewImpactButton type="batch" id={b.batchId} />
                     <Button variant="ghost" size="icon" aria-label={`Edit ${b.batchCode}`} onClick={() => setEditing({ id: b.batchId, input: {
                       batchCode: b.batchCode, speciesCode: b.speciesCode, breed: b.breed, quantity: b.quantity, intakeDate: b.intakeDate,
                       source: b.source, supplierId: b.supplierId, costPerHead: b.costPerHead, totalCost: b.totalCost,

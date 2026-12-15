@@ -20,6 +20,7 @@ import {
   Building2, CreditCard, DollarSign, Egg, Factory, FileText, History, Hourglass,
   Coins, HandCoins, ListTodo, Package, PackageMinus, Pill, Receipt, Scale, Settings, ShoppingCart, Truck, User, UserCog, Users,
   Users2, Wallet, Wheat, PiggyBank, TrendingUp, Sparkles, ClipboardCheck, CalendarCheck, Flag, Repeat, Skull, PlayCircle, Drumstick, ClipboardList, LifeBuoy,
+  ScanSearch,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
@@ -321,6 +322,8 @@ function buildPoultryNavConfigUnfiltered(
           // Between the two on purpose: it is the bridge between them, and it
           // reads the same functions both of them read.
           { id: "financial-activity", title: "Financial Activity", icon: Activity, href: "/poultry-financial-activity", visible: money("/poultry-financial-activity") },
+          // 628: Transaction Impact Explorer -- membership page; each record is gated by its own module permission server-side.
+          { id: "transaction-impact", title: "Transaction Impact", icon: ScanSearch, href: "/transaction-impact" },
           // The same STATEMENT as Reports > Profit & Loss, in the Money frame.
           // Surfaced beside Cash Flow because the two answer the pair of
           // questions owners ask together: what did we earn, and where did the

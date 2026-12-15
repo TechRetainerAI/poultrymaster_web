@@ -19,6 +19,7 @@
 //
 // Phase 1 records ONE item per entry, as Poultry does; the API is header+items.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { companyToday } from "@/lib/regional/business-time"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
@@ -721,9 +722,12 @@ export default function RestaurantInternalUsePage() {
 
   function rowActions(r: RestaurantInternalUsage) {
     const view = (
-      <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
-        <Eye className="w-4 h-4 text-slate-600" />
-      </Button>
+      <>
+        <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
+          <Eye className="w-4 h-4 text-slate-600" />
+        </Button>
+        <ViewImpactButton type="internal-use" id={r.internalUsageId} />
+      </>
     )
     if (r.status === "Draft") {
       return (
