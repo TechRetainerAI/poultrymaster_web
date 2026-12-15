@@ -243,7 +243,7 @@ export default function GenericTaxSettingsPage() {
           </div>
 
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="grid w-full max-w-3xl grid-cols-5">
+            <TabsList className="grid w-full grid-cols-5">
               <TabsTrigger value="settings"><Settings className="h-4 w-4 mr-1" /> Company</TabsTrigger>
               <TabsTrigger value="authorities"><Building2 className="h-4 w-4 mr-1" /> Authorities</TabsTrigger>
               <TabsTrigger value="registrations"><FileText className="h-4 w-4 mr-1" /> Registrations</TabsTrigger>
@@ -256,8 +256,8 @@ export default function GenericTaxSettingsPage() {
 
             {/* ============ COMPANY TAX SETTINGS ============ */}
             <TabsContent value="settings">
-              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-                <Card className="xl:col-span-2">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <Card className="lg:col-span-2">
                   <CardHeader><CardTitle>Company Tax Configuration</CardTitle></CardHeader>
                   <CardContent className="space-y-6">
                     <div className="flex items-center gap-4">
