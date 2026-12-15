@@ -124,45 +124,6 @@ export default function CustomerOrderDetailPage() {
     w.print()
   }
 
-  function printProForma() {
-    if (!order) return
-    const w = window.open("", "_blank", "width=800,height=600")
-    if (!w) return
-    w.document.write(`<html><head><title>Pro Forma Invoice — Order #${order.genericCustomerOrderId}</title>
-      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
-      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
-      th{background:#f5f5f5}.right{text-align:right}.header{display:flex;justify-content:space-between;margin-bottom:24px}
-      h1{margin:0;font-size:24px}.meta{color:#666;font-size:14px}.label{font-weight:bold}
-      .watermark{text-align:center;color:#ccc;font-size:36px;letter-spacing:8px;margin:20px 0}</style></head><body>
-      <div class="watermark">PRO FORMA INVOICE</div>
-      <div class="header"><div>
-      <p class="meta">Reference: ${order.orderReference || "—"}</p>
-      <p class="meta">Date: ${new Date(order.orderDate).toLocaleDateString()}</p>
-      ${order.requestedDeliveryDate ? `<p class="meta">Delivery by: ${String(order.requestedDeliveryDate).split("T")[0]}</p>` : ""}
-      </div><div style="text-align:right"><p class="label">Customer</p>
-      <p>${order.customerName || "—"}</p>
-      ${order.contactPerson ? `<p>${order.contactPerson}</p>` : ""}
-      ${order.contactPhone ? `<p>${order.contactPhone}</p>` : ""}
-      ${order.deliveryAddress ? `<p>${order.deliveryAddress}</p>` : ""}</div></div>
-      <table><thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Unit Price</th>
-      <th class="right">Discount</th><th class="right">Tax</th><th class="right">Amount</th></tr></thead><tbody>
-      ${items.map((i, idx) => `<tr><td>${idx + 1}</td><td>${i.productName || i.description || "—"}</td>
-      <td class="right">${i.orderedQuantity}</td><td class="right">${gh(i.agreedUnitPrice)}</td>
-      <td class="right">${gh(i.discountAmount)}</td><td class="right">${gh(i.taxAmount)}</td>
-      <td class="right">${gh(i.lineTotal + i.taxAmount)}</td></tr>`).join("")}
-      </tbody></table>
-      <div style="text-align:right;margin-top:16px">
-      <p>Subtotal: ${gh(order.subtotalAmount)}</p>
-      <p>Tax: ${gh(order.taxAmount)}</p>
-      <p style="font-size:20px;font-weight:bold;border-top:2px solid #333;padding-top:8px">Total: ${gh(order.totalAmount)}</p>
-      </div>
-      ${order.paymentTerms ? `<p style="margin-top:24px"><span class="label">Payment Terms:</span> ${order.paymentTerms}</p>` : ""}
-      <p style="margin-top:40px;color:#999;font-size:11px">This is a Pro Forma Invoice and does not represent a finalized tax invoice or proof of payment.</p>
-      </body></html>`)
-    w.document.close()
-    w.print()
-  }
-
   return (
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
@@ -210,7 +171,6 @@ export default function CustomerOrderDetailPage() {
                     </Link>
                   )}
                   <Button size="sm" variant="outline" onClick={handlePrint} className="gap-1"><Printer className="h-4 w-4" /> Print Order</Button>
-                  <Button size="sm" variant="outline" onClick={printProForma} className="gap-1"><Printer className="h-4 w-4" /> Pro Forma</Button>
                 </div>
               </div>
 
