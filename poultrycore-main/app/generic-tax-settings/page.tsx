@@ -242,8 +242,8 @@ export default function GenericTaxSettingsPage() {
             </Button>
           </div>
 
-          <Tabs value={tab} onValueChange={setTab} className="max-w-4xl">
-            <TabsList className="grid w-full grid-cols-5">
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList className="grid w-full max-w-3xl grid-cols-5">
               <TabsTrigger value="settings"><Settings className="h-4 w-4 mr-1" /> Company</TabsTrigger>
               <TabsTrigger value="authorities"><Building2 className="h-4 w-4 mr-1" /> Authorities</TabsTrigger>
               <TabsTrigger value="registrations"><FileText className="h-4 w-4 mr-1" /> Registrations</TabsTrigger>
@@ -256,156 +256,236 @@ export default function GenericTaxSettingsPage() {
 
             {/* ============ COMPANY TAX SETTINGS ============ */}
             <TabsContent value="settings">
-              <Card>
-                <CardHeader><CardTitle>Company Tax Configuration</CardTitle></CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="flex items-center gap-4">
-                    <Switch checked={settingsForm.taxEnabled} onCheckedChange={v => setSettingsForm(f => ({ ...f, taxEnabled: v }))} disabled={!canEdit} />
-                    <div>
-                      <Label className="font-medium">Enable Automated Tax Calculations</Label>
-                      <p className="text-xs text-slate-500">When enabled, taxes are automatically calculated on sales, purchases, and expenses.</p>
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                <Card className="xl:col-span-2">
+                  <CardHeader><CardTitle>Company Tax Configuration</CardTitle></CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="flex items-center gap-4">
+                      <Switch checked={settingsForm.taxEnabled} onCheckedChange={v => setSettingsForm(f => ({ ...f, taxEnabled: v }))} disabled={!canEdit} />
+                      <div>
+                        <Label className="font-medium">Enable Automated Tax Calculations</Label>
+                        <p className="text-xs text-slate-500">When enabled, taxes are automatically calculated on sales, purchases, and expenses.</p>
+                      </div>
                     </div>
-                  </div>
+
+                    {settingsForm.taxEnabled && (
+                      <>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label>Tax Regime</Label>
+                            <Select value={settingsForm.taxRegime} onValueChange={v => setSettingsForm(f => ({ ...f, taxRegime: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>{TAX_REGIMES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
+                            </Select>
+                          </div>
+                          <div className="flex items-center gap-4 pt-6">
+                            <Switch checked={settingsForm.taxRegistered} onCheckedChange={v => setSettingsForm(f => ({ ...f, taxRegistered: v }))} disabled={!canEdit} />
+                            <Label>Business is tax-registered</Label>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label>Default Pricing Method</Label>
+                            <Select value={settingsForm.defaultPricingMethod} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPricingMethod: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="TaxExclusive">Tax-Exclusive (add tax to price)</SelectItem>
+                                <SelectItem value="TaxInclusive">Tax-Inclusive (tax included in price)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Tax Reporting Basis</Label>
+                            <Select value={settingsForm.taxReportingBasis} onValueChange={v => setSettingsForm(f => ({ ...f, taxReportingBasis: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Invoice">Invoice / Accrual Basis</SelectItem>
+                                <SelectItem value="Cash">Cash Basis</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-4">
+                          <div>
+                            <Label>Default Sales Tax Profile</Label>
+                            <Select value={settingsForm.defaultSalesTaxProfileId ? String(settingsForm.defaultSalesTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultSalesTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__">None</SelectItem>
+                                {salesProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Default Purchase Tax Profile</Label>
+                            <Select value={settingsForm.defaultPurchaseTaxProfileId ? String(settingsForm.defaultPurchaseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPurchaseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__">None</SelectItem>
+                                {purchaseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Default Expense Tax Profile</Label>
+                            <Select value={settingsForm.defaultExpenseTaxProfileId ? String(settingsForm.defaultExpenseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultExpenseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__">None</SelectItem>
+                                {expenseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label>Purchase Tax Recoverability</Label>
+                            <Select value={settingsForm.defaultRecoverability} onValueChange={v => setSettingsForm(f => ({ ...f, defaultRecoverability: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>{RECOVERABILITY_OPTIONS.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
+                            </Select>
+                          </div>
+                          {settingsForm.defaultRecoverability === "PartiallyRecoverable" && (
+                            <div>
+                              <Label>Recovery Percentage</Label>
+                              <Input type="number" min="0" max="100" step="0.01" value={settingsForm.defaultRecoveryPercent} onChange={e => setSettingsForm(f => ({ ...f, defaultRecoveryPercent: Number(e.target.value) }))} disabled={!canEdit} />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-4">
+                          <div>
+                            <Label>Reporting Frequency</Label>
+                            <Select value={settingsForm.reportingFrequency} onValueChange={v => setSettingsForm(f => ({ ...f, reportingFrequency: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>{REPORTING_FREQUENCIES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Filing Deadline (days)</Label>
+                            <Input type="number" min="0" value={settingsForm.filingDeadlineDays} onChange={e => setSettingsForm(f => ({ ...f, filingDeadlineDays: Number(e.target.value) }))} disabled={!canEdit} />
+                          </div>
+                          <div>
+                            <Label>Payment Deadline (days)</Label>
+                            <Input type="number" min="0" value={settingsForm.paymentDeadlineDays} onChange={e => setSettingsForm(f => ({ ...f, paymentDeadlineDays: Number(e.target.value) }))} disabled={!canEdit} />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label>Rounding Rule</Label>
+                            <Select value={settingsForm.taxRoundingRule} onValueChange={v => setSettingsForm(f => ({ ...f, taxRoundingRule: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>{ROUNDING_RULES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label>Rounding Level</Label>
+                            <Select value={settingsForm.taxRoundingLevel} onValueChange={v => setSettingsForm(f => ({ ...f, taxRoundingLevel: v }))} disabled={!canEdit}>
+                              <SelectTrigger><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="PerLine">Per Line</SelectItem>
+                                <SelectItem value="PerComponent">Per Component</SelectItem>
+                                <SelectItem value="PerInvoice">Per Invoice</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label>Notes</Label>
+                          <Textarea value={settingsForm.notes ?? ""} onChange={e => setSettingsForm(f => ({ ...f, notes: e.target.value || null }))} disabled={!canEdit} rows={2} />
+                        </div>
+                      </>
+                    )}
+
+                    {canEdit && (
+                      <Button onClick={handleSaveSettings} disabled={saving}>{saving ? "Saving..." : "Save Tax Settings"}</Button>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Right sidebar — summary + quick info */}
+                <div className="space-y-4">
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm">Current Configuration</CardTitle></CardHeader>
+                    <CardContent className="space-y-3 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Status</span>
+                        <Badge className={settingsForm.taxEnabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}>
+                          {settingsForm.taxEnabled ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      {settingsForm.taxEnabled && (
+                        <>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Regime</span>
+                            <span className="font-medium">{TAX_REGIMES.find(r => r.value === settingsForm.taxRegime)?.label ?? settingsForm.taxRegime}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Pricing</span>
+                            <span className="font-medium">{settingsForm.defaultPricingMethod === "TaxInclusive" ? "Tax Included" : "Tax Excluded"}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Registered</span>
+                            <span className="font-medium">{settingsForm.taxRegistered ? "Yes" : "No"}</span>
+                          </div>
+                          <hr />
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Sales profile</span>
+                            <span className="font-medium text-right">{salesProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultSalesTaxProfileId)?.profileName ?? "None"}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Purchase profile</span>
+                            <span className="font-medium text-right">{purchaseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultPurchaseTaxProfileId)?.profileName ?? "None"}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Expense profile</span>
+                            <span className="font-medium text-right">{expenseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultExpenseTaxProfileId)?.profileName ?? "None"}</span>
+                          </div>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm">Tax Profiles</CardTitle></CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                      {profiles.length === 0 ? (
+                        <p className="text-slate-400 text-center py-2">No profiles yet</p>
+                      ) : profiles.filter(p => p.isActive).map(p => {
+                        const totalRate = p.components?.reduce((s, c) => s + (c.isActive ? c.taxRate : 0), 0) ?? 0
+                        return (
+                          <div key={p.genericTaxProfileId} className="flex justify-between items-center py-1.5 border-b border-slate-100 last:border-0">
+                            <div>
+                              <p className="font-medium">{p.profileName}</p>
+                              <p className="text-xs text-slate-400">{p.taxInclusive ? "Inclusive" : "Exclusive"}</p>
+                            </div>
+                            <Badge variant="outline" className="text-sm font-semibold">{totalRate}%</Badge>
+                          </div>
+                        )
+                      })}
+                      <Button variant="ghost" size="sm" className="w-full text-xs" onClick={() => setTab("profiles")}>
+                        Manage profiles
+                      </Button>
+                    </CardContent>
+                  </Card>
 
                   {settingsForm.taxEnabled && (
-                    <>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Tax Regime</Label>
-                          <Select value={settingsForm.taxRegime} onValueChange={v => setSettingsForm(f => ({ ...f, taxRegime: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>{TAX_REGIMES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        <div className="flex items-center gap-4 pt-6">
-                          <Switch checked={settingsForm.taxRegistered} onCheckedChange={v => setSettingsForm(f => ({ ...f, taxRegistered: v }))} disabled={!canEdit} />
-                          <Label>Business is tax-registered</Label>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Default Pricing Method</Label>
-                          <Select value={settingsForm.defaultPricingMethod} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPricingMethod: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="TaxExclusive">Tax-Exclusive (add tax to price)</SelectItem>
-                              <SelectItem value="TaxInclusive">Tax-Inclusive (tax included in price)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label>Tax Reporting Basis</Label>
-                          <Select value={settingsForm.taxReportingBasis} onValueChange={v => setSettingsForm(f => ({ ...f, taxReportingBasis: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Invoice">Invoice / Accrual Basis</SelectItem>
-                              <SelectItem value="Cash">Cash Basis</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-4">
-                        <div>
-                          <Label>Default Sales Tax Profile</Label>
-                          <Select value={settingsForm.defaultSalesTaxProfileId ? String(settingsForm.defaultSalesTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultSalesTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">None</SelectItem>
-                              {salesProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label>Default Purchase Tax Profile</Label>
-                          <Select value={settingsForm.defaultPurchaseTaxProfileId ? String(settingsForm.defaultPurchaseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultPurchaseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">None</SelectItem>
-                              {purchaseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label>Default Expense Tax Profile</Label>
-                          <Select value={settingsForm.defaultExpenseTaxProfileId ? String(settingsForm.defaultExpenseTaxProfileId) : "__none__"} onValueChange={v => setSettingsForm(f => ({ ...f, defaultExpenseTaxProfileId: v === "__none__" ? null : Number(v) }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">None</SelectItem>
-                              {expenseProfiles.map(p => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Purchase Tax Recoverability</Label>
-                          <Select value={settingsForm.defaultRecoverability} onValueChange={v => setSettingsForm(f => ({ ...f, defaultRecoverability: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>{RECOVERABILITY_OPTIONS.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        {settingsForm.defaultRecoverability === "PartiallyRecoverable" && (
-                          <div>
-                            <Label>Recovery Percentage</Label>
-                            <Input type="number" min="0" max="100" step="0.01" value={settingsForm.defaultRecoveryPercent} onChange={e => setSettingsForm(f => ({ ...f, defaultRecoveryPercent: Number(e.target.value) }))} disabled={!canEdit} />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-4">
-                        <div>
-                          <Label>Reporting Frequency</Label>
-                          <Select value={settingsForm.reportingFrequency} onValueChange={v => setSettingsForm(f => ({ ...f, reportingFrequency: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>{REPORTING_FREQUENCIES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label>Filing Deadline (days)</Label>
-                          <Input type="number" min="0" value={settingsForm.filingDeadlineDays} onChange={e => setSettingsForm(f => ({ ...f, filingDeadlineDays: Number(e.target.value) }))} disabled={!canEdit} />
-                        </div>
-                        <div>
-                          <Label>Payment Deadline (days)</Label>
-                          <Input type="number" min="0" value={settingsForm.paymentDeadlineDays} onChange={e => setSettingsForm(f => ({ ...f, paymentDeadlineDays: Number(e.target.value) }))} disabled={!canEdit} />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Rounding Rule</Label>
-                          <Select value={settingsForm.taxRoundingRule} onValueChange={v => setSettingsForm(f => ({ ...f, taxRoundingRule: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>{ROUNDING_RULES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label>Rounding Level</Label>
-                          <Select value={settingsForm.taxRoundingLevel} onValueChange={v => setSettingsForm(f => ({ ...f, taxRoundingLevel: v }))} disabled={!canEdit}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PerLine">Per Line</SelectItem>
-                              <SelectItem value="PerComponent">Per Component</SelectItem>
-                              <SelectItem value="PerInvoice">Per Invoice</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <Label>Notes</Label>
-                        <Textarea value={settingsForm.notes ?? ""} onChange={e => setSettingsForm(f => ({ ...f, notes: e.target.value || null }))} disabled={!canEdit} rows={2} />
-                      </div>
-                    </>
+                    <Card>
+                      <CardHeader className="pb-2"><CardTitle className="text-sm">How It Works</CardTitle></CardHeader>
+                      <CardContent className="text-xs text-slate-500 space-y-2">
+                        <p>When you record a sale, purchase, or expense, the system automatically calculates tax using the default profile.</p>
+                        <p>You can override the tax on each transaction if needed. Product-level tax configs override the company default.</p>
+                        <p>Go to <strong>Tax Management</strong> to view liabilities, make payments, and file returns.</p>
+                      </CardContent>
+                    </Card>
                   )}
-
-                  {canEdit && (
-                    <Button onClick={handleSaveSettings} disabled={saving}>{saving ? "Saving..." : "Save Tax Settings"}</Button>
-                  )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             </TabsContent>
 
             {/* ============ TAX AUTHORITIES ============ */}
