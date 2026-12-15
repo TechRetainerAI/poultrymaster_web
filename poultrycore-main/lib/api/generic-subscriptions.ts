@@ -44,6 +44,7 @@ export interface GenericModuleSettings {
    * and stops NEW project assignment; projects and their history are kept.
    * Optional on save: leaving it out keeps what is stored.
    */
+  enableTax?: boolean
   enableProjects?: boolean
   /**
    * 545: Partnership & Capital. Off by default, the company's own choice (no

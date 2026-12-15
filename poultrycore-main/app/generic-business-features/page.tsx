@@ -360,7 +360,7 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                               {features.map((f) => {
                                 const isEnabled = Boolean(modules[f.key])
-                                const isRecommended = f.key === "enableProjects" || f.key === "enablePartnerships" ? null : (recommended?.[f.key] ?? null)
+                                const isRecommended = f.key === "enableProjects" || f.key === "enablePartnerships" || f.key === "enableTax" ? null : (recommended?.[f.key] ?? null)
                                 return (
                                   <div
                                     key={f.key}

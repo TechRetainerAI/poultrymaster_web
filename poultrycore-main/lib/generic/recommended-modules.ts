@@ -18,10 +18,10 @@ import type { BusinessTemplate } from "./template-labels"
  * purpose: it is the company's own choice, and "Restore recommended" must never
  * switch it off under a business that runs its contracts in it.
  */
-export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects" | "enablePartnerships">
+export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects" | "enablePartnerships" | "enableTax">
 
 /** Every key the Business Features page can switch. */
-export type FeatureKey = ModuleKey | "enableProjects" | "enablePartnerships"
+export type FeatureKey = ModuleKey | "enableProjects" | "enablePartnerships" | "enableTax"
 
 /** The full set of module defaults a template applies. */
 export type RecommendedModules = Record<ModuleKey, boolean>
@@ -119,6 +119,7 @@ export const FEATURE_CATALOG: FeatureInfo[] = [
   { key: "enableRecurringExpenses",label: "Recurring expenses", description: "Templates that raise a bill when it falls due",            group: "Expenses & Finance" },
   { key: "enableSupplierBalances", label: "Supplier balances",  description: "What you owe vendors — from expenses as well as purchases",group: "Expenses & Finance" },
   { key: "enableCashAccounts",     label: "Cash accounts",      description: "Tills, bank accounts and mobile money",                    group: "Expenses & Finance" },
+  { key: "enableTax",              label: "Tax Management",     description: "Configure tax authorities, registrations, profiles and auto-calculate taxes on sales and purchases", group: "Expenses & Finance" },
 
   // Projects & Contracts (482)
   { key: "enableProjects",         label: "Projects & Contracts", description: "Manage multiple jobs, projects, and contracts within one company. Track purchases, expenses, inventory, payments, budgets, and profitability separately for each project.", group: "Projects & Contracts" },
