@@ -362,6 +362,13 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     ])
     if (projectItems.length > 0) catalog.push({ key: "catalog-projects", label: "Projects & Contracts", items: projectItems })
   }
+  // Tax Management — in Operations so it's accessible alongside day-to-day work
+  if (showNew("enableTax")) {
+    catalog.push({ key: "catalog-tax", label: "Tax", items: gated([
+      item("/generic-tax-management", "Tax Management", Calculator, canSee("/generic-financial-activity")),
+      item("/generic-tax-settings",   "Tax Settings",   Settings, canSee("/generic-financial-settings")),
+    ]) })
+  }
 
   // ---- Expenses ----
   // Report 40, Part 3: the same rows, names and order as Poultry's Expenses

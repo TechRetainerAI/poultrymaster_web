@@ -1308,6 +1308,9 @@ export interface GenericExpenseCreateInput {
   /** 520: Edit & repost -- the reversed expense this new one replaces (create only). */
   correctsExpenseId?: number | null
   dueDate?: string | null
+  /** 629: tax fields */
+  taxAmount?: number | null
+  taxRate?: number | null
 }
 
 export interface GenericCustomerPayment {

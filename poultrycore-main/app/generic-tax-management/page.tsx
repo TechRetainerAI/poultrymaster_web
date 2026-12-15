@@ -354,7 +354,14 @@ export default function GenericTaxManagementPage() {
               {/* ============ TAX LIABILITIES ============ */}
               <TabsContent value="liabilities">
                 <Card>
-                  <CardHeader><CardTitle>Tax Liabilities by Type</CardTitle></CardHeader>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Tax Liabilities by Type</CardTitle>
+                    {(summary?.outstandingPayable ?? 0) > 0 && (
+                      <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700">
+                        <Banknote className="h-4 w-4 mr-1" /> Pay Tax ({fmt(summary?.outstandingPayable ?? 0)})
+                      </Button>
+                    )}
+                  </CardHeader>
                   <CardContent className="p-0">
                     {liabilities.length === 0 ? (
                       <p className="text-sm text-slate-500 text-center py-8">No tax liabilities recorded yet.</p>

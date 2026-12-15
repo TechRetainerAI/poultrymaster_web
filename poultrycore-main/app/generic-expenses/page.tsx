@@ -120,6 +120,8 @@ type FormState = {
   expenseDate: string
   genericExpenseCategoryId: string
   amount: string
+  taxRate: string
+  taxAmount: string
   paymentMethod: string
   genericCashAccountId: string
   genericSupplierId: string
@@ -133,7 +135,8 @@ type FormState = {
 
 const today = () => companyToday()
 const emptyForm = (): FormState => ({
-  expenseDate: today(), genericExpenseCategoryId: "", amount: "", paymentMethod: "Cash",
+  expenseDate: today(), genericExpenseCategoryId: "", amount: "", taxRate: "", taxAmount: "",
+  paymentMethod: "Cash",
   genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
   amountPaid: "", dueDate: "", description: "", notes: "",
 })
@@ -486,6 +489,7 @@ function GenericExpensesPageInner() {
   )
   const createUnconfirmed = editing ? [] : unconfirmedFields(prefill, form as unknown as Partial<GenericExpenseForm>)
   const usedDescriptions = Array.from(new Set(expenses.map((e) => (e.description ?? "").trim()).filter(Boolean)))
+    .filter((d) => !/^Purchase PUR-|^Reversal of cost recognition|^Taxes and other payments/i.test(d))
     .sort((a, b) => a.localeCompare(b))
 
   const repeatPrevious = (includeAmount: boolean) => {
@@ -536,6 +540,8 @@ function GenericExpensesPageInner() {
       dueDate: (e.dueDate ?? "").slice(0, 10),
       description: e.description ?? "",
       notes: e.notes ?? "",
+      taxRate: String((e as any).taxRate ?? ""),
+      taxAmount: String((e as any).taxAmount ?? ""),
     })
     setProject(EMPTY_SINGLE_PROJECT)
     if (projectsEnabled) void loadSingleProject("Expense", e.genericExpenseId).then(setProject)
@@ -587,10 +593,12 @@ function GenericExpensesPageInner() {
       paidTo: form.genericSupplierId ? null : (source?.paidTo ?? null),
       paymentMethod: unpaid ? "Credit" : form.paymentMethod,
       genericCashAccountId: unpaid ? null : Number(form.genericCashAccountId),
-      notes: source?.notes ?? null,
+      notes: form.notes.trim() || null,
       receiptUrl,
       amountPaid: form.paymentStatus === "Paid" ? null : amountPaidNow,
       dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
+      taxAmount: Number(form.taxAmount) || null,
+      taxRate: Number(form.taxRate) || null,
       projects: projectsEnabled ? singleAssignment(project) : undefined,
     }
     try {
@@ -786,6 +794,11 @@ function GenericExpensesPageInner() {
                 {activeCategories.map((c) => <SelectItem key={c.genericExpenseCategoryId} value={String(c.genericExpenseCategoryId)}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {activeCategories.find((c) => String(c.genericExpenseCategoryId) === form.genericExpenseCategoryId)?.name?.toLowerCase().includes("other") && (
+              <Input placeholder="Specify the expense category…" maxLength={200}
+                value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                disabled={saving} />
+            )}
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={createUnconfirmed.includes("amount")} /></Label>
@@ -794,6 +807,14 @@ function GenericExpensesPageInner() {
             {exceedsThreshold && (
               <div className="text-xs text-amber-700">Exceeds approval threshold of {approvalThreshold!.toFixed(2)} — will require manager approval.</div>
             )}
+          </div>
+          <div className="space-y-2">
+            <Label className="text-sm font-medium text-slate-700">Tax</Label>
+            <div className="flex items-center gap-2">
+              <NumberInput step="0.01" min="0" value={form.taxAmount} onChange={(e) => setForm((f) => ({ ...f, taxAmount: e.target.value }))}
+                placeholder="0.00" disabled={saving || moneyLocked} className="max-w-[120px]" />
+              {form.taxRate && <span className="text-xs text-slate-500">({form.taxRate}%)</span>}
+            </div>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
@@ -911,6 +932,13 @@ function GenericExpensesPageInner() {
             onRemoveExisting={() => setReceiptRemoved(true)}
             disabled={saving}
           />
+        </div>
+      </div>
+      <div className="rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-slate-600 px-4 py-2 text-sm font-semibold text-white">Notes</div>
+        <div className="p-4 bg-white">
+          <Textarea value={form.notes} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+            placeholder="Internal notes about this expense…" rows={2} disabled={saving} />
         </div>
       </div>
     </>

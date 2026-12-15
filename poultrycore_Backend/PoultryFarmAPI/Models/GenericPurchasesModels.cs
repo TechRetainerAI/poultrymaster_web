@@ -474,6 +474,10 @@ namespace PoultryFarmAPIWeb.Models
         public int? CorrectsExpenseId { get; set; }
         /// <summary>520: on a reversed expense, the live expense that reposts it (null = it can still be reposted). Read only.</summary>
         public int? CorrectedByExpenseId { get; set; }
+        /// <summary>657: Tax amount on the expense.</summary>
+        public decimal? TaxAmount { get; set; }
+        /// <summary>657: Tax rate (%) applied to the expense.</summary>
+        public decimal? TaxRate { get; set; }
     }
 
     public class GenericExpenseDeleteRequest
