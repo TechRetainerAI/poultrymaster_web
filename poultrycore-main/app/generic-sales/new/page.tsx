@@ -266,7 +266,9 @@ export default function NewGenericSalePage() {
                 receiptNumber: old.receiptNumber || h.receiptNumber,
               } : {}),
             }))
-            setAmountPaidTouched(true)
+            // Repost: amount paid is 0, mark as touched so auto-fill doesn't override.
+            // Edit: leave untouched so amount paid auto-tracks total as items change.
+            if (!isEdit) setAmountPaidTouched(true)
             if (old.items?.length) {
               setRows(old.items.map((i) => ({
                 itemType: i.itemType === "Service" ? "Service" : "Product",
@@ -324,6 +326,8 @@ export default function NewGenericSalePage() {
                   discountAmount: 0,
                   saleUnit: matchedSvc?.pricingUnit ?? "Per Job",
                   unitFactor: 1,
+                  taxRate: 0,
+                  taxAmount: 0,
                 }
                 setRows([svcRow])
                 if (prefill.notes) setHeader((h) => ({ ...h, notes: prefill.notes! }))
@@ -701,7 +705,6 @@ export default function NewGenericSalePage() {
                           <TableHead className="w-[120px] text-right">Unit price</TableHead>
                           <TableHead className="w-[110px] text-right">Discount</TableHead>
                           <TableHead className="w-[120px] text-right">Line total</TableHead>
-                          <TableHead className="w-[90px] text-right">Tax</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -788,7 +791,6 @@ export default function NewGenericSalePage() {
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.unitPrice} onChange={(e) => updateRow(idx, { unitPrice: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="text-right font-semibold leading-8">{fmt(line)}</TableCell>
-                              <TableCell className="text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
                               <TableCell>
                                 <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}>
                                   <X className="h-4 w-4 text-rose-600" />

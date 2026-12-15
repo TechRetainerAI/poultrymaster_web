@@ -485,6 +485,7 @@ function GenericExpensesPageInner() {
   )
   const createUnconfirmed = editing ? [] : unconfirmedFields(prefill, form as unknown as Partial<GenericExpenseForm>)
   const usedDescriptions = Array.from(new Set(expenses.map((e) => (e.description ?? "").trim()).filter(Boolean)))
+    .filter((d) => !/^Purchase PUR-|^Reversal of cost recognition|^Taxes and other payments/i.test(d))
     .sort((a, b) => a.localeCompare(b))
 
   const repeatPrevious = (includeAmount: boolean) => {
@@ -586,7 +587,7 @@ function GenericExpensesPageInner() {
       paidTo: form.genericSupplierId ? null : (source?.paidTo ?? null),
       paymentMethod: unpaid ? "Credit" : form.paymentMethod,
       genericCashAccountId: unpaid ? null : Number(form.genericCashAccountId),
-      notes: source?.notes ?? null,
+      notes: form.notes.trim() || null,
       receiptUrl,
       amountPaid: form.paymentStatus === "Paid" ? null : amountPaidNow,
       dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
@@ -781,6 +782,11 @@ function GenericExpensesPageInner() {
                 {activeCategories.map((c) => <SelectItem key={c.genericExpenseCategoryId} value={String(c.genericExpenseCategoryId)}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {activeCategories.find((c) => String(c.genericExpenseCategoryId) === form.genericExpenseCategoryId)?.name?.toLowerCase().includes("other") && (
+              <Input placeholder="Specify the expense category…" maxLength={200}
+                value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                disabled={saving} />
+            )}
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={createUnconfirmed.includes("amount")} /></Label>
@@ -906,6 +912,13 @@ function GenericExpensesPageInner() {
             onRemoveExisting={() => setReceiptRemoved(true)}
             disabled={saving}
           />
+        </div>
+      </div>
+      <div className="rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-slate-600 px-4 py-2 text-sm font-semibold text-white">Notes</div>
+        <div className="p-4 bg-white">
+          <Textarea value={form.notes} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+            placeholder="Internal notes about this expense…" rows={2} disabled={saving} />
         </div>
       </div>
     </>
