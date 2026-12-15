@@ -179,7 +179,7 @@ namespace PoultryFarmAPIWeb.Business
             var rows = await Query(
                 // 545: the partnership switch has its own reader (the settings
                 // function was rewritten in place by 487 and is left alone).
-                "SELECT s.*, fngenericpartner_enabled(@FarmId::text) AS enablepartnerships FROM spgenericmodulesettings_get(p_farmid => @FarmId::text) s",
+                "SELECT s.*, fngenericpartner_enabled(@FarmId::text) AS enablepartnerships, COALESCE((SELECT m.enabletax FROM genericmodulesettings m WHERE lower(m.farmid) = lower(@FarmId)), FALSE) AS enabletax FROM spgenericmodulesettings_get(p_farmid => @FarmId::text) s",
                 cmd => cmd.Parameters.AddWithValue("@FarmId", farmId),
                 Read);
             return rows.FirstOrDefault() ?? new GenericModuleSettings { FarmId = farmId };
