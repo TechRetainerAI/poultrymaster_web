@@ -535,6 +535,7 @@ builder.Services.AddScoped<IGenericLaundryService>(sp => new GenericLaundryServi
 builder.Services.AddScoped<IGenericFreelancerService>(sp => new GenericFreelancerService(connectionString)); // 563
 builder.Services.AddScoped<IGenericHardwareShopService>(sp => new GenericHardwareShopService(connectionString)); // 564
 builder.Services.AddScoped<IGenericProduceSellerService>(sp => new GenericProduceSellerService(connectionString)); // 564
+builder.Services.AddScoped<ICropProductionService>(sp => new CropProductionService(connectionString)); // 668
 
 // Phase 4: Suppliers + Purchases + Expenses + Cash Transfers (the money-out
 // side). Purchase_Approve mirrors Sale_Approve; Expense_Approve branches on

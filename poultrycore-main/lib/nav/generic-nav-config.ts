@@ -362,6 +362,19 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
     ])
     if (projectItems.length > 0) catalog.push({ key: "catalog-projects", label: "Projects & Contracts", items: projectItems })
   }
+  // Crop Production (668) — production cycles, costs, harvests
+  if (showNew("enableCropProduction")) {
+    catalog.push({ key: "catalog-crop", label: "Crop Production", items: gated([
+      item("/generic-crop-production",          "Production Overview", Sprout),
+      item("/generic-crop-production/cycles",   "Production Cycles",  Milestone),
+      item("/generic-crop-production/costs",    "Production Costs",   DollarSign),
+      item("/generic-produce-harvest",          "Harvest Log",        Sprout),
+      item("/generic-produce-marketprices",     "Market Prices",      TrendingUp),
+      item("/generic-produce-spoilage",         "Spoilage & Losses",  AlertTriangle),
+      item("/generic-crop-production/reports",  "Production Reports", BarChart3),
+    ]) })
+  }
+
   // Tax Management — in Operations so it's accessible alongside day-to-day work
   if (showNew("enableTax")) {
     catalog.push({ key: "catalog-tax", label: "Tax", items: gated([

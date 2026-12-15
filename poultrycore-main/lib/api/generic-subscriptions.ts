@@ -52,6 +52,8 @@ export interface GenericModuleSettings {
    * statements and history stay readable. Optional on save.
    */
   enablePartnerships?: boolean
+  /** 668: Crop Production & Harvest Management. Off by default. */
+  enableCropProduction?: boolean
 }
 
 /**
