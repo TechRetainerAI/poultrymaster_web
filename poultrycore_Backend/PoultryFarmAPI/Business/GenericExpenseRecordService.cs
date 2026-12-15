@@ -120,6 +120,16 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@UpdatedBy", (object?)updatedBy ?? DBNull.Value);
             await conn.OpenAsync();
             await cmd.ExecuteNonQueryAsync();
+            // 657: set tax fields (the update SP doesn't have these params)
+            if (m.TaxAmount.HasValue || m.TaxRate.HasValue)
+            {
+                using var taxCmd = new NpgsqlCommand("SELECT spgenericexpense_settax(p_expenseid => @Id::int, p_farmid => @FarmId::text, p_taxamount => @TaxAmt::numeric, p_taxrate => @TaxRt::numeric)", conn);
+                taxCmd.Parameters.AddWithValue("@Id", id);
+                taxCmd.Parameters.AddWithValue("@FarmId", m.FarmId);
+                taxCmd.Parameters.AddWithValue("@TaxAmt", (object?)m.TaxAmount ?? DBNull.Value);
+                taxCmd.Parameters.AddWithValue("@TaxRt", (object?)m.TaxRate ?? DBNull.Value);
+                await taxCmd.ExecuteNonQueryAsync();
+            }
         }
 
         // 448: Draft / Rejected are removed; an Approved one gives its cash back
@@ -198,6 +208,9 @@ namespace PoultryFarmAPIWeb.Business
             // 520
             CorrectsExpenseId        = Optional(r, "CorrectsExpenseId") is int cid ? cid : null,
             CorrectedByExpenseId     = Optional(r, "CorrectedByExpenseId") is int bid ? bid : null,
+            // 657: tax
+            TaxAmount                = Optional(r, "TaxAmount") is decimal ta ? ta : null,
+            TaxRate                  = Optional(r, "TaxRate") is decimal tr ? tr : null,
         };
 
         private static object? Optional(NpgsqlDataReader r, string name)

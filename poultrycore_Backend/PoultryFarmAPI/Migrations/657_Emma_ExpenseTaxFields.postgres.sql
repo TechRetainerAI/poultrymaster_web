@@ -61,3 +61,90 @@ BEGIN
         updatedat = (now() AT TIME ZONE 'utc')
     WHERE genericexpenseid = p_expenseid AND farmid = p_farmid;
 END $fn$;
+
+-- ---------------------------------------------------------------------------
+-- 3. Update spgenericexpense_getall to return tax columns
+-- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.spgenericexpense_getall(text, text, timestamp, timestamp);
+CREATE OR REPLACE FUNCTION public.spgenericexpense_getall(
+    p_farmid text, p_status text DEFAULT NULL, p_fromdate timestamp DEFAULT NULL, p_todate timestamp DEFAULT NULL)
+RETURNS TABLE(
+    genericexpenseid integer, farmid text, expensedate timestamp, genericexpensecategoryid integer,
+    categoryname text, genericsupplierid integer, suppliername text, description text,
+    amount numeric, paidto text, paymentmethod text, genericcashaccountid integer,
+    cashaccountname text, receipturl text, branchid integer, staffid integer,
+    status text, notes text, createdby text, approvedby text, approvedat timestamp,
+    rejectionreason text, createdat timestamp, updatedat timestamp,
+    amountpaid numeric, duedate date, paymentstatus text, sourcetype text,
+    paymentsapplied numeric, expensereversalid integer, reversalnumber text,
+    correctsexpenseid integer, correctedbyexpenseid integer,
+    taxamount numeric, taxrate numeric
+) LANGUAGE plpgsql STABLE AS $function$
+BEGIN
+    RETURN QUERY
+    SELECT e.genericexpenseid, e.farmid::text, e.expensedate,
+           e.genericexpensecategoryid, c.name::text,
+           e.genericsupplierid, s.suppliername::text,
+           e.description::text, e.amount, e.paidto::text, e.paymentmethod::text,
+           e.genericcashaccountid, ca.accountname::text, e.receipturl::text, e.branchid, e.staffid,
+           e.status::text, e.notes::text, e.createdby::text, e.approvedby::text, e.approvedat,
+           e.rejectionreason::text, e.createdat, e.updatedat,
+           COALESCE(e.amountpaid, e.amount), e.duedate, e.paymentstatus, e.sourcetype,
+           COALESCE((SELECT SUM(sa.amountapplied) FROM supplierpaymentallocation sa
+                     WHERE sa.farmid = e.farmid AND sa.module = 'generic' AND sa.documenttype = 'Expense'
+                       AND sa.documentid = e.genericexpenseid AND sa.status = 'Posted'), 0)::numeric
+           , e.expensereversalid, er.reversalnumber::text
+           , e.correctsexpenseid
+           , CASE WHEN e.expensereversalid IS NOT NULL THEN fngenericexpense_correctedby(e.farmid, e.genericexpenseid) END
+           , COALESCE(e.taxamount, 0)::numeric, COALESCE(e.taxrate, 0)::numeric
+    FROM   genericexpenses e
+    INNER  JOIN genericexpensecategories c ON c.genericexpensecategoryid = e.genericexpensecategoryid
+    LEFT   JOIN genericsuppliers s ON s.genericsupplierid = e.genericsupplierid
+    LEFT   JOIN genericcashaccounts ca ON ca.genericcashaccountid = e.genericcashaccountid
+    LEFT   JOIN genericexpensereversals er ON er.expensereversalid = e.expensereversalid
+    WHERE  e.farmid = p_farmid AND e.isdeleted = FALSE
+       AND NOT (e.sourcetype = 'Purchase' AND e.amount = 0)
+       AND (p_status   IS NULL OR e.status = p_status)
+       AND (p_fromdate IS NULL OR e.expensedate >= p_fromdate)
+       AND (p_todate   IS NULL OR e.expensedate <= p_todate)
+    ORDER  BY e.expensedate DESC, e.genericexpenseid DESC;
+END
+$function$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Update spgenericexpense_getbyid to return tax columns
+-- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.spgenericexpense_getbyid(integer, text);
+CREATE OR REPLACE FUNCTION public.spgenericexpense_getbyid(p_genericexpenseid integer, p_farmid text)
+RETURNS TABLE(
+    genericexpenseid integer, farmid text, expensedate timestamp, genericexpensecategoryid integer,
+    categoryname text, genericsupplierid integer, suppliername text, description text,
+    amount numeric, paidto text, paymentmethod text, genericcashaccountid integer,
+    cashaccountname text, receipturl text, branchid integer, staffid integer,
+    status text, notes text, createdby text, approvedby text, approvedat timestamp,
+    rejectionreason text, createdat timestamp, updatedat timestamp,
+    amountpaid numeric, duedate date, paymentstatus text, sourcetype text,
+    paymentsapplied numeric,
+    taxamount numeric, taxrate numeric
+) LANGUAGE plpgsql STABLE AS $function$
+BEGIN
+    RETURN QUERY
+    SELECT e.genericexpenseid, e.farmid::text, e.expensedate,
+           e.genericexpensecategoryid, c.name::text,
+           e.genericsupplierid, s.suppliername::text,
+           e.description::text, e.amount, e.paidto::text, e.paymentmethod::text,
+           e.genericcashaccountid, ca.accountname::text, e.receipturl::text, e.branchid, e.staffid,
+           e.status::text, e.notes::text, e.createdby::text, e.approvedby::text, e.approvedat,
+           e.rejectionreason::text, e.createdat, e.updatedat,
+           COALESCE(e.amountpaid, e.amount), e.duedate, e.paymentstatus, e.sourcetype,
+           COALESCE((SELECT SUM(sa.amountapplied) FROM supplierpaymentallocation sa
+                     WHERE sa.farmid = e.farmid AND sa.module = 'generic' AND sa.documenttype = 'Expense'
+                       AND sa.documentid = e.genericexpenseid AND sa.status = 'Posted'), 0)::numeric
+           , COALESCE(e.taxamount, 0)::numeric, COALESCE(e.taxrate, 0)::numeric
+    FROM   genericexpenses e
+    INNER  JOIN genericexpensecategories c ON c.genericexpensecategoryid = e.genericexpensecategoryid
+    LEFT   JOIN genericsuppliers s ON s.genericsupplierid = e.genericsupplierid
+    LEFT   JOIN genericcashaccounts ca ON ca.genericcashaccountid = e.genericcashaccountid
+    WHERE  e.genericexpenseid = p_genericexpenseid AND e.farmid = p_farmid AND e.isdeleted = FALSE;
+END
+$function$;
