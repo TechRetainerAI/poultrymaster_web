@@ -3,8 +3,11 @@
 // Product/Service tax settings section for the create/edit form.
 // Shows sales and purchase tax overrides independently.
 // Uses the existing GenericProductTaxConfigs / GenericServiceTaxConfigs backend.
+//
+// 677: ALL hooks are declared unconditionally before any return statement.
+// Conditional rendering is handled in the JSX, not by early returns.
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Calculator, Loader2 } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -12,32 +15,34 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuthStore } from "@/lib/store/auth-store"
 import {
   getCompanyTaxSettings, getProductTaxConfig, getTaxProfiles, saveProductTaxConfig, saveServiceTaxConfig,
-  type CompanyTaxSettings, type ProductTaxConfig, type TaxProfile,
+  type CompanyTaxSettings, type TaxProfile,
 } from "@/lib/api/generic-tax"
 
 interface Props {
   itemType: "Product" | "Service"
-  itemId: number | null           // null = new (unsaved)
-  showPurchase?: boolean          // false for services that can't be purchased
+  itemId: number | null
+  showPurchase?: boolean
 }
 
 export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Props) {
+  // === ALL HOOKS DECLARED UNCONDITIONALLY ===
   const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
   const [settings, setSettings] = useState<CompanyTaxSettings | null>(null)
   const [profiles, setProfiles] = useState<TaxProfile[]>([])
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
 
-  // Form state
   const [salesMode, setSalesMode] = useState("CompanyDefault")
-  const [salesProfileId, setSalesProfileId] = useState<string>("")
+  const [salesProfileId, setSalesProfileId] = useState("")
   const [salesCustomRate, setSalesCustomRate] = useState("")
   const [purchaseMode, setPurchaseMode] = useState("CompanyDefault")
-  const [purchaseProfileId, setPurchaseProfileId] = useState<string>("")
+  const [purchaseProfileId, setPurchaseProfileId] = useState("")
   const [purchaseCustomRate, setPurchaseCustomRate] = useState("")
   const [recoverability, setRecoverability] = useState("CompanyDefault")
   const [recoveryPct, setRecoveryPct] = useState("")
 
+  // Load settings + config
   useEffect(() => {
     if (!farmId) { setLoaded(true); return }
     let alive = true
@@ -65,19 +70,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
     return () => { alive = false }
   }, [farmId, itemId])
 
-  // Don't render until we know whether tax is enabled
-  if (!loaded) return null
-  // Tax not enabled — render nothing (not an error)
-  if (!settings?.taxEnabled) return null
-
-  const salesProfiles = profiles.filter((p) => p.salesApplicable && p.isActive)
-  const purchaseProfiles = profiles.filter((p) => p.purchaseApplicable && p.isActive)
-  const defaultSalesProfile = profiles.find((p) => p.genericTaxProfileId === settings?.defaultSalesTaxProfileId)
-  const defaultPurchaseProfile = profiles.find((p) => p.genericTaxProfileId === settings?.defaultPurchaseTaxProfileId)
-  const defaultSalesRate = defaultSalesProfile?.components?.reduce((s, c) => s + (c.isActive ? c.taxRate : 0), 0) ?? 0
-  const defaultPurchaseRate = defaultPurchaseProfile?.components?.reduce((s, c) => s + (c.isActive ? c.taxRate : 0), 0) ?? 0
-
-  const save = async () => {
+  const save = useCallback(async () => {
     if (!itemId || !farmId) return
     setSaving(true)
     try {
@@ -94,21 +87,29 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
       }
       if (itemType === "Product") await saveProductTaxConfig(farmId, { genericProductId: itemId, ...data })
       else await saveServiceTaxConfig(farmId, { genericServiceId: itemId, ...data })
-    } catch { /* silent — tax config is optional */ }
+    } catch { /* silent */ }
     setSaving(false)
-  }
-
-  // Track whether user has changed anything (skip auto-save on initial load)
-  const [dirty, setDirty] = useState(false)
-  const markDirty = () => { if (loaded) setDirty(true) }
+  }, [farmId, itemId, itemType, salesMode, salesProfileId, salesCustomRate, purchaseMode, purchaseProfileId, purchaseCustomRate, recoverability, recoveryPct])
 
   // Auto-save when dirty (debounced)
   useEffect(() => {
     if (!itemId || !dirty) return
     const t = setTimeout(() => { save(); setDirty(false) }, 600)
     return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, itemId])
+  }, [dirty, itemId, save])
+
+  // === ALL HOOKS ARE ABOVE THIS LINE ===
+
+  // Don't render until loaded, or if tax is not enabled
+  if (!loaded || !settings?.taxEnabled) return null
+
+  const markDirty = () => setDirty(true)
+  const salesProfiles = profiles.filter((p) => p.salesApplicable && p.isActive)
+  const purchaseProfiles = profiles.filter((p) => p.purchaseApplicable && p.isActive)
+  const defaultSalesProfile = profiles.find((p) => p.genericTaxProfileId === settings?.defaultSalesTaxProfileId)
+  const defaultPurchaseProfile = profiles.find((p) => p.genericTaxProfileId === settings?.defaultPurchaseTaxProfileId)
+  const defaultSalesRate = defaultSalesProfile?.components?.reduce((s, c) => s + (c.isActive ? c.taxRate : 0), 0) ?? 0
+  const defaultPurchaseRate = defaultPurchaseProfile?.components?.reduce((s, c) => s + (c.isActive ? c.taxRate : 0), 0) ?? 0
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 p-3 bg-slate-50/50">
