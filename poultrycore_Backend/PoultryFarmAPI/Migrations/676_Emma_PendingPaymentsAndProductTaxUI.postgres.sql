@@ -1,81 +1,84 @@
 -- =============================================================================
--- 676  Phase 2: Pending Tax Payments query
---      Phase 3: Product/service tax config already exists (628).
---              This migration adds the SP for the pending payments view.
+-- 676  Phase 2: Pending Tax Payments — individual outstanding tax obligations.
+--
+--      Shows each tax-generating transaction (sale/purchase) with its original
+--      tax amount and how much of the total pool has been settled. Output tax
+--      (from sales) is a payable obligation; input tax credits (from purchases)
+--      reduce what is owed. Tax payments reduce the pool.
 -- =============================================================================
 
--- ---------------------------------------------------------------------------
--- Pending tax payments: individual outstanding tax obligations derived from
--- the tax ledger. A fully settled obligation (net = 0) is excluded.
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION spgenerictax_pendingpayments(p_farmid TEXT)
 RETURNS JSONB LANGUAGE plpgsql STABLE AS $$
 DECLARE v_result JSONB;
 BEGIN
-    WITH ledger AS (
-        -- Each tax ledger entry with its source info
-        SELECT l.generictaxledgerid, l.entrydate, l.entrytype, l.sourcetype, l.sourceid,
-               l.taxauthorityid, a.authorityname,
-               l.debitamount, l.creditamount,
-               (l.debitamount - l.creditamount) AS net_amount,
-               l.notes, l.createdby, l.createdat,
-               -- Source reference
-               CASE
-                   WHEN l.sourcetype = 'Sale' THEN 'Sale #' || l.sourceid
-                   WHEN l.sourcetype = 'Purchase' THEN 'Purchase #' || l.sourceid
-                   WHEN l.sourcetype = 'Expense' THEN 'Expense #' || l.sourceid
-                   WHEN l.sourcetype = 'TaxPayment' THEN 'Payment #' || l.sourceid
-                   WHEN l.sourcetype = 'TaxRefund' THEN 'Refund #' || l.sourceid
+    WITH
+    -- All tax-generating entries: output tax from sales, opening liabilities
+    obligations AS (
+        SELECT l.generictaxledgerid, l.transactiondate, l.entrytype, l.sourcetype, l.sourceid,
+               l.taxauthorityid,
+               (SELECT a.authorityname FROM generictaxauthorities a WHERE a.generictaxauthorityid = l.taxauthorityid) AS authority_name,
+               l.debitamount AS original_tax,
+               l.description,
+               CASE l.sourcetype
+                   WHEN 'Sale' THEN 'Sale #' || l.sourceid
+                   WHEN 'Purchase' THEN 'Purchase #' || l.sourceid
+                   WHEN 'OpeningBalance' THEN 'Opening Balance'
                    ELSE COALESCE(l.sourcetype, '') || ' #' || COALESCE(l.sourceid::text, '')
-               END AS reference
+               END AS reference,
+               CASE
+                   WHEN l.entrytype = 'OutputTax' THEN 'Output Tax (Sales)'
+                   WHEN l.entrytype = 'OpeningLiability' THEN 'Opening Liability'
+                   WHEN l.entrytype = 'InputTax' THEN 'Input Tax (Purchases)'
+                   ELSE l.entrytype
+               END AS tax_type
         FROM generictaxledger l
-        LEFT JOIN generictaxauthorities a ON a.generictaxauthorityid = l.taxauthorityid
         WHERE l.farmid = p_farmid
+          AND l.entrytype IN ('OutputTax', 'OpeningLiability')
+          AND l.debitamount > 0
     ),
-    -- Group by source to get net outstanding per source transaction
-    by_source AS (
-        SELECT sourcetype, sourceid,
-               MIN(entrydate) AS transaction_date,
-               MAX(reference) AS reference,
-               MAX(authorityname) AS authority_name,
-               MAX(taxauthorityid) AS tax_authority_id,
-               -- Original tax = output/input entries only
-               SUM(CASE WHEN entrytype IN ('OutputTax', 'InputTax', 'InputTaxCredit') THEN (debitamount - creditamount) ELSE 0 END) AS original_tax,
-               -- Settlements = payment/refund entries
-               SUM(CASE WHEN entrytype IN ('TaxPayment', 'TaxRefund') THEN (debitamount - creditamount) ELSE 0 END) AS settled,
-               -- Net outstanding
-               SUM(debitamount - creditamount) AS outstanding,
-               -- Entry type classification
-               MAX(CASE WHEN entrytype IN ('OutputTax') THEN 'Output Tax'
-                        WHEN entrytype IN ('InputTax', 'InputTaxCredit') THEN 'Input Tax'
-                        ELSE entrytype END) AS tax_type
-        FROM ledger
-        GROUP BY sourcetype, sourceid
-        HAVING ABS(SUM(debitamount - creditamount)) > 0.005  -- exclude fully settled
+    -- Total payments and credits applied
+    settlements AS (
+        SELECT COALESCE(SUM(l.creditamount), 0) AS total_settled
+        FROM generictaxledger l
+        WHERE l.farmid = p_farmid
+          AND l.entrytype IN ('TaxPayment')
+          AND l.creditamount > 0
+    ),
+    -- Input tax credits (reduce what's owed)
+    credits AS (
+        SELECT COALESCE(SUM(l.creditamount), 0) AS total_credits
+        FROM generictaxledger l
+        WHERE l.farmid = p_farmid
+          AND l.entrytype IN ('OpeningCredit', 'InputTaxCredit')
+          AND l.creditamount > 0
+    ),
+    -- Total obligations
+    totals AS (
+        SELECT COALESCE(SUM(original_tax), 0) AS total_obligations FROM obligations
     )
     SELECT jsonb_build_object(
         'items', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
-                'sourceType', b.sourcetype,
-                'sourceId', b.sourceid,
-                'transactionDate', b.transaction_date,
-                'reference', b.reference,
-                'taxType', b.tax_type,
-                'authorityName', b.authority_name,
-                'taxAuthorityId', b.tax_authority_id,
-                'originalTax', ABS(b.original_tax),
-                'settled', ABS(COALESCE(b.settled, 0)),
-                'outstanding', ABS(b.outstanding),
-                'status', CASE WHEN ABS(COALESCE(b.settled, 0)) > 0.005 THEN 'PartiallySettled' ELSE 'Unpaid' END
-            ) ORDER BY b.transaction_date DESC)
-            FROM by_source b
-            WHERE b.outstanding > 0.005  -- only show payable obligations
+                'ledgerId', o.generictaxledgerid,
+                'sourceType', o.sourcetype,
+                'sourceId', o.sourceid,
+                'transactionDate', o.transactiondate,
+                'reference', o.reference,
+                'taxType', o.tax_type,
+                'entryType', o.entrytype,
+                'authorityName', o.authority_name,
+                'taxAuthorityId', o.taxauthorityid,
+                'originalTax', o.original_tax,
+                'description', o.description
+            ) ORDER BY o.transactiondate, o.generictaxledgerid)
+            FROM obligations o
         ), '[]'::jsonb),
         'summary', jsonb_build_object(
-            'totalOutstanding', COALESCE((SELECT SUM(ABS(outstanding)) FROM by_source WHERE outstanding > 0.005), 0),
-            'totalCredits', COALESCE((SELECT SUM(ABS(outstanding)) FROM by_source WHERE outstanding < -0.005), 0),
-            'netLiability', COALESCE((SELECT SUM(outstanding) FROM by_source), 0),
-            'pendingCount', COALESCE((SELECT COUNT(*) FROM by_source WHERE outstanding > 0.005), 0)
+            'totalObligations', (SELECT total_obligations FROM totals),
+            'totalSettled', (SELECT total_settled FROM settlements),
+            'totalCredits', (SELECT total_credits FROM credits),
+            'netOutstanding', GREATEST((SELECT total_obligations FROM totals) - (SELECT total_settled FROM settlements) - (SELECT total_credits FROM credits), 0),
+            'pendingCount', (SELECT COUNT(*) FROM obligations)
         )
     ) INTO v_result;
     RETURN v_result;

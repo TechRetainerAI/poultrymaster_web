@@ -80,7 +80,7 @@ export default function GenericTaxManagementPage() {
   const [returns, setReturns] = useState<any[]>([])
   const [taxByProject, setTaxByProject] = useState<any[]>([])
   const [pendingItems, setPendingItems] = useState<any[]>([])
-  const [pendingSummary, setPendingSummary] = useState<{ totalOutstanding: number; totalCredits: number; netLiability: number; pendingCount: number } | null>(null)
+  const [pendingSummary, setPendingSummary] = useState<{ totalObligations: number; totalSettled: number; totalCredits: number; netOutstanding: number; pendingCount: number } | null>(null)
   const [projects, setProjects] = useState<GenericProject[]>([])
   const { enabled: projectsEnabled } = useProjectsEnabled()
 
@@ -404,19 +404,20 @@ export default function GenericTaxManagementPage() {
               <TabsContent value="pending">
                 <div className="space-y-4">
                   {pendingSummary && (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <StatCard title="Total Outstanding" value={fmt(pendingSummary.totalOutstanding)} icon={Banknote} variant="warning" />
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                      <StatCard title="Total Obligations" value={fmt(pendingSummary.totalObligations)} icon={Banknote} />
+                      <StatCard title="Settled" value={fmt(pendingSummary.totalSettled)} icon={Receipt} variant="success" />
                       <StatCard title="Tax Credits" value={fmt(pendingSummary.totalCredits)} icon={CreditCard} variant="success" />
-                      <StatCard title="Net Liability" value={fmt(pendingSummary.netLiability)} icon={Calculator} />
-                      <StatCard title="Pending Obligations" value={String(pendingSummary.pendingCount)} icon={FileText} />
+                      <StatCard title="Net Outstanding" value={fmt(pendingSummary.netOutstanding)} icon={Calculator} variant="warning" />
+                      <StatCard title="Pending Items" value={String(pendingSummary.pendingCount)} icon={FileText} />
                     </div>
                   )}
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                       <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
-                      {(pendingSummary?.totalOutstanding ?? 0) > 0 && (
-                        <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700">
-                          <Banknote className="h-4 w-4 mr-1" /> Record Tax Payment
+                      {(pendingSummary?.netOutstanding ?? 0) > 0 && (
+                        <Button size="sm" onClick={() => openPayDialog("Payment", pendingSummary?.netOutstanding)} className="bg-emerald-600 hover:bg-emerald-700">
+                          <Banknote className="h-4 w-4 mr-1" /> Record Tax Payment ({fmt(pendingSummary?.netOutstanding ?? 0)})
                         </Button>
                       )}
                     </CardHeader>
@@ -431,25 +432,19 @@ export default function GenericTaxManagementPage() {
                             <TableHead>Source</TableHead>
                             <TableHead>Tax Type</TableHead>
                             <TableHead>Authority</TableHead>
-                            <TableHead className="text-right">Original Tax</TableHead>
-                            <TableHead className="text-right">Settled</TableHead>
-                            <TableHead className="text-right">Outstanding</TableHead>
-                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Tax Amount</TableHead>
+                            <TableHead>Description</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
                             {pendingItems.map((r, i) => (
-                              <TableRow key={i}>
+                              <TableRow key={r.ledgerId ?? i}>
                                 <TableCell className="text-sm">{r.transactionDate?.slice(0, 10)}</TableCell>
                                 <TableCell className="text-sm font-medium">{r.reference}</TableCell>
                                 <TableCell className="text-sm">{r.sourceType}</TableCell>
-                                <TableCell className="text-sm">{r.taxType}</TableCell>
+                                <TableCell className="text-sm"><Badge variant="outline">{r.taxType}</Badge></TableCell>
                                 <TableCell className="text-sm">{r.authorityName ?? "—"}</TableCell>
-                                <TableCell className="text-sm text-right">{fmt(r.originalTax)}</TableCell>
-                                <TableCell className="text-sm text-right text-emerald-600">{fmt(r.settled)}</TableCell>
-                                <TableCell className="text-sm text-right font-bold text-rose-700">{fmt(r.outstanding)}</TableCell>
-                                <TableCell>
-                                  <Badge variant={r.status === "PartiallySettled" ? "outline" : "secondary"}>{r.status === "PartiallySettled" ? "Partial" : "Unpaid"}</Badge>
-                                </TableCell>
+                                <TableCell className="text-sm text-right font-semibold">{fmt(r.originalTax)}</TableCell>
+                                <TableCell className="text-sm text-slate-500">{r.description}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
