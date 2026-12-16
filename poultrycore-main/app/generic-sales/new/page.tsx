@@ -583,6 +583,20 @@ export default function NewGenericSalePage() {
       return
     }
 
+    // Block sale when a tracked product is out of stock
+    const outOfStock = rows.filter((r) => {
+      if (r.itemType !== "Product" || !r.genericProductId || r.quantity <= 0) return false
+      const p = products.find((x) => x.genericProductId === r.genericProductId)
+      if (!p || p.trackInventory === false) return false
+      const needed = r.quantity * (r.unitFactor || 1)
+      return p.currentStock < needed
+    })
+    if (outOfStock.length > 0) {
+      const names = outOfStock.map((r) => r.description || "Product").join(", ")
+      toast({ title: "Insufficient stock", description: `${names} — not enough stock available to complete this sale.`, variant: "destructive" })
+      return
+    }
+
     const keptRows = rows.filter((r) => r.quantity > 0 && (r.itemType === "Service" ? r.genericServiceId : r.genericProductId))
     const items: GenericSaleItem[] = keptRows
       .map((r) => ({
