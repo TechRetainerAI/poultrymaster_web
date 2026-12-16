@@ -373,6 +373,9 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>520: Edit &amp; repost -- the reversed purchase this new one replaces (linked in the same transaction).</summary>
         public int? CorrectsPurchaseId { get; set; }
+
+        /// <summary>672: Per-purchase tax-inclusive override. When set, overrides the company default.</summary>
+        public bool? TaxInclusive { get; set; }
     }
 
     public class GenericPurchaseCancelRequest

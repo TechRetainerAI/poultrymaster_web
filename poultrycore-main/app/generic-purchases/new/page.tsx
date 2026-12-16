@@ -554,6 +554,7 @@ export default function NewGenericPurchasePage() {
         unitFactor: r.unitFactor > 0 ? r.unitFactor : 1,
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
+        taxInclusive,
       }))
     if (items.length === 0) {
       toast({ title: "Add at least one product line", variant: "destructive" })
@@ -589,6 +590,7 @@ export default function NewGenericPurchasePage() {
         notes: !header.genericSupplierId && header.supplierName.trim()
           ? (header.notes ? `Supplier: ${header.supplierName.trim()} | ${header.notes}` : `Supplier: ${header.supplierName.trim()}`)
           : (header.notes || null),
+        taxInclusive,
         items,
         // 483: saved in the same statement as the purchase (nothing sent when the module is off).
         projects: projectsEnabled ? buildAssignment(projectId, keptRows.map((r) => r.projects)) : undefined,

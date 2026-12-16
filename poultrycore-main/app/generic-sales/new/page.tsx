@@ -24,12 +24,13 @@ import { TransferStockDialog, type TransferPrefill } from "@/components/generic/
 import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
 import { lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
 import { splitRuleMessage } from "@/lib/api/generic-project-sales"
-import { ArrowLeft, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
+  approveSale,
   createCustomer,
   createSale,
   updateSale,
@@ -559,7 +560,7 @@ export default function NewGenericSalePage() {
     return !!o && !o.known
   }
 
-  const onSave = async () => {
+  const onSave = async (approve = false) => {
     // Overpayment requires a named customer
     if (totals.overpayment > 0 && !header.genericCustomerId && !walkInName.trim()) {
       toast({
@@ -677,12 +678,21 @@ export default function NewGenericSalePage() {
       }
       const created = await createSale(input)
       if (created) {
-        toast({
-          title: `Sale #${created.genericSaleId} created as Draft`,
-          description: corrects
-            ? `It replaces reversed sale #${corrects.genericSaleId}. Review and approve to commit it.`
-            : "Review and approve to commit it.",
-        })
+        if (approve) {
+          try {
+            await approveSale(created.genericSaleId)
+            toast({ title: `Sale #${created.genericSaleId} saved and approved`, description: "Inventory, cash and customer ledger updated." })
+          } catch (approveErr: any) {
+            toast({ title: `Saved as Draft #${created.genericSaleId}, but not approved`, description: splitRuleMessage(approveErr?.message ?? String(approveErr)).text, variant: "destructive" })
+          }
+        } else {
+          toast({
+            title: `Sale #${created.genericSaleId} created as Draft`,
+            description: corrects
+              ? `It replaces reversed sale #${corrects.genericSaleId}. Review and approve to commit it.`
+              : "Review and approve to commit it.",
+          })
+        }
         router.push(`/generic-sales/${created.genericSaleId}`)
       }
     } catch (e: any) {
@@ -1109,10 +1119,16 @@ export default function NewGenericSalePage() {
 
                     <div className="flex justify-end gap-2 mt-4">
                       <Button variant="outline" onClick={() => router.push(editing ? `/generic-sales/${editing.genericSaleId}` : "/generic-sales")}>Cancel</Button>
-                      <Button onClick={onSave} disabled={saving}>
+                      <Button variant="outline" onClick={() => onSave(false)} disabled={saving}>
                         {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                        {editing ? "Save Draft" : "Create as Draft"}
+                        {editing ? "Save Draft" : "Save as Draft"}
                       </Button>
+                      {!editing && (
+                        <Button onClick={() => onSave(true)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                          Save &amp; Approve
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

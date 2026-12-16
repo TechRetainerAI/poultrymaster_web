@@ -54,7 +54,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> InsertAsync(string farmId, GenericPurchaseCreateRequest req, string? createdBy)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var insertCall = "spgenericpurchase_insert(p_farmid => @FarmId::text, p_purchasedate => @PurchaseDate::timestamp, p_genericsupplierid => @GenericSupplierId::int, p_branchid => @BranchId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_invoicenumber => @InvoiceNumber::text, p_receipturl => @ReceiptUrl::text, p_receivedbystaffid => @ReceivedByStaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_items => @Items::jsonb)";
+            var insertCall = "spgenericpurchase_insert(p_farmid => @FarmId::text, p_purchasedate => @PurchaseDate::timestamp, p_genericsupplierid => @GenericSupplierId::int, p_branchid => @BranchId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_invoicenumber => @InvoiceNumber::text, p_receipturl => @ReceiptUrl::text, p_receivedbystaffid => @ReceivedByStaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_items => @Items::jsonb, p_taxinclusive => @TaxInclusive::boolean)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(req.Projects)
                 ? GenericProjectAttach.WrapInsert(insertCall, "Purchase")
                 : "SELECT * FROM " + insertCall, conn);
@@ -73,6 +73,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@ReceivedByStaffId", (object?)req.ReceivedByStaffId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Notes", (object?)req.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@CreatedBy", (object?)createdBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TaxInclusive", (object?)req.TaxInclusive ?? DBNull.Value);
 
             // Items: the SQL Server TVP (dbo.GenericPurchaseItemTvp) became a jsonb
             // array read with jsonb_to_recordset, so keys must be lowercase.
@@ -130,7 +131,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task UpdateAsync(int id, string farmId, GenericPurchaseCreateRequest req)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var updateCall = "spgenericpurchase_update(p_genericpurchaseid => @Id::int, p_farmid => @FarmId::text, p_purchasedate => @PurchaseDate::timestamp, p_genericsupplierid => @GenericSupplierId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_invoicenumber => @InvoiceNumber::text, p_notes => @Notes::text, p_items => @Items::jsonb)";
+            var updateCall = "spgenericpurchase_update(p_genericpurchaseid => @Id::int, p_farmid => @FarmId::text, p_purchasedate => @PurchaseDate::timestamp, p_genericsupplierid => @GenericSupplierId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_invoicenumber => @InvoiceNumber::text, p_notes => @Notes::text, p_items => @Items::jsonb, p_taxinclusive => @TaxInclusive::boolean)";
             // 483: the update re-creates every line; attach carries their projects over.
             using var cmd = new NpgsqlCommand(GenericProjectAttach.WrapUpdate(updateCall, "Purchase"), conn);
             GenericProjectAttach.AddParams(cmd, farmId, req.Projects, req.UpdatedByForProjects, id);
@@ -145,6 +146,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@GenericCashAccountId", (object?)req.GenericCashAccountId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@InvoiceNumber", (object?)req.InvoiceNumber ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Notes", (object?)req.Notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TaxInclusive", (object?)req.TaxInclusive ?? DBNull.Value);
             cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = BuildItemsJson(req.Items) });
             await conn.OpenAsync();
             await cmd.ExecuteScalarAsync();

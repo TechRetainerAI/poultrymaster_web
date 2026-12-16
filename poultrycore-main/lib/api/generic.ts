@@ -1286,6 +1286,8 @@ export interface GenericPurchaseCreateInput {
   items: GenericPurchaseItem[]
   /** 520: Edit & repost -- the reversed purchase this new one replaces. */
   correctsPurchaseId?: number | null
+  /** 672: per-purchase tax-inclusive override — when set, overrides company default. */
+  taxInclusive?: boolean
 }
 
 export interface GenericExpenseCreateInput {
