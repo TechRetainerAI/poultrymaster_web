@@ -1,6 +1,6 @@
 "use client"
 
-// Shortcuts strip for the Pharmacy, Clothing & shoes, Car dealership and Garage page frames: a slim row under each
+// Shortcuts strip for the Pharmacy, Clothing & shoes, Car dealership, Garage and Cleaning page frames: a slim row under each
 // frame's own tab row with links to the everyday Generic pages (Sales, Purchases, Expenses, Reports ...),
 // so a user does not have to go back through the main menu.
 //
@@ -17,7 +17,7 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
 import { cn } from "@/lib/utils"
 
-export type ShortcutSet = "pharmacy" | "clothing" | "cars" | "garage"
+export type ShortcutSet = "pharmacy" | "clothing" | "cars" | "garage" | "cleaning"
 
 /** href, plus a label when the menu's own title would read oddly here. */
 const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
@@ -54,6 +54,17 @@ const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
     { href: "/generic-products", label: "Parts & services" },
     { href: "/generic-inventory?tab=purchases", label: "Purchases" },
     { href: "/generic-customer-balances" },
+    { href: "/generic-expenses" },
+    { href: "/generic-daily-closings" },
+    { href: "/generic-reports", label: "Reports" },
+  ],
+  // 678: a cleaning company's everyday pages: contracts, its menu, staff, money.
+  cleaning: [
+    { href: "/generic-subscriptions" },
+    { href: "/generic-products", label: "Service menu" },
+    { href: "/generic-staff", label: "Cleaners" },
+    { href: "/generic-customer-balances" },
+    { href: "/generic-inventory?tab=purchases", label: "Buy supplies" },
     { href: "/generic-expenses" },
     { href: "/generic-daily-closings" },
     { href: "/generic-reports", label: "Reports" },

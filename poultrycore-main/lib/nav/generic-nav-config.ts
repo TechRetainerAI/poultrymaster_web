@@ -240,6 +240,20 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
+  // ---- Cleaning service (678): bookings and jobs, schedule first ----
+  if (industry === "CleaningService") {
+    catalog.push({
+      key: "catalog-cleaning",
+      label: "Cleaning jobs",
+      items: [
+        item("/generic-cleaning",          "Schedule",          CalendarDays),
+        item("/generic-cleaning/new",      "New booking",       ClipboardPlus),
+        item("/generic-cleaning/sites",    "Clients' places",   MapPin),
+        item("/generic-cleaning/reports",  "Cleaning reports",  BarChart3),
+        item("/generic-cleaning/settings", "Cleaning settings", Cog),
+      ],
+    })
+  }
   // ---- Auto repair (562) ----
   if (industry === "AutoRepair") {
     catalog.push({
@@ -540,6 +554,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 616: a garage's own setup form.
         ...(industry === "AutoRepair"
           ? [item("/generic-garage/settings", "Garage settings", Wrench, canSee("/generic-garage/settings"))] : []),
+        // 678: a cleaning company's own setup form.
+        ...(industry === "CleaningService"
+          ? [item("/generic-cleaning/settings", "Cleaning settings", Sparkles, canSee("/generic-cleaning/settings"))] : []),
       ]),
     },
     {
