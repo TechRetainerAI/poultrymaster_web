@@ -29,7 +29,9 @@ describe("report catalogue", () => {
   it("switching a module on shows its reports", () => {
     const v = visibleReports(L, ctx({ on: ["enableTax", "enableProjects", "enablePartnerships"] }))
     expect(v.some((e) => e.href === "/generic-reports/tax-summary")).toBe(true)
-    expect(v.some((e) => e.href === "/generic-projects/compare")).toBe(true)
+    expect(v.some((e) => e.href === "/generic-reports/project-profitability")).toBe(true)
+    // Compare projects is a Projects screen, not a report
+    expect(v.some((e) => e.href === "/generic-projects/compare")).toBe(false)
     expect(v.filter((e) => e.category === "partnership")).toHaveLength(15)
   })
 
