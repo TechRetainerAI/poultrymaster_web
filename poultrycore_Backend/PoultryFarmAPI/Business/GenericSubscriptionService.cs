@@ -118,6 +118,7 @@ namespace PoultryFarmAPIWeb.Business
             EnableProjects = Bool(r, "enableprojects"),
             EnablePartnerships = Bool(r, "enablepartnerships"),
             EnableTax = Bool(r, "enabletax"),
+            EnableCropProduction = Bool(r, "enablecropproduction"),
         };
 
         private static GenericBusinessSettings ReadSettings(NpgsqlDataReader r) => new()
@@ -179,7 +180,7 @@ namespace PoultryFarmAPIWeb.Business
             var rows = await Query(
                 // 545: the partnership switch has its own reader (the settings
                 // function was rewritten in place by 487 and is left alone).
-                "SELECT s.*, fngenericpartner_enabled(@FarmId::text) AS enablepartnerships, COALESCE((SELECT m.enabletax FROM genericmodulesettings m WHERE lower(m.farmid) = lower(@FarmId)), FALSE) AS enabletax FROM spgenericmodulesettings_get(p_farmid => @FarmId::text) s",
+                "SELECT s.*, fngenericpartner_enabled(@FarmId::text) AS enablepartnerships, COALESCE((SELECT m.enabletax FROM genericmodulesettings m WHERE lower(m.farmid) = lower(@FarmId)), FALSE) AS enabletax, COALESCE((SELECT m.enablecropproduction FROM genericmodulesettings m WHERE lower(m.farmid) = lower(@FarmId)), FALSE) AS enablecropproduction FROM spgenericmodulesettings_get(p_farmid => @FarmId::text) s",
                 cmd => cmd.Parameters.AddWithValue("@FarmId", farmId),
                 Read);
             return rows.FirstOrDefault() ?? new GenericModuleSettings { FarmId = farmId };
@@ -233,6 +234,14 @@ namespace PoultryFarmAPIWeb.Business
                     t.Parameters.AddWithValue("@FarmId", s.FarmId);
                     t.Parameters.AddWithValue("@On", s.EnableTax.Value);
                     await t.ExecuteNonQueryAsync();
+                }
+                if (s.EnableCropProduction.HasValue)
+                {
+                    using var c = new NpgsqlCommand(
+                        "UPDATE GenericModuleSettings SET EnableCropProduction = @On WHERE lower(FarmId) = lower(@FarmId)", conn);
+                    c.Parameters.AddWithValue("@FarmId", s.FarmId);
+                    c.Parameters.AddWithValue("@On", s.EnableCropProduction.Value);
+                    await c.ExecuteNonQueryAsync();
                 }
             }
             return await GetModuleSettings(s.FarmId);

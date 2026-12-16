@@ -641,6 +641,9 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>485: Correct sale / Edit &amp; repost -- the reversed sale this one replaces.</summary>
         public int? CorrectsSaleId { get; set; }
+
+        /// <summary>669: Per-sale tax-inclusive override. When set, overrides the company default.</summary>
+        public bool? TaxInclusive { get; set; }
     }
 
     public class GenericSaleCancelRequest

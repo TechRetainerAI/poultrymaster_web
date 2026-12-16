@@ -278,6 +278,9 @@ export default function NewGenericSalePage() {
             // Repost: amount paid is 0, mark as touched so auto-fill doesn't override.
             // Edit: leave untouched so amount paid auto-tracks total as items change.
             if (!isEdit) setAmountPaidTouched(true)
+            // 669: Restore the per-sale tax-inclusive toggle from saved items
+            if (old.items?.some((i) => i.taxInclusive)) setTaxInclusive(true)
+            else if (old.items?.some((i) => i.taxInclusive === false && (Number(i.taxRate) || 0) > 0)) setTaxInclusive(false)
             if (old.items?.length) {
               setRows(old.items.map((i) => ({
                 itemType: i.itemType === "Service" ? "Service" : "Product",
@@ -594,6 +597,7 @@ export default function NewGenericSalePage() {
         unitFactor: r.unitFactor,
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
+        taxInclusive,
       }))
 
     if (items.length === 0) {
@@ -635,6 +639,7 @@ export default function NewGenericSalePage() {
         receiptNumber: header.receiptNumber || null,
         notes: header.notes || null,
         applyCreditAmount: Number(header.applyCreditAmount) || 0,
+        taxInclusive,
         items,
         // 483: revenue and cost of goods follow each line's project; payments follow the sale.
         projects: projectsEnabled ? buildAssignment(projectId, keptRows.map((r) => r.projects)) : undefined,

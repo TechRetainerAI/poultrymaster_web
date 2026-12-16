@@ -256,6 +256,8 @@ export interface GenericSaleCreateInput {
   receiptNumber?: string | null
   notes?: string | null
   applyCreditAmount?: number
+  /** 669: per-sale tax-inclusive override — when set, overrides company default. */
+  taxInclusive?: boolean
   items: GenericSaleItem[]
 }
 
