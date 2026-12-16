@@ -214,10 +214,5 @@ BEGIN
         END IF;
     END IF;
 
-    -- P&L recognition (519/526)
-    INSERT INTO genericpnl (farmid, transactiondate, transactiontype, referencetype, referenceid, description, revenue, expense, createdby, createdat)
-    VALUES (p_farmid, v_purchasedate, 'Purchase', 'Purchase', p_genericpurchaseid,
-            'Purchase ' || COALESCE(v_invoicenumber, p_genericpurchaseid::text) || COALESCE(' — ' || v_suppliername, ''),
-            0, v_pretax_amount + v_total_nonrecoverable, p_approvedby, (now() AT TIME ZONE 'utc'));
 END;
 $$;

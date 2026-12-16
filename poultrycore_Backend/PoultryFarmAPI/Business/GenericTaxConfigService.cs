@@ -613,7 +613,14 @@ namespace PoultryFarmAPIWeb.Business
             => await JsonQueryAsync("SELECT * FROM fngeneric_taxliabilities(p_farmid => @F::text)", ("@F", farmId));
 
         public async Task<string> GetPendingPaymentsAsync(string farmId)
-            => await JsonQueryAsync("SELECT spgenerictax_pendingpayments(p_farmid => @F::text)::text", ("@F", farmId));
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenerictax_pendingpayments(p_farmid => @F::text)::text", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            var result = await cmd.ExecuteScalarAsync();
+            return result is string s ? s : "{}";
+        }
 
         public async Task<string> GetTaxPaymentsAsync(string farmId, DateTime from, DateTime to)
             => await JsonQueryAsync("SELECT * FROM fngeneric_taxpayments(p_farmid => @F::text, p_from => @A::date, p_to => @B::date)",
