@@ -204,6 +204,9 @@ export default function NewGenericPurchasePage() {
           })
           // A saved part-payment is the user's own figure; a full payment keeps following the total.
           setPaidTouched(round2(existing.amountPaid ?? 0) !== round2(existing.totalAmount ?? 0))
+          // Restore tax-inclusive toggle from saved items
+          if ((existing.items ?? []).some((i: any) => i.taxInclusive)) setTaxInclusive(true)
+          else if ((existing.items ?? []).some((i: any) => i.taxInclusive === false && (Number(i.taxRate) || 0) > 0)) setTaxInclusive(false)
           setRows((existing.items ?? []).map((i) => ({
             genericProductId: i.genericProductId,
             description: i.description ?? "",
@@ -214,6 +217,8 @@ export default function NewGenericPurchasePage() {
             unitFactor: Number(i.unitFactor) || 1,
             batchNumber: "",
             expiryDate: "",
+            taxRate: Number((i as any).taxRate) || 0,
+            taxAmount: Number((i as any).taxAmount) || 0,
           })))
           // 515: batch details saved on the Draft's lines (same order).
           getPurchaseBatches(loadId)
@@ -777,6 +782,7 @@ export default function NewGenericPurchasePage() {
                           <TableHead className="w-[130px] text-right">Discount</TableHead>
                           <TableHead className="w-[130px] text-right">Line total</TableHead>
                           <TableHead className="w-[90px] text-right">Tax</TableHead>
+                          <TableHead className="w-[130px]">Recoverability</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -810,6 +816,18 @@ export default function NewGenericPurchasePage() {
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top text-right font-semibold leading-8">{fmt(line)}</TableCell>
                               <TableCell className="align-top text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
+                              <TableCell className="align-top">
+                                {r.taxRate > 0 ? (
+                                  <Select value={r.taxRecoverability ?? "FullyRecoverable"} onValueChange={(v) => updateRow(idx, { taxRecoverability: v as Row["taxRecoverability"] })}>
+                                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="FullyRecoverable">Fully recoverable</SelectItem>
+                                      <SelectItem value="NonRecoverable">Non-recoverable</SelectItem>
+                                      <SelectItem value="PartiallyRecoverable">Partially recoverable</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                ) : <span className="text-xs text-slate-400 leading-8">—</span>}
+                              </TableCell>
                               <TableCell className="align-top"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}><X className="h-4 w-4 text-rose-600" /></Button></TableCell>
                             </TableRow>
                           )

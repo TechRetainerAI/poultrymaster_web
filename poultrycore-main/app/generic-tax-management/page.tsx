@@ -137,13 +137,20 @@ export default function GenericTaxManagementPage() {
     f()
   }, [tab, farmId, settings?.taxEnabled])
 
-  const openPayDialog = (type: "Payment" | "Refund") => {
+  const openPayDialog = (type: "Payment" | "Refund", prefillAmount?: number) => {
     setPayType(type)
-    setPayForm({ paymentType: type, paymentAmount: 0, paymentDate: new Date().toISOString().slice(0, 10) })
+    const amount = prefillAmount ?? (type === "Payment" ? (summary?.outstandingPayable ?? 0) : 0)
+    setPayForm({ paymentType: type, paymentAmount: amount > 0 ? amount : 0, paymentDate: new Date().toISOString().slice(0, 10), paymentMethod: "Bank" })
     if (authorities.length === 0 && farmId) {
       Promise.all([getTaxAuthorities(farmId), getTaxRegistrations(farmId), getCashAccounts()]).then(([a, r, ca]) => {
         setAuthorities(a); setRegistrations(r); setCashAccounts(ca)
+        // Pre-select first active cash account
+        const first = ca.find((c) => c.isActive)
+        if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
       }).catch(() => {})
+    } else {
+      const first = cashAccounts.find((c) => c.isActive)
+      if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
     }
     setPayDialog(true)
   }
@@ -624,6 +631,11 @@ export default function GenericTaxManagementPage() {
                   <div>
                     <Label>{payType} Amount *</Label>
                     <Input type="number" step="0.01" min="0" value={payForm.paymentAmount ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentAmount: Number(e.target.value) }))} />
+                    {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (payForm.paymentAmount ?? 0) !== (summary?.outstandingPayable ?? 0) && (
+                      <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5" onClick={() => setPayForm(f => ({ ...f, paymentAmount: summary?.outstandingPayable ?? 0 }))}>
+                        Pay full outstanding ({fmt(summary?.outstandingPayable ?? 0)})
+                      </button>
+                    )}
                   </div>
                   <div>
                     <Label>{payType} Date *</Label>
@@ -690,6 +702,12 @@ export default function GenericTaxManagementPage() {
                     <CardContent className="p-3 text-sm space-y-1">
                       <div className="flex justify-between"><span>This {payType.toLowerCase()}:</span><span className="font-bold">{fmt(payForm.paymentAmount)}</span></div>
                       <div className="flex justify-between"><span>{payType === "Refund" ? "Money In:" : "Money Out:"}</span><span className="font-medium">{fmt(payForm.paymentAmount)}</span></div>
+                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
+                        <div className="flex justify-between"><span>Outstanding before:</span><span>{fmt(summary?.outstandingPayable ?? 0)}</span></div>
+                      )}
+                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
+                        <div className="flex justify-between font-medium"><span>Remaining after:</span><span>{fmt(Math.max(0, (summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}</span></div>
+                      )}
                       <div className="flex justify-between text-slate-500"><span>P&L effect:</span><span>None (settlement of existing {payType === "Refund" ? "credit" : "liability"})</span></div>
                     </CardContent>
                   </Card>
