@@ -33,7 +33,7 @@ import {
   getTaxPaymentsList, getTaxHistory, recordTaxPayment,
   getTaxAuthorities, getTaxRegistrations, type TaxAuthority, type TaxRegistration,
   getTaxReturns, upsertTaxReturn, fileTaxReturn, updateTaxReturnStatus,
-  getTaxByProject,
+  getTaxByProject, getPendingPayments,
 } from "@/lib/api/generic-tax"
 import { listProjects, type GenericProject } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -79,6 +79,8 @@ export default function GenericTaxManagementPage() {
   const [history, setHistory] = useState<any[]>([])
   const [returns, setReturns] = useState<any[]>([])
   const [taxByProject, setTaxByProject] = useState<any[]>([])
+  const [pendingItems, setPendingItems] = useState<any[]>([])
+  const [pendingSummary, setPendingSummary] = useState<{ totalOutstanding: number; totalCredits: number; netLiability: number; pendingCount: number } | null>(null)
   const [projects, setProjects] = useState<GenericProject[]>([])
   const { enabled: projectsEnabled } = useProjectsEnabled()
 
@@ -129,6 +131,7 @@ export default function GenericTaxManagementPage() {
         if (tab === "sales-taxes") setSalesRegister(await getSalesTaxRegister(farmId))
         else if (tab === "purchase-taxes") setPurchaseRegister(await getPurchaseTaxRegister(farmId))
         else if (tab === "liabilities") setLiabilities(await getTaxLiabilities(farmId))
+        else if (tab === "pending") getPendingPayments(farmId).then((r) => { setPendingItems(r.items ?? []); setPendingSummary(r.summary ?? null) }).catch(() => {})
         else if (tab === "payments") setPayments(await getTaxPaymentsList(farmId))
         else if (tab === "returns") setReturns(await getTaxReturns(farmId))
         else if (tab === "history") setHistory(await getTaxHistory(farmId))
@@ -230,6 +233,7 @@ export default function GenericTaxManagementPage() {
                 <TabsTrigger value="sales-taxes">Sales Taxes</TabsTrigger>
                 <TabsTrigger value="purchase-taxes">Purchase & Expense Taxes</TabsTrigger>
                 <TabsTrigger value="liabilities">Tax Liabilities</TabsTrigger>
+                <TabsTrigger value="pending">Pending Payments</TabsTrigger>
                 <TabsTrigger value="credits">Tax Credits & Refunds</TabsTrigger>
                 <TabsTrigger value="payments">Tax Payments</TabsTrigger>
                 <TabsTrigger value="returns">Tax Returns</TabsTrigger>
@@ -394,6 +398,66 @@ export default function GenericTaxManagementPage() {
                     )}
                   </CardContent>
                 </Card>
+              </TabsContent>
+
+              {/* ============ PENDING PAYMENTS (676) ============ */}
+              <TabsContent value="pending">
+                <div className="space-y-4">
+                  {pendingSummary && (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      <StatCard title="Total Outstanding" value={fmt(pendingSummary.totalOutstanding)} icon={Banknote} variant="warning" />
+                      <StatCard title="Tax Credits" value={fmt(pendingSummary.totalCredits)} icon={CreditCard} variant="success" />
+                      <StatCard title="Net Liability" value={fmt(pendingSummary.netLiability)} icon={Calculator} />
+                      <StatCard title="Pending Obligations" value={String(pendingSummary.pendingCount)} icon={FileText} />
+                    </div>
+                  )}
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                      <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
+                      {(pendingSummary?.totalOutstanding ?? 0) > 0 && (
+                        <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700">
+                          <Banknote className="h-4 w-4 mr-1" /> Record Tax Payment
+                        </Button>
+                      )}
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      {pendingItems.length === 0 ? (
+                        <p className="text-sm text-slate-500 text-center py-8">No outstanding tax obligations. All recognised taxes have been settled.</p>
+                      ) : (
+                        <Table>
+                          <TableHeader><TableRow>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Reference</TableHead>
+                            <TableHead>Source</TableHead>
+                            <TableHead>Tax Type</TableHead>
+                            <TableHead>Authority</TableHead>
+                            <TableHead className="text-right">Original Tax</TableHead>
+                            <TableHead className="text-right">Settled</TableHead>
+                            <TableHead className="text-right">Outstanding</TableHead>
+                            <TableHead>Status</TableHead>
+                          </TableRow></TableHeader>
+                          <TableBody>
+                            {pendingItems.map((r, i) => (
+                              <TableRow key={i}>
+                                <TableCell className="text-sm">{r.transactionDate?.slice(0, 10)}</TableCell>
+                                <TableCell className="text-sm font-medium">{r.reference}</TableCell>
+                                <TableCell className="text-sm">{r.sourceType}</TableCell>
+                                <TableCell className="text-sm">{r.taxType}</TableCell>
+                                <TableCell className="text-sm">{r.authorityName ?? "—"}</TableCell>
+                                <TableCell className="text-sm text-right">{fmt(r.originalTax)}</TableCell>
+                                <TableCell className="text-sm text-right text-emerald-600">{fmt(r.settled)}</TableCell>
+                                <TableCell className="text-sm text-right font-bold text-rose-700">{fmt(r.outstanding)}</TableCell>
+                                <TableCell>
+                                  <Badge variant={r.status === "PartiallySettled" ? "outline" : "secondary"}>{r.status === "PartiallySettled" ? "Partial" : "Unpaid"}</Badge>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
               </TabsContent>
 
               {/* ============ TAX CREDITS & REFUNDS ============ */}

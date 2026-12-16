@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useCallback } from "react"
+import { ProductTaxSettings } from "@/components/generic/product-tax-settings"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -500,6 +501,9 @@ export function GenericServicesTab({ newRequest = 0, onNewHandled, hideNewButton
                 <NumberInput step="0.01" min="0" value={form.estimatedCost} onChange={(e) => setForm({ ...form, estimatedCost: e.target.value })} placeholder="Optional" />
               </FormField>
             </FormSection>
+
+            {/* 676: Service-level tax overrides */}
+            <ProductTaxSettings itemType="Service" itemId={editingId} showPurchase={false} />
 
             <FormSection title="Other">
               <FormField label="Duration (minutes)">
