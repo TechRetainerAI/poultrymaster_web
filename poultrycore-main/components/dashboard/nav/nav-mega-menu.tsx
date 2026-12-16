@@ -161,17 +161,19 @@ export function NavMegaMenu({
             )}
           </div>
 
+          {/* The height cap and scrolling live on this OUTER box, the columns on
+              the inner one. With both on one element, CSS multi-column fills
+              each column up to the capped height and pours the rest into extra
+              columns off the right edge, where overflow-x-hidden clips them:
+              the last rows of a long menu (Generic Reports) simply vanished. */}
           <div
             className={cn(
-              layout !== "grid"
-                ? COLUMNS_CLASS[columns]
-                : fitColumns ? GRID_FIT_CLASS[columns] : GRID_CLASS[columns],
               // overflow-x-hidden is NOT redundant beside overflow-y-auto. CSS computes a
               // "visible" axis to "auto" when the other axis is not visible, so
               // overflow-y-auto alone silently turns on HORIZONTAL scrolling too --
               // one label longer than its column share and the whole panel slides
               // sideways. Stating the x axis is what stops that.
-              "gap-x-4 p-4 max-h-[70vh] overflow-y-auto overflow-x-hidden",
+              "p-4 max-h-[70vh] overflow-y-auto overflow-x-hidden",
               // A scrollbar on a tall panel eats into the right padding only,
               // which shifts every group left and is most of why this looked
               // off-centre. Reserving the gutter on both edges keeps the left
@@ -182,6 +184,14 @@ export function NavMegaMenu({
               // spacing available. Applying both left a double bottom margin,
               // so the panel had 2rem under the last group against 1rem above
               // the first.
+            )}
+          >
+          <div
+            className={cn(
+              layout !== "grid"
+                ? COLUMNS_CLASS[columns]
+                : fitColumns ? GRID_FIT_CLASS[columns] : GRID_CLASS[columns],
+              "gap-x-4",
               layout === "grid" && "gap-y-4",
             )}
           >
@@ -249,6 +259,7 @@ export function NavMegaMenu({
                 </ul>
               </div>
             ))}
+          </div>
           </div>
         </div>,
         document.body,

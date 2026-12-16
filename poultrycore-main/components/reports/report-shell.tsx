@@ -100,13 +100,18 @@ export interface ReportShellProps {
    * <ReportTableCards> around the wide parts yourself.
    */
   mobileCards?: boolean
+
+  /** Extra toolbar buttons, left of "Email report" (Generic: Excel, Pin). Screen only. */
+  actions?: ReactNode
+  /** Hide Email / Export PDF: for a page that brings its own (permission-checked) export buttons. */
+  hideExports?: boolean
 }
 
 export function ReportShell({
   title, description, busy, error, onClearError, backHref = "/water-reports",
   chrome = "report", pageIcon,
   fromDate, toDate, onFromDateChange, onToDateChange, onClearFilters,
-  filters, summary, children, filterSummary, pdf, mobileCards: mobileCardsProp = true,
+  filters, summary, children, filterSummary, pdf, mobileCards: mobileCardsProp = true, actions, hideExports = false,
 }: ReportShellProps) {
   const isReport = chrome === "report"
   const farmName = useAuthStore((s) => s.activeFarmName)
@@ -245,7 +250,9 @@ export function ReportShell({
                 <Link href={backHref}><ArrowLeft className="h-4 w-4 mr-1" /> Reports</Link>
               </Button>
             ) : <div />}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {actions}
+              {!hideExports && (<>
               {/* Emails a PDF of this report (generated client-side from the same
                   data) to the entered address, via POST /api/Email/Report. */}
               <Button
@@ -262,6 +269,7 @@ export function ReportShell({
                 {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
                 Export PDF
               </Button>
+              </>)}
             </div>
           </div>
 
