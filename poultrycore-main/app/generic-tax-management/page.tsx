@@ -299,7 +299,7 @@ export default function GenericTaxManagementPage() {
                       <Table>
                         <TableHeader><TableRow>
                           <TableHead>Date</TableHead><TableHead>Receipt</TableHead><TableHead>Customer</TableHead>
-                          <TableHead>Product/Service</TableHead><TableHead className="text-right">Rate</TableHead>
+                          <TableHead>Product/Service</TableHead><TableHead>Tax Method</TableHead><TableHead className="text-right">Rate</TableHead>
                           <TableHead className="text-right">Taxable</TableHead><TableHead className="text-right">Tax</TableHead>
                           <TableHead className="text-right">Total</TableHead><TableHead>Status</TableHead>
                         </TableRow></TableHeader>
@@ -310,6 +310,7 @@ export default function GenericTaxManagementPage() {
                               <TableCell className="text-sm"><Link href={`/generic-sales/${r.sale_id}`} className="text-blue-600 underline">{r.receipt_number || `#${r.sale_id}`}</Link></TableCell>
                               <TableCell className="text-sm">{r.customer_name}</TableCell>
                               <TableCell className="text-sm">{r.product_or_service}</TableCell>
+                              <TableCell><Badge variant={r.tax_calc_method === "Inclusive" ? "outline" : "secondary"}>{r.tax_calc_method || (r.tax_inclusive ? "Inclusive" : "Exclusive")}</Badge></TableCell>
                               <TableCell className="text-sm text-right">{r.tax_rate}%</TableCell>
                               <TableCell className="text-sm text-right">{fmt(r.taxable_amount)}</TableCell>
                               <TableCell className="text-sm text-right font-medium">{fmt(r.tax_amount)}</TableCell>
