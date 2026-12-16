@@ -25,8 +25,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
   const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
   const [settings, setSettings] = useState<CompanyTaxSettings | null>(null)
   const [profiles, setProfiles] = useState<TaxProfile[]>([])
-  const [config, setConfig] = useState<ProductTaxConfig | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
 
   // Form state
@@ -40,17 +39,18 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
   const [recoveryPct, setRecoveryPct] = useState("")
 
   useEffect(() => {
-    if (!farmId) return
-    setLoading(true)
+    if (!farmId) { setLoaded(true); return }
+    let alive = true
+    setLoaded(false)
     Promise.all([
       getCompanyTaxSettings(farmId).catch(() => null),
-      getTaxProfiles(farmId).catch(() => []),
+      getTaxProfiles(farmId).catch(() => [] as TaxProfile[]),
       itemId ? getProductTaxConfig(farmId, itemId).catch(() => null) : Promise.resolve(null),
     ]).then(([s, p, c]) => {
-      setSettings(s)
-      setProfiles(p)
-      if (c) {
-        setConfig(c)
+      if (!alive) return
+      setSettings(s ?? null)
+      setProfiles(Array.isArray(p) ? p : [])
+      if (c && typeof c === "object" && "salesTaxMode" in c) {
         setSalesMode(c.salesTaxMode ?? "CompanyDefault")
         setSalesProfileId(c.salesTaxProfileId ? String(c.salesTaxProfileId) : "")
         setSalesCustomRate(c.salesCustomRate != null ? String(c.salesCustomRate) : "")
@@ -60,12 +60,15 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
         setRecoverability(c.recoverabilityMode ?? "CompanyDefault")
         setRecoveryPct(c.recoveryPercent != null ? String(c.recoveryPercent) : "")
       }
-      setLoading(false)
-    })
+      setLoaded(true)
+    }).catch(() => { if (alive) setLoaded(true) })
+    return () => { alive = false }
   }, [farmId, itemId])
 
+  // Don't render until we know whether tax is enabled
+  if (!loaded) return null
+  // Tax not enabled — render nothing (not an error)
   if (!settings?.taxEnabled) return null
-  if (loading) return <div className="flex items-center gap-2 text-sm text-slate-500 py-2"><Loader2 className="h-4 w-4 animate-spin" />Loading tax settings…</div>
 
   const salesProfiles = profiles.filter((p) => p.salesApplicable && p.isActive)
   const purchaseProfiles = profiles.filter((p) => p.purchaseApplicable && p.isActive)
@@ -91,17 +94,17 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
       }
       if (itemType === "Product") await saveProductTaxConfig(farmId, { genericProductId: itemId, ...data })
       else await saveServiceTaxConfig(farmId, { genericServiceId: itemId, ...data })
-    } catch {}
+    } catch { /* silent — tax config is optional */ }
     setSaving(false)
   }
 
-  // Auto-save on change (debounced)
+  // Auto-save on change (debounced) — only when editing an existing item
   useEffect(() => {
-    if (!itemId) return
+    if (!itemId || !loaded) return
     const t = setTimeout(() => save(), 500)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [salesMode, salesProfileId, salesCustomRate, purchaseMode, purchaseProfileId, purchaseCustomRate, recoverability, recoveryPct, itemId])
+  }, [salesMode, salesProfileId, salesCustomRate, purchaseMode, purchaseProfileId, purchaseCustomRate, recoverability, recoveryPct, itemId, loaded])
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 p-3 bg-slate-50/50">
@@ -200,8 +203,8 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
 
       {/* Summary */}
       <div className="text-[11px] text-slate-500">
-        Sales: {salesMode === "CompanyDefault" ? `${defaultSalesRate}% (company default)` : salesMode === "CustomRate" ? `${salesCustomRate || 0}% (override)` : salesMode === "ZeroRated" ? "0% (zero-rated)" : salesMode === "Exempt" ? "Exempt" : salesMode === "Profile" ? `Profile (override)` : salesMode}
-        {showPurchase && <> · Purchase: {purchaseMode === "CompanyDefault" ? `${defaultPurchaseRate}% (company default)` : purchaseMode === "CustomRate" ? `${purchaseCustomRate || 0}% (override)` : purchaseMode === "ZeroRated" ? "0% (zero-rated)" : purchaseMode === "Exempt" ? "Exempt" : purchaseMode === "Profile" ? `Profile (override)` : purchaseMode}</>}
+        Sales: {salesMode === "CompanyDefault" ? `${defaultSalesRate}% (company default)` : salesMode === "CustomRate" ? `${salesCustomRate || 0}% (override)` : salesMode === "ZeroRated" ? "0% (zero-rated)" : salesMode === "Exempt" ? "Exempt" : salesMode === "Profile" ? "Profile (override)" : salesMode}
+        {showPurchase && <> · Purchase: {purchaseMode === "CompanyDefault" ? `${defaultPurchaseRate}% (company default)` : purchaseMode === "CustomRate" ? `${purchaseCustomRate || 0}% (override)` : purchaseMode === "ZeroRated" ? "0% (zero-rated)" : purchaseMode === "Exempt" ? "Exempt" : purchaseMode === "Profile" ? "Profile (override)" : purchaseMode}</>}
       </div>
     </div>
   )

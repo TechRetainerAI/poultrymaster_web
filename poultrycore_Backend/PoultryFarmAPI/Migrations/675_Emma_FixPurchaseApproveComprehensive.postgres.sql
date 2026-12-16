@@ -203,12 +203,12 @@ BEGIN
     -- Tax financial recognition (630)
     IF v_autotax AND COALESCE(v_taxamount, 0) > 0 THEN
         -- Output tax / input tax entries in the tax ledger
-        INSERT INTO generictaxledger (farmid, entrydate, entrytype, sourcetype, sourceid, taxauthorityid, debitamount, creditamount, notes, createdby, createdat)
+        INSERT INTO generictaxledger (farmid, transactiondate, entrytype, sourcetype, sourceid, taxauthorityid, debitamount, creditamount, description, createdby, createdat)
         VALUES (p_farmid, v_purchasedate, 'InputTax', 'Purchase', p_genericpurchaseid, NULL, COALESCE(v_taxamount, 0), 0,
                 'Purchase tax on ' || COALESCE(v_invoicenumber, p_genericpurchaseid::text), p_approvedby, (now() AT TIME ZONE 'utc'));
 
         IF v_total_recoverable > 0 THEN
-            INSERT INTO generictaxledger (farmid, entrydate, entrytype, sourcetype, sourceid, taxauthorityid, debitamount, creditamount, notes, createdby, createdat)
+            INSERT INTO generictaxledger (farmid, transactiondate, entrytype, sourcetype, sourceid, taxauthorityid, debitamount, creditamount, description, createdby, createdat)
             VALUES (p_farmid, v_purchasedate, 'InputTaxCredit', 'Purchase', p_genericpurchaseid, NULL, v_total_recoverable, 0,
                     'Recoverable tax on ' || COALESCE(v_invoicenumber, p_genericpurchaseid::text), p_approvedby, (now() AT TIME ZONE 'utc'));
         END IF;

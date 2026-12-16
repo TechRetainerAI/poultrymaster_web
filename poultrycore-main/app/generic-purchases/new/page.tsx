@@ -409,14 +409,17 @@ export default function NewGenericPurchasePage() {
     if (!rec || !p || p.trackInventory === false) return null
     return r.recognition || rec.byProduct[p.genericProductId] || rec.company
   }
-  /** 557: same share the P&L uses -- deferred lines' cost over all lines' cost. */
+  /** 557: same share the P&L uses -- deferred lines' cost over all lines' cost.
+   * Deferred inventory cost = pre-tax line amount (recoverable tax is NOT part of acquisition cost). */
   const recognitionPreview = (() => {
     if (!rec) return null
     const all = rows.reduce((a, r) => a + r.quantity * r.unitCost, 0)
     const deferred = rows.reduce((a, r) => a + (lineRecognition(r) === "DEFERRED" ? r.quantity * r.unitCost : 0), 0)
     if (deferred <= 0 || all <= 0) return null
-    const def = Math.round(totals.total * deferred / all * 100) / 100
-    return { expensed: totals.total - def, deferred: def }
+    // Use pre-tax subtotal for deferred cost (recoverable tax is not acquisition cost)
+    const preTaxTotal = totals.subtotal - totals.headerDisc
+    const def = Math.round(preTaxTotal * deferred / all * 100) / 100
+    return { expensed: preTaxTotal - def, deferred: def }
   })()
   const recognitionCell = (r: Row, idx: number) => {
     const policy = lineRecognition(r)
