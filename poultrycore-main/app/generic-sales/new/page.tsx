@@ -592,8 +592,18 @@ export default function NewGenericSalePage() {
       return p.currentStock < needed
     })
     if (outOfStock.length > 0) {
-      const names = outOfStock.map((r) => r.description || "Product").join(", ")
-      toast({ title: "Insufficient stock", description: `${names} — not enough stock available to complete this sale.`, variant: "destructive" })
+      const details = outOfStock.map((r) => {
+        const p = products.find((x) => x.genericProductId === r.genericProductId)
+        const name = r.description || p?.productName || "Product"
+        const needed = r.quantity * (r.unitFactor || 1)
+        const have = p?.currentStock ?? 0
+        // Show which scopes hold stock if project data is available
+        const scopes = holdingsOf(r.genericProductId!)
+        const withStock = scopes?.filter((s) => s.available > 0).map((s) => `${s.label ?? (s.projectId ? `Project #${s.projectId}` : "General")}: ${s.available}`) ?? []
+        const hint = withStock.length > 0 ? ` Stock found in: ${withStock.join(", ")}.` : ""
+        return `${name}: needs ${needed}, only ${have} available.${hint}`
+      }).join(" ")
+      toast({ title: "Insufficient stock", description: details, variant: "destructive" })
       return
     }
 
