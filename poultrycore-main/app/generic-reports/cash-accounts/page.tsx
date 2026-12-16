@@ -2,12 +2,12 @@
 
 // Generic Cash Account Report — where the money sits.
 //
-// Uses the shared ReportShell + CashAccountSections components that are
+// Uses the Generic report frame + the shared CashAccountSections components that are
 // explicitly rail-agnostic. Maps generic API responses onto the structural
 // types in lib/cash/cash-flow.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ReportShell } from "@/components/reports/report-shell"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
 import {
   CashAccountSections, CashAccountTiles, buildCashAccountPdf,
   type CashAccountReportData,
@@ -119,9 +119,8 @@ export default function GenericCashAccountReportPage() {
   )
 
   return (
-    <ReportShell
-      backHref="/generic-reports"
-      title="Cash Account Report"
+    <GenericReportShell
+      title="Cash account report"
       description="Where your money sits, what moved through each account, and which accounts need attention."
       busy={busy} error={error} onClearError={() => setError(null)}
       fromDate={fromDate} toDate={toDate}
@@ -137,6 +136,6 @@ export default function GenericCashAccountReportPage() {
         reconcileHref="/generic-cash-reconciliation"
         cashFlowHref="/generic-cash-flow"
       />
-    </ReportShell>
+    </GenericReportShell>
   )
 }

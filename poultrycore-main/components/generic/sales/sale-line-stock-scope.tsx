@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useProjectOptions, useProjectsEnabled } from "@/hooks/use-generic-projects"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
-import { available, lineScope, type ScopeHoldingLite, type Shortage } from "@/lib/generic/sale-line-scope"
+import { available, heldElsewhere, lineScope, scopeKey, type ScopeHoldingLite, type Shortage } from "@/lib/generic/sale-line-scope"
 
 const fmtQty = (n: number) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 4 })
 
@@ -70,8 +70,20 @@ export function SaleLineStockScope({
       {shortage && (
         <div className="flex flex-wrap items-center gap-1 text-[11px] text-amber-700">
           <span>
-            Needs {fmtQty(shortage.needed)} {unit}{shortage.lines.length > 1 ? ` (${shortage.lines.length} lines)` : ""}, only {fmtQty(shortage.available)} available.
+            Needs {fmtQty(shortage.needed)} {unit}{shortage.lines.length > 1 ? ` (${shortage.lines.length} lines)` : ""}, only {fmtQty(shortage.available)} available
+            {scope.kind === "General" ? " in General company activity" : ""}.
           </span>
+          {/* 678: say where the item IS, and switch the line there in one click */}
+          {heldElsewhere(holdings, shortage.scope).map((h) => {
+            const opt = h.scope.kind === "Project" ? options.find((o) => o.projectId === (h.scope as { projectId: number }).projectId) : null
+            const label = opt ? `${opt.projectNumber} ${opt.name}` : h.label
+            return (
+              <Button key={scopeKey(h.scope)} type="button" variant="link" size="sm" className="h-auto px-0 text-[11px] text-indigo-700"
+                onClick={() => pick(h.scope.kind === "Project" ? `p:${(h.scope as { projectId: number }).projectId}` : "general")}>
+                {label} has {fmtQty(h.quantity)}: sell from it
+              </Button>
+            )
+          })}
           {onTransfer && shortage.scope.kind === "Project" && (
             <Button type="button" variant="link" size="sm" className="h-auto px-0 text-[11px]" onClick={() => onTransfer(shortage)}>
               <ArrowRightLeft className="mr-0.5 h-3 w-3" />Transfer stock

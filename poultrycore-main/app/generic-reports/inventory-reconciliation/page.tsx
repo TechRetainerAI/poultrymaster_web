@@ -1,110 +1,78 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { Card, CardContent } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+// Inventory reconciliation: the stock figure each product shows against the
+// total of its recorded stock movements. Any difference is "drift".
+
+import { useEffect, useMemo, useState } from "react"
+import { CheckCircle2, AlertTriangle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react"
-import { useAuthStore } from "@/lib/store/auth-store"
-import { useLogout } from "@/hooks/use-logout"
-import { useToast } from "@/hooks/use-toast"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
 import { getInventoryReconciliation, type GenericReconciliationRow } from "@/lib/api/generic"
 
 export default function InventoryReconciliationPage() {
-  const router = useRouter()
-  const activeFarmType = useAuthStore((s) => s.activeFarmType)
-  const logout = useLogout()
-  const { toast } = useToast()
   const [rows, setRows] = useState<GenericReconciliationRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [onlyDrift, setOnlyDrift] = useState(false)
 
   useEffect(() => {
-    if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
     let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      try {
-        const data = await getInventoryReconciliation()
-        if (!cancelled) setRows(data)
-      } catch (e: any) {
-        if (!cancelled) toast({ title: "Could not load reconciliation", description: e?.message ?? String(e), variant: "destructive" })
-      } finally { if (!cancelled) setLoading(false) }
-    })()
+    getInventoryReconciliation()
+      .then((data) => { if (!cancelled) setRows(data ?? []) })
+      .catch((e) => { if (!cancelled) setError(e?.message ?? String(e)) })
+      .finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
-  }, [activeFarmType, router, toast])
+  }, [])
 
+  const shown = useMemo(() => (onlyDrift ? rows.filter((r) => !r.isReconciled) : rows), [rows, onlyDrift])
   const driftCount = rows.filter((r) => !r.isReconciled).length
-  const totalCount = rows.length
+
+  const columns = useMemo<GridColumn<GenericReconciliationRow>[]>(() => [
+    { key: "item", header: "Item", value: (r) => r.productName, primary: true },
+    { key: "ledger", header: "Total of movements", value: (r) => r.ledgerTotal, format: "num", cellClassName: "font-mono" },
+    { key: "cached", header: "Stock shown", value: (r) => r.cachedStock, format: "num", cellClassName: "font-mono" },
+    { key: "drift", header: "Difference", value: (r) => r.drift, format: "num",
+      cellClassName: (r) => r.drift !== 0 ? "font-mono text-amber-700 font-bold" : "font-mono" },
+    { key: "status", header: "Status", value: (r) => (r.isReconciled ? "OK" : "Difference"),
+      render: (r) => r.isReconciled
+        ? <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100"><CheckCircle2 className="h-3 w-3 mr-1" />OK</Badge>
+        : <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100"><AlertTriangle className="h-3 w-3 mr-1" />Difference</Badge> },
+  ], [])
+  const grid = useReportGrid(columns, shown, { sort: { key: "item", dir: "asc" } })
 
   return (
-    <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader />
-        <main className="flex-1 overflow-auto p-4 md:p-6">
-          <Link href="/generic-reports" className="inline-flex items-center text-sm text-slate-500 hover:text-slate-700 mb-2">
-            <ArrowLeft className="h-3 w-3 mr-1" /> Back to reports
-          </Link>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2 mb-1">
-            <CheckCircle2 className="h-6 w-6 text-blue-600" /> Inventory Reconciliation
-          </h1>
-          <p className="text-sm text-slate-500 mb-4">Compares cached stock (CurrentStock) against the authoritative ledger (SUM of stock movements).</p>
-
-          {!loading && (
-            <div className="flex gap-3 mb-4">
-              <div className={`rounded-lg p-3 ${driftCount === 0 ? "bg-emerald-50" : "bg-amber-50"}`}>
-                <div className={`text-xs font-medium ${driftCount === 0 ? "text-emerald-600" : "text-amber-600"}`}>Status</div>
-                <div className={`text-lg font-bold ${driftCount === 0 ? "text-emerald-800" : "text-amber-800"}`}>
-                  {driftCount === 0 ? "All Reconciled" : `${driftCount} item(s) with drift`}
-                </div>
-                <div className="text-xs text-slate-500">{totalCount} tracked items</div>
-              </div>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="flex items-center gap-2 text-slate-500 py-8"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-          ) : (
-            <Card>
-              <CardContent className="p-0 overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead className="text-right">Ledger Total</TableHead>
-                      <TableHead className="text-right">Cached Stock</TableHead>
-                      <TableHead className="text-right">Drift</TableHead>
-                      <TableHead>Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((r) => (
-                      <TableRow key={r.genericProductId} className={r.isReconciled ? "" : "bg-amber-50"}>
-                        <TableCell className="font-medium">{r.productName}</TableCell>
-                        <TableCell className="text-right font-mono">{r.ledgerTotal.toLocaleString(undefined, { maximumFractionDigits: 3 })}</TableCell>
-                        <TableCell className="text-right font-mono">{r.cachedStock.toLocaleString(undefined, { maximumFractionDigits: 3 })}</TableCell>
-                        <TableCell className={`text-right font-mono ${r.drift !== 0 ? "text-amber-700 font-bold" : ""}`}>
-                          {r.drift !== 0 ? r.drift.toLocaleString(undefined, { maximumFractionDigits: 3 }) : "0"}
-                        </TableCell>
-                        <TableCell>
-                          {r.isReconciled
-                            ? <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100"><CheckCircle2 className="h-3 w-3 mr-1" />OK</Badge>
-                            : <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100"><AlertTriangle className="h-3 w-3 mr-1" />Drift</Badge>}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {rows.length === 0 && <p className="text-center text-slate-500 py-8">No tracked items.</p>}
-              </CardContent>
-            </Card>
-          )}
-        </main>
-      </div>
-    </div>
+    <GenericReportShell
+      title="Inventory reconciliation"
+      description="The stock each product shows, against the total of its recorded stock movements. Any difference needs a look."
+      busy={busy}
+      error={error}
+      onClearError={() => setError(null)}
+      onClearFilters={() => setOnlyDrift(false)}
+      filters={
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={onlyDrift} onChange={(e) => setOnlyDrift(e.target.checked)} className="h-4 w-4" />
+          Only items with a difference
+        </label>
+      }
+      filterSummary={{ Showing: onlyDrift ? "Only items with a difference" : "" }}
+      summary={<>
+        <KpiTile label="Status" value={driftCount === 0 ? "All match" : `${driftCount} with a difference`} tone={driftCount === 0 ? "good" : "bad"} />
+        <KpiTile label="Tracked items" value={rows.length.toLocaleString()} />
+      </>}
+      pdf={() => grid.pdf({
+        title: "Inventory reconciliation",
+        recordLabel: "items",
+        summaryCards: [
+          { label: "Status", value: driftCount === 0 ? "All match" : `${driftCount} with a difference`, accent: driftCount === 0 ? "green" : "rose" },
+          { label: "Tracked items", value: String(rows.length) },
+        ],
+      })}
+      mobileCards={false}
+    >
+      <ReportGrid grid={grid} rowKey={(r) => r.genericProductId}
+        rowClassName={(r) => (r.isReconciled ? undefined : "bg-amber-50")}
+        empty={onlyDrift ? "Every item matches." : "No tracked items."} />
+    </GenericReportShell>
   )
 }

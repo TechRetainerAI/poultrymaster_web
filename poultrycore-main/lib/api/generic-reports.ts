@@ -384,3 +384,84 @@ export async function getBreakEven(asOf?: string | null, months = 3): Promise<Ge
   if (asOf) p.set("asOf", asOf)
   return getJson<GenericBreakEven>(`${reportsBase()}/break-even?${p.toString()}`)
 }
+
+// -----------------------------------------------------------------------------
+// 679: Supplier payments, from the cash book (paid at purchase, later payments,
+// refunds and reversals). amount is positive when money went out to a
+// supplier, negative when it came back.
+// -----------------------------------------------------------------------------
+
+export interface GenericSupplierPaymentRow {
+  id: number
+  date: string
+  kind: "Paid at purchase" | "Payment" | "Payment for an earlier debt" | "Payment taken back" | "Purchase reversed" | "Refund from supplier" | string
+  supplierId: number | null
+  supplierName: string
+  amount: number
+  accountId: number | null
+  accountName: string | null
+  purchaseId: number | null
+  invoiceNumber: string | null
+  method: string | null
+  description: string | null
+}
+export interface GenericSupplierPaymentsReport { rows: GenericSupplierPaymentRow[]; paidOut: number; cameBack: number; net: number }
+
+export async function getSupplierPaymentsReport(fromDate?: string, toDate?: string): Promise<GenericSupplierPaymentsReport> {
+  return getJson<GenericSupplierPaymentsReport>(`${reportsBase()}/supplier-payments${range(fromDate, toDate)}`)
+}
+
+// -----------------------------------------------------------------------------
+// 680: Sales returns, Discounts & coupons, Balance sheet.
+// -----------------------------------------------------------------------------
+
+export interface GenericReturnItem { productId: number | null; name: string; qty: number; amount: number; damaged: boolean }
+export interface GenericSaleReturnRow {
+  kind: "Return" | "Sale reversed" | string
+  id: number; number: string; date: string; saleId: number | null; receipt: string | null
+  customer: string; reason: string; amount: number; refunded: number; credited: number; by: string | null
+  items: GenericReturnItem[]
+}
+export interface GenericSaleReturnsReport { rows: GenericSaleReturnRow[]; grossSales: number }
+
+export async function getSaleReturnsReport(fromDate?: string, toDate?: string): Promise<GenericSaleReturnsReport> {
+  return getJson<GenericSaleReturnsReport>(`${reportsBase()}/sale-returns${range(fromDate, toDate)}`)
+}
+
+export interface GenericDiscountLine {
+  kind: "Line discount" | "Whole-sale discount" | string
+  id: number; date: string; saleId: number; receipt: string | null; customer: string; seller: string | null
+  productId: number | null; product: string; qty: number | null; gross: number; discount: number; by: string | null
+}
+export interface GenericCouponUse {
+  id: number; date: string; code: string; description: string | null
+  discountType: string | null; discountValue: number | null; customer: string; discount: number
+}
+export interface GenericDiscountsReport { lines: GenericDiscountLine[]; coupons: GenericCouponUse[]; grossSales: number; salesCount: number }
+
+export async function getDiscountsReport(fromDate?: string, toDate?: string): Promise<GenericDiscountsReport> {
+  return getJson<GenericDiscountsReport>(`${reportsBase()}/discounts${range(fromDate, toDate)}`)
+}
+
+export interface GenericBalanceLine {
+  key: string; label: string; amount: number; href?: string
+  detail?: { label: string; amount: number }[]
+}
+export interface GenericBalanceSheet {
+  asOf: string
+  assets: GenericBalanceLine[]
+  liabilities: GenericBalanceLine[]
+  equity: GenericBalanceLine[]
+  totalAssets: number
+  totalLiabilities: number
+  netAssets: number
+  equityExplained: number
+  /** net assets less equity worked out from the records; 0 = the books agree */
+  unexplained: number
+  /** opening balances typed on customer / supplier records: not in the balance pages, so not counted */
+  partyOpeningsNotCounted: { customers: number; suppliers: number }
+}
+
+export async function getBalanceSheet(): Promise<GenericBalanceSheet> {
+  return getJson<GenericBalanceSheet>(`${reportsBase()}/balance-sheet`)
+}

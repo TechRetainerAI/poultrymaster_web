@@ -22,7 +22,7 @@ import { resolveTax, getCompanyTaxSettings } from "@/lib/api/generic-tax"
 import { SaleLineStockScope } from "@/components/generic/sales/sale-line-stock-scope"
 import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
 import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
-import { lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
+import { heldElsewhere, lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
 import { splitRuleMessage } from "@/lib/api/generic-project-sales"
 import { ArrowLeft, CheckCircle2, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -581,6 +581,26 @@ export default function NewGenericSalePage() {
     const unselectedServiceLines = rows.filter((r) => r.itemType === "Service" && r.quantity > 0 && !r.genericServiceId)
     if (unselectedServiceLines.length > 0) {
       toast({ title: "Please select a service or create a new service before saving this sale.", variant: "destructive" })
+      return
+    }
+
+    // 678: with projects on, a stock line sells only ITS scope's stock (General
+    // never draws a project's). Checking the company total let a General line
+    // through on another contract's stock. Say where the item is instead.
+    if (scopeShortages.length > 0) {
+      const details = scopeShortages.map((sh) => {
+        const name = rows[sh.lines[0]]?.description || products.find((p) => p.genericProductId === sh.productId)?.productName || "Product"
+        const unit = unitOf(sh.productId)
+        const where = sh.scope.kind === "Project"
+          ? (holdingsOf(sh.productId)?.find((h) => h.scopeKind === "Project" && h.projectId === (sh.scope as { projectId: number }).projectId)?.scope ?? "this project")
+          : "General company activity"
+        const others = heldElsewhere(holdingsOf(sh.productId), sh.scope)
+        const advice = others.length > 0
+          ? ` ${others.map((o) => `${o.label} has ${o.quantity} ${unit}`).join(", ")}. Change this line's project / contract to ${others[0].label} to sell from it, or transfer stock to ${where} first.`
+          : " No project or contract holds any either."
+        return `${name}: ${where} has ${sh.available} ${unit}, this sale needs ${sh.needed}.${advice}`
+      }).join(" ")
+      toast({ title: "Not enough stock in the chosen project", description: details, variant: "destructive" })
       return
     }
 

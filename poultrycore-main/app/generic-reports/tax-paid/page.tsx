@@ -1,104 +1,90 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { Card, CardContent } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Receipt, Loader2, Printer } from "lucide-react"
-import { useAuthStore } from "@/lib/store/auth-store"
-import { useLogout } from "@/hooks/use-logout"
-import { useToast } from "@/hooks/use-toast"
+// Tax paid on purchases: every purchase that carried tax, and how much. All
+// purchases load once; the period (and the comparison period) filter them on screen.
+
+import { useEffect, useMemo, useState } from "react"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, pctChange, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
+import { CompareSelect, TopBars, comparisonRange, useReportRange, type CompareMode } from "@/components/generic/reports/report-parts"
 import { getPurchases } from "@/lib/api/generic"
 import { useFmt } from "@/lib/currency"
 
-export default function TaxPaidReportPage() {
-  const router = useRouter()
-  const logout = useLogout()
-  const { toast } = useToast()
-  const activeFarmType = useAuthStore((s) => s.activeFarmType)
-  const gh = useFmt()
+const inRange = (date: string, from: string, to: string) => {
+  if (from && new Date(date) < new Date(from)) return false
+  if (to && new Date(date) > new Date(to + "T23:59:59")) return false
+  return true
+}
+const taxOf = (rows: any[]) => rows.reduce((s: number, x: any) => s + (x.taxAmount ?? 0), 0)
 
+export default function TaxPaidReportPage() {
+  const gh = useFmt()
+  const range = useReportRange()
+  const [compare, setCompare] = useState<CompareMode>("previous")
   const [purchases, setPurchases] = useState<any[]>([])
   const [busy, setBusy] = useState(true)
-  const [fromDate, setFromDate] = useState("")
-  const [toDate, setToDate] = useState("")
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
-    getPurchases().then(p => setPurchases(p.filter((x: any) => (x.taxAmount ?? 0) > 0)))
-      .catch(e => toast({ title: "Failed", description: e?.message, variant: "destructive" }))
-      .finally(() => setBusy(false))
-  }, [activeFarmType])
+    let cancelled = false
+    getPurchases()
+      .then((p) => { if (!cancelled) setPurchases((p ?? []).filter((x: any) => (x.taxAmount ?? 0) > 0)) })
+      .catch((e) => { if (!cancelled) setError(e?.message ?? String(e)) })
+      .finally(() => { if (!cancelled) setBusy(false) })
+    return () => { cancelled = true }
+  }, [])
 
-  const filtered = purchases.filter((p: any) => {
-    if (fromDate && new Date(p.purchaseDate) < new Date(fromDate)) return false
-    if (toDate && new Date(p.purchaseDate) > new Date(toDate + "T23:59:59")) return false
-    return true
-  })
+  const filtered = useMemo(() => purchases.filter((p: any) => inRange(p.purchaseDate, range.from, range.to)), [purchases, range.from, range.to])
+  const prev = comparisonRange(compare, range.from, range.to)
+  const before = useMemo(() => (prev ? purchases.filter((p: any) => inRange(p.purchaseDate, prev.from, prev.to)) : null), [purchases, prev?.from, prev?.to])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalTax = filtered.reduce((s: number, x: any) => s + (x.taxAmount ?? 0), 0)
+  const totalTax = taxOf(filtered)
+  const bySupplier = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const p of filtered) { const k = p.supplierName ?? "—"; m.set(k, (m.get(k) ?? 0) + (p.taxAmount ?? 0)) }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  }, [filtered])
 
-  function handlePrint() {
-    const w = window.open("", "_blank", "width=800,height=600")
-    if (!w) return
-    w.document.write(`<html><head><title>Tax Paid on Purchases</title>
-      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
-      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;font-size:12px}
-      th{background:#f5f5f5}.right{text-align:right}h1{font-size:20px}</style></head><body>
-      <h1>Tax Paid on Purchases</h1>
-      <p style="color:#666">${fromDate || "Start"} — ${toDate || "Today"} · Total Tax Paid: <strong>${gh(totalTax)}</strong></p>
-      <table><thead><tr><th>Date</th><th>Supplier</th><th>Product</th>
-      <th class="right">Amount</th><th class="right">Tax Paid</th></tr></thead><tbody>
-      ${filtered.map((p: any) => `<tr><td>${new Date(p.purchaseDate).toLocaleDateString()}</td>
-      <td>${p.supplierName ?? "—"}</td><td>${p.productName ?? "—"}</td>
-      <td class="right">${gh(p.totalAmount ?? 0)}</td><td class="right">${gh(p.taxAmount ?? 0)}</td></tr>`).join("")}
-      <tr style="font-weight:bold"><td colspan="4">Total</td><td class="right">${gh(totalTax)}</td></tr>
-      </tbody></table></body></html>`)
-    w.document.close(); w.print()
-  }
+  const columns = useMemo<GridColumn<any>[]>(() => [
+    { key: "date", header: "Date", value: (p) => p.purchaseDate, render: (p) => new Date(p.purchaseDate).toLocaleDateString(), cellClassName: "text-xs whitespace-nowrap" },
+    { key: "supplier", header: "Supplier", value: (p) => p.supplierName ?? null, primary: true },
+    { key: "product", header: "Product", value: (p) => p.productName ?? null },
+    { key: "amount", header: "Amount", value: (p) => p.totalAmount ?? 0, format: "money", total: "sum" },
+    { key: "tax", header: "Tax paid", value: (p) => p.taxAmount ?? 0, format: "money", total: "sum", cellClassName: "text-blue-600 font-medium" },
+  ], [])
+  const grid = useReportGrid(columns, filtered, { sort: { key: "date", dir: "desc" }, totalsLabel: `Total · ${filtered.length} taxable purchases` })
 
   return (
-    <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader />
-        <main className="flex-1 overflow-auto p-4 md:p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <h1 className="text-xl font-semibold flex items-center gap-2"><Receipt className="h-5 w-5 text-blue-600" /> Tax Paid on Purchases</h1>
-            <Button variant="outline" onClick={handlePrint}><Printer className="h-4 w-4 mr-1" /> Print</Button>
-          </div>
-          <div className="mb-4 flex gap-3 items-end">
-            <div><Label className="text-xs">From</Label><Input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="w-40" /></div>
-            <div><Label className="text-xs">To</Label><Input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="w-40" /></div>
-          </div>
-          <Card className="mb-4"><CardContent className="p-4"><div className="text-xs text-slate-500">Total Tax Paid on Purchases</div><div className="text-3xl font-bold text-blue-600">{gh(totalTax)}</div><div className="text-xs text-slate-400">{filtered.length} taxable purchases</div></CardContent></Card>
-          {busy ? <Card><CardContent className="p-6 text-slate-500"><Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading…</CardContent></Card> : (
-            <Card><CardContent className="p-0"><Table>
-              <TableHeader><TableRow>
-                <TableHead>Date</TableHead><TableHead>Supplier</TableHead><TableHead>Product</TableHead>
-                <TableHead className="text-right">Amount</TableHead><TableHead className="text-right">Tax Paid</TableHead>
-              </TableRow></TableHeader>
-              <TableBody>
-                {filtered.map((p: any, i: number) => (
-                  <TableRow key={i}>
-                    <TableCell className="text-xs">{new Date(p.purchaseDate).toLocaleDateString()}</TableCell>
-                    <TableCell>{p.supplierName ?? "—"}</TableCell>
-                    <TableCell>{p.productName ?? "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{gh(p.totalAmount ?? 0)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-blue-600 font-medium">{gh(p.taxAmount ?? 0)}</TableCell>
-                  </TableRow>
-                ))}
-                {filtered.length > 0 && <TableRow className="bg-slate-50 font-bold"><TableCell colSpan={4}>Total</TableCell><TableCell className="text-right tabular-nums text-blue-600">{gh(totalTax)}</TableCell></TableRow>}
-              </TableBody>
-            </Table></CardContent></Card>
-          )}
-        </main>
-      </div>
-    </div>
+    <GenericReportShell
+      title="Tax paid on purchases"
+      description="Every purchase that carried tax, and how much tax you paid on it."
+      busy={busy}
+      error={error}
+      onClearError={() => setError(null)}
+      {...range.shellProps}
+      onClearFilters={() => setCompare("previous")}
+      filters={<CompareSelect value={compare} onChange={setCompare} />}
+      filterSummary={{ "Compared with": prev ? `${prev.from} → ${prev.to}` : "" }}
+      summary={<>
+        <KpiTile label="Total tax paid" value={gh(totalTax)} change={before ? pctChange(totalTax, taxOf(before)) : undefined} />
+        <KpiTile label="Taxable purchases" value={filtered.length.toLocaleString()} />
+      </>}
+      pdf={() => grid.pdf({
+        title: "Tax paid on purchases",
+        recordLabel: "taxable purchases",
+        summaryCards: [
+          { label: "Total tax paid", value: gh(totalTax), accent: "indigo" },
+          { label: "Taxable purchases", value: String(filtered.length) },
+        ],
+      })}
+      mobileCards={false}
+    >
+      {bySupplier.length > 1 && (
+        <div className="mb-4 print:hidden">
+          <TopBars title="Tax paid, by supplier" data={bySupplier.map(([label, v]) => ({ label, value: v, display: gh(v) }))} />
+        </div>
+      )}
+      <ReportGrid grid={grid} rowKey={(p, i) => p.genericPurchaseId ?? i} empty="No taxable purchases in this period." />
+    </GenericReportShell>
   )
 }

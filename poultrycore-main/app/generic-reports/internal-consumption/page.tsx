@@ -1,58 +1,36 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { Card, CardContent } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, PackageMinus, Loader2 } from "lucide-react"
-import { useAuthStore } from "@/lib/store/auth-store"
-import { useLogout } from "@/hooks/use-logout"
-import { useToast } from "@/hooks/use-toast"
-import { getInternalConsumption, getConsumptionSummary, type GenericConsumptionRow, type GenericConsumptionSummary } from "@/lib/api/generic"
+// Internal use: stock the business consumed itself (staff welfare, cleaning,
+// samples…), not sold, and what it cost.
 
-import { companyMonthStart, companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
-// The company's own currency and decimals (Generic regional settings, 587).
-import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
-function fmt(n: number) {
-  return formatCompanyMoney(n)
-}
+import { useEffect, useMemo, useState } from "react"
+import { Badge } from "@/components/ui/badge"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
+import { TopBars, useReportRange } from "@/components/generic/reports/report-parts"
+import { getInternalConsumption, getConsumptionSummary, type GenericConsumptionRow, type GenericConsumptionSummary } from "@/lib/api/generic"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
+import { useFmt } from "@/lib/currency"
 
 export default function InternalConsumptionPage() {
-  const router = useRouter()
-  const activeFarmType = useAuthStore((s) => s.activeFarmType)
-  const logout = useLogout()
-  const { toast } = useToast()
+  const fmt = useFmt()
+  const range = useReportRange()
   const [rows, setRows] = useState<GenericConsumptionRow[]>([])
   const [summary, setSummary] = useState<GenericConsumptionSummary | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
 
-  const now = new Date()
-  const [fromDate, setFromDate] = useState(() => companyMonthStart())
-  const [toDate, setToDate] = useState(() => companyToday(now))
-
   useEffect(() => {
-    if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
+    if (!range.from || !range.to || range.from > range.to) return
     let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      try {
-        const [data, sum] = await Promise.all([
-          getInternalConsumption(fromDate, toDate),
-          getConsumptionSummary(fromDate, toDate),
-        ])
-        if (!cancelled) { setRows(data); setSummary(sum) }
-      } catch (e: any) {
-        if (!cancelled) toast({ title: "Could not load report", description: e?.message ?? String(e), variant: "destructive" })
-      } finally { if (!cancelled) setLoading(false) }
-    })()
+    setBusy(true); setError(null)
+    Promise.all([getInternalConsumption(range.from, range.to), getConsumptionSummary(range.from, range.to)])
+      .then(([data, sum]) => { if (!cancelled) { setRows(data ?? []); setSummary(sum) } })
+      .catch((e) => { if (!cancelled) setError(e?.message ?? String(e)) })
+      .finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
-  }, [activeFarmType, router, toast, fromDate, toDate])
+  }, [range.from, range.to])
 
   const filtered = useMemo(() => {
     if (!search.trim()) return rows
@@ -60,94 +38,64 @@ export default function InternalConsumptionPage() {
     return rows.filter((r) => r.productName.toLowerCase().includes(s) || (r.expenseCategory ?? "").toLowerCase().includes(s) || (r.reason ?? "").toLowerCase().includes(s))
   }, [rows, search])
 
+  const columns = useMemo<GridColumn<GenericConsumptionRow>[]>(() => [
+    { key: "date", header: "Date", value: (r) => r.usageDate, render: (r) => fmtBusinessDate(r.usageDate), cellClassName: "whitespace-nowrap" },
+    { key: "item", header: "Item", value: (r) => r.productName, primary: true },
+    { key: "qty", header: "Qty used", value: (r) => r.quantityUsed, format: "num" },
+    { key: "unit", header: "Unit", value: (r) => r.unitOfMeasure ?? null },
+    { key: "unitCost", header: "Unit cost", value: (r) => Number(r.unitCost || 0), format: "money" },
+    { key: "total", header: "Total cost", value: (r) => Number(r.totalCost || 0), format: "money", total: "sum", cellClassName: "font-medium" },
+    { key: "category", header: "Expense category", value: (r) => r.expenseCategory ?? null,
+      render: (r) => <Badge variant="outline" className="text-xs">{r.expenseCategory ?? "—"}</Badge> },
+    { key: "reason", header: "Reason", value: (r) => r.reason ?? null, cellClassName: "text-slate-600" },
+    { key: "ref", header: "Ref", value: (r) => r.referenceNumber ?? null, cellClassName: "text-xs font-mono" },
+    { key: "by", header: "Recorded by", value: (r) => r.recordedBy ?? null },
+  ], [])
+  const grid = useReportGrid(columns, filtered, { sort: { key: "date", dir: "desc" }, totalsLabel: `Total · ${filtered.length} records` })
+
+  const byItem = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const r of filtered) m.set(r.productName, (m.get(r.productName) ?? 0) + Number(r.totalCost || 0))
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  }, [filtered])
+
   return (
-    <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader />
-        <main className="flex-1 overflow-auto p-4 md:p-6">
-          <Link href="/generic-reports" className="inline-flex items-center text-sm text-slate-500 hover:text-slate-700 mb-2">
-            <ArrowLeft className="h-3 w-3 mr-1" /> Back to reports
-          </Link>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2 mb-1">
-            <PackageMinus className="h-6 w-6 text-purple-600" /> Internal Inventory Consumption
-          </h1>
-          <p className="text-sm text-slate-500 mb-4">Stock consumed internally (staff welfare, cleaning, samples, etc.) — not sold.</p>
-
-          {/* Summary cards */}
-          {summary && !loading && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-              <div className="rounded-lg bg-purple-50 p-3">
-                <div className="text-xs text-purple-600 font-medium">Total Cost</div>
-                <div className="text-lg font-bold text-purple-800">{fmt(summary.totalConsumptionCost)}</div>
-              </div>
-              <div className="rounded-lg bg-blue-50 p-3">
-                <div className="text-xs text-blue-600 font-medium">Items Consumed</div>
-                <div className="text-lg font-bold text-blue-800">{summary.totalItemsConsumed}</div>
-              </div>
-              <div className="rounded-lg bg-slate-50 border p-3">
-                <div className="text-xs text-slate-600 font-medium">Records</div>
-                <div className="text-lg font-bold text-slate-800">{summary.totalRecords}</div>
-              </div>
-              {summary.topItemName && (
-                <div className="rounded-lg bg-amber-50 p-3">
-                  <div className="text-xs text-amber-600 font-medium">Most Consumed</div>
-                  <div className="text-sm font-bold text-amber-800 truncate">{summary.topItemName}</div>
-                  <div className="text-xs text-amber-600">{fmt(summary.topItemCost)}</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2 mb-4">
-            <Input type="date" className="w-auto" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-            <Input type="date" className="w-auto" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            <Input className="max-w-xs" placeholder="Search item, category or reason" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
-
-          {loading ? (
-            <div className="flex items-center gap-2 text-slate-500 py-8"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-          ) : (
-            <Card>
-              <CardContent className="p-0 overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Item</TableHead>
-                      <TableHead className="text-right">Qty Used</TableHead>
-                      <TableHead>Unit</TableHead>
-                      <TableHead className="text-right">Unit Cost</TableHead>
-                      <TableHead className="text-right">Total Cost</TableHead>
-                      <TableHead>Expense Category</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Ref</TableHead>
-                      <TableHead>Recorded By</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filtered.map((r, i) => (
-                      <TableRow key={`${r.genericInternalUsageId}-${i}`}>
-                        <TableCell className="whitespace-nowrap">{fmtBusinessDate(r.usageDate)}</TableCell>
-                        <TableCell className="font-medium">{r.productName}</TableCell>
-                        <TableCell className="text-right">{r.quantityUsed.toLocaleString(undefined, { maximumFractionDigits: 3 })}</TableCell>
-                        <TableCell className="text-sm">{r.unitOfMeasure ?? "—"}</TableCell>
-                        <TableCell className="text-right">{fmt(r.unitCost)}</TableCell>
-                        <TableCell className="text-right font-medium">{fmt(r.totalCost)}</TableCell>
-                        <TableCell><Badge variant="outline" className="text-xs">{r.expenseCategory ?? "—"}</Badge></TableCell>
-                        <TableCell className="text-sm text-slate-600 max-w-[150px] truncate">{r.reason ?? "—"}</TableCell>
-                        <TableCell className="text-xs font-mono">{r.referenceNumber ?? "—"}</TableCell>
-                        <TableCell className="text-sm">{r.recordedBy ?? "—"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {filtered.length === 0 && <p className="text-center text-slate-500 py-8">No internal consumption records found.</p>}
-              </CardContent>
-            </Card>
-          )}
-        </main>
-      </div>
-    </div>
+    <GenericReportShell
+      title="Internal use"
+      description="Stock the business used itself (staff welfare, cleaning, samples and so on), not sold."
+      busy={busy}
+      error={error}
+      onClearError={() => setError(null)}
+      {...range.shellProps}
+      onClearFilters={() => setSearch("")}
+      filters={
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search item, category or reason" aria-label="Search item, category or reason"
+          className="h-9 w-60 rounded-md border border-slate-300 bg-white px-2 text-sm" />
+      }
+      filterSummary={{ Search: search }}
+      summary={summary ? <>
+        <KpiTile label="Total cost" value={fmt(summary.totalConsumptionCost)} />
+        <KpiTile label="Items used" value={Number(summary.totalItemsConsumed ?? 0).toLocaleString()} />
+        <KpiTile label="Records" value={Number(summary.totalRecords ?? 0).toLocaleString()} />
+        {summary.topItemName && <KpiTile label="Most used" value={summary.topItemName} hint={fmt(summary.topItemCost)} />}
+      </> : undefined}
+      pdf={() => grid.pdf({
+        title: "Internal use",
+        recordLabel: "records",
+        summaryCards: summary ? [
+          { label: "Total cost", value: fmt(summary.totalConsumptionCost) },
+          { label: "Items used", value: String(summary.totalItemsConsumed ?? 0) },
+          { label: "Records", value: String(summary.totalRecords ?? 0) },
+        ] : undefined,
+      })}
+      mobileCards={false}
+    >
+      {byItem.length > 1 && (
+        <div className="mb-4 print:hidden">
+          <TopBars title="What internal use cost, by item" data={byItem.map(([label, v]) => ({ label, value: v, display: fmt(v) }))} />
+        </div>
+      )}
+      <ReportGrid grid={grid} rowKey={(r, i) => `${r.genericInternalUsageId}-${i}`} empty="No internal use recorded in this period." />
+    </GenericReportShell>
   )
 }
