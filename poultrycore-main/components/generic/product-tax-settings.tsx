@@ -98,13 +98,17 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
     setSaving(false)
   }
 
-  // Auto-save on change (debounced) — only when editing an existing item
+  // Track whether user has changed anything (skip auto-save on initial load)
+  const [dirty, setDirty] = useState(false)
+  const markDirty = () => { if (loaded) setDirty(true) }
+
+  // Auto-save when dirty (debounced)
   useEffect(() => {
-    if (!itemId || !loaded) return
-    const t = setTimeout(() => save(), 500)
+    if (!itemId || !dirty) return
+    const t = setTimeout(() => { save(); setDirty(false) }, 600)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [salesMode, salesProfileId, salesCustomRate, purchaseMode, purchaseProfileId, purchaseCustomRate, recoverability, recoveryPct, itemId, loaded])
+  }, [dirty, itemId])
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 p-3 bg-slate-50/50">
@@ -119,7 +123,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div>
           <Label className="text-xs text-slate-500">Sales Tax</Label>
-          <Select value={salesMode} onValueChange={setSalesMode} disabled={!itemId}>
+          <Select value={salesMode} onValueChange={(v) => { setSalesMode(v); markDirty() }} disabled={!itemId}>
             <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="CompanyDefault">Company default ({defaultSalesRate}%)</SelectItem>
@@ -133,13 +137,13 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
         {salesMode === "CustomRate" && (
           <div>
             <Label className="text-xs text-slate-500">Sales tax rate %</Label>
-            <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={salesCustomRate} onChange={(e) => setSalesCustomRate(e.target.value)} disabled={!itemId} />
+            <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={salesCustomRate} onChange={(e) => { setSalesCustomRate(e.target.value); markDirty() }} disabled={!itemId} />
           </div>
         )}
         {salesMode === "Profile" && salesProfiles.length > 0 && (
           <div>
             <Label className="text-xs text-slate-500">Sales tax profile</Label>
-            <Select value={salesProfileId} onValueChange={setSalesProfileId} disabled={!itemId}>
+            <Select value={salesProfileId} onValueChange={(v) => { setSalesProfileId(v); markDirty() }} disabled={!itemId}>
               <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select profile" /></SelectTrigger>
               <SelectContent>{salesProfiles.map((p) => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}</SelectContent>
             </Select>
@@ -152,7 +156,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <Label className="text-xs text-slate-500">Purchase Tax</Label>
-            <Select value={purchaseMode} onValueChange={setPurchaseMode} disabled={!itemId}>
+            <Select value={purchaseMode} onValueChange={(v) => { setPurchaseMode(v); markDirty() }} disabled={!itemId}>
               <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="CompanyDefault">Company default ({defaultPurchaseRate}%)</SelectItem>
@@ -166,13 +170,13 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
           {purchaseMode === "CustomRate" && (
             <div>
               <Label className="text-xs text-slate-500">Purchase tax rate %</Label>
-              <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={purchaseCustomRate} onChange={(e) => setPurchaseCustomRate(e.target.value)} disabled={!itemId} />
+              <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={purchaseCustomRate} onChange={(e) => { setPurchaseCustomRate(e.target.value); markDirty() }} disabled={!itemId} />
             </div>
           )}
           {purchaseMode === "Profile" && purchaseProfiles.length > 0 && (
             <div>
               <Label className="text-xs text-slate-500">Purchase tax profile</Label>
-              <Select value={purchaseProfileId} onValueChange={setPurchaseProfileId} disabled={!itemId}>
+              <Select value={purchaseProfileId} onValueChange={(v) => { setPurchaseProfileId(v); markDirty() }} disabled={!itemId}>
                 <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select profile" /></SelectTrigger>
                 <SelectContent>{purchaseProfiles.map((p) => <SelectItem key={p.genericTaxProfileId} value={String(p.genericTaxProfileId)}>{p.profileName}</SelectItem>)}</SelectContent>
               </Select>
@@ -181,7 +185,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
           {purchaseMode !== "CompanyDefault" && purchaseMode !== "Exempt" && purchaseMode !== "ZeroRated" && (
             <div>
               <Label className="text-xs text-slate-500">Recoverability</Label>
-              <Select value={recoverability} onValueChange={setRecoverability} disabled={!itemId}>
+              <Select value={recoverability} onValueChange={(v) => { setRecoverability(v); markDirty() }} disabled={!itemId}>
                 <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CompanyDefault">Company default</SelectItem>
@@ -195,7 +199,7 @@ export function ProductTaxSettings({ itemType, itemId, showPurchase = true }: Pr
           {recoverability === "PartiallyRecoverable" && (
             <div>
               <Label className="text-xs text-slate-500">Recovery %</Label>
-              <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={recoveryPct} onChange={(e) => setRecoveryPct(e.target.value)} disabled={!itemId} />
+              <Input type="number" step="0.01" min="0" max="100" className="h-8 text-xs" value={recoveryPct} onChange={(e) => { setRecoveryPct(e.target.value); markDirty() }} disabled={!itemId} />
             </div>
           )}
         </div>
