@@ -8,6 +8,7 @@ import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
 import { useFmt } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -190,11 +191,13 @@ export default function HotelExpensesPage() {
   const rowButtons = (e: any, compact: boolean) => compact ? (
     <>
       <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(e)} title="Edit"><Pencil className="w-4 h-4" /></Button>
+      <ViewImpactButton type="expense" id={e.hotelExpenseId ?? e.hotelexpenseid} className="h-8 w-8 p-0" />
       <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setDeleteTarget(e)} title="Delete"><Trash2 className="w-4 h-4" /></Button>
     </>
   ) : (
     <>
       <Button variant="outline" size="sm" className="flex-1 h-10" onClick={() => openEdit(e)}><Pencil className="h-4 w-4 mr-2" /> Edit</Button>
+      <ViewImpactButton type="expense" id={e.hotelExpenseId ?? e.hotelexpenseid} label className="flex-1 h-10 border" />
       <Button variant="outline" size="sm" className="flex-1 h-10 text-red-600 border-red-200 hover:bg-red-50" onClick={() => setDeleteTarget(e)}><Trash2 className="h-4 w-4 mr-2" /> Delete</Button>
     </>
   )

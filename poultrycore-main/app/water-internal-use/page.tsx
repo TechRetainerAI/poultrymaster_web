@@ -52,6 +52,7 @@ import {
   type WaterInternalUsage, type InternalUseCategory, type InternalUseStatus,
 } from "@/lib/api/internal-use"
 import { fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const gh = (n: number) => fmtMoney(n)
 
@@ -858,10 +859,13 @@ export default function WaterInternalUsePage() {
         <Eye className="w-4 h-4 text-slate-600" />
       </Button>
     )
+    // 628: every state can be explained; it rides along with View.
+    const impact = <ViewImpactButton type="internal-use" id={r.waterInternalUsageId} />
+    const viewAndImpact = <>{view}{impact}</>
     if (r.status === "Draft") {
       return (
         <>
-          {view}
+          {viewAndImpact}
           <Button size="sm" variant="ghost" title="Edit" onClick={() => openEdit(r)}>
             <Pencil className="w-4 h-4" />
           </Button>
@@ -887,7 +891,7 @@ export default function WaterInternalUsePage() {
     if (r.status === "Posted") {
       return (
         <>
-          {view}
+          {viewAndImpact}
           <Button size="sm" variant="ghost" title="Reverse" onClick={() => setReverseTarget(r)}>
             <Undo2 className="w-4 h-4 text-amber-600" />
           </Button>
@@ -900,7 +904,7 @@ export default function WaterInternalUsePage() {
     // why fixing the figures and posting them are two separate presses.
     return (
       <>
-        {view}
+        {viewAndImpact}
         <Button size="sm" variant="ghost" title="Edit" onClick={() => openEdit(r)}>
           <Pencil className="w-4 h-4" />
         </Button>

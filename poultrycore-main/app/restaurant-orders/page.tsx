@@ -18,6 +18,7 @@ import { markOnlineOrdersSeen } from "@/lib/utils/online-order-alerts"
 import { TakePaymentDialog, RefundDialog, type PaymentResult } from "@/components/restaurant/order-money-dialogs"
 import { Input } from "@/components/ui/input"
 import { markOrderPayLater } from "@/lib/restaurant/balances"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const STATUS_BADGES: Record<string, string> = {
   Placed: "bg-blue-500", Confirmed: "bg-indigo-500", Preparing: "bg-amber-500",
@@ -345,6 +346,7 @@ export default function RestaurantOrdersPage() {
                         <div className="text-right flex-shrink-0">
                           <div className="font-bold text-lg text-gray-900">{o.totalAmount.toFixed(2)}</div>
                         </div>
+                        <ViewImpactButton type="order" id={o.orderId} />
                         {STATUS_FLOW[o.status] && (
                           <div className="flex gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
                             {STATUS_FLOW[o.status].map(next => (
@@ -502,6 +504,9 @@ export default function RestaurantOrdersPage() {
                   <span className="text-muted-foreground">Paid</span>
                   <span className={detailOrder.paymentStatus === "Paid" ? "text-green-600 font-medium" : "text-amber-600"}>{detailOrder.paidAmount.toFixed(2)} ({detailOrder.paymentStatus})</span>
                 </div>
+              </div>
+              <div className="flex justify-end">
+                <ViewImpactButton type="order" id={detailOrder.orderId} label />
               </div>
               {STATUS_FLOW[detailOrder.status] && (
                 <div className="flex gap-2 pt-2">

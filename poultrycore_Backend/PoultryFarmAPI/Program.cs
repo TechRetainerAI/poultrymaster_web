@@ -535,6 +535,7 @@ builder.Services.AddScoped<IGenericLaundryService>(sp => new GenericLaundryServi
 builder.Services.AddScoped<IGenericFreelancerService>(sp => new GenericFreelancerService(connectionString)); // 563
 builder.Services.AddScoped<IGenericHardwareShopService>(sp => new GenericHardwareShopService(connectionString)); // 564
 builder.Services.AddScoped<IGenericProduceSellerService>(sp => new GenericProduceSellerService(connectionString)); // 564
+builder.Services.AddScoped<ICropProductionService>(sp => new CropProductionService(connectionString)); // 668
 
 // Phase 4: Suppliers + Purchases + Expenses + Cash Transfers (the money-out
 // side). Purchase_Approve mirrors Sale_Approve; Expense_Approve branches on
@@ -605,6 +606,8 @@ builder.Services.AddScoped<IHotelSuppliesService>(sp => new HotelSuppliesService
 builder.Services.AddScoped<IHotelFinancialActivityService>(sp => new HotelFinancialActivityService(connectionString));
 builder.Services.AddScoped<IGenericFinancialActivityService>(sp => new GenericFinancialActivityService(connectionString));
 builder.Services.AddScoped<IWaterFinancialActivityService>(sp => new WaterFinancialActivityService(connectionString));   // 461
+builder.Services.AddScoped<ITransactionImpactService>(sp => new TransactionImpactService(connectionString,
+    sp.GetRequiredService<IIamService>(), sp.GetRequiredService<IIamDataGuard>()));   // 628 Transaction Impact Explorer
 builder.Services.AddScoped<IWaterClosingReportService>(sp => new WaterClosingReportService(connectionString));   // 463
 builder.Services.AddScoped<IWaterAlertsService>(sp => new WaterAlertsService(connectionString));   // 465
 // =================================================================

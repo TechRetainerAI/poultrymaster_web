@@ -39,6 +39,7 @@ import {
 // 528: water sales by staff who cannot approve them wait for approval.
 import { getSaleApproval, listPendingSales, type PendingSale, type SaleApprovalInfo } from "@/lib/api/sale"
 import { PendingSaleActions, PendingStatusBadge, SaleApprovalSwitch, pendingField } from "@/components/sales/pending-sales-panel"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 // Migration 084: per-line selling unit so the operator can sell the same
 // product by bag OR by sachet. Stock is deducted in BaseQuantity (sachets) on
@@ -597,6 +598,7 @@ function WaterSalesPageInner() {
                   ]}
                   actions={(s) => (
                     <>
+                      <ViewImpactButton type="sale" id={s.waterSaleId} label className="flex-1 h-10 border" />
                       {/* Issue 6 (sub-fix 2): surface a primary "Mark as Paid"
                           button on every pending/partial row so staff don't
                           have to discover the Details → Record payment path. */}
@@ -723,6 +725,7 @@ function WaterSalesPageInner() {
                                 <History className="h-4 w-4" />
                               </Button>
                               <Button size="sm" variant="ghost" onClick={() => openDetail(s)}>Details</Button>
+                              <ViewImpactButton type="sale" id={s.waterSaleId} />
                               {isFromDelivery(s) ? (
                                 <span className="text-xs text-slate-400 ml-1" title="From a delivery — undo it from the delivery return.">From delivery</span>
                               ) : reversible(s) && canReverse ? (

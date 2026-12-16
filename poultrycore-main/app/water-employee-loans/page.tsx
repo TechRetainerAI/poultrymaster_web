@@ -61,6 +61,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn } from "@/lib/utils"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import {
   listWaterCashAccounts, listWaterStaff,
   listWaterEmployeeLoans, getWaterEmployeeLoanSummary,
@@ -486,6 +487,7 @@ export default function WaterEmployeeLoansPage() {
                             onClick={() => setDetailFor(l)}>
                       <Eye className="h-4 w-4 mr-1" /> Details
                     </Button>
+                    <ViewImpactButton type="employee-loan" id={l.waterEmployeeLoanId} label className="flex-1 basis-32 h-10 border" />
                     {l.status === "Draft" && (
                       <Button size="sm" variant="outline" className="flex-1 basis-32 h-10"
                               onClick={() => setDisburseFor(l)}>
@@ -567,6 +569,7 @@ export default function WaterEmployeeLoansPage() {
                                   <Button size="sm" variant="ghost" onClick={() => setDetailFor(l)}>
                                     <Eye className="h-4 w-4" />
                                   </Button>
+                                  <ViewImpactButton type="employee-loan" id={l.waterEmployeeLoanId} />
                                   {l.status === "Draft" && (
                                     <Button size="sm" variant="outline" onClick={() => setDisburseFor(l)}>
                                       Hand over

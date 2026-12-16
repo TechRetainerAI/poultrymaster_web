@@ -18,7 +18,7 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
-import { resolveTax } from "@/lib/api/generic-tax"
+import { resolveTax, getCompanyTaxSettings } from "@/lib/api/generic-tax"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -67,6 +67,7 @@ type Row = {
   // Line-level tax (629)
   taxRate: number
   taxAmount: number
+  taxRecoverability?: "FullyRecoverable" | "NonRecoverable" | "PartiallyRecoverable"
 }
 
 const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "", taxRate: 0, taxAmount: 0 })
@@ -104,6 +105,10 @@ export default function NewGenericPurchasePage() {
   const [correctsNumber, setCorrectsNumber] = useState<string | null>(null)
   /** Once the user types their own "Amount paid now", it stops following the total. */
   const [paidTouched, setPaidTouched] = useState(false)
+  // Tax inclusive/exclusive toggle — loaded from company settings, user can override
+  const [taxInclusive, setTaxInclusive] = useState(false)
+  // Track whether user has manually edited the Tax field
+  const [taxTouched, setTaxTouched] = useState(false)
 
   const [header, setHeader] = useState(() => {
     const now = new Date()
@@ -163,6 +168,10 @@ export default function NewGenericPurchasePage() {
           .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
           .catch(() => {})
         setSuppliers(ss); setProducts(ps); setCashAccounts(as); setConversions(cs ?? [])
+        // Load company tax settings for inclusive/exclusive default
+        if (farmId) getCompanyTaxSettings(farmId).then((ts) => {
+          if (!cancelled && ts?.taxEnabled) setTaxInclusive(ts.defaultPricingMethod === "TaxInclusive")
+        }).catch(() => {})
         if (ps.some((p) => p.trackExpiry)) {
           getBatches().then((bs) => { if (!cancelled) setShelfRows(bs ?? []) }).catch(() => {})
         }
@@ -195,6 +204,9 @@ export default function NewGenericPurchasePage() {
           })
           // A saved part-payment is the user's own figure; a full payment keeps following the total.
           setPaidTouched(round2(existing.amountPaid ?? 0) !== round2(existing.totalAmount ?? 0))
+          // Restore tax-inclusive toggle from saved items
+          if ((existing.items ?? []).some((i: any) => i.taxInclusive)) setTaxInclusive(true)
+          else if ((existing.items ?? []).some((i: any) => i.taxInclusive === false && (Number(i.taxRate) || 0) > 0)) setTaxInclusive(false)
           setRows((existing.items ?? []).map((i) => ({
             genericProductId: i.genericProductId,
             description: i.description ?? "",
@@ -205,6 +217,8 @@ export default function NewGenericPurchasePage() {
             unitFactor: Number(i.unitFactor) || 1,
             batchNumber: "",
             expiryDate: "",
+            taxRate: Number((i as any).taxRate) || 0,
+            taxAmount: Number((i as any).taxAmount) || 0,
           })))
           // 515: batch details saved on the Draft's lines (same order).
           getPurchaseBatches(loadId)
@@ -240,10 +254,20 @@ export default function NewGenericPurchasePage() {
     const headerDisc = Number(header.headerDiscountAmount) || 0
     const lineTaxTotal = rows.reduce((s, r) => s + (r.taxAmount || 0), 0)
     const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
-    const total = subtotal - headerDisc + tax
+    // Tax-inclusive: total stays at subtotal (tax is extracted from within, not added on top)
+    const total = taxInclusive
+      ? subtotal - headerDisc
+      : subtotal - headerDisc + tax
     const paid = Number(header.amountPaid) || 0
     return { subtotal, headerDisc, tax, total, paid, balance: total - paid, lineTaxTotal }
-  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid])
+  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, taxInclusive])
+
+  // Auto-sync header Tax field from line taxes (unless user manually changed it)
+  useEffect(() => {
+    if (!taxTouched && totals.lineTaxTotal > 0) {
+      setHeader((h) => ({ ...h, taxAmount: String(totals.lineTaxTotal) }))
+    }
+  }, [totals.lineTaxTotal, taxTouched])
 
   // "Amount paid now" follows the total until the user types their own figure.
   // On credit (no cash account, or the Credit method) it stays 0.
@@ -259,6 +283,34 @@ export default function NewGenericPurchasePage() {
 
   const productOf = (r: Row) => products.find((x) => x.genericProductId === r.genericProductId)
 
+  // Recalculate line taxes when qty/price/discount changes (debounced)
+  useEffect(() => {
+    if (!farmId) return
+    const timer = setTimeout(() => {
+      rows.forEach((r, idx) => {
+        if (!r.genericProductId) return
+        const lineAmt = r.quantity * r.unitCost - r.discountAmount
+        if (lineAmt <= 0) {
+          if (r.taxAmount !== 0) updateRow(idx, { taxRate: 0, taxAmount: 0 })
+          return
+        }
+        if (r.taxRate > 0) {
+          let tax: number
+          if (taxInclusive) {
+            tax = Math.round((lineAmt - lineAmt / (1 + r.taxRate / 100)) * 100) / 100
+          } else {
+            tax = Math.round(lineAmt * r.taxRate / 100 * 100) / 100
+          }
+          if (Math.abs(tax - r.taxAmount) > 0.005) {
+            updateRow(idx, { taxAmount: tax })
+          }
+        }
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows.map((r) => `${r.quantity}|${r.unitCost}|${r.discountAmount}|${r.taxRate}`).join(","), taxInclusive, farmId])
+
   // Auto-resolve tax for a purchase line
   const resolveLineTax = useCallback(async (idx: number, productId: number | undefined, taxableAmount: number) => {
     if (!farmId || !productId || taxableAmount <= 0) {
@@ -272,15 +324,16 @@ export default function NewGenericPurchasePage() {
         return
       }
       const rate = res.resolvedRate
+      const inclusive = taxInclusive
       let tax: number
-      if (res.taxInclusive) {
+      if (inclusive) {
         tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
       } else {
         tax = Math.round(taxableAmount * rate / 100 * 100) / 100
       }
       updateRow(idx, { taxRate: rate, taxAmount: tax })
     } catch {}
-  }, [farmId])
+  }, [farmId, taxInclusive])
 
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
@@ -356,14 +409,17 @@ export default function NewGenericPurchasePage() {
     if (!rec || !p || p.trackInventory === false) return null
     return r.recognition || rec.byProduct[p.genericProductId] || rec.company
   }
-  /** 557: same share the P&L uses -- deferred lines' cost over all lines' cost. */
+  /** 557: same share the P&L uses -- deferred lines' cost over all lines' cost.
+   * Deferred inventory cost = pre-tax line amount (recoverable tax is NOT part of acquisition cost). */
   const recognitionPreview = (() => {
     if (!rec) return null
     const all = rows.reduce((a, r) => a + r.quantity * r.unitCost, 0)
     const deferred = rows.reduce((a, r) => a + (lineRecognition(r) === "DEFERRED" ? r.quantity * r.unitCost : 0), 0)
     if (deferred <= 0 || all <= 0) return null
-    const def = Math.round(totals.total * deferred / all * 100) / 100
-    return { expensed: totals.total - def, deferred: def }
+    // Use pre-tax subtotal for deferred cost (recoverable tax is not acquisition cost)
+    const preTaxTotal = totals.subtotal - totals.headerDisc
+    const def = Math.round(preTaxTotal * deferred / all * 100) / 100
+    return { expensed: preTaxTotal - def, deferred: def }
   })()
   const recognitionCell = (r: Row, idx: number) => {
     const policy = lineRecognition(r)
@@ -501,6 +557,7 @@ export default function NewGenericPurchasePage() {
         unitFactor: r.unitFactor > 0 ? r.unitFactor : 1,
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
+        taxInclusive,
       }))
     if (items.length === 0) {
       toast({ title: "Add at least one product line", variant: "destructive" })
@@ -536,6 +593,7 @@ export default function NewGenericPurchasePage() {
         notes: !header.genericSupplierId && header.supplierName.trim()
           ? (header.notes ? `Supplier: ${header.supplierName.trim()} | ${header.notes}` : `Supplier: ${header.supplierName.trim()}`)
           : (header.notes || null),
+        taxInclusive,
         items,
         // 483: saved in the same statement as the purchase (nothing sent when the module is off).
         projects: projectsEnabled ? buildAssignment(projectId, keptRows.map((r) => r.projects)) : undefined,
@@ -689,6 +747,7 @@ export default function NewGenericPurchasePage() {
                     <Input value={header.invoiceNumber} onChange={(e) => setHeader((h) => ({ ...h, invoiceNumber: e.target.value }))} maxLength={60} />
                   </div>
                   <RelatedProjectField value={projectId} onChange={setProjectId}
+                    budgetCheck={{ kind: "Purchase", amount: totals.total }}
                     hint="Inventory is assigned to the project selected on each item. Acquisition costs are recognized according to each item's cost recognition policy." />
                 </CardContent>
               </Card>
@@ -728,6 +787,7 @@ export default function NewGenericPurchasePage() {
                           <TableHead className="w-[130px] text-right">Discount</TableHead>
                           <TableHead className="w-[130px] text-right">Line total</TableHead>
                           <TableHead className="w-[90px] text-right">Tax</TableHead>
+                          <TableHead className="w-[130px]">Recoverability</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -761,6 +821,18 @@ export default function NewGenericPurchasePage() {
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top text-right font-semibold leading-8">{fmt(line)}</TableCell>
                               <TableCell className="align-top text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
+                              <TableCell className="align-top">
+                                {r.taxRate > 0 ? (
+                                  <Select value={r.taxRecoverability ?? "FullyRecoverable"} onValueChange={(v) => updateRow(idx, { taxRecoverability: v as Row["taxRecoverability"] })}>
+                                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="FullyRecoverable">Fully recoverable</SelectItem>
+                                      <SelectItem value="NonRecoverable">Non-recoverable</SelectItem>
+                                      <SelectItem value="PartiallyRecoverable">Partially recoverable</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                ) : <span className="text-xs text-slate-400 leading-8">—</span>}
+                              </TableCell>
                               <TableCell className="align-top"><Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows((rs) => rs.filter((_, i) => i !== idx))}><X className="h-4 w-4 text-rose-600" /></Button></TableCell>
                             </TableRow>
                           )
@@ -832,7 +904,22 @@ export default function NewGenericPurchasePage() {
                   <CardHeader className="pb-2"><CardTitle className="text-base">Payment</CardTitle></CardHeader>
                   <CardContent className="grid grid-cols-2 gap-3">
                     <div><Label>Discount (header)</Label><NumberInput step="0.01" min="0" value={header.headerDiscountAmount} onChange={(e) => setHeader((h) => ({ ...h, headerDiscountAmount: e.target.value }))} /></div>
-                    <div><Label>Tax</Label><NumberInput step="0.01" min="0" value={header.taxAmount} onChange={(e) => setHeader((h) => ({ ...h, taxAmount: e.target.value }))} /></div>
+                    <div>
+                      <Label>Tax {totals.lineTaxTotal > 0 && !taxTouched ? "(auto)" : ""}</Label>
+                      <NumberInput step="0.01" min="0" value={header.taxAmount}
+                        onChange={(e) => { setTaxTouched(true); setHeader((h) => ({ ...h, taxAmount: e.target.value })) }} />
+                    </div>
+                    <div className="col-span-2 flex items-center gap-4">
+                      <Label className="text-sm whitespace-nowrap">Pricing:</Label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={!taxInclusive} onChange={() => setTaxInclusive(false)} className="accent-orange-600" />
+                        Tax excluded (added on top)
+                      </label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={taxInclusive} onChange={() => setTaxInclusive(true)} className="accent-orange-600" />
+                        Tax included in price
+                      </label>
+                    </div>
                     <div>
                       <Label>Amount paid now</Label>
                       <NumberInput step="0.01" min="0" value={header.amountPaid} onChange={(e) => { setPaidTouched(true); setHeader((h) => ({ ...h, amountPaid: e.target.value })) }} />
@@ -872,9 +959,9 @@ export default function NewGenericPurchasePage() {
                   <CardHeader className="pb-2"><CardTitle className="text-base">Totals</CardTitle></CardHeader>
                   <CardContent>
                     <dl className="space-y-1 text-sm">
-                      <Row label="Subtotal" value={fmt(totals.subtotal)} />
+                      <Row label={taxInclusive ? "Subtotal (incl. tax)" : "Subtotal"} value={fmt(totals.subtotal)} />
                       <Row label="Header discount" value={fmt(totals.headerDisc)} />
-                      <Row label="Tax" value={fmt(totals.tax)} />
+                      <Row label={taxInclusive ? "Tax (included)" : "Tax"} value={fmt(totals.tax)} />
                       <Row label="Total" value={fmt(totals.total)} bold />
                       <Row label="Paid now" value={fmt(totals.paid)} valueClass="text-emerald-700" />
                       <Row label="Balance owed to supplier" value={fmt(totals.balance)} valueClass={totals.balance > 0 ? "text-rose-700 font-bold" : ""} />

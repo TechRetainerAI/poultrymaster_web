@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Loader2, Pencil, Plus, Trash2, Undo2 } from "lucide-react"
+import { ArrowRightLeft, CheckCircle2, Loader2, Pencil, Plus, Trash2, Undo2 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -24,9 +24,9 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
 import { getProducts, getStaff, type GenericProduct, type GenericStaff } from "@/lib/api/generic"
 import {
-  BUDGET_CATEGORIES, budgetCategoryLabel, deleteMilestone, getMilestones, getProjectBudget, getProjectInventory, getScopedCashFlow,
-  reserveStock, saveMilestone, saveProjectBudget, undoReservation,
-  type BudgetCategory, type MilestoneStatus, type ProjectBudget, type ProjectCashFlow, type ProjectInventory,
+  deleteMilestone, getMilestones, getProjectInventory, getScopedCashFlow,
+  reserveStock, saveMilestone, undoReservation,
+  type MilestoneStatus, type ProjectCashFlow, type ProjectInventory,
   type ProjectMilestone, type ProjectPnlRow, type ProjectTransactions,
 } from "@/lib/api/generic-projects"
 import { getInvoiceDocuments, type InvoiceDocumentRow } from "@/lib/api/generic-invoice-documents"
@@ -640,102 +640,8 @@ export function InventoryTab({ projectId, tx }: { projectId: number; tx: Project
 }
 
 // ---------------------------------------------------------------- Budget
-
-const BASES = [
-  { value: "committed", label: "Committed (approved purchases & expenses)" },
-  { value: "cash", label: "Cash actually paid" },
-  { value: "recognised", label: "Recognised cost in the P&L" },
-] as const
-
-export function BudgetTab({ projectId }: { projectId: number }) {
-  const fmt = useFmt()
-  const { toast } = useToast()
-  const { can } = usePermissions()
-  const [b, setB] = useState<ProjectBudget | null>(null)
-  const [basis, setBasis] = useState<"committed" | "cash" | "recognised">("committed")
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState<Record<string, string>>({})
-
-  const load = useCallback(async () => {
-    try { setB(await getProjectBudget(projectId)) } catch (e: any) { toast({ title: "Could not load the budget", description: e?.message, variant: "destructive" }) }
-  }, [projectId, toast])
-  useEffect(() => { void load() }, [load])
-
-  const startEdit = () => {
-    const d: Record<string, string> = {}
-    for (const l of b?.lines ?? []) if (l.planned != null) d[l.category] = String(l.planned)
-    setDraft(d); setEditing(true)
-  }
-  const save = async () => {
-    try {
-      const lines = BUDGET_CATEGORIES.filter((c) => draft[c.value] !== undefined && draft[c.value] !== "")
-        .map((c) => ({ category: c.value as BudgetCategory, plannedAmount: Number(draft[c.value]) }))
-      setB(await saveProjectBudget(projectId, lines)); setEditing(false)
-      toast({ title: "Budget saved", description: "Saved as a new version; earlier versions are kept." })
-    } catch (e: any) { toast({ title: "Could not save", description: e?.message, variant: "destructive" }) }
-  }
-  if (!b) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-  const actual = (l: ProjectBudget["lines"][number]) => l[basis]
-  const variance = (l: ProjectBudget["lines"][number]) =>
-    basis === "committed" ? l.varianceCommitted : basis === "cash" ? l.varianceCash : l.varianceRecognised
-
-  return (
-    <div className="space-y-4">
-      {b.alerts.length > 0 && (
-        <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          {b.alerts.map((a) => <div key={a.category} className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{a.message}</div>)}
-          <div className="text-xs text-amber-700">A warning only — nothing is blocked.</div>
-        </div>
-      )}
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
-          <div>
-            <CardTitle className="text-base">Budget vs actual{b.version ? <span className="ml-2 text-xs font-normal text-slate-500">version {b.version}</span> : null}</CardTitle>
-            <CardDescription>The three ways of measuring spend can differ a lot — pick the one you want to compare with.</CardDescription>
-          </div>
-          <div className="flex gap-2">
-            <Select value={basis} onValueChange={(v) => setBasis(v as any)}>
-              <SelectTrigger className="w-72"><SelectValue /></SelectTrigger>
-              <SelectContent>{BASES.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent>
-            </Select>
-            {can("generic.project-budgets.edit") && !editing && <Button variant="outline" onClick={startEdit}><Pencil className="mr-1 h-4 w-4" />{b.version ? "Change budget" : "Set budget"}</Button>}
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader><TableRow><TableHead>Category</TableHead><TableHead className="text-right">Budget</TableHead><TableHead className="text-right">Actual</TableHead><TableHead className="text-right">Variance</TableHead></TableRow></TableHeader>
-            <TableBody>{b.lines.map((l) => {
-              const v = variance(l)
-              return (
-                <TableRow key={l.category}>
-                  <TableCell>{budgetCategoryLabel(l.category)}</TableCell>
-                  <TableCell className="text-right">
-                    {editing
-                      ? <NumberInput className="ml-auto w-36" min={0} value={draft[l.category] ?? ""} onChange={(e: any) => setDraft((d) => ({ ...d, [l.category]: e.target.value }))} />
-                      : l.planned != null ? fmt(l.planned) : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt(actual(l))}</TableCell>
-                  <TableCell className={`text-right tabular-nums ${v != null && v < 0 ? "font-medium text-rose-700" : ""}`}>
-                    {v == null ? "—" : fmt(v)}
-                  </TableCell>
-                </TableRow>
-              )
-            })}</TableBody>
-          </Table>
-          {editing && (
-            <div className="flex justify-end gap-2 border-t p-3">
-              <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button><Button onClick={save}>Save budget</Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <p className="text-xs text-slate-500">
-        Purchases count as Materials and payroll as Labour. Expenses count against the budget line set on their expense category
-        (otherwise Other direct costs; Overhead when assigned as overhead).
-      </p>
-    </div>
-  )
-}
+// Moved to budget-tab.tsx (663: line items, spread, approval).
+export { BudgetTab } from "./budget-tab"
 
 // ---------------------------------------------------------------- Milestones
 

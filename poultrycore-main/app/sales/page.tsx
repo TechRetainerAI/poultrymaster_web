@@ -30,6 +30,7 @@ import { createSaleGroup, getMeatWithdrawal, getSaleReversal, getSaleApproval, l
 import { PendingSaleActions, PendingStatusBadge, SaleApprovalSwitch, pendingField } from "@/components/sales/pending-sales-panel"
 import { ReverseSaleDialog, type ReverseSaleResult } from "@/components/sales/reverse-sale-dialog"
 import { SaleDetailsDialog } from "@/components/sales/sale-details-dialog"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { HistoricalSalesPanel } from "@/components/sales/historical-sales-panel"
 import { listHistoricalSales } from "@/lib/api/bird-reconciliation"
 import { ApplyCreditDialog, type ApplyCreditTarget } from "@/components/sales/apply-credit-dialog"
@@ -2875,6 +2876,7 @@ export default function SalesPage() {
                                   <Button variant="outline" size="sm" className="h-10 w-full" onClick={() => setViewSale(sale)}>
                                     <Eye className="h-4 w-4 mr-2" /> View
                                   </Button>
+                                  <ViewImpactButton type="sale" id={sale.saleId} label className="h-10 w-full border" />
                                   <Button variant="outline" size="sm" className="h-10 w-full" onClick={() => openInvoiceDialog(sale)}>
                                     <FileText className="h-4 w-4 mr-2" /> Invoice
                                   </Button>
@@ -3055,6 +3057,7 @@ export default function SalesPage() {
                                 </TooltipTrigger>
                                 <TooltipContent side="top">View sale · correct or reverse it</TooltipContent>
                               </Tooltip>
+                              <ViewImpactButton type="sale" id={sale.saleId} />
                               {sale.status !== "Reversed" && (
                                 <Tooltip>
                                   <TooltipTrigger asChild>

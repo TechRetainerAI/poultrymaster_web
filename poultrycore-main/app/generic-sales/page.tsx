@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -250,6 +251,7 @@ function GenericSalesPageInner() {
                       <Button asChild size="sm" variant="outline" className="flex-1 h-10">
                         <Link href={`/generic-sales/${s.genericSaleId}`}><Eye className="h-4 w-4 mr-1" />View</Link>
                       </Button>
+                      <ViewImpactButton type="sale" id={s.genericSaleId} label className="flex-1 h-10" />
                       {s.status === "Approved" && (
                         <>
                           <Button size="sm" variant="outline" className="flex-1 h-10 text-blue-700" onClick={() => setReverseTarget({ sale: s, mode: "correct" })}>
@@ -325,6 +327,7 @@ function GenericSalesPageInner() {
                                 </TooltipTrigger>
                                 <TooltipContent side="top">View sale</TooltipContent>
                               </Tooltip>
+                              <ViewImpactButton type="sale" id={s.genericSaleId} />
                               {invoicingEnabled && s.status === "Approved" && !s.saleReversalId && (
                                 <Tooltip>
                                   <TooltipTrigger asChild>

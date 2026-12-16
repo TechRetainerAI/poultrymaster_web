@@ -12,6 +12,7 @@
  * Closed days are locked and wages cannot be paid on a future date.
  */
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, REOPEN_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import Link from "next/link"
@@ -401,6 +402,7 @@ export default function RestaurantPayrollPage() {
                 <td className="p-3 text-center"><Badge variant="outline" className={`text-xs ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</Badge></td>
                 <td className="p-3 text-right whitespace-nowrap">
                   <Button size="icon" variant="ghost" title="Open" onClick={() => openRun(r)}><Eye className="h-4 w-4" /></Button>
+                  <ViewImpactButton type="payroll" id={r.payrollRunId} />
                   {r.status === "Draft" && <>
                     <Button size="icon" variant="ghost" title="Approve" onClick={() => openPay(r, "approve")} disabled={saving}><CheckCircle2 className="h-4 w-4 text-blue-600" /></Button>
                     <Button size="icon" variant="ghost" title="Cancel" onClick={() => setReasonAction({ kind: "cancel", run: r })}><Ban className="h-4 w-4 text-amber-600" /></Button>

@@ -35,6 +35,7 @@ import { formatDateShort } from "@/lib/utils"
 import {
   ModuleSalesView, saleStatusOf, type ModuleSaleRow, type SaleStatus, type SalesExtraFilter,
 } from "@/components/sales/module-sales-view"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const AMBER = { iconBg: "bg-amber-100", iconText: "text-amber-700", button: "bg-amber-700 hover:bg-amber-800", spinner: "text-amber-700" }
 
@@ -228,6 +229,7 @@ function LivestockSalesContent() {
                     <History className="h-4 w-4 mr-2" /> Payments
                   </Button>
                 )}
+                <ViewImpactButton type="sale" id={s.saleId} label className="h-10 w-full border" />
                 {s.status !== "Reversed" && canReverse && (
                   <Button variant="outline" size="sm" className="h-10 w-full text-red-600 border-red-200 hover:bg-red-50" onClick={() => { setReverseMode("reverse"); setReverseSale(s) }}>
                     <Undo2 className="h-4 w-4 mr-2" /> Reverse
@@ -246,6 +248,7 @@ function LivestockSalesContent() {
                 <Button variant="ghost" size="sm" onClick={() => setViewId(s.saleId)} aria-label="View" title="View sale">
                   <Eye className="h-4 w-4" />
                 </Button>
+                <ViewImpactButton type="sale" id={s.saleId} />
               </>
             )}
             renderTableActionsEnd={(s) => (

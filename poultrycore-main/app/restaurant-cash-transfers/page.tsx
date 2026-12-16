@@ -6,6 +6,7 @@
  * opposite pair dated today. Backed by lib/api/restaurant-finance.ts.
  */
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { companyToday } from "@/lib/regional/business-time"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
@@ -270,11 +271,16 @@ export default function RestaurantCashTransfersPage() {
                       ...(t.notes ? [{ label: "Notes", value: t.notes }] : []),
                       ...(t.status !== "Posted" && t.reversalReason ? [{ label: "Reversed", value: t.reversalReason }] : []),
                     ]}
-                    actions={(t) => t.status === "Posted" ? (
-                      <Button variant="outline" size="sm" className="flex-1 h-10 bg-white" onClick={() => { setReverseTarget(t); setReverseReason("") }}>
-                        <Undo2 className="h-4 w-4 mr-1" /> Reverse
-                      </Button>
-                    ) : null}
+                    actions={(t) => (
+                      <>
+                        <ViewImpactButton type="cash-transfer" id={t.transferId} label className="flex-1 h-10 bg-white border" />
+                        {t.status === "Posted" && (
+                          <Button variant="outline" size="sm" className="flex-1 h-10 bg-white" onClick={() => { setReverseTarget(t); setReverseReason("") }}>
+                            <Undo2 className="h-4 w-4 mr-1" /> Reverse
+                          </Button>
+                        )}
+                      </>
+                    )}
                     desktopTable={
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm min-w-[640px]">
@@ -314,7 +320,8 @@ export default function RestaurantCashTransfersPage() {
                               )}
                             </td>
                             <td className="p-3 text-xs">{t.createdBy || "—"}</td>
-                            <td className="p-3 text-right">
+                            <td className="p-3 text-right whitespace-nowrap">
+                              <ViewImpactButton type="cash-transfer" id={t.transferId} />
                               {t.status === "Posted" && (
                                 <Button variant="outline" size="sm" onClick={() => { setReverseTarget(t); setReverseReason("") }}>
                                   <Undo2 className="h-4 w-4 mr-1" /> Reverse

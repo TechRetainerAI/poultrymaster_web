@@ -373,6 +373,9 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>520: Edit &amp; repost -- the reversed purchase this new one replaces (linked in the same transaction).</summary>
         public int? CorrectsPurchaseId { get; set; }
+
+        /// <summary>672: Per-purchase tax-inclusive override. When set, overrides the company default.</summary>
+        public bool? TaxInclusive { get; set; }
     }
 
     public class GenericPurchaseCancelRequest
@@ -474,6 +477,12 @@ namespace PoultryFarmAPIWeb.Models
         public int? CorrectsExpenseId { get; set; }
         /// <summary>520: on a reversed expense, the live expense that reposts it (null = it can still be reposted). Read only.</summary>
         public int? CorrectedByExpenseId { get; set; }
+        /// <summary>657: Tax amount on the expense.</summary>
+        public decimal? TaxAmount { get; set; }
+        /// <summary>657: Tax rate (%) applied to the expense.</summary>
+        public decimal? TaxRate { get; set; }
+        /// <summary>668: Link to a crop production cycle.</summary>
+        public int? GenericProductionCycleId { get; set; }
     }
 
     public class GenericExpenseDeleteRequest

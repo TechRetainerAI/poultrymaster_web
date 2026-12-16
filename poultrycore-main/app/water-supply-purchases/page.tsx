@@ -42,6 +42,7 @@ import {
 import { SupplierSelect } from "@/components/water/supplier-select"
 import { WaterRecalculateStockButton } from "@/components/water/recalculate-stock-button"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const CATEGORIES = ["PackagingRoll","SachetFilm","OuterBag","Chemical","Filter","UVLamp","SparePart","Fuel","CleaningSupply","Other"]
 const PAYMENT_METHODS = ["Cash","MoMo","Bank","Credit"]
@@ -735,11 +736,18 @@ function WaterRawMaterialsPageInner() {
                             : "—" },
                       ]}
                       actions={(p) => fromReceipt(p) ? (
-                        <div className="flex-1 flex h-10 items-center justify-center">{receiptLink(p)}</div>
+                        <>
+                          <div className="flex-1 flex h-10 items-center justify-center">{receiptLink(p)}</div>
+                          <ViewImpactButton type="purchase" id={p.waterRawMaterialPurchaseId} label className="flex-1 h-10 border" />
+                        </>
                       ) : reversedHere(p) ? (
-                        <div className="flex-1 flex h-10 items-center justify-center">{reversedBadge}</div>
+                        <>
+                          <div className="flex-1 flex h-10 items-center justify-center">{reversedBadge}</div>
+                          <ViewImpactButton type="purchase" id={p.waterRawMaterialPurchaseId} label className="flex-1 h-10 border" />
+                        </>
                       ) : (
                         <>
+                          <ViewImpactButton type="purchase" id={p.waterRawMaterialPurchaseId} label className="flex-1 h-10 border" />
                           {(p.balance ?? 0) > 0 && (
                             <Button size="sm" variant="outline" className="flex-1 h-10 text-emerald-700 border-emerald-200" onClick={() => openPayBalance(p)}>
                               <Wallet className="h-4 w-4 mr-1" /> Pay balance
@@ -794,6 +802,7 @@ function WaterRawMaterialsPageInner() {
                                       <Button size="sm" variant="ghost" title="Reverse purchase" onClick={() => setReversePurchaseTarget(p)}><Undo2 className="h-4 w-4 text-red-500" /></Button>
                                     </>
                                   )}
+                                  <ViewImpactButton type="purchase" id={p.waterRawMaterialPurchaseId} />
                                 </TableCell>
                               </TableRow>
                             ))}

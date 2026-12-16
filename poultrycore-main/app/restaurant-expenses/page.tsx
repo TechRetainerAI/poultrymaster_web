@@ -1,4 +1,5 @@
 "use client"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { companyToday } from "@/lib/regional/business-time"
 import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -457,6 +458,7 @@ function RestaurantExpensesInner() {
                         }}
                         actions={(exp) => (
                           <>
+                            <ViewImpactButton type="expense" id={exp.expenseId} label className="flex-1 h-10 bg-white border" />
                             <Button variant="outline" size="sm" className="flex-1 h-10 bg-white" onClick={() => openEditExpense(exp)}>
                               <Pencil className="h-4 w-4 mr-2" /> Edit
                             </Button>
@@ -504,6 +506,7 @@ function RestaurantExpensesInner() {
                               </td>
                               <td className="p-3 text-right font-bold text-red-600">{gh(exp.amount ?? 0)}</td>
                               <td className="p-3 text-right">
+                                <ViewImpactButton type="expense" id={exp.expenseId} />
                                 <Button variant="ghost" size="icon" className="text-gray-400 hover:text-blue-600" title="Edit" onClick={() => openEditExpense(exp)}>
                                   <Pencil className="h-4 w-4" />
                                 </Button>

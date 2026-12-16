@@ -25,6 +25,7 @@ import {
   type FeedProductionBatch, type FeedProductionStatus,
 } from "@/lib/api/poultry-feed-production"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const STATUS_BADGE: Record<FeedProductionStatus, { variant: "secondary" | "outline" | "default"; className?: string }> = {
   Draft: { variant: "secondary" },
@@ -187,6 +188,7 @@ export default function PoultryFeedProductionPage() {
                                 )}
                                 {/* Two per row: labelled buttons overflow a 375px card on one flex line. */}
                                 <div className="grid grid-cols-2 gap-2 pt-2">
+                                  <ViewImpactButton type="feed-production" id={b.poultryFeedProductionBatchId} label className="col-span-2 h-10 w-full border bg-white" />
                                   <Button variant="outline" size="sm" className={cn("h-10 w-full bg-white", !editable && "col-span-2")}
                                     onClick={(e) => { e.stopPropagation(); router.push(`/poultry-feed-production/${b.poultryFeedProductionBatchId}`) }}>
                                     <Eye className="h-4 w-4 mr-2" /> Open
@@ -259,6 +261,7 @@ export default function PoultryFeedProductionPage() {
                             <TableCell className="text-center"><Badge variant={badge.variant} className={badge.className}>{b.status}</Badge></TableCell>
                             <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                               <div className="flex justify-end gap-1">
+                                <ViewImpactButton type="feed-production" id={b.poultryFeedProductionBatchId} />
                                 <Button variant="ghost" size="sm" onClick={() => router.push(`/poultry-feed-production/${b.poultryFeedProductionBatchId}`)}><Eye className="w-4 h-4" /></Button>
                                 {(b.status === "Draft" || b.status === "Reversed") && canManage && <>
                                   <Button variant="ghost" size="sm" onClick={() => router.push(`/poultry-feed-production/${b.poultryFeedProductionBatchId}`)}><Pencil className="w-4 h-4" /></Button>

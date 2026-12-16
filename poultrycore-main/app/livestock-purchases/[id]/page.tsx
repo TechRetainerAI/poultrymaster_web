@@ -17,6 +17,7 @@ import { getPurchase, reversePurchase, type Purchase } from "@/lib/api/livestock
 import { PURCHASE_STATUS } from "@/components/livestock/labels"
 import { PaySupplierDialog } from "@/components/livestock/pay-supplier-dialog"
 import { AMBER_BUTTON, LivestockPage, LoadError, Loading, StatCard, fmtDate, fmtMoney, fmtNum } from "@/components/livestock/livestock-page"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 export default function LivestockPurchasePage() {
   const { id } = useParams<{ id: string }>()
@@ -42,12 +43,13 @@ export default function LivestockPurchasePage() {
       description={[p.reference && `Invoice ${p.reference}`, p.dueDate && `pay by ${fmtDate(p.dueDate)}`, p.createdBy && `recorded by ${p.createdBy}`].filter(Boolean).join(" · ")}
       icon={ShoppingCart}
       back={back}
-      actions={!p.reversedAt ? (
+      actions={
         <>
-          {p.owed > 0 && p.supplierId && <Button className={AMBER_BUTTON} onClick={() => setPaying(true)}>Pay {fmtMoney(p.owed)}</Button>}
-          <Button variant="outline" className="text-rose-700" onClick={() => setReversing(true)}>Reverse</Button>
+          <ViewImpactButton type="purchase" id={p.purchaseId} label className="border" />
+          {!p.reversedAt && p.owed > 0 && p.supplierId && <Button className={AMBER_BUTTON} onClick={() => setPaying(true)}>Pay {fmtMoney(p.owed)}</Button>}
+          {!p.reversedAt && <Button variant="outline" className="text-rose-700" onClick={() => setReversing(true)}>Reverse</Button>}
         </>
-      ) : undefined}
+      }
     >
       {p.reversedAt && <div className="rounded-md border border-stone-300 bg-stone-50 p-3 text-sm">Reversed: {p.reverseReason}</div>}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">

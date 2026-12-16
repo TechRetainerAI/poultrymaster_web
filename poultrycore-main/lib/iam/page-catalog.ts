@@ -396,6 +396,7 @@ const GENERIC: PageDef[] = [
   pg("generic", "freelancer", "Freelance Work", "Operations", "Catalog & Stock", ["/generic-freelancer-projects", "/generic-freelancer-timelog", "/generic-freelancer-milestones", "/generic-freelancer-reports"], "always", { actions: CRUD }),
   pg("generic", "hardware", "Hardware Shop", "Operations", "Catalog & Stock", ["/generic-hardware-quotes", "/generic-hardware-rentals", "/generic-hardware-specialorders", "/generic-hardware-reports"], "always", { actions: CRUD }),
   pg("generic", "produce", "Produce & Farm", "Operations", "Catalog & Stock", ["/generic-produce-harvest", "/generic-produce-marketprices", "/generic-produce-spoilage", "/generic-produce-reports"], "always", { actions: CRUD }),
+  pg("generic", "crop-production", "Crop Production", "Operations", "Crop Production", ["/generic-crop-production", "/generic-crop-production/cycles", "/generic-crop-production/costs", "/generic-crop-production/reports"], "always", { actions: CRUD }),
   pg("generic", "stock-adjustments", "Stock Adjustments", "Operations", "Catalog & Stock", ["/generic-stock-adjustments"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements", "/generic-stock-by-project"], "always", { actions: ["create", "edit", "reverse"], carry: "generic.inventory.view", description: "See every stock movement and the stock each project holds (view). Record manual movements: add, remove, physical count, opening inventory (create). Correct which project unassigned or wrongly entered stock belongs to (edit). Reverse a manual movement exactly (reverse)." }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
@@ -649,6 +650,9 @@ export const MEMBER_ROUTES: readonly string[] = [
   "/", "/dashboard", "/water-dashboard", "/generic-dashboard", "/hotel-dashboard", "/restaurant-dashboard", "/livestock-dashboard",
   "/business-office", "/business-office/help", "/profile", "/help", "/resources", "/support", "/terms", "/chat",
   "/poultry-setup-guide", "/poultry-videos", "/livestock-help", "/generic-setup/wizard",
+  // 628: Transaction Impact Explorer. Any member may open it; every record is
+  // then gated server-side by its own module permission (and cost/bank/payroll).
+  "/transaction-impact",
 ]
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */

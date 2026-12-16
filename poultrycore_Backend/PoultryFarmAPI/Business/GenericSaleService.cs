@@ -61,7 +61,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> InsertAsync(string farmId, GenericSaleCreateRequest req, string? createdBy)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var projectCall = "spgenericsale_insert(p_farmid => @FarmId::text, p_saledate => @SaleDate::timestamp, p_genericcustomerid => @GenericCustomerId::int, p_branchid => @BranchId::int, p_salestype => @SalesType::text, p_saleschannel => @SalesChannel::text, p_salespersonstaffid => @SalespersonStaffId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receiptnumber => @ReceiptNumber::text, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_items => @Items::jsonb, p_applycreditamount => @ApplyCreditAmount::numeric)";
+            var projectCall = "spgenericsale_insert(p_farmid => @FarmId::text, p_saledate => @SaleDate::timestamp, p_genericcustomerid => @GenericCustomerId::int, p_branchid => @BranchId::int, p_salestype => @SalesType::text, p_saleschannel => @SalesChannel::text, p_salespersonstaffid => @SalespersonStaffId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receiptnumber => @ReceiptNumber::text, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_items => @Items::jsonb, p_applycreditamount => @ApplyCreditAmount::numeric, p_taxinclusive => @TaxInclusive::boolean)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(req.Projects)
                 ? GenericProjectAttach.WrapInsert(projectCall, "Sale")
                 : "SELECT * FROM " + projectCall, conn);
@@ -82,6 +82,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@Notes", (object?)req.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@CreatedBy", (object?)createdBy ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@ApplyCreditAmount", req.ApplyCreditAmount);
+            cmd.Parameters.AddWithValue("@TaxInclusive", (object?)req.TaxInclusive ?? DBNull.Value);
 
             // Items: the SQL Server TVP (dbo.GenericSaleItemTvp) became a jsonb
             // array read with jsonb_to_recordset, so keys must be lowercase.
@@ -123,7 +124,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task UpdateAsync(int id, string farmId, GenericSaleCreateRequest req, string? updatedBy)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var call = "spgenericsale_update(p_genericsaleid => @Id::int, p_farmid => @FarmId::text, p_saledate => @SaleDate::timestamp, p_genericcustomerid => @GenericCustomerId::int, p_branchid => @BranchId::int, p_salestype => @SalesType::text, p_saleschannel => @SalesChannel::text, p_salespersonstaffid => @SalespersonStaffId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receiptnumber => @ReceiptNumber::text, p_notes => @Notes::text, p_updatedby => @UpdatedBy::text, p_items => @Items::jsonb, p_applycreditamount => @ApplyCreditAmount::numeric)";
+            var call = "spgenericsale_update(p_genericsaleid => @Id::int, p_farmid => @FarmId::text, p_saledate => @SaleDate::timestamp, p_genericcustomerid => @GenericCustomerId::int, p_branchid => @BranchId::int, p_salestype => @SalesType::text, p_saleschannel => @SalesChannel::text, p_salespersonstaffid => @SalespersonStaffId::int, p_headerdiscountamount => @HeaderDiscountAmount::numeric, p_taxamount => @TaxAmount::numeric, p_amountpaid => @AmountPaid::numeric, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receiptnumber => @ReceiptNumber::text, p_notes => @Notes::text, p_updatedby => @UpdatedBy::text, p_items => @Items::jsonb, p_applycreditamount => @ApplyCreditAmount::numeric, p_taxinclusive => @TaxInclusive::boolean)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.WrapUpdate(call, "Sale"), conn);
             GenericProjectAttach.AddParams(cmd, farmId, req.Projects, updatedBy, id);
             cmd.Parameters.AddWithValue("@Id", id);
@@ -143,6 +144,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@Notes", (object?)req.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@UpdatedBy", (object?)updatedBy ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@ApplyCreditAmount", req.ApplyCreditAmount);
+            cmd.Parameters.AddWithValue("@TaxInclusive", (object?)req.TaxInclusive ?? DBNull.Value);
             cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = BuildItemsJson(req.Items) });
 
             await conn.OpenAsync();

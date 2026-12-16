@@ -24,6 +24,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
@@ -456,6 +457,7 @@ function HotelEmployeeLoansInner() {
                     <Button size="sm" variant="outline" className="flex-1 basis-32 h-10 bg-white" onClick={() => openDetail(l)}>
                       <Eye className="h-4 w-4 mr-1" /> Details
                     </Button>
+                    <ViewImpactButton type="employee-loan" id={l.hotelEmployeeLoanId} label className="flex-1 basis-32 h-10 border bg-white" />
                     {l.status === "Draft" && (
                       <Button size="sm" variant="outline" className="flex-1 basis-32 h-10 bg-white" onClick={() => openDisburse(l)}>
                         <HandCoins className="h-4 w-4 mr-1" /> Pay out
@@ -521,6 +523,7 @@ function HotelEmployeeLoansInner() {
                             </td>
                             <td className="p-3 text-center"><Badge className={STATUS_COLORS[l.status] ?? ""}>{l.status}</Badge></td>
                             <td className="p-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                              <ViewImpactButton type="employee-loan" id={l.hotelEmployeeLoanId} />
                               {l.status === "Draft" && (
                                 <Button size="sm" variant="outline" onClick={() => openDisburse(l)}><HandCoins className="h-4 w-4 mr-1" />Pay out</Button>
                               )}

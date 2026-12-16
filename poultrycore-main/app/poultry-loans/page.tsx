@@ -65,6 +65,7 @@ import {
   type PoultryCashAccount, type PoultryLoan, type PoultryLoanPayment, type PoultryLoanSummary,
 } from "@/lib/api/poultry-finance"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "FamilyFriend", "Supplier", "Other"]
 const INTEREST_TYPES = ["Simple", "ReducingBalance", "Flat", "Unknown"]
@@ -173,6 +174,7 @@ function LoanRepaymentTable({ payments, fmt, onReverse }: {
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
+                  <ViewImpactButton type="loan-payment" id={p.poultryLoanPaymentId} />
                   {p.status === "Posted" && (
                     <Button size="sm" variant="outline" onClick={() => onReverse(p)}>
                       <Undo2 className="h-3 w-3 mr-1" /> Reverse
@@ -245,6 +247,7 @@ function LoanRepaymentList({ payments, fmt, onReverse }: {
               <div className="font-medium tabular-nums text-amber-700">{fmt(p.feeAmount)}</div>
             </div>
           </div>
+          <ViewImpactButton type="loan-payment" id={p.poultryLoanPaymentId} label className="mt-2 h-9 w-full border" />
           {p.status === "Posted" && (
             <Button size="sm" variant="outline" className="mt-2 h-9 w-full"
                     onClick={() => onReverse(p)}>
@@ -511,6 +514,7 @@ export default function PoultryLoansPage() {
               )}
               actions={(l) => (
                 <>
+                  {!isFromCashFlow(l) && <ViewImpactButton type="loan" id={l.poultryLoanId} label className="flex-1 h-10 border" />}
                   {/* Recorded on the Cash Flow page, so it is edited and deleted
                       there. Repaying from here would need a loan record that
                       does not exist. */}
@@ -578,6 +582,7 @@ export default function PoultryLoansPage() {
                           </TableCell>
                           <TableCell><Badge className={statusClass(l)}>{l.isOverdue ? "Overdue" : l.status}</Badge></TableCell>
                           <TableCell className="text-right">
+                            {!isFromCashFlow(l) && <ViewImpactButton type="loan" id={l.poultryLoanId} />}
                             {(l.status === "Active" || l.status === "Overdue") && l.outstandingPrincipal > 0 && (
                               <Button size="sm" variant="outline"
                                       onClick={(e) => { e.stopPropagation(); openRepay(l) }}>

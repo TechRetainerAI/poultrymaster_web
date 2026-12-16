@@ -7,6 +7,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -151,8 +152,9 @@ export default function HotelInventoryPage() {
                   <td className={`p-3 text-right tabular-nums ${Number(x.balance) > 0 ? "font-semibold text-amber-700" : "text-slate-400"}`}>{fmt(x.balance)}</td>
                   <td className="p-3"><Badge variant="outline">{x.status === "Reversed" ? "Reversed" : x.paymentStatus}</Badge></td>
                   <td className="p-3 text-xs">{COST_MODE_LABELS[x.costMode] ?? x.costMode}</td>
-                  <td className="p-3 text-right">{x.status !== "Reversed" && (
-                    <Button variant="ghost" size="sm" onClick={() => { setReverseTarget(x); setReverseReason("") }} aria-label="Reverse purchase"><Undo2 className="h-4 w-4" /></Button>)}</td>
+                  <td className="p-3 text-right whitespace-nowrap">{x.status !== "Reversed" && (
+                    <Button variant="ghost" size="sm" onClick={() => { setReverseTarget(x); setReverseReason("") }} aria-label="Reverse purchase"><Undo2 className="h-4 w-4" /></Button>)}
+                    <ViewImpactButton type="purchase" id={x.purchaseId} /></td>
                 </tr>))}
                 {purchases.length === 0 && <tr><td colSpan={11} className="p-8 text-center text-slate-400">No purchases yet. Record a delivery with Record Purchase.</td></tr>}
               </tbody></table></div>

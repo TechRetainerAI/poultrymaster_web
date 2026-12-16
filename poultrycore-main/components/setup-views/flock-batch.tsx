@@ -56,6 +56,7 @@ import { FlockBatchEditForm } from "@/components/poultry/flock-batch-edit-form"
 import { paymentStatus as batchPaymentStatus, type BatchPurchaseDraft, type BatchPurchasePatch } from "@/lib/poultry/batch-purchase"
 import { Switch } from "@/components/ui/switch"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 // Scorecards on a phone: tinted in the card's own colour, so they read as
 // separate cards rather than one white block. sm and up keep the white card.
@@ -1018,11 +1019,15 @@ export function FlockBatchesPage() {
                                   )}
                                 </div>
                                 {statusLower === "reversed" ? (
-                                  <p className="pt-1 text-xs text-slate-500">
+                                  <div className="pt-1 space-y-2">
+                                  <p className="text-xs text-slate-500">
                                     Reversed {(batch as { reversal?: FlockBatchReversalRow }).reversal?.reversalNumber}: {(batch as { reversal?: FlockBatchReversalRow }).reversal?.reason}
                                   </p>
+                                  <ViewImpactButton type="bird-batch" id={batch.batchId} label className="h-10 w-full border" />
+                                  </div>
                                 ) : (
                                 <div className="flex flex-wrap gap-2 pt-1">
+                                  <ViewImpactButton type="bird-batch" id={batch.batchId} label className="flex-1 h-10 border" />
                                   {(computedTotal - Number(batch.amountPaid || 0)) > 0 && (
                                     <Button variant="outline" size="sm" className="flex-1 h-10 text-emerald-600 border-emerald-200 hover:bg-emerald-50" onClick={(e) => { e.stopPropagation(); openPayBalance(batch) }}>
                                       <Wallet className="h-4 w-4 mr-2" /> Pay
@@ -1208,11 +1213,15 @@ export function FlockBatchesPage() {
                                 columns the reader opened this view to read. */}
                             <TableCell className="text-center bg-white">
                               {statusLower === "reversed" ? (
+                                <span className="inline-flex items-center gap-1">
+                                <ViewImpactButton type="bird-batch" id={batch.batchId} />
                                 <span className="text-xs text-slate-500" title={(batch as { reversal?: FlockBatchReversalRow }).reversal?.reason}>
                                   {(batch as { reversal?: FlockBatchReversalRow }).reversal?.reversalNumber}
                                 </span>
+                                </span>
                               ) : (
                               <div className="flex items-center justify-center gap-1">
+                                <ViewImpactButton type="bird-batch" id={batch.batchId} />
                                 {(computedTotal - Number(batch.amountPaid || 0)) > 0 && (
                                   <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 hover:bg-emerald-50" title="Pay balance" onClick={(e) => { e.stopPropagation(); openPayBalance(batch) }}>
                                     <Wallet className="w-4 h-4" />

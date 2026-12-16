@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Clock, LogIn, LogOut, ShieldAlert, ShieldCheck, Building2 } from "lucide-react"
+import { Clock, LogOut, ShieldCheck, Building2 } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogContent,
@@ -35,7 +35,6 @@ import {
   idlePhase,
   jwtExpiryMs,
   refreshDelayMs,
-  sessionEndedText,
   shouldReportActivity,
 } from "@/lib/session/session-core"
 import {
@@ -95,10 +94,15 @@ export function SessionProvider() {
   }, [])
 
   // --- the session ended (this tab or another) ------------------------------
+  // Straight to the sign-in page, which says why (loginUrl carries the reason).
+  // The page and company are already remembered, so signing in comes back here.
   const showEnded = useCallback((reason: string, message?: string) => {
     if (onPublicPage()) return
     setWarningMs(null)
     setEnded({ reason, message })
+    clearAuthStorage()
+    setSignedIn(false)
+    window.location.replace(loginUrl(reason || "revoked"))
   }, [])
 
   useEffect(() => {
@@ -303,20 +307,11 @@ export function SessionProvider() {
     void signOut({ reason: "logout" })
   }
 
-  const onSignInAgain = () => {
-    const reason = ended?.reason
-    clearAuthStorage()
-    setEnded(null)
-    setSignedIn(false)
-    window.location.href = loginUrl(reason ?? "revoked")
-  }
-
   const onAccessOk = () => {
     setAccessChange(null)
     router.push("/business-office")
   }
 
-  const endedText = sessionEndedText(ended?.reason)
   const showWarning = warningMs !== null && !ended
   const pct = showWarning ? Math.max(0, Math.min(100, (warningMs! / warningTotalMs) * 100)) : 0
 
@@ -367,30 +362,6 @@ export function SessionProvider() {
             <Button onClick={onStay} disabled={staying} autoFocus className="min-w-[10rem]">
               <ShieldCheck className="mr-2 h-4 w-4" aria-hidden />
               {staying ? "Checking…" : "Stay Signed In"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Session ended: cannot be dismissed, only signed back into */}
-      <AlertDialog open={!!ended}>
-        <AlertDialogContent className="sm:max-w-md" onEscapeKeyDown={(e) => e.preventDefault()}>
-          <AlertDialogHeader className="items-center text-center sm:text-center">
-            <div className="mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 ring-8 ring-slate-100/60 dark:bg-slate-800 dark:ring-slate-800/40">
-              <ShieldAlert className="h-7 w-7 text-slate-700 dark:text-slate-200" aria-hidden />
-            </div>
-            <AlertDialogTitle className="text-xl">{endedText.title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-center">
-              {endedText.body}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <p className="text-center text-xs text-muted-foreground">
-            Anything you had not saved was not sent. After you sign in you&apos;ll come back to this page.
-          </p>
-          <AlertDialogFooter className="sm:justify-center">
-            <Button onClick={onSignInAgain} autoFocus className="min-w-[10rem]">
-              <LogIn className="mr-2 h-4 w-4" aria-hidden />
-              Sign In Again
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

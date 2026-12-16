@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
@@ -867,6 +868,7 @@ function GenericInventoryPageInner() {
                               <IconAction label="View purchase details" onClick={() => setViewPurchase(p)}>
                                 <Eye className="h-4 w-4" />
                               </IconAction>
+                              <ViewImpactButton type="purchase" id={p.genericPurchaseId} />
                               {p.status === "Draft" && (
                                 <>
                                   <IconAction label="Edit draft purchase" href={`/generic-purchases/new?edit=${p.genericPurchaseId}`}>

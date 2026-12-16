@@ -112,6 +112,8 @@ namespace PoultryFarmAPIWeb.Models
         public bool? EnablePartnerships { get; set; }
         /// <summary>651: Tax Management toggle.</summary>
         public bool? EnableTax { get; set; }
+        /// <summary>668: Crop Production & Harvest Management toggle.</summary>
+        public bool? EnableCropProduction { get; set; }
     }
 
     /// <summary>

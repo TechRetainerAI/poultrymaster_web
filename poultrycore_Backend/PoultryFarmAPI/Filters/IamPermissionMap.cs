@@ -558,6 +558,11 @@ namespace PoultryFarmAPIWeb.Filters
 
             // ---- Page access upgrade: every remaining route, keyed to its page ----
             ["companytime"] = "member",
+            // 628. Transaction Impact Explorer. One route serves every record type of
+            // every company type, so it is open to members and the service checks the
+            // source record's own view right (<m>.sales.view ...) plus the cost / cash /
+            // payroll rights for the figures it returns, and enforces membership itself.
+            ["transaction-impact"] = "member",
             ["userquicklinks"] = "member",
             ["poultry/cash-flow"] = "poultry.cash-flow",
             ["poultry/financial-activity"] = "poultry.financial-activity",

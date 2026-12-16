@@ -12,6 +12,7 @@ import { usePagination } from "@/hooks/use-pagination"
 import type { Purchase, PurchaseLine } from "@/lib/api/livestock"
 import { PURCHASE_STATUS } from "@/components/livestock/labels"
 import { StatCard, fmtDate, fmtMoney, fmtNum } from "@/components/livestock/livestock-page"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 function lineText(l: PurchaseLine, withQty: boolean) {
   if (l.lineType === "Item") return withQty ? `${l.itemName} · ${fmtNum(l.quantity)} ${l.unit ?? ""}`.trim() : l.itemName
@@ -50,6 +51,7 @@ export function PurchasesTable({ rows, itemsOnly = false }: { rows: Purchase[]; 
             <TableHead className="text-right">Paid</TableHead>
             <TableHead className="text-right">Owed</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead className="w-10" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -69,6 +71,7 @@ export function PurchasesTable({ rows, itemsOnly = false }: { rows: Purchase[]; 
                   <Badge className={PURCHASE_STATUS[p.status].cls}>{PURCHASE_STATUS[p.status].label}</Badge>
                   {p.overdue && <Badge className="ml-1 bg-rose-600">Overdue</Badge>}
                 </TableCell>
+                <TableCell><ViewImpactButton type="purchase" id={p.purchaseId} /></TableCell>
               </TableRow>
             )
           })}

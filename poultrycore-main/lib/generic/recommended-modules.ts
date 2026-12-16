@@ -18,10 +18,10 @@ import type { BusinessTemplate } from "./template-labels"
  * purpose: it is the company's own choice, and "Restore recommended" must never
  * switch it off under a business that runs its contracts in it.
  */
-export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects" | "enablePartnerships" | "enableTax">
+export type ModuleKey = keyof Omit<GenericModuleSettings, "farmId" | "enableProjects" | "enablePartnerships" | "enableTax" | "enableCropProduction">
 
 /** Every key the Business Features page can switch. */
-export type FeatureKey = ModuleKey | "enableProjects" | "enablePartnerships" | "enableTax"
+export type FeatureKey = ModuleKey | "enableProjects" | "enablePartnerships" | "enableTax" | "enableCropProduction"
 
 /** The full set of module defaults a template applies. */
 export type RecommendedModules = Record<ModuleKey, boolean>
@@ -126,6 +126,9 @@ export const FEATURE_CATALOG: FeatureInfo[] = [
 
   // Partnership & Capital (545)
   { key: "enablePartnerships",     label: "Partnership & Capital Management", description: "Manage business partners, capital contributions, withdrawals, profit-sharing agreements, individual partner accounts, and project-specific financial participation.", group: "Partnership & Capital" },
+
+  // Crop Production (668)
+  { key: "enableCropProduction",  label: "Crop Production & Harvest", description: "Track crops your business grows, production expenses, materials consumed, harvest quantities, production costs and crop profitability.", group: "Crop Production" },
 
   // Employees & Payroll
   { key: "enableStaffPayments",    label: "Staff payments",     description: "Pay staff, contractors and commission-based workers",       group: "Employees & Payroll" },

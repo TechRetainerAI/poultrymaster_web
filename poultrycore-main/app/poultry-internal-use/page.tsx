@@ -58,6 +58,7 @@ import { useBusinessDate } from "@/hooks/use-business-date"
 import { PrefilledBanner, RepeatPreviousButton, reviewRing } from "@/components/repeat/repeat-previous"
 import { buildRepeatPrefill, latestEntry, repeatSubmitBlocker, unconfirmedFields, type RepeatPrefill } from "@/lib/repeat/repeat-previous"
 import { FIELD_LABELS, internalUsePolicy, type InternalUseForm } from "@/lib/repeat/policies"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const gh = (n: number) => fmtMoney(n)
 
@@ -922,11 +923,12 @@ export default function PoultryInternalUsePage() {
 
   // Actions available depend on where the record is in its life.
   function rowActions(r: PoultryInternalUsage) {
-    const view = (
+    const view = (<>
+      <ViewImpactButton type="internal-use" id={r.poultryInternalUsageId} />
       <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
         <Eye className="w-4 h-4 text-slate-600" />
       </Button>
-    )
+    </>)
     if (r.status === "Draft") {
       return (
         <>

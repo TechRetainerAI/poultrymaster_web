@@ -19,6 +19,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -63,6 +64,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { expenseSourceLabel, isRecognitionAdjustmentRow, listRecognitionAdjustments, policyShortLabel, type RecognitionAdjustment } from "@/lib/api/generic-costing"
 import { RecognitionAdjustmentDialog } from "@/components/generic/cost-recognition"
 import { useGenericModules } from "@/hooks/use-generic-modules"
+import { getProductionCycles, type ProductionCycle } from "@/lib/api/generic-crop-production"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -119,6 +121,8 @@ type FormState = {
   expenseDate: string
   genericExpenseCategoryId: string
   amount: string
+  taxRate: string
+  taxAmount: string
   paymentMethod: string
   genericCashAccountId: string
   genericSupplierId: string
@@ -128,13 +132,15 @@ type FormState = {
   dueDate: string
   description: string
   notes: string
+  genericProductionCycleId: string
 }
 
 const today = () => companyToday()
 const emptyForm = (): FormState => ({
-  expenseDate: today(), genericExpenseCategoryId: "", amount: "", paymentMethod: "Cash",
+  expenseDate: today(), genericExpenseCategoryId: "", amount: "", taxRate: "", taxAmount: "",
+  paymentMethod: "Cash",
   genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
-  amountPaid: "", dueDate: "", description: "", notes: "",
+  amountPaid: "", dueDate: "", description: "", notes: "", genericProductionCycleId: "",
 })
 
 const OTHER = "Other"
@@ -213,6 +219,7 @@ function GenericExpensesPageInner() {
   const [categories, setCategories] = useState<GenericExpenseCategory[]>([])
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
+  const [productionCycles, setProductionCycles] = useState<ProductionCycle[]>([])
 
   // filters (committed + mobile drafts, as on Poultry)
   const [searchQuery, setSearchQuery] = useState("")
@@ -280,6 +287,8 @@ function GenericExpensesPageInner() {
     Promise.all([getExpenseCategories(), getSuppliers(), getCashAccounts()])
       .then(([cs, ss, as]) => { setCategories(cs); setSuppliers(ss); setCashAccounts(as) })
       .catch(() => { /* the form says what is missing */ })
+    const fid = getUserContext().farmId
+    if (fid) getProductionCycles(fid).then(setProductionCycles).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
 
@@ -536,6 +545,9 @@ function GenericExpensesPageInner() {
       dueDate: (e.dueDate ?? "").slice(0, 10),
       description: e.description ?? "",
       notes: e.notes ?? "",
+      taxRate: String((e as any).taxRate ?? ""),
+      taxAmount: String((e as any).taxAmount ?? ""),
+      genericProductionCycleId: String((e as any).genericProductionCycleId ?? ""),
     })
     setProject(EMPTY_SINGLE_PROJECT)
     if (projectsEnabled) void loadSingleProject("Expense", e.genericExpenseId).then(setProject)
@@ -591,6 +603,9 @@ function GenericExpensesPageInner() {
       receiptUrl,
       amountPaid: form.paymentStatus === "Paid" ? null : amountPaidNow,
       dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
+      taxAmount: Number(form.taxAmount) || null,
+      taxRate: Number(form.taxRate) || null,
+      genericProductionCycleId: form.genericProductionCycleId ? Number(form.genericProductionCycleId) : null,
       projects: projectsEnabled ? singleAssignment(project) : undefined,
     }
     try {
@@ -682,10 +697,13 @@ function GenericExpensesPageInner() {
     // Purchase-originated expenses: view details only, no edit/reverse/delete.
     if (fromPurchase) {
       return (
+      <>
         <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-blue-600")}
           title="View expense details" onClick={() => setViewFor(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View details</span>}
         </Button>
+        <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
+      </>
       )
     }
     return (
@@ -694,6 +712,7 @@ function GenericExpensesPageInner() {
           title="View expense details" onClick={() => setViewFor(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View</span>}
         </Button>
+        <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
         {canApprove && draft && (
           <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-emerald-700 hover:bg-emerald-50")}
             title="Approve: take the money from the cash account and put any unpaid part on the supplier" onClick={() => onApprove(e)}>
@@ -797,6 +816,14 @@ function GenericExpensesPageInner() {
             )}
           </div>
           <div className="space-y-2">
+            <Label className="text-sm font-medium text-slate-700">Tax</Label>
+            <div className="flex items-center gap-2">
+              <NumberInput step="0.01" min="0" value={form.taxAmount} onChange={(e) => setForm((f) => ({ ...f, taxAmount: e.target.value }))}
+                placeholder="0.00" disabled={saving || moneyLocked} className="max-w-[120px]" />
+              {form.taxRate && <span className="text-xs text-slate-500">({form.taxRate}%)</span>}
+            </div>
+          </div>
+          <div className="space-y-2">
             <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
             <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))} disabled={saving || unpaid || moneyLocked}>
               <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
@@ -885,11 +912,33 @@ function GenericExpensesPageInner() {
           )}
         </div>
       </div>
+      {productionCycles.length > 0 && (
+        <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Production Cycle</div>
+          <div className="p-4 bg-white space-y-2">
+            <Label className="text-sm font-medium text-slate-700">Related Production Cycle</Label>
+            <Select value={form.genericProductionCycleId || "__none__"} disabled={saving}
+              onValueChange={(v) => setForm((f) => ({ ...f, genericProductionCycleId: v === "__none__" ? "" : v }))}>
+              <SelectTrigger><SelectValue placeholder="Not related to crop production" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Not related to crop production</SelectItem>
+                {productionCycles.filter((c) => c.status !== "Cancelled" && c.status !== "Finalized").map((c) => (
+                  <SelectItem key={c.genericProductionCycleId} value={String(c.genericProductionCycleId)}>
+                    {c.cycleName} {c.productName ? `(${c.productName})` : ""} — {c.status}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500">Link this expense to a crop production cycle to track production costs.</p>
+          </div>
+        </div>
+      )}
       {projectsEnabled && (
         <div className="rounded-xl border border-slate-200 overflow-hidden">
           <div className="bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Project / Contract</div>
           <div className="p-4 bg-white">
             <SingleProjectField value={project} onChange={setProject} amount={amountNum} label="Related project / contract"
+              budgetCheck={{ kind: "Expense", expenseCategoryId: Number(form.genericExpenseCategoryId) || null, excludeExpenseId: editing?.genericExpenseId ?? null }}
               hint="Recorded once, for the company. This only says which project the cost belongs to; share it to split one bill between projects." />
           </div>
         </div>

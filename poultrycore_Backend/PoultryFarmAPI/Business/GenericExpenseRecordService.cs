@@ -40,7 +40,7 @@ namespace PoultryFarmAPIWeb.Business
         public async Task<int> InsertAsync(GenericExpenseModel m)
         {
             using var conn = new NpgsqlConnection(_connectionString);
-            var projectCall = "spgenericexpense_insert(p_farmid => @FarmId::text, p_expensedate => @ExpenseDate::timestamp, p_genericexpensecategoryid => @GenericExpenseCategoryId::int, p_genericsupplierid => @GenericSupplierId::int, p_description => @Description::text, p_amount => @Amount::numeric, p_paidto => @PaidTo::text, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receipturl => @ReceiptUrl::text, p_branchid => @BranchId::int, p_staffid => @StaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_amountpaid => @AmountPaid::numeric, p_duedate => @DueDate::date)";
+            var projectCall = "spgenericexpense_insert(p_farmid => @FarmId::text, p_expensedate => @ExpenseDate::timestamp, p_genericexpensecategoryid => @GenericExpenseCategoryId::int, p_genericsupplierid => @GenericSupplierId::int, p_description => @Description::text, p_amount => @Amount::numeric, p_paidto => @PaidTo::text, p_paymentmethod => @PaymentMethod::text, p_genericcashaccountid => @GenericCashAccountId::int, p_receipturl => @ReceiptUrl::text, p_branchid => @BranchId::int, p_staffid => @StaffId::int, p_notes => @Notes::text, p_createdby => @CreatedBy::text, p_amountpaid => @AmountPaid::numeric, p_duedate => @DueDate::date, p_taxamount => @TaxAmount::numeric, p_taxrate => @TaxRate::numeric, p_genericproductioncycleid => @GenericProductionCycleId::int)";
             using var cmd = new NpgsqlCommand(GenericProjectAttach.Has(m.Projects)
                 ? GenericProjectAttach.WrapInsert(projectCall, "Expense")
                 : "SELECT * FROM " + projectCall, conn);
@@ -62,6 +62,9 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@CreatedBy", (object?)m.CreatedBy ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@AmountPaid", (object?)m.AmountPaid ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@DueDate", m.DueDate.HasValue ? m.DueDate.Value.Date : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@TaxAmount", (object?)m.TaxAmount ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TaxRate", (object?)m.TaxRate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GenericProductionCycleId", (object?)m.GenericProductionCycleId ?? DBNull.Value);
 
             await conn.OpenAsync();
             // 520: a reposted expense is saved and linked to the reversed one in ONE
@@ -118,6 +121,16 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@UpdatedBy", (object?)updatedBy ?? DBNull.Value);
             await conn.OpenAsync();
             await cmd.ExecuteNonQueryAsync();
+            // 657: set tax fields (the update SP doesn't have these params)
+            if (m.TaxAmount.HasValue || m.TaxRate.HasValue)
+            {
+                using var taxCmd = new NpgsqlCommand("SELECT spgenericexpense_settax(p_expenseid => @Id::int, p_farmid => @FarmId::text, p_taxamount => @TaxAmt::numeric, p_taxrate => @TaxRt::numeric)", conn);
+                taxCmd.Parameters.AddWithValue("@Id", id);
+                taxCmd.Parameters.AddWithValue("@FarmId", m.FarmId);
+                taxCmd.Parameters.AddWithValue("@TaxAmt", (object?)m.TaxAmount ?? DBNull.Value);
+                taxCmd.Parameters.AddWithValue("@TaxRt", (object?)m.TaxRate ?? DBNull.Value);
+                await taxCmd.ExecuteNonQueryAsync();
+            }
         }
 
         // 448: Draft / Rejected are removed; an Approved one gives its cash back
@@ -196,6 +209,9 @@ namespace PoultryFarmAPIWeb.Business
             // 520
             CorrectsExpenseId        = Optional(r, "CorrectsExpenseId") is int cid ? cid : null,
             CorrectedByExpenseId     = Optional(r, "CorrectedByExpenseId") is int bid ? bid : null,
+            // 657: tax
+            TaxAmount                = Optional(r, "TaxAmount") is decimal ta ? ta : null,
+            TaxRate                  = Optional(r, "TaxRate") is decimal tr ? tr : null,
         };
 
         private static object? Optional(NpgsqlDataReader r, string name)

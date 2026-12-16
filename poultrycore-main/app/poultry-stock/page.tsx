@@ -42,6 +42,7 @@ import { SetProductStockButton } from "@/components/inventory/set-product-stock-
 import { ReconcileProductStockButton } from "@/components/inventory/reconcile-product-stock-button"
 import { exportTableToPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 import { businessDatePart, fmtDateTime, fmtInstant } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 /** A stored timestamp that carries a real clock time (not a bare business date). */
 const hasClockTime = (v?: string | null) => !!v && !/(T| )00:00:00(\.0+)?$/.test(v.trim()) && /\d{2}:\d{2}/.test(v)
@@ -413,11 +414,16 @@ export default function PoultryStockPage() {
   /** The Reverse action for a row of a posted manual movement (owner / admin). */
   const reverseButton = (m: Move) => {
     const h = m.manualMovementId != null && !m.isReversal ? manualById.get(m.manualMovementId) : undefined
-    if (!isAdmin || !h || h.status !== "Posted") return null
+    // A manual movement (and its reversal row) opens the movement's impact.
+    const impact = m.manualMovementId != null ? <ViewImpactButton type="stock-movement" id={m.manualMovementId} /> : null
+    if (!isAdmin || !h || h.status !== "Posted") return impact
     return (
-      <Button variant="ghost" size="sm" title={`Reverse ${h.movementNo}`} onClick={() => { setReverseTarget(h); setReverseReason("") }}>
-        <Undo2 className="w-4 h-4 text-slate-600" />
-      </Button>
+      <>
+        {impact}
+        <Button variant="ghost" size="sm" title={`Reverse ${h.movementNo}`} onClick={() => { setReverseTarget(h); setReverseReason("") }}>
+          <Undo2 className="w-4 h-4 text-slate-600" />
+        </Button>
+      </>
     )
   }
 

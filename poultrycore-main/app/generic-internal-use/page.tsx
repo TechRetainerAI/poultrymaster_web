@@ -13,6 +13,7 @@
 // Phase 1 records ONE product per entry. The API and schema are header+items, so
 // adding more lines later is additive and needs no migration.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -871,9 +872,12 @@ export default function GenericInternalUsePage() {
   // Actions available depend on where the record is in its life.
   function rowActions(r: GenericInternalUsage) {
     const view = (
-      <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
-        <Eye className="w-4 h-4 text-slate-600" />
-      </Button>
+      <>
+        <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
+          <Eye className="w-4 h-4 text-slate-600" />
+        </Button>
+        <ViewImpactButton type="internal-use" id={r.genericInternalUsageId} />
+      </>
     )
     if (r.status === "Draft") {
       return (

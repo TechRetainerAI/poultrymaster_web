@@ -33,7 +33,7 @@ import {
   getTaxPaymentsList, getTaxHistory, recordTaxPayment,
   getTaxAuthorities, getTaxRegistrations, type TaxAuthority, type TaxRegistration,
   getTaxReturns, upsertTaxReturn, fileTaxReturn, updateTaxReturnStatus,
-  getTaxByProject,
+  getTaxByProject, getPendingPayments,
 } from "@/lib/api/generic-tax"
 import { listProjects, type GenericProject } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -79,6 +79,8 @@ export default function GenericTaxManagementPage() {
   const [history, setHistory] = useState<any[]>([])
   const [returns, setReturns] = useState<any[]>([])
   const [taxByProject, setTaxByProject] = useState<any[]>([])
+  const [pendingItems, setPendingItems] = useState<any[]>([])
+  const [pendingSummary, setPendingSummary] = useState<{ totalObligations: number; totalSettled: number; totalCredits: number; netOutstanding: number; pendingCount: number } | null>(null)
   const [projects, setProjects] = useState<GenericProject[]>([])
   const { enabled: projectsEnabled } = useProjectsEnabled()
 
@@ -129,6 +131,7 @@ export default function GenericTaxManagementPage() {
         if (tab === "sales-taxes") setSalesRegister(await getSalesTaxRegister(farmId))
         else if (tab === "purchase-taxes") setPurchaseRegister(await getPurchaseTaxRegister(farmId))
         else if (tab === "liabilities") setLiabilities(await getTaxLiabilities(farmId))
+        else if (tab === "pending") getPendingPayments(farmId).then((r) => { setPendingItems(r.items ?? []); setPendingSummary(r.summary ?? null) }).catch(() => {})
         else if (tab === "payments") setPayments(await getTaxPaymentsList(farmId))
         else if (tab === "returns") setReturns(await getTaxReturns(farmId))
         else if (tab === "history") setHistory(await getTaxHistory(farmId))
@@ -137,13 +140,20 @@ export default function GenericTaxManagementPage() {
     f()
   }, [tab, farmId, settings?.taxEnabled])
 
-  const openPayDialog = (type: "Payment" | "Refund") => {
+  const openPayDialog = (type: "Payment" | "Refund", prefillAmount?: number) => {
     setPayType(type)
-    setPayForm({ paymentType: type, paymentAmount: 0, paymentDate: new Date().toISOString().slice(0, 10) })
+    const amount = prefillAmount ?? (type === "Payment" ? (summary?.outstandingPayable ?? 0) : 0)
+    setPayForm({ paymentType: type, paymentAmount: amount > 0 ? amount : 0, paymentDate: new Date().toISOString().slice(0, 10), paymentMethod: "Bank" })
     if (authorities.length === 0 && farmId) {
       Promise.all([getTaxAuthorities(farmId), getTaxRegistrations(farmId), getCashAccounts()]).then(([a, r, ca]) => {
         setAuthorities(a); setRegistrations(r); setCashAccounts(ca)
+        // Pre-select first active cash account
+        const first = ca.find((c) => c.isActive)
+        if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
       }).catch(() => {})
+    } else {
+      const first = cashAccounts.find((c) => c.isActive)
+      if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
     }
     setPayDialog(true)
   }
@@ -223,6 +233,7 @@ export default function GenericTaxManagementPage() {
                 <TabsTrigger value="sales-taxes">Sales Taxes</TabsTrigger>
                 <TabsTrigger value="purchase-taxes">Purchase & Expense Taxes</TabsTrigger>
                 <TabsTrigger value="liabilities">Tax Liabilities</TabsTrigger>
+                <TabsTrigger value="pending">Pending Payments</TabsTrigger>
                 <TabsTrigger value="credits">Tax Credits & Refunds</TabsTrigger>
                 <TabsTrigger value="payments">Tax Payments</TabsTrigger>
                 <TabsTrigger value="returns">Tax Returns</TabsTrigger>
@@ -354,7 +365,14 @@ export default function GenericTaxManagementPage() {
               {/* ============ TAX LIABILITIES ============ */}
               <TabsContent value="liabilities">
                 <Card>
-                  <CardHeader><CardTitle>Tax Liabilities by Type</CardTitle></CardHeader>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Tax Liabilities by Type</CardTitle>
+                    {(summary?.outstandingPayable ?? 0) > 0 && (
+                      <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700">
+                        <Banknote className="h-4 w-4 mr-1" /> Pay Tax ({fmt(summary?.outstandingPayable ?? 0)})
+                      </Button>
+                    )}
+                  </CardHeader>
                   <CardContent className="p-0">
                     {liabilities.length === 0 ? (
                       <p className="text-sm text-slate-500 text-center py-8">No tax liabilities recorded yet.</p>
@@ -380,6 +398,61 @@ export default function GenericTaxManagementPage() {
                     )}
                   </CardContent>
                 </Card>
+              </TabsContent>
+
+              {/* ============ PENDING PAYMENTS (676) ============ */}
+              <TabsContent value="pending">
+                <div className="space-y-4">
+                  {pendingSummary && (
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                      <StatCard title="Total Obligations" value={fmt(pendingSummary.totalObligations)} icon={Banknote} />
+                      <StatCard title="Settled" value={fmt(pendingSummary.totalSettled)} icon={Receipt} variant="success" />
+                      <StatCard title="Tax Credits" value={fmt(pendingSummary.totalCredits)} icon={CreditCard} variant="success" />
+                      <StatCard title="Net Outstanding" value={fmt(pendingSummary.netOutstanding)} icon={Calculator} variant="warning" />
+                      <StatCard title="Pending Items" value={String(pendingSummary.pendingCount)} icon={FileText} />
+                    </div>
+                  )}
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                      <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
+                      {(pendingSummary?.netOutstanding ?? 0) > 0 && (
+                        <Button size="sm" onClick={() => openPayDialog("Payment", pendingSummary?.netOutstanding)} className="bg-emerald-600 hover:bg-emerald-700">
+                          <Banknote className="h-4 w-4 mr-1" /> Record Tax Payment ({fmt(pendingSummary?.netOutstanding ?? 0)})
+                        </Button>
+                      )}
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      {pendingItems.length === 0 ? (
+                        <p className="text-sm text-slate-500 text-center py-8">No outstanding tax obligations. All recognised taxes have been settled.</p>
+                      ) : (
+                        <Table>
+                          <TableHeader><TableRow>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Reference</TableHead>
+                            <TableHead>Source</TableHead>
+                            <TableHead>Tax Type</TableHead>
+                            <TableHead>Authority</TableHead>
+                            <TableHead className="text-right">Tax Amount</TableHead>
+                            <TableHead>Description</TableHead>
+                          </TableRow></TableHeader>
+                          <TableBody>
+                            {pendingItems.map((r, i) => (
+                              <TableRow key={r.ledgerId ?? i}>
+                                <TableCell className="text-sm">{r.transactionDate?.slice(0, 10)}</TableCell>
+                                <TableCell className="text-sm font-medium">{r.reference}</TableCell>
+                                <TableCell className="text-sm">{r.sourceType}</TableCell>
+                                <TableCell className="text-sm"><Badge variant="outline">{r.taxType}</Badge></TableCell>
+                                <TableCell className="text-sm">{r.authorityName ?? "—"}</TableCell>
+                                <TableCell className="text-sm text-right font-semibold">{fmt(r.originalTax)}</TableCell>
+                                <TableCell className="text-sm text-slate-500">{r.description}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
               </TabsContent>
 
               {/* ============ TAX CREDITS & REFUNDS ============ */}
@@ -617,6 +690,11 @@ export default function GenericTaxManagementPage() {
                   <div>
                     <Label>{payType} Amount *</Label>
                     <Input type="number" step="0.01" min="0" value={payForm.paymentAmount ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentAmount: Number(e.target.value) }))} />
+                    {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (payForm.paymentAmount ?? 0) !== (summary?.outstandingPayable ?? 0) && (
+                      <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5" onClick={() => setPayForm(f => ({ ...f, paymentAmount: summary?.outstandingPayable ?? 0 }))}>
+                        Pay full outstanding ({fmt(summary?.outstandingPayable ?? 0)})
+                      </button>
+                    )}
                   </div>
                   <div>
                     <Label>{payType} Date *</Label>
@@ -683,6 +761,12 @@ export default function GenericTaxManagementPage() {
                     <CardContent className="p-3 text-sm space-y-1">
                       <div className="flex justify-between"><span>This {payType.toLowerCase()}:</span><span className="font-bold">{fmt(payForm.paymentAmount)}</span></div>
                       <div className="flex justify-between"><span>{payType === "Refund" ? "Money In:" : "Money Out:"}</span><span className="font-medium">{fmt(payForm.paymentAmount)}</span></div>
+                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
+                        <div className="flex justify-between"><span>Outstanding before:</span><span>{fmt(summary?.outstandingPayable ?? 0)}</span></div>
+                      )}
+                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
+                        <div className="flex justify-between font-medium"><span>Remaining after:</span><span>{fmt(Math.max(0, (summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}</span></div>
+                      )}
                       <div className="flex justify-between text-slate-500"><span>P&L effect:</span><span>None (settlement of existing {payType === "Refund" ? "credit" : "liability"})</span></div>
                     </CardContent>
                   </Card>

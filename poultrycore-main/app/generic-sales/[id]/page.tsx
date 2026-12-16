@@ -1,5 +1,6 @@
 "use client"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -331,6 +332,7 @@ export default function GenericSaleDetailPage() {
                       <Layers className="h-4 w-4 mr-1" /> Transaction effects
                     </Button>
                   )}
+                  <ViewImpactButton type="sale" id={sale.genericSaleId} label className="border" />
                   {/* Print & Email — always visible */}
                   <Button variant="outline" onClick={() => window.print()}>
                     <Printer className="h-4 w-4 mr-1" /> Print

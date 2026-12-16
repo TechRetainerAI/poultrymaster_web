@@ -256,6 +256,8 @@ export interface GenericSaleCreateInput {
   receiptNumber?: string | null
   notes?: string | null
   applyCreditAmount?: number
+  /** 669: per-sale tax-inclusive override — when set, overrides company default. */
+  taxInclusive?: boolean
   items: GenericSaleItem[]
 }
 
@@ -1284,6 +1286,8 @@ export interface GenericPurchaseCreateInput {
   items: GenericPurchaseItem[]
   /** 520: Edit & repost -- the reversed purchase this new one replaces. */
   correctsPurchaseId?: number | null
+  /** 672: per-purchase tax-inclusive override — when set, overrides company default. */
+  taxInclusive?: boolean
 }
 
 export interface GenericExpenseCreateInput {
@@ -1308,6 +1312,11 @@ export interface GenericExpenseCreateInput {
   /** 520: Edit & repost -- the reversed expense this new one replaces (create only). */
   correctsExpenseId?: number | null
   dueDate?: string | null
+  /** 629: tax fields */
+  taxAmount?: number | null
+  taxRate?: number | null
+  /** 668: crop production cycle link */
+  genericProductionCycleId?: number | null
 }
 
 export interface GenericCustomerPayment {

@@ -10,6 +10,7 @@
 // what the supplier refunded. Applying credit to a purchase moves no cash (it
 // left with the advance); a supplier refund is real Money In.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { creditPerm, supplierCreditRoutes } from "@/lib/api/credit-module"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
@@ -258,6 +259,9 @@ export default function SupplierCreditsPage() {
           <Undo2 className="mr-1.5 h-4 w-4" /> Reverse
         </Button>
       )}
+      {/* 628: a supplier credit is a supplier payment row (advance, credit note, kept credit). */}
+      <ViewImpactButton type="supplier-payment" id={e.poultrySupplierPaymentId} label={mobile}
+                        className={mobile ? "flex-1 h-10 border" : undefined} />
     </>
   )
 

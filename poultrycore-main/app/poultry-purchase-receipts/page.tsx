@@ -45,6 +45,7 @@ import {
   type PurchaseReceipt, type PurchaseReceiptPaymentStatus,
 } from "@/lib/api/poultry-purchase-receipts"
 import { ReceivePurchaseDialog } from "@/components/poultry/receive-purchase-dialog"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "—")
 
@@ -398,6 +399,7 @@ function ReceiptDetailDialog({
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
+              <ViewImpactButton type="purchase-receipt" id={r.poultryPurchaseReceiptId} label className="border" />
               <section className="space-y-2">
                 <SectionLabel>Money</SectionLabel>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

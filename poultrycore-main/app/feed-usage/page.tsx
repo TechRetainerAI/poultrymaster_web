@@ -41,6 +41,7 @@ import {
   getFeedUsageEntryLines, getFeedUsageLog, listFeedUsageEntries, reverseFeedUsage,
   type FeedUsageEntry, type FeedUsageEntryLine, type FeedUsageLogRow,
 } from "@/lib/api/feed-usage-entries"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const kg = (n: number) => `${(Math.round(n * 1000) / 1000).toLocaleString()} kg`
 
@@ -313,6 +314,7 @@ function FeedUsageInner() {
                                   </div>
                                 </button>
                                 <div className="flex items-center gap-2">
+                                  <ViewImpactButton type="feed-usage" id={e.poultryFeedUsageEntryId} />
                                   <span className={cn("rounded-full px-2 py-0.5 text-xs",
                                     e.status === "Posted" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{e.status}</span>
                                   {e.status === "Posted" && permissions.canDelete && (
