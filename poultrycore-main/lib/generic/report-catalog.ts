@@ -132,11 +132,10 @@ export function reportCatalog(l: TemplateLabels): ReportEntry[] {
     r("/generic-reports/stock-adjustments", "Loss, damage & adjustments", "Stock written off or added: theft, damage, expiry and count differences.", "stock", { menuTitle: "Loss & damage", gate: products, keywords: "write off shrinkage theft expiry stocktake" }),
 
     // ---- Projects & contracts
-    r("/generic-reports/project-profitability", "Project profitability", "Every project and contract from income down to net profit, with General alongside.", "projects", { gate: (c) => c.showNew("enableProjects"), keywords: "contracts profit margin loss" }),
+    r("/generic-reports/project-profitability", "Project profitability", "Every project and contract from income down to net profit, with General alongside.", "projects", { gate: (c) => c.showNew("enableProjects"), keywords: "contracts profit margin loss compare projects side by side" }),
     r("/generic-reports/budget-vs-actual", "Budget vs actual", "What each project planned to spend against what it has spent, line by line.", "projects", { gate: (c) => c.showNew("enableProjects"), keywords: "contracts budget overspend variance" }),
     r("/generic-reports/contract-billing", "Contract billing & collections", "Contract value, billed, still to bill, received and owed.", "projects", { menuTitle: "Billing & collections", gate: (c) => c.showNew("enableProjects"), keywords: "contracts invoices receivable debtors" }),
     r("/generic-reports/project-cash-flow", "Project cash flow", "Money in and out for each project, month by month.", "projects", { gate: (c) => c.showNew("enableProjects"), keywords: "contracts cash monthly" }),
-    r("/generic-projects/compare", "Compare projects", "Projects side by side: profit, cash, balances and budget left, with the check that nothing is counted twice.", "projects", { gate: (c) => c.showNew("enableProjects"), keywords: "contracts profitability" }),
     r("/generic-stock-by-project", "Stock by project", "Which project or contract holds which stock, and its value.", "projects", { gate: (c) => c.showNew("enableProjects") && products(c), keywords: "contracts inventory scope" }),
 
     // ---- People
