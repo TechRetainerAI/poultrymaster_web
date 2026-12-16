@@ -320,7 +320,7 @@ export default function NewGenericPurchasePage() {
     try {
       const res = await resolveTax(farmId, { transactionType: "Purchase", itemType: "Product", itemId: productId })
       if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
-        updateRow(idx, { taxRate: 0, taxAmount: 0 })
+        updateRow(idx, { taxRate: 0, taxAmount: 0, taxRecoverability: undefined })
         return
       }
       const rate = res.resolvedRate
@@ -331,7 +331,11 @@ export default function NewGenericPurchasePage() {
       } else {
         tax = Math.round(taxableAmount * rate / 100 * 100) / 100
       }
-      updateRow(idx, { taxRate: rate, taxAmount: tax })
+      // 681: Store the resolved recoverability from product/company config
+      const recov = res.recoverability === "NonRecoverable" ? "NonRecoverable"
+        : res.recoverability === "PartiallyRecoverable" ? "PartiallyRecoverable"
+        : "FullyRecoverable"
+      updateRow(idx, { taxRate: rate, taxAmount: tax, taxRecoverability: recov as Row["taxRecoverability"] })
     } catch {}
   }, [farmId, taxInclusive])
 

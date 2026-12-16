@@ -350,6 +350,46 @@ namespace PoultryFarmAPIWeb.Controllers
                 return BadRequest(new { message = ex.MessageText });
             }
         }
+
+        // 681: Enhanced purchase register with actual recoverability
+        [HttpGet("purchase-register-v2")]
+        public async Task<ActionResult> GetPurchaseRegisterV2(string farmId, [FromQuery] string? from, [FromQuery] string? to)
+            => Content(await _tax.GetPurchaseRegisterV2Async(farmId, from, to), "application/json");
+
+        // 681: Tax credits & refunds with utilization traceability
+        [HttpGet("credits-and-refunds")]
+        public async Task<ActionResult> GetCreditsAndRefunds(string farmId, [FromQuery] string? from, [FromQuery] string? to)
+            => Content(await _tax.GetCreditsAndRefundsAsync(farmId, from, to), "application/json");
+
+        // 681: Utilize a tax credit
+        [HttpPost("utilize-credit")]
+        public async Task<ActionResult> UtilizeCredit(string farmId, [FromBody] TaxCreditUtilizationRequest req)
+        {
+            try
+            {
+                var id = await _tax.UtilizeCreditAsync(farmId, req, GetUser());
+                return Ok(new { id });
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(new { message = ex.MessageText });
+            }
+        }
+
+        // 681: Reverse a tax credit utilization
+        [HttpPost("reverse-utilization/{id:long}")]
+        public async Task<ActionResult> ReverseUtilization(string farmId, long id, [FromBody] TaxUtilizationReverseRequest req)
+        {
+            try
+            {
+                await _tax.ReverseUtilizationAsync(farmId, id, req.Reason, GetUser());
+                return Ok(new { reversed = true });
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(new { message = ex.MessageText });
+            }
+        }
     }
 
     public class TaxResolveRequest
@@ -360,5 +400,24 @@ namespace PoultryFarmAPIWeb.Controllers
         public string? OverrideMode { get; set; }
         public decimal? OverrideRate { get; set; }
         public int? OverrideProfileId { get; set; }
+    }
+
+    // 681: Tax credit utilization request
+    public class TaxCreditUtilizationRequest
+    {
+        public string SourceType { get; set; } = "Purchase";
+        public int SourceId { get; set; }
+        public string? TargetType { get; set; }
+        public int? TargetId { get; set; }
+        public decimal Amount { get; set; }
+        public DateTime? EffectiveDate { get; set; }
+        public int? TaxReturnId { get; set; }
+        public string? SettlementReference { get; set; }
+    }
+
+    // 681: Tax credit utilization reversal request
+    public class TaxUtilizationReverseRequest
+    {
+        public string? Reason { get; set; }
     }
 }

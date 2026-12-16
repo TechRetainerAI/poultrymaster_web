@@ -4,6 +4,7 @@
 
 using Npgsql;
 using NpgsqlTypes;
+using PoultryFarmAPIWeb.Controllers;
 using PoultryFarmAPIWeb.Models;
 
 namespace PoultryFarmAPIWeb.Business
@@ -70,6 +71,12 @@ namespace PoultryFarmAPIWeb.Business
         Task<GenericTaxSummaryModel> GetTaxSummaryByProjectAsync(string farmId, DateTime from, DateTime to, int? projectId);
         Task<string> GetTaxByProjectAsync(string farmId, DateTime from, DateTime to);
         Task<decimal> GetTaxReserveAsync(string farmId);
+
+        // 681: Tax Credit Utilization & Enhanced Registers
+        Task<string> GetPurchaseRegisterV2Async(string farmId, string? from, string? to);
+        Task<string> GetCreditsAndRefundsAsync(string farmId, string? from, string? to);
+        Task<long> UtilizeCreditAsync(string farmId, TaxCreditUtilizationRequest req, string? by);
+        Task ReverseUtilizationAsync(string farmId, long utilizationId, string? reason, string? by);
     }
 
     public class GenericTaxConfigService : IGenericTaxConfigService
@@ -839,6 +846,61 @@ namespace PoultryFarmAPIWeb.Business
                 OutstandingPayable = r.GetDecimal(7),
                 AvailableCredits = r.GetDecimal(8),
             };
+        }
+
+        // ====================================================================
+        // 681: Tax Credit Utilization & Enhanced Registers
+        // ====================================================================
+        public async Task<string> GetPurchaseRegisterV2Async(string farmId, string? from, string? to)
+        {
+            var fromDate = string.IsNullOrEmpty(from) ? (object)DBNull.Value : DateTime.Parse(from);
+            var toDate = string.IsNullOrEmpty(to) ? (object)DBNull.Value : DateTime.Parse(to);
+            return await JsonQueryAsync(
+                "SELECT * FROM spgenerictax_purchaseregister_v2(p_farmid => @F::text, p_from => @From::date, p_to => @To::date)",
+                ("@F", farmId), ("@From", fromDate), ("@To", toDate));
+        }
+
+        public async Task<string> GetCreditsAndRefundsAsync(string farmId, string? from, string? to)
+        {
+            var fromDate = string.IsNullOrEmpty(from) ? (object)DBNull.Value : DateTime.Parse(from);
+            var toDate = string.IsNullOrEmpty(to) ? (object)DBNull.Value : DateTime.Parse(to);
+            return await JsonQueryAsync(
+                "SELECT * FROM spgenerictax_getcreditsandrefunds(p_farmid => @F::text, p_from => @From::date, p_to => @To::date)",
+                ("@F", farmId), ("@From", fromDate), ("@To", toDate));
+        }
+
+        public async Task<long> UtilizeCreditAsync(string farmId, TaxCreditUtilizationRequest req, string? by)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenerictax_utilizecredit(p_farmid => @F::text, p_sourcetype => @ST::text, p_sourceid => @SI::int, " +
+                "p_targettype => @TT::text, p_targetid => @TI::int, p_amount => @A::numeric, " +
+                "p_effectivedate => @ED::timestamp, p_taxreturnid => @TR::int, p_settlementref => @SR::text, p_by => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@ST", req.SourceType);
+            cmd.Parameters.AddWithValue("@SI", req.SourceId);
+            cmd.Parameters.AddWithValue("@TT", (object?)req.TargetType ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TI", (object?)req.TargetId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@A", req.Amount);
+            cmd.Parameters.AddWithValue("@ED", (object?)req.EffectiveDate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TR", (object?)req.TaxReturnId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SR", (object?)req.SettlementReference ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+
+        public async Task ReverseUtilizationAsync(string farmId, long utilizationId, string? reason, string? by)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenerictax_reverseutilization(p_farmid => @F::text, p_utilizationid => @Id::bigint, p_reason => @R::text, p_by => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", utilizationId);
+            cmd.Parameters.AddWithValue("@R", (object?)reason ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
         }
     }
 }
