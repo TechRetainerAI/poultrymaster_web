@@ -77,4 +77,16 @@ namespace PoultryFarmAPIWeb.Models
         public bool TimeZoneConfirmed { get; set; }
         public DateTime BusinessDate { get; set; }
     }
+
+    /// <summary>
+    /// 687: the period a company's reports open on. Null = the built-in default
+    /// (All Time for summary reports, the page's own default for list reports).
+    /// Values are period keys from the web app's lib/date-ranges.ts; the SP
+    /// validates them.
+    /// </summary>
+    public class CompanyReportDefaultsModel
+    {
+        public string? SummaryPeriod { get; set; }
+        public string? ListPeriod { get; set; }
+    }
 }

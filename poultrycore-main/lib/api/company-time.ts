@@ -163,3 +163,32 @@ export async function setCompanyTimeZone(
   const r = (await res.json()) as CompanyTimeZoneUpdateResult
   return { ...r, businessDate: toDateOnly(r.businessDate) }
 }
+
+// ----- Report default periods (migration 687) -----
+
+/** Null = the built-in default: All Time for summary reports, the page's own for list reports. */
+export interface CompanyReportDefaultsDto {
+  summaryPeriod: string | null
+  listPeriod: string | null
+}
+
+/** The period this company's reports open on. Read on every company switch. */
+export const getCompanyReportDefaults = async () =>
+  jget<CompanyReportDefaultsDto>(`/CompanyTime/report-defaults?farmId=${encodeURIComponent(activeFarmId())}`)
+
+/** Save both report default periods. Owners and admins only (the API refuses staff). */
+export async function setCompanyReportDefaults(body: CompanyReportDefaultsDto): Promise<CompanyReportDefaultsDto> {
+  const farmId = activeFarmId()
+  const path = `/CompanyTime/report-defaults?farmId=${encodeURIComponent(farmId)}`
+  const res = await fetch(farmApiUrl(path), {
+    method: "PUT",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    if (res.status === 401) forceReauth()
+    const t = await res.text().catch(() => "")
+    throw new Error(explainHttpError("PUT", path, res.status, t))
+  }
+  return (await res.json()) as CompanyReportDefaultsDto
+}

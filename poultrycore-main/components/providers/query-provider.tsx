@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode, useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/store/auth-store'
 import { useFarmSettingsStore } from '@/lib/currency'
-import { getCompanyTimeContext } from '@/lib/api/company-time'
+import { getCompanyReportDefaults, getCompanyTimeContext } from '@/lib/api/company-time'
+import { cacheReportDefaults } from '@/lib/reports/report-period-defaults'
 import { cacheCompanyTimeZone } from '@/lib/utils/company-datetime'
 import { loadGenericRegional } from '@/lib/regional/generic-regional'
 
@@ -57,6 +58,25 @@ export function QueryProvider({ children }: QueryProviderProps) {
       })
       .catch(() => {
         /* keep the UTC fallback */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeFarmId])
+
+  // The period this company's reports open on (migration 687). Cached for the
+  // same reason as the zone: defaultReportRange() runs inside useState
+  // initialisers and cannot wait. Until it lands the built-in defaults apply
+  // (All Time for summary reports), and a failed load keeps the last answer.
+  useEffect(() => {
+    if (!activeFarmId) return
+    let cancelled = false
+    getCompanyReportDefaults()
+      .then((d) => {
+        if (!cancelled) cacheReportDefaults(activeFarmId, d as any)
+      })
+      .catch(() => {
+        /* keep the cached or built-in defaults */
       })
     return () => {
       cancelled = true

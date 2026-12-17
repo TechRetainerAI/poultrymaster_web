@@ -41,6 +41,16 @@ namespace PoultryFarmAPIWeb.Business
 
         /// <summary>The zones a company may choose.</summary>
         Task<IReadOnlyList<CompanyTimeZoneOption>> GetZonesAsync(string? search);
+
+        /// <summary>687: the period this company's reports open on (nulls = built-in defaults).</summary>
+        Task<CompanyReportDefaultsModel> GetReportDefaultsAsync(string farmId);
+
+        /// <summary>
+        /// 687: set both report default periods. Null or blank clears one back to
+        /// the built-in default. Throws PostgresException (P0001) for an unknown
+        /// period key or company.
+        /// </summary>
+        Task<CompanyReportDefaultsModel> SetReportDefaultsAsync(string farmId, CompanyReportDefaultsModel body, string? updatedBy);
     }
 
     public class CompanyTimeService : ICompanyTimeService
@@ -169,6 +179,48 @@ namespace PoultryFarmAPIWeb.Business
                 });
             }
             return list;
+        }
+
+        public async Task<CompanyReportDefaultsModel> GetReportDefaultsAsync(string farmId)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand(
+                "SELECT * FROM spcompany_reportdefaults(p_farmid => @FarmId::text)", c);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            await c.OpenAsync();
+            using var r = await cmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync()) return new CompanyReportDefaultsModel();
+            return ReadReportDefaults(r);
+        }
+
+        public async Task<CompanyReportDefaultsModel> SetReportDefaultsAsync(string farmId, CompanyReportDefaultsModel body, string? updatedBy)
+        {
+            using var c = new NpgsqlConnection(_cs);
+            using var cmd = new NpgsqlCommand(
+                "SELECT * FROM spcompany_setreportdefaults("
+                + "p_farmid => @FarmId::text,"
+                + "p_summaryperiod => @SummaryPeriod::text,"
+                + "p_listperiod => @ListPeriod::text,"
+                + "p_updatedby => @UpdatedBy::text)", c);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@SummaryPeriod", (object?)body.SummaryPeriod ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ListPeriod", (object?)body.ListPeriod ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@UpdatedBy", (object?)updatedBy ?? DBNull.Value);
+            await c.OpenAsync();
+            using var r = await cmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync())
+                throw new InvalidOperationException("Saving the report defaults returned no result.");
+            return ReadReportDefaults(r);
+        }
+
+        private static CompanyReportDefaultsModel ReadReportDefaults(NpgsqlDataReader r)
+        {
+            int s = r.GetOrdinal("summaryperiod"), l = r.GetOrdinal("listperiod");
+            return new CompanyReportDefaultsModel
+            {
+                SummaryPeriod = r.IsDBNull(s) ? null : r.GetString(s),
+                ListPeriod = r.IsDBNull(l) ? null : r.GetString(l),
+            };
         }
     }
 }

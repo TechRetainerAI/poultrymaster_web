@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { RegionalSettingsSection, type RegionalSectionHandle } from "@/components/generic/regional-settings-section"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 import { Loader2, Settings, CheckCircle2, ArrowLeft, Save, Undo2 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -366,6 +367,7 @@ export default function GenericSetupPage() {
                         />
                       ) : null}
                     </div>
+                    <ReportDefaultPeriodsField className="mt-6 border-t border-slate-100 pt-6" />
                   </CardContent>
                 </Card>
 

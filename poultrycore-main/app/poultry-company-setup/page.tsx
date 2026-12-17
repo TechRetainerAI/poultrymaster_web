@@ -22,6 +22,7 @@ import {
 } from "@/lib/api/poultry-company"
 import { CurrencySelect } from "@/components/ui/currency-select"
 import { CompanyTimeZoneField } from "@/components/settings/company-timezone-field"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 import { fetchFarmSettings, updateFarmCurrency, useFarmSettingsStore } from "@/lib/currency"
 import { currencySymbolFor } from "@/lib/constants/currencies"
 
@@ -224,6 +225,7 @@ export default function PoultryCompanySetupPage() {
                     <CurrencySelect id="default-currency" value={form.defaultCurrency ?? "GHC"}
                       onChange={(o) => setForm((f) => ({ ...f, defaultCurrency: o.code }))} /></div>
                   <CompanyTimeZoneField />
+                  <ReportDefaultPeriodsField className="md:col-span-2" />
 
                   <div><Label>Eggs per crate</Label>
                     <NumberInput min={1} value={form.defaultCrateEggCount ?? 30}

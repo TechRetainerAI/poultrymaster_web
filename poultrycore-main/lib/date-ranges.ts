@@ -11,6 +11,7 @@
 import { isRegionalCompanyActive } from "@/lib/regional/scope"
 import { companyToday } from "@/lib/regional/business-time"
 import { genericFirstDayOfWeek } from "@/lib/regional/generic-regional"
+import { reportDefaultPeriod, type ReportKind } from "@/lib/reports/report-period-defaults"
 
 export type PeriodKey =
   | "today" | "yesterday"
@@ -108,12 +109,19 @@ export function periodToRange(period: PeriodKey, today: Date = defaultToday()): 
 
 /**
  * Default range for a report on first load. Returns a range that EXACTLY matches
- * a named preset (default "Last 30 Days") so the Period dropdown shows that
- * preset on load instead of falling back to "Custom Date Range". Use this for a
- * page's initial fromDate/toDate state.
+ * a named preset so the Period dropdown shows that preset on load instead of
+ * falling back to "Custom Date Range". Use this for a page's initial
+ * fromDate/toDate state, and for "Clear filters".
+ *
+ * Migration 687: the COMPANY decides. A summary report (P&L, totals; see
+ * lib/reports/report-period-defaults.ts) opens on the company's summary period,
+ * All Time unless it chose another. A list report opens on the company's list
+ * period, or `period` (the page's own default) when it chose none. `kind`
+ * defaults to the kind of the page currently open.
  */
-export function defaultReportRange(period: PeriodKey = "last30"): DateRange {
-  return periodToRange(period) ?? { from: iso(addDays(defaultToday(), -29)), to: iso(defaultToday()) }
+export function defaultReportRange(period: PeriodKey = "last30", kind?: ReportKind): DateRange {
+  const chosen = reportDefaultPeriod(period, kind)
+  return periodToRange(chosen) ?? periodToRange(period) ?? { from: iso(addDays(defaultToday(), -29)), to: iso(defaultToday()) }
 }
 
 /**
