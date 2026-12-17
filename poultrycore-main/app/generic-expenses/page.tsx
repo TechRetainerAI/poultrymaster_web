@@ -14,8 +14,10 @@
 //     Edit or Delete -- it is Reversed (reason, refund or supplier credit) and a
 //     corrected one is entered. A paid expense with a supplier makes an
 //     ExpenseEntry Supplier Payment on approval.
-// Poultry-only parts are left out: flock / batch, feed rule, receipts, cost
-// breakdown, repeat previous.
+// Poultry-only parts are left out: flock / batch, feed rule, cost breakdown.
+// The Add / Edit form is shared with the full page /generic-expenses/new
+// (components/generic/expenses/generic-expense-form); the eye opens the
+// expense's own page /generic-expenses/[id]. 686: any number of receipts.
 
 export const dynamic = "force-dynamic"
 
@@ -29,7 +31,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -64,7 +65,6 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { expenseSourceLabel, isRecognitionAdjustmentRow, listRecognitionAdjustments, policyShortLabel, type RecognitionAdjustment } from "@/lib/api/generic-costing"
 import { RecognitionAdjustmentDialog } from "@/components/generic/cost-recognition"
 import { useGenericModules } from "@/hooks/use-generic-modules"
-import { getProductionCycles, type ProductionCycle } from "@/lib/api/generic-crop-production"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -74,32 +74,26 @@ import { formatCurrency } from "@/lib/utils/currency"
 import { formatDateShort, cn } from "@/lib/utils"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { exportTableToPdf } from "@/lib/utils/pdf-export"
-import { PAYMENT_STATUS_LABELS, SELECTABLE_PAYMENT_STATUSES } from "@/lib/expenses/payment-status"
-import { useBusinessDate } from "@/hooks/use-business-date"
-import { PrefilledBanner, RepeatPreviousButton, ReviewMark, reviewRing } from "@/components/repeat/repeat-previous"
-import { buildRepeatPrefill, latestEntry, repeatSubmitBlocker, unconfirmedFields, type RepeatPrefill } from "@/lib/repeat/repeat-previous"
-import { FIELD_LABELS, genericExpensePolicy, type GenericExpenseForm } from "@/lib/repeat/policies"
-import { ExpenseReceiptField } from "@/components/expense/expense-receipt-field"
-import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
+import { RepeatPreviousButton } from "@/components/repeat/repeat-previous"
+import { latestEntry } from "@/lib/repeat/repeat-previous"
+import { genericExpensePolicy } from "@/lib/repeat/policies"
+import { GenericExpenseForm } from "@/components/generic/expenses/generic-expense-form"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { getUserContext } from "@/lib/api/config"
-import { ImageIcon } from "lucide-react"
+import { ImageIcon, Maximize2 } from "lucide-react"
 import {
-  approveExpense, rejectExpense, getExpenses, createExpense, updateExpense, deleteExpense,
+  approveExpense, rejectExpense, getExpenses, deleteExpense,
   getCashAccounts, getExpenseCategories, getSuppliers,
   type GenericExpense, type GenericCashAccount, type GenericExpenseCategory, type GenericSupplier,
 } from "@/lib/api/generic"
-import { SingleProjectField, EMPTY_SINGLE_PROJECT, singleAssignment, loadSingleProject, type SingleProjectValue } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { companyToday } from "@/lib/regional/business-time"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
-import { getExpensePurchaseProducts, type ExpensePurchaseProducts } from "@/lib/api/generic"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 
 import { companyCurrency } from "@/lib/currency"
-type PayStatus = (typeof SELECTABLE_PAYMENT_STATUSES)[number]
 
 // Generic's methods. "Credit" is not offered: an expense with nothing paid is
 // "Unpaid" (stored as Credit, owed to the supplier).
@@ -117,74 +111,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 type Row = GenericExpense & { amountPaidN: number; balance: number }
 
-type FormState = {
-  expenseDate: string
-  genericExpenseCategoryId: string
-  amount: string
-  taxRate: string
-  taxAmount: string
-  paymentMethod: string
-  genericCashAccountId: string
-  genericSupplierId: string
-  paidTo: string
-  paymentStatus: PayStatus
-  amountPaid: string
-  dueDate: string
-  description: string
-  notes: string
-  genericProductionCycleId: string
-}
-
 const today = () => companyToday()
-const emptyForm = (): FormState => ({
-  expenseDate: today(), genericExpenseCategoryId: "", amount: "", taxRate: "", taxAmount: "",
-  paymentMethod: "Cash",
-  genericCashAccountId: "", genericSupplierId: "", paidTo: "", paymentStatus: "Paid",
-  amountPaid: "", dueDate: "", description: "", notes: "", genericProductionCycleId: "",
-})
-
-const OTHER = "Other"
-
-function AddExpenseDescription({
-  value, options, disabled, onChange,
-}: {
-  value: string
-  options: string[]
-  disabled?: boolean
-  onChange: (description: string) => void
-}) {
-  const known = (v: string) => !!v && options.includes(v)
-  const [choice, setChoice] = useState(() => (known(value) ? value : value ? OTHER : ""))
-  const [note, setNote] = useState(() => (known(value) ? "" : value))
-  useEffect(() => {
-    const emitted = choice === OTHER ? note.trim() : choice
-    if (emitted === (value ?? "")) return
-    setChoice(known(value) ? value : value ? OTHER : "")
-    setNote(known(value) ? "" : value)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
-  return (
-    <div className="space-y-2">
-      <Select value={choice} disabled={disabled}
-        onValueChange={(v) => {
-          setChoice(v)
-          if (v === OTHER) onChange(note.trim())
-          else { setNote(""); onChange(v) }
-        }}>
-        <SelectTrigger><SelectValue placeholder="What was this expense for?" /></SelectTrigger>
-        <SelectContent>
-          {options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-          <SelectItem value={OTHER}>{OTHER} (type your own)</SelectItem>
-        </SelectContent>
-      </Select>
-      {choice === OTHER && (
-        <Input autoFocus value={note} disabled={disabled}
-          onChange={(e) => { setNote(e.target.value); onChange(e.target.value.trim()) }}
-          placeholder="Enter your description" />
-      )}
-    </div>
-  )
-}
 
 function approvalBadge(s: string) {
   switch (s) {
@@ -219,7 +146,6 @@ function GenericExpensesPageInner() {
   const [categories, setCategories] = useState<GenericExpenseCategory[]>([])
   const [suppliers, setSuppliers] = useState<GenericSupplier[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
-  const [productionCycles, setProductionCycles] = useState<ProductionCycle[]>([])
 
   // filters (committed + mobile drafts, as on Poultry)
   const [searchQuery, setSearchQuery] = useState("")
@@ -245,31 +171,17 @@ function GenericExpensesPageInner() {
   const [sortDir, setSortDir] = useState<SortDirection>("desc")
 
   // dialogs
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Row | null>(null)
-  // 520: Edit & repost -- the reversed expense the Add Expense form is replacing.
-  const [correcting, setCorrecting] = useState<Row | null>(null)
-  const [form, setForm] = useState<FormState>(emptyForm())
-  // 483: Projects & Contracts on the expense dialog.
+  // Add / Edit / Repost popup (the same form as the full page /generic-expenses/new).
+  const [formFor, setFormFor] = useState<{ mode: "create" | "edit" | "repost"; source?: Row; repeat?: "describe" | "withAmount" } | null>(null)
+  const [formKey, setFormKey] = useState(0)
+  // 483: Projects & Contracts (row actions).
   const { enabled: projectsEnabled } = useProjectsEnabled()
-  const [project, setProject] = useState<SingleProjectValue>(EMPTY_SINGLE_PROJECT)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null)
   const [reverseFor, setReverseFor] = useState<Row | null>(null)
   const [rejectFor, setRejectFor] = useState<Row | null>(null)
   const [rejectReason, setRejectReason] = useState("")
   const [payFor, setPayFor] = useState<Row | null>(null)
   const [historyFor, setHistoryFor] = useState<Row | null>(null)
-  const [viewFor, setViewFor] = useState<Row | null>(null)
-  // 614: an expense made by a purchase shows what was bought
-  const [viewPurchase, setViewPurchase] = useState<ExpensePurchaseProducts | null | "loading">(null)
-  useEffect(() => {
-    setViewPurchase(null)
-    if (viewFor?.sourceType !== "Purchase") return
-    setViewPurchase("loading")
-    getExpensePurchaseProducts(viewFor.genericExpenseId).then(setViewPurchase).catch(() => setViewPurchase(null))
-  }, [viewFor])
   // Change the project of an approved expense without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
@@ -287,8 +199,6 @@ function GenericExpensesPageInner() {
     Promise.all([getExpenseCategories(), getSuppliers(), getCashAccounts()])
       .then(([cs, ss, as]) => { setCategories(cs); setSuppliers(ss); setCashAccounts(as) })
       .catch(() => { /* the form says what is missing */ })
-    const fid = getUserContext().farmId
-    if (fid) getProductionCycles(fid).then(setProductionCycles).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
 
@@ -473,159 +383,19 @@ function GenericExpensesPageInner() {
   }
 
   // -------------------------------------------------------------- form -----
-  const defaultAccountId = () => {
-    const expenseDefault = modules.businessSettings?.defaultExpenseCashAccountId
-    const paymentDefault = modules.businessSettings?.defaultCashAccountForPayments
-    const a = (expenseDefault ? activeAccounts.find((x) => x.genericCashAccountId === expenseDefault) : null)
-      ?? (paymentDefault ? activeAccounts.find((x) => x.genericCashAccountId === paymentDefault) : null)
-      ?? activeAccounts[0]
-    return a ? String(a.genericCashAccountId) : ""
-  }
-  // --- Repeat previous, as on Poultry: copies what DESCRIBES the expense; amount,
-  // cash account and paid status only when asked ("...incl. amount"), marked "check".
-  const { businessDate } = useBusinessDate()
-  const [prefill, setPrefill] = useState<RepeatPrefill<GenericExpenseForm> | null>(null)
-  const [prefillConfirmed, setPrefillConfirmed] = useState(false)
-  const [receiptFile, setReceiptFile] = useState<File | null>(null)
-  const [receiptRemoved, setReceiptRemoved] = useState(false)
+  // Repeat previous, as on Poultry: copies what DESCRIBES the expense; amount,
+  // cash account and paid status only when asked ("...incl. amount").
   const previousExpense = useMemo(
     () => latestEntry(expenses.filter((e) => !e.sourceType && e.status !== "Rejected"), (e) => e.expenseDate, (e) => e.genericExpenseId),
     [expenses],
   )
-  const createUnconfirmed = editing ? [] : unconfirmedFields(prefill, form as unknown as Partial<GenericExpenseForm>)
-  const usedDescriptions = Array.from(new Set(expenses.map((e) => (e.description ?? "").trim()).filter(Boolean)))
-    .filter((d) => !/^Purchase PUR-|^Reversal of cost recognition|^Taxes and other payments/i.test(d))
-    .sort((a, b) => a.localeCompare(b))
-
-  const repeatPrevious = (includeAmount: boolean) => {
-    if (!previousExpense) return
-    const today = businessDate || companyToday()
-    const p = buildRepeatPrefill(genericExpensePolicy({ includeAmount }), previousExpense, {
-      businessDate: today,
-      valid: {
-        supplier: new Set(activeSuppliers.map((x) => String(x.genericSupplierId))),
-        cashAccount: new Set(activeAccounts.map((a) => String(a.genericCashAccountId))),
-        category: new Set(activeCategories.map((c) => String(c.genericExpenseCategoryId))),
-      },
-    })
-    setEditing(null); setCorrecting(null); setFormError(null); setReceiptFile(null); setReceiptRemoved(false)
-    setForm({ ...emptyForm(), expenseDate: today, genericCashAccountId: includeAmount ? "" : defaultAccountId(),
-      ...(p.values as Partial<FormState>) })
-    setPrefill(p); setPrefillConfirmed(false)
-    setFormOpen(true)
-  }
-
-  const openCreateDialog = () => {
-    setEditing(null); setCorrecting(null); setFormError(null); setPrefill(null); setPrefillConfirmed(false)
-    setReceiptFile(null); setReceiptRemoved(false)
-    setForm({ ...emptyForm(), genericCashAccountId: defaultAccountId() })
-    setProject(EMPTY_SINGLE_PROJECT)
-    setFormOpen(true)
-  }
+  const openForm = (v: NonNullable<typeof formFor>) => { setFormFor(v); setFormKey((k) => k + 1) }
+  const repeatPrevious = (includeAmount: boolean) => openForm({ mode: "create", repeat: includeAmount ? "withAmount" : "describe" })
+  const openCreateDialog = () => openForm({ mode: "create" })
   /** 520: Edit & repost -- a NEW expense filled in from the reversed one, linked to it on save. */
-  const openRepostDialog = (e: Row) => {
-    openEditDialog(e)
-    setEditing(null)
-    setCorrecting(e)
-  }
-  const openEditDialog = (e: Row) => {
-    setEditing(e); setCorrecting(null); setFormError(null); setPrefill(null); setReceiptFile(null); setReceiptRemoved(false)
-    const status: PayStatus = e.paymentMethod === "Credit" && e.amountPaidN <= 0 ? "Unpaid"
-      : e.balance > 0 ? "PartiallyPaid" : "Paid"
-    setForm({
-      expenseDate: (e.expenseDate ?? "").slice(0, 10),
-      genericExpenseCategoryId: String(e.genericExpenseCategoryId ?? ""),
-      amount: String(e.amount ?? ""),
-      paymentMethod: e.paymentMethod === "Credit" ? "Cash" : e.paymentMethod,
-      genericCashAccountId: e.genericCashAccountId ? String(e.genericCashAccountId) : defaultAccountId(),
-      genericSupplierId: e.genericSupplierId ? String(e.genericSupplierId) : "",
-      paidTo: e.paidTo ?? "",
-      paymentStatus: status,
-      amountPaid: status === "PartiallyPaid" ? String(e.amountPaidN) : "",
-      dueDate: (e.dueDate ?? "").slice(0, 10),
-      description: e.description ?? "",
-      notes: e.notes ?? "",
-      taxRate: String((e as any).taxRate ?? ""),
-      taxAmount: String((e as any).taxAmount ?? ""),
-      genericProductionCycleId: String((e as any).genericProductionCycleId ?? ""),
-    })
-    setProject(EMPTY_SINGLE_PROJECT)
-    if (projectsEnabled) void loadSingleProject("Expense", e.genericExpenseId).then(setProject)
-    setFormOpen(true)
-  }
-
-  // An approved expense with a supplier payment applied keeps its money as it is.
-  const moneyLocked = !!editing && editing.status === "Approved" && Number(editing.paymentsApplied ?? 0) > 0
-  const amountNum = Number(form.amount) || 0
-  const unpaid = form.paymentStatus === "Unpaid"
-  const amountPaidNow = form.paymentStatus === "Paid" ? amountNum : unpaid ? 0 : Number(form.amountPaid) || 0
-  const approvalThreshold = modules.businessSettings?.requireApprovalAboveAmount ?? null
-  const exceedsThreshold = approvalThreshold !== null && approvalThreshold > 0 && amountNum > approvalThreshold
-
-  const validate = (): string | null => {
-    if (!form.genericExpenseCategoryId) return "Select a category."
-    if (amountNum <= 0) return "Enter an amount greater than zero."
-    if (!form.description.trim()) return "Enter a description."
-    if (form.paymentStatus === "PartiallyPaid" && (amountPaidNow <= 0 || amountPaidNow >= amountNum))
-      return "For a part payment, the amount paid must be more than 0 and less than the amount."
-    if (!unpaid && !form.genericCashAccountId) return "Select the cash account this expense is paid from."
-    if (form.paymentStatus !== "Paid" && !form.genericSupplierId)
-      return "Select a supplier if you want this unpaid expense to appear in Supplier Balances."
-    return null
-  }
-
-  const handleSubmit = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    if (!editing) {
-      const repeatBlock = repeatSubmitBlocker(prefill, form as unknown as Partial<GenericExpenseForm>, prefillConfirmed, FIELD_LABELS.genericExpense)
-      if (repeatBlock) { setFormError(repeatBlock); return }
-    }
-    const problem = validate()
-    if (problem) { setFormError(problem); return }
-    setSaving(true); setFormError(null)
-    const source = editing ?? correcting
-    let receiptUrl: string | null = source && !receiptRemoved ? (source as any).receiptUrl ?? null : null
-    if (receiptFile) {
-      const up = await uploadExpenseReceipt(receiptFile, getUserContext().farmId ?? "")
-      if (!up.success || !up.path) { setSaving(false); setFormError(up.message ?? "Could not upload the receipt."); return }
-      receiptUrl = up.path
-    }
-    const input = {
-      expenseDate: form.expenseDate,
-      genericExpenseCategoryId: Number(form.genericExpenseCategoryId),
-      genericSupplierId: form.genericSupplierId ? Number(form.genericSupplierId) : null,
-      description: form.description.trim(),
-      amount: amountNum,
-      paidTo: form.genericSupplierId ? null : (source?.paidTo ?? null),
-      paymentMethod: unpaid ? "Credit" : form.paymentMethod,
-      genericCashAccountId: unpaid ? null : Number(form.genericCashAccountId),
-      notes: form.notes.trim() || null,
-      receiptUrl,
-      amountPaid: form.paymentStatus === "Paid" ? null : amountPaidNow,
-      dueDate: form.paymentStatus === "Paid" ? null : (form.dueDate || null),
-      taxAmount: Number(form.taxAmount) || null,
-      taxRate: Number(form.taxRate) || null,
-      genericProductionCycleId: form.genericProductionCycleId ? Number(form.genericProductionCycleId) : null,
-      projects: projectsEnabled ? singleAssignment(project) : undefined,
-    }
-    try {
-      if (editing) {
-        await updateExpense(editing.genericExpenseId, input)
-        toast({ title: "Expense updated", description: editing.status === "Approved" ? "Cash and supplier balances follow the change." : undefined })
-      } else {
-        const created = await createExpense({ ...input, correctsExpenseId: correcting?.genericExpenseId ?? null })
-        toast({
-          title: `Expense #${created?.genericExpenseId ?? ""} created as Draft${correcting ? ` (reposts #${correcting.genericExpenseId})` : ""}`,
-          description: "Approve it to take the money from the cash account and put any unpaid part on the supplier.",
-        })
-      }
-      setFormOpen(false)
-      setCorrecting(null)
-      await loadExpenses()
-    } catch (e: any) {
-      setFormError(e?.message ?? String(e))
-    } finally { setSaving(false) }
-  }
+  const openRepostDialog = (e: Row) => openForm({ mode: "repost", source: e })
+  const openEditDialog = (e: Row) => openForm({ mode: "edit", source: e })
+  const openDetails = (e: Row) => router.push(`/generic-expenses/${e.genericExpenseId}`)
 
   // ----------------------------------------------------------- actions -----
   const onApprove = async (e: Row) => {
@@ -699,7 +469,7 @@ function GenericExpensesPageInner() {
       return (
       <>
         <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-blue-600")}
-          title="View expense details" onClick={() => setViewFor(e)}>
+          title="View expense details" onClick={() => openDetails(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View details</span>}
         </Button>
         <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
@@ -709,7 +479,7 @@ function GenericExpensesPageInner() {
     return (
       <>
         <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-blue-600")}
-          title="View expense details" onClick={() => setViewFor(e)}>
+          title="View expense details" onClick={() => openDetails(e)}>
           <Eye className="w-4 h-4" />{mobile && <span className="ml-2">View</span>}
         </Button>
         <ViewImpactButton type="expense" id={e.genericExpenseId} label={mobile} className={mobile ? "flex-1 h-10 border" : "h-8 w-8 p-0"} />
@@ -777,202 +547,6 @@ function GenericExpensesPageInner() {
     )
   }
 
-  // ---------------------------------------------------------- form body -----
-  const formFields = (
-    <>
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Date</div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
-            <Input type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} required disabled={saving} />
-          </div>
-        </div>
-      </div>
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-green-600 px-4 py-2 text-sm font-semibold text-white">Category &amp; Payment</div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Category *</Label>
-            <Select value={form.genericExpenseCategoryId} onValueChange={(v) => setForm((f) => ({ ...f, genericExpenseCategoryId: v }))}>
-              <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
-              <SelectContent>
-                {activeCategories.length === 0 && <SelectItem value="none" disabled>No categories yet (Setup → Expense categories)</SelectItem>}
-                {activeCategories.map((c) => <SelectItem key={c.genericExpenseCategoryId} value={String(c.genericExpenseCategoryId)}>{c.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {activeCategories.find((c) => String(c.genericExpenseCategoryId) === form.genericExpenseCategoryId)?.name?.toLowerCase().includes("other") && (
-              <Input placeholder="Specify the expense category…" maxLength={200}
-                value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                disabled={saving} />
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Amount *<ReviewMark show={createUnconfirmed.includes("amount")} /></Label>
-            <NumberInput step="0.01" min="0" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-              placeholder="0.00" required disabled={saving || moneyLocked} className="max-w-[200px]" />
-            {exceedsThreshold && (
-              <div className="text-xs text-amber-700">Exceeds approval threshold of {approvalThreshold!.toFixed(2)} — will require manager approval.</div>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Tax</Label>
-            <div className="flex items-center gap-2">
-              <NumberInput step="0.01" min="0" value={form.taxAmount} onChange={(e) => setForm((f) => ({ ...f, taxAmount: e.target.value }))}
-                placeholder="0.00" disabled={saving || moneyLocked} className="max-w-[120px]" />
-              {form.taxRate && <span className="text-xs text-slate-500">({form.taxRate}%)</span>}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Payment Method *</Label>
-            <Select value={form.paymentMethod} onValueChange={(v) => setForm((f) => ({ ...f, paymentMethod: v }))} disabled={saving || unpaid || moneyLocked}>
-              <SelectTrigger><SelectValue placeholder="Select payment method" /></SelectTrigger>
-              <SelectContent>
-                {PAY_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Pay from cash account{unpaid ? "" : " *"}<ReviewMark show={createUnconfirmed.includes("genericCashAccountId")} /></Label>
-            <Select value={unpaid ? "none" : (form.genericCashAccountId || "none")} disabled={saving || unpaid || moneyLocked}
-              onValueChange={(v) => setForm((f) => ({ ...f, genericCashAccountId: v === "none" ? "" : v }))}>
-              <SelectTrigger><SelectValue placeholder="Select cash account" /></SelectTrigger>
-              <SelectContent>
-                {unpaid && <SelectItem value="none">None (no cash movement)</SelectItem>}
-                {!unpaid && <SelectItem value="none" disabled>Select cash account</SelectItem>}
-                {activeAccounts.map((a) => (
-                  <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>
-                    {a.accountName} ({formatCurrency(Number(a.currentBalance ?? 0))})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="text-xs text-slate-500">
-              {unpaid ? "Nothing is paid now: the whole amount is owed to the supplier." : "Posts a cash-out and reduces the account balance when the expense is approved."}
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-sky-600 px-4 py-2 text-sm font-semibold text-white">Supplier &amp; Payment Status</div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-white">
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Supplier / Paid To</Label>
-            <Select value={form.genericSupplierId || "none"} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm((f) => ({ ...f, genericSupplierId: v === "none" ? "" : v }))}>
-              <SelectTrigger><SelectValue placeholder="Not linked to a supplier" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Not linked to a supplier</SelectItem>
-                {activeSuppliers.map((s) => <SelectItem key={s.genericSupplierId} value={String(s.genericSupplierId)}>{s.supplierName}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Payment Status *<ReviewMark show={createUnconfirmed.includes("paymentStatus")} /></Label>
-            <Select value={form.paymentStatus} disabled={saving || moneyLocked}
-              onValueChange={(v) => setForm((f) => ({ ...f, paymentStatus: v as PayStatus }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {SELECTABLE_PAYMENT_STATUSES.map((st) => <SelectItem key={st} value={st}>{PAYMENT_STATUS_LABELS[st]}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Amount Paid {form.paymentStatus === "PartiallyPaid" ? "*" : ""}</Label>
-            <NumberInput step="0.01" min="0"
-              value={form.paymentStatus === "PartiallyPaid" ? form.amountPaid : (form.paymentStatus === "Paid" ? form.amount : "0")}
-              onChange={(e) => setForm((f) => ({ ...f, amountPaid: e.target.value }))}
-              placeholder="0.00" disabled={saving || moneyLocked || form.paymentStatus !== "PartiallyPaid"} className="max-w-[200px]" />
-            <div className="text-xs text-slate-500">Balance: {formatCurrency(Math.max(amountNum - amountPaidNow, 0))}</div>
-          </div>
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Due Date</Label>
-            <Input type="date" value={form.dueDate} onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
-              disabled={saving || form.paymentStatus === "Paid"} />
-            <div className="text-xs text-slate-500">Overrides the supplier&apos;s payment terms.</div>
-          </div>
-          {form.paymentStatus !== "Paid" && !form.genericSupplierId && (
-            <div className="md:col-span-2 self-end">
-              <Alert>
-                <AlertDescription className="text-sm">
-                  Select a supplier if you want this unpaid expense to appear in Supplier Balances.
-                </AlertDescription>
-              </Alert>
-            </div>
-          )}
-          {moneyLocked && (
-            <div className="md:col-span-3">
-              <Alert>
-                <AlertDescription className="text-sm">
-                  A supplier payment is applied to this expense, so its amount, payment and supplier are locked.
-                  Reverse that payment on Supplier Payments to change them.
-                </AlertDescription>
-              </Alert>
-            </div>
-          )}
-        </div>
-      </div>
-      {productionCycles.length > 0 && (
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">Production Cycle</div>
-          <div className="p-4 bg-white space-y-2">
-            <Label className="text-sm font-medium text-slate-700">Related Production Cycle</Label>
-            <Select value={form.genericProductionCycleId || "__none__"} disabled={saving}
-              onValueChange={(v) => setForm((f) => ({ ...f, genericProductionCycleId: v === "__none__" ? "" : v }))}>
-              <SelectTrigger><SelectValue placeholder="Not related to crop production" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">Not related to crop production</SelectItem>
-                {productionCycles.filter((c) => c.status !== "Cancelled" && c.status !== "Finalized").map((c) => (
-                  <SelectItem key={c.genericProductionCycleId} value={String(c.genericProductionCycleId)}>
-                    {c.cycleName} {c.productName ? `(${c.productName})` : ""} — {c.status}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-slate-500">Link this expense to a crop production cycle to track production costs.</p>
-          </div>
-        </div>
-      )}
-      {projectsEnabled && (
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Project / Contract</div>
-          <div className="p-4 bg-white">
-            <SingleProjectField value={project} onChange={setProject} amount={amountNum} label="Related project / contract"
-              budgetCheck={{ kind: "Expense", expenseCategoryId: Number(form.genericExpenseCategoryId) || null, excludeExpenseId: editing?.genericExpenseId ?? null }}
-              hint="Recorded once, for the company. This only says which project the cost belongs to; share it to split one bill between projects." />
-          </div>
-        </div>
-      )}
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-amber-600 px-4 py-2 text-sm font-semibold text-white">Description</div>
-        <div className="p-4 bg-white space-y-4">
-          {!editing ? (
-            <AddExpenseDescription value={form.description} options={usedDescriptions} disabled={saving}
-              onChange={(description) => setForm((f) => ({ ...f, description }))} />
-          ) : (
-            <Textarea value={form.description} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder="Enter expense description..." rows={3} required disabled={saving} />
-          )}
-          <ExpenseReceiptField
-            existingPath={(editing ?? correcting) && !receiptRemoved ? (((editing ?? correcting) as any).receiptUrl ?? null) : null}
-            resolveReceiptFarmId={getUserContext().farmId ?? ""}
-            pendingFile={receiptFile}
-            onPendingFileChange={setReceiptFile}
-            onRemoveExisting={() => setReceiptRemoved(true)}
-            disabled={saving}
-          />
-        </div>
-      </div>
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-slate-600 px-4 py-2 text-sm font-semibold text-white">Notes</div>
-        <div className="p-4 bg-white">
-          <Textarea value={form.notes} maxLength={1000} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-            placeholder="Internal notes about this expense…" rows={2} disabled={saving} />
-        </div>
-      </div>
-    </>
-  )
-
   const approvalSelect = (value: string, onChange: (v: string) => void, cls?: string, contentCls?: string) => (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className={cls}><SelectValue placeholder="Approval" /></SelectTrigger>
@@ -1036,6 +610,12 @@ function GenericExpensesPageInner() {
                 {canCreate && (
                   <Button className="gap-2 flex-1 sm:flex-none h-11 sm:h-10 bg-blue-600 hover:bg-blue-700" onClick={openCreateDialog}>
                     <Plus className="w-4 h-4" /> Add Expense
+                  </Button>
+                )}
+                {canCreate && (
+                  <Button asChild variant="outline" className="gap-2 flex-1 sm:flex-none h-11 sm:h-10 border-blue-200 text-blue-700"
+                    title="Add an expense on its own page (more room for receipts)">
+                    <Link href="/generic-expenses/new"><Maximize2 className="w-4 h-4" /> Add on full page</Link>
                   </Button>
                 )}
               </div>
@@ -1329,7 +909,7 @@ function GenericExpensesPageInner() {
                                     </a>
                                   )}
                                 </div>
-                                {expense.notes && <div className="text-sm text-slate-500">{expense.notes}</div>}
+                                {expense.notes && <div className="text-sm text-slate-500 line-clamp-2 whitespace-pre-wrap break-words" title={expense.notes}>{expense.notes}</div>}
                                 {expense.sourceType === "GenericPayrollRun" ? (
                                   <div className="text-[10px] text-slate-500 mt-0.5">From <Link href="/generic-payroll" className="text-blue-600 hover:underline">Payroll</Link> (change it there)</div>
                                 ) : expense.sourceType && <div className="text-[10px] text-slate-500 mt-0.5">{expenseSourceLabel(expense.sourceType)}</div>}
@@ -1368,47 +948,30 @@ function GenericExpensesPageInner() {
         </main>
       </div>
 
-      {/* Add / Edit Expense Dialog */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      {/* Add / Edit Expense Dialog (the same form as /generic-expenses/new) */}
+      <Dialog open={!!formFor} onOpenChange={(o) => { if (!o) setFormFor(null) }}>
         <DialogContent className="w-[95vw] max-w-[1600px] max-h-[90vh] flex flex-col gap-4 overflow-hidden p-6">
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex items-center gap-2">
-              {editing ? <><Pencil className="w-5 h-5 text-blue-600" /> Edit Expense</>
-                : correcting ? <><RotateCcw className="w-5 h-5 text-blue-600" /> Edit &amp; repost expense #{correcting.genericExpenseId}</>
+              {formFor?.mode === "edit" ? <><Pencil className="w-5 h-5 text-blue-600" /> Edit Expense</>
+                : formFor?.mode === "repost" ? <><RotateCcw className="w-5 h-5 text-blue-600" /> Edit &amp; repost expense #{formFor.source?.genericExpenseId}</>
                 : <><DollarSign className="w-5 h-5 text-green-600" /> Add Expense</>}
             </DialogTitle>
             <DialogDescription>
-              {editing ? "Update expense information" : "Record a new business expense. It is saved as a Draft; approving it moves the money."}
+              {formFor?.mode === "edit" ? "Update expense information" : "Record a new business expense. It is saved as a Draft; approving it moves the money."}
             </DialogDescription>
           </DialogHeader>
-          {formError && <Alert variant="destructive" className="shrink-0"><AlertDescription>{formError}</AlertDescription></Alert>}
-          {correcting && (
-            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-              <span>
-                Expense #{correcting.genericExpenseId}{correcting.reversalNumber ? ` (${correcting.reversalNumber})` : ""} was reversed.
-                Fix what was wrong and save: the new expense is a Draft linked to it, and approving it moves the money.
-              </span>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setCorrecting(null)}>Save as an unlinked expense</Button>
-            </div>
+          {formFor && (
+            <GenericExpenseForm key={formKey} layout="dialog" mode={formFor.mode} source={formFor.source ?? null}
+              repeat={formFor.repeat ?? null} expenses={rows}
+              onCancel={() => setFormFor(null)}
+              onSaved={() => { setFormFor(null); void loadExpenses() }}
+              footerExtra={formFor.mode === "create" && !formFor.repeat ? (
+                <Button type="button" variant="outline" className="mr-auto gap-2" onClick={() => { setFormFor(null); router.push("/generic-expenses/new") }}>
+                  <Maximize2 className="w-4 h-4" /> Open full page
+                </Button>
+              ) : undefined} />
           )}
-          {prefill && !editing && (
-            <div className="shrink-0">
-              <PrefilledBanner prefill={prefill} fieldLabels={FIELD_LABELS.genericExpense}
-                unconfirmed={createUnconfirmed} confirmed={prefillConfirmed} onConfirmedChange={setPrefillConfirmed}
-                onClear={openCreateDialog} />
-            </div>
-          )}
-          <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-0">
-            <div className="min-h-0 flex-1 overflow-y-auto space-y-4 pr-2">{formFields}</div>
-            <div className="shrink-0 flex gap-3 justify-end border-t pt-3 mt-2">
-              <Button type="button" onClick={() => setFormOpen(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
-              <Button type="submit" disabled={saving}>
-                {saving
-                  ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{editing ? "Saving..." : "Creating..."}</>
-                  : editing ? <><Pencil className="w-4 h-4 mr-2" />Save Changes</> : <><DollarSign className="w-4 h-4 mr-2" />Create Expense</>}
-              </Button>
-            </div>
-          </form>
         </DialogContent>
       </Dialog>
 
@@ -1517,81 +1080,8 @@ function GenericExpensesPageInner() {
         }}
       />
 
-      {/* View expense details popup */}
       <RecognitionAdjustmentDialog adjustmentId={openAdjId} open={openAdjId != null}
         onOpenChange={(v) => { if (!v) setOpenAdjId(null) }} onChanged={() => { void loadExpenses() }} />
-      <Dialog open={!!viewFor} onOpenChange={(o) => { if (!o) setViewFor(null) }}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
-          {viewFor && (<>
-            <DialogHeader>
-              <DialogTitle>Expense #{viewFor.genericExpenseId}</DialogTitle>
-              <DialogDescription>{viewFor.sourceType ? expenseSourceLabel(viewFor.sourceType) : "Manual expense"}</DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              {recBlock(viewFor)}
-              {viewPurchase === "loading" && <p className="text-xs text-slate-500">Loading the products purchased…</p>}
-              {viewPurchase && viewPurchase !== "loading" && (
-                <div className="rounded-md border border-slate-200 p-3 text-sm">
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Products purchased</div>
-                      <Link href={`/generic-purchases/${viewPurchase.purchaseId}`} className="text-xs text-blue-700 hover:underline">
-                        {viewPurchase.reference}
-                      </Link>
-                      {viewPurchase.supplier && <span className="text-xs text-slate-500"> · {viewPurchase.supplier}</span>}
-                    </div>
-                    <span className="text-xs text-slate-500">Purchase total {formatCurrency(Number(viewPurchase.total))}</span>
-                  </div>
-                  <div className="space-y-2">
-                    {viewPurchase.lines.map((l) => (
-                      <div key={l.lineId} className="flex items-start justify-between gap-3 border-t pt-2 first:border-t-0 first:pt-0">
-                        <div className="min-w-0">
-                          <div className="font-medium text-slate-800">{l.product}</div>
-                          <div className="text-xs text-slate-500">
-                            {Number(l.quantity).toLocaleString()} {l.unit ?? ""} × {formatCurrency(Number(l.unitCost))} = {formatCurrency(Number(l.lineTotal))}
-                            {l.tracksStock && l.recognitionPolicy && <> · {policyShortLabel(l.recognitionPolicy)}</>}
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div className={cn("font-semibold tabular-nums", Number(l.expensed) > 0 ? "text-slate-800" : "text-slate-400")}>{formatCurrency(Number(l.expensed))}</div>
-                          <div className="text-[10px] text-slate-500">{Number(l.expensed) > 0 ? "in this expense" : "expensed when used / sold"}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-slate-500 text-xs">Date</span><p className="font-medium">{fmtDateTime(viewFor.expenseDate, viewFor)}</p></div>
-                <div><span className="text-slate-500 text-xs">Status</span><p><Badge variant="outline">{viewFor.status}</Badge></p></div>
-                <div><span className="text-slate-500 text-xs">Category</span><p className="font-medium">{viewFor.categoryName ?? "—"}</p></div>
-                <div><span className="text-slate-500 text-xs">Payment Method</span><p className="font-medium">{viewFor.paymentMethod ?? "—"}</p></div>
-                <div><span className="text-slate-500 text-xs">Amount</span><p className="font-semibold text-base">{formatCurrency(Number(viewFor.amount))}</p></div>
-                <div><span className="text-slate-500 text-xs">Paid</span><p className="font-medium">{formatCurrency(viewFor.amountPaidN)}</p></div>
-                <div><span className="text-slate-500 text-xs">Balance</span><p className={cn("font-medium", viewFor.balance > 0 ? "text-amber-700" : "text-slate-500")}>{formatCurrency(viewFor.balance)}</p></div>
-                <div><span className="text-slate-500 text-xs">Payment Status</span><p className="font-medium">{viewFor.paymentStatus ?? "—"}</p></div>
-              </div>
-              <hr />
-              <div className="space-y-2 text-sm">
-                <div><span className="text-slate-500 text-xs">Description</span><p className="font-medium">{viewFor.description || "—"}</p></div>
-                <div><span className="text-slate-500 text-xs">Supplier / Paid To</span><p className="font-medium">{viewFor.supplierName || viewFor.paidTo || "—"}</p></div>
-                <div><span className="text-slate-500 text-xs">Cash Account</span><p className="font-medium">{viewFor.cashAccountName || "—"}</p></div>
-                {viewFor.dueDate && <div><span className="text-slate-500 text-xs">Due Date</span><p className="font-medium">{fmtDateTime(viewFor.dueDate, viewFor)}</p></div>}
-                {viewFor.notes && <div><span className="text-slate-500 text-xs">Notes</span><p className="text-slate-700 whitespace-pre-wrap">{viewFor.notes}</p></div>}
-              </div>
-              <hr />
-              <div className="space-y-1 text-xs text-slate-400">
-                <div>Created: {fmtDateTime(viewFor.createdAt, viewFor)}</div>
-                {viewFor.approvedBy && <div>Approved by: {viewFor.approvedBy} · {viewFor.approvedAt ? fmtDateTime(viewFor.approvedAt, viewFor) : ""}</div>}
-                {viewFor.rejectionReason && <div>Rejection reason: {viewFor.rejectionReason}</div>}
-                {viewFor.expenseReversalId && <div>Reversed (#{viewFor.reversalNumber})</div>}
-                {viewFor.correctedByExpenseId && <div>Reposted as expense #{viewFor.correctedByExpenseId}</div>}
-                {viewFor.correctsExpenseId && <div>Reposts reversed expense #{viewFor.correctsExpenseId}</div>}
-              </div>
-            </div>
-          </>)}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

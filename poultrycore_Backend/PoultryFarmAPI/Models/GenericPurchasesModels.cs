@@ -384,6 +384,18 @@ namespace PoultryFarmAPIWeb.Models
         public string? Reason { get; set; }
     }
 
+    /// <summary>686: the ordered receipts of one Generic expense (PUT .../expenses/{id}/receipts).</summary>
+    public class GenericExpenseReceiptsRequest
+    {
+        public List<GenericExpenseReceiptItem>? Receipts { get; set; }
+    }
+
+    public class GenericExpenseReceiptItem
+    {
+        public string? Url { get; set; }
+        public string? FileName { get; set; }
+    }
+
     /// <summary>500: reverse an approved purchase (the shared Reverse Purchase dialog).</summary>
     public class GenericPurchaseReverseRequest
     {
@@ -447,7 +459,7 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(20)]
         public string Status { get; set; } = GenericExpenseStatus.Draft;
 
-        [StringLength(1000)]
+        // No length limit: genericexpenses.notes is text since 688_Enock.
         public string? Notes { get; set; }
 
         public string? CreatedBy { get; set; }

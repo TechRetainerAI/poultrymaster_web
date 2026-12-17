@@ -20,5 +20,9 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> GetPurchaseProductsAsync(int id, string farmId);
         Task<string?> GetReversalAsync(int id, string farmId);
         Task<int> ReverseAsync(int id, string farmId, GenericPurchaseReverseRequest req, string? reversedBy);
+
+        // 686: any number of receipts per expense (JSON array of {id,url,fileName,sortOrder,createdBy,createdAt})
+        Task<string> GetReceiptsAsync(int id, string farmId);
+        Task<string> SetReceiptsAsync(int id, string farmId, string receiptsJson, string? by);
     }
 }
