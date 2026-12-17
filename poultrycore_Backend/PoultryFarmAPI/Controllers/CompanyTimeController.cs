@@ -9,8 +9,10 @@
 // the company, and duplicating this per vertical is how the three modules would
 // drift into disagreeing about what "today" means.
 
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
+using PoultryFarmAPIWeb.Filters;
 using PoultryFarmAPIWeb.Business;
 using PoultryFarmAPIWeb.Models;
 
@@ -87,5 +89,34 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult<IEnumerable<CompanyTimeZoneOption>>> GetZones(
             [FromQuery] string? search)
             => Ok(await _svc.GetZonesAsync(search));
+
+        /// <summary>
+        /// 690: the period this company's reports open on. Nulls mean the built-in
+        /// defaults (All Time for summary reports, each page's own for list reports).
+        /// Read on app boot by every user, so it is not admin-only.
+        /// </summary>
+        [HttpGet("report-defaults")]
+        public async Task<ActionResult<CompanyReportDefaultsModel>> GetReportDefaults([FromQuery] string farmId)
+            => string.IsNullOrWhiteSpace(farmId)
+                ? BadRequest("Company ID is required.")
+                : Ok(await _svc.GetReportDefaultsAsync(farmId));
+
+        /// <summary>690: set the report default periods. Setup, so owners and admins only.</summary>
+        [HttpPut("report-defaults")]
+        [SetupAdminOnly]
+        public async Task<ActionResult<CompanyReportDefaultsModel>> SetReportDefaults(
+            [FromQuery] string farmId, [FromBody] CompanyReportDefaultsModel body)
+        {
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest("Company ID is required.");
+            var by = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            try
+            {
+                return Ok(await _svc.SetReportDefaultsAsync(farmId, body ?? new CompanyReportDefaultsModel(), by));
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(ex.MessageText);
+            }
+        }
     }
 }

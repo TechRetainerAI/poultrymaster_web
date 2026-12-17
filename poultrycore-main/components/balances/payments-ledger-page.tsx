@@ -51,6 +51,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
 import { PERIOD_GROUPS, periodToRange, rangeToPeriod } from "@/lib/date-ranges"
+import { useCompanyPeriodDefault } from "@/hooks/use-company-period-default"
 import {
   ChevronDown, ChevronRight, Download, ExternalLink, FileText,
   Loader2, Receipt, SlidersHorizontal, Undo2,
@@ -176,6 +177,8 @@ export function PaymentsLedgerPage({
   const [period, setPeriod] = useState("all")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
+  // Company Setup → Default period (All time when the company chose none).
+  useCompanyPeriodDefault(from, to, (f, t) => { setFrom(f); setTo(t); setPeriod(rangeToPeriod(f, t)) })
   const [supplierFilter, setSupplierFilter] = useState("all")
   const [methodFilter, setMethodFilter] = useState("all")
   const [accountFilter, setAccountFilter] = useState("all")

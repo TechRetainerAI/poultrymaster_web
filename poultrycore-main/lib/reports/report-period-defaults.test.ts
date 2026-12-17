@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import {
+  cacheReportDefaults, cachedReportDefaults, companyChosenPeriod, isSummaryReportPath, reportDefaultPeriod,
+} from "@/lib/reports/report-period-defaults"
+import { defaultReportRange, periodToRange } from "@/lib/date-ranges"
+
+// The node environment has no window/localStorage: give the module a minimal one.
+function fakeBrowser(path: string, farmId = "farm-1") {
+  const store = new Map<string, string>([["farmId", farmId]])
+  ;(globalThis as any).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  }
+  ;(globalThis as any).window = { location: { pathname: path } }
+}
+
+describe("isSummaryReportPath", () => {
+  it("treats P&L and breakdowns as summaries", () => {
+    expect(isSummaryReportPath("/generic-profit-loss")).toBe(true)
+    expect(isSummaryReportPath("/water-profit-loss?x=1")).toBe(true)
+    expect(isSummaryReportPath("/generic-reports/sales-by-product/")).toBe(true)
+    expect(isSummaryReportPath("/poultry/reports/profit-loss")).toBe(true)
+    expect(isSummaryReportPath("/hotel-reports/source-of-business")).toBe(true)
+  })
+  it("treats entry lists as lists", () => {
+    expect(isSummaryReportPath("/water-reports/sales-report")).toBe(false)
+    expect(isSummaryReportPath("/generic-reports/stock-ledger")).toBe(false)
+    expect(isSummaryReportPath("/hotel-reports/guest-ledger")).toBe(false)
+    expect(isSummaryReportPath("/generic-reports/mrr")).toBe(false)
+  })
+  it("does not match a longer sibling route", () => {
+    expect(isSummaryReportPath("/cash-flow-something")).toBe(false)
+    expect(isSummaryReportPath("/generic-profit-loss-old")).toBe(false)
+  })
+})
+
+describe("report default period", () => {
+  beforeEach(() => fakeBrowser("/generic-profit-loss", `farm-${Math.random()}`))
+  afterEach(() => { delete (globalThis as any).window; delete (globalThis as any).localStorage })
+
+  it("summary reports open on All Time when the company chose nothing", () => {
+    expect(reportDefaultPeriod("last30")).toBe("allTime")
+    expect(defaultReportRange()).toEqual(periodToRange("allTime"))
+  })
+
+  it("list reports keep the page's own default when the company chose nothing", () => {
+    ;(globalThis as any).window.location.pathname = "/water-reports/sales-report"
+    expect(reportDefaultPeriod("last30")).toBe("last30")
+    expect(reportDefaultPeriod("thisMonth")).toBe("thisMonth")
+  })
+
+  it("the company's choice wins for each kind", () => {
+    const farm = localStorage.getItem("farmId")!
+    cacheReportDefaults(farm, { summaryPeriod: "thisYear", listPeriod: "thisMonth" })
+    expect(reportDefaultPeriod("last30", "summary")).toBe("thisYear")
+    expect(reportDefaultPeriod("last30", "list")).toBe("thisMonth")
+  })
+
+  it("ignores a stored value that is not a period", () => {
+    const farm = localStorage.getItem("farmId")!
+    cacheReportDefaults(farm, { summaryPeriod: "custom" as any, listPeriod: "nonsense" as any })
+    expect(cachedReportDefaults(farm)).toEqual({ summaryPeriod: null, listPeriod: null })
+  })
+
+  it("pages that start with no dates change only when the company chose a period", () => {
+    ;(globalThis as any).window.location.pathname = "/water-sales"
+    expect(companyChosenPeriod()).toBeNull()
+    cacheReportDefaults(localStorage.getItem("farmId")!, { summaryPeriod: null, listPeriod: "last7" })
+    expect(companyChosenPeriod()).toBe("last7")
+    expect(companyChosenPeriod("summary")).toBeNull()
+  })
+})

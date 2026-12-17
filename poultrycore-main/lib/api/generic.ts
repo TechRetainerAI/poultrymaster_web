@@ -1199,6 +1199,30 @@ export async function getExpensePurchaseProducts(id: number): Promise<ExpensePur
   return getJson<ExpensePurchaseProducts | null>(`${farmBase()}/expenses/${id}/purchase-products`)
 }
 
+/** 689: one receipt on a Generic expense. `url` is the stored /receipt-uploads/... path. */
+export interface GenericExpenseReceipt {
+  id?: number
+  url: string
+  fileName?: string | null
+  sortOrder?: number
+  createdBy?: string | null
+  createdAt?: string | null
+}
+
+/** 689: every receipt on an expense, main one first. */
+export async function getExpenseReceipts(id: number): Promise<GenericExpenseReceipt[]> {
+  return (await getJson<GenericExpenseReceipt[] | null>(`${farmBase()}/expenses/${id}/receipts`)) ?? []
+}
+
+/**
+ * 689: replace an expense's receipts with this ordered list (first = main).
+ * Allowed at any status: a receipt moves no money.
+ */
+export async function setExpenseReceipts(id: number, receipts: { url: string; fileName?: string | null }[]): Promise<GenericExpenseReceipt[]> {
+  return (await putJson<GenericExpenseReceipt[]>(`${farmBase()}/expenses/${id}/receipts`,
+    { receipts: receipts.map((r) => ({ url: r.url, fileName: r.fileName ?? null })) })) ?? []
+}
+
 /** 448: delete. An approved expense gives its cash back and comes off the supplier first. */
 export async function deleteExpense(id: number, reason?: string | null): Promise<void> {
   await postJson(`${farmBase()}/expenses/${id}/delete`, { reason: reason ?? null })

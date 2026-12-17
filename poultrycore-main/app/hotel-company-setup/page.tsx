@@ -14,6 +14,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getHotelProfile, upsertHotelProfile, type HotelProfileInput } from "@/lib/api/hotel"
 import { RegionalSettingsSection, type RegionalSectionHandle } from "@/components/generic/regional-settings-section"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 
 export default function HotelCompanySetupPage() {
   const router = useRouter()
@@ -205,6 +206,7 @@ export default function HotelCompanySetupPage() {
                     onDirtyChange={setRegionalDirty}
                   />
                 )}
+                <ReportDefaultPeriodsField className="mt-6 border-t border-slate-100 pt-6" />
               </CardContent>
             </Card>
 

@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CurrencySelect } from "@/components/ui/currency-select"
 import { CompanyTimeZoneField } from "@/components/settings/company-timezone-field"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 import { currencySymbolFor } from "@/lib/constants/currencies"
 import { fetchFarmSettings, updateFarmCurrency, useFarmSettingsStore } from "@/lib/currency"
 import { useToast } from "@/hooks/use-toast"
@@ -128,6 +129,7 @@ export default function LivestockCompanySettingsPage() {
               </label>
               {/* Saves itself with its own button, so it is not part of this form's changes. */}
               <CompanyTimeZoneField className="sm:col-span-2 lg:col-span-4" />
+              <ReportDefaultPeriodsField className="sm:col-span-2 lg:col-span-4" readOnly={ro} />
             </CardContent>
           </Card>
 

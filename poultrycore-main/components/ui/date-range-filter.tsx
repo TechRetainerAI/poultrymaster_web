@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select"
 import { PERIOD_GROUPS, periodToRange, rangeToPeriod } from "@/lib/date-ranges"
 import { GROUPED_SELECT_CONTENT_CLASS } from "@/components/dashboard/mobile-filters"
+import { useCompanyPeriodDefault } from "@/hooks/use-company-period-default"
 
 export function DateRangeFilter({
   from,
@@ -37,6 +38,10 @@ export function DateRangeFilter({
   showLabels?: boolean
   className?: string
 }) {
+  // Company Setup → Default period: starting with no dates means "everything";
+  // apply the company's chosen period instead, if it chose one.
+  useCompanyPeriodDefault(from, to, onChange)
+
   // Reflect the current From/To in the dropdown (a matching preset, else Custom).
   const period = from && to ? rangeToPeriod(from, to) : "custom"
 
