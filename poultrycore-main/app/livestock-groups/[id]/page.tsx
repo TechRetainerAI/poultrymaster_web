@@ -136,7 +136,7 @@ export default function LivestockGroupPage() {
         <StatCard label="Placed" value={fmtNum(group.placed)} hint={group.batchCode ? `From batch ${group.batchCode}` : undefined} />
         <StatCard label="Deaths" value={fmtNum(group.deaths)} tone={group.deaths > 0 ? "rose" : "stone"}
           hint={group.placed > 0 ? `${((group.deaths / group.placed) * 100).toFixed(1)}% of placed` : undefined} />
-        <StatCard label="Age of group" value={fmtAge(group.ageDays)} hint={`Started ${fmtDate(group.startDate)}`} />
+        <StatCard label="Age" value={fmtAge(group.ageDays)} hint={group.ageAtStartDays != null ? `${fmtAge(group.ageAtStartDays)} old on ${fmtDate(group.startDate)}` : `Started ${fmtDate(group.startDate)}`} />
       </div>
 
       <Tabs defaultValue="history">

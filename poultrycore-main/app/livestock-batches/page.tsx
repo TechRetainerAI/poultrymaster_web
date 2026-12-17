@@ -596,6 +596,9 @@ function DivideDialog({ batch, groupTerm, penTerm, onClose, onDone }: {
         <DialogHeader><DialogTitle>Divide {batch.batchCode} into groups</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-stone-600">{batch.unallocated} of {batch.quantity} {batch.speciesName.toLowerCase()} are not in a group yet.</p>
+          {batch.ageAtIntake && (
+            <p className="text-xs text-stone-500">They were {batch.ageAtIntake} old when they came in on {fmtDate(batch.intakeDate)}; the groups&apos; age carries on from that.</p>
+          )}
           <div className="w-48">
             <Label htmlFor="d-date">Groups start on</Label>
             <Input id="d-date" type="date" min={batch.intakeDate} max={todayIso()} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
