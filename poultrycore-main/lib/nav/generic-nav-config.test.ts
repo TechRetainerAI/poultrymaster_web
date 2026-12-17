@@ -49,7 +49,8 @@ describe("generic nav — Projects & Contracts", () => {
     const nav = buildGenericNavConfig(modules({ ...BASE, enableProjects: true }))
     const projectLinks = hrefs(nav as unknown as Record<string, MegaMenuGroup[]>)
       .map((h) => h.split("?")[0]).filter((h) => h.startsWith("/generic-projects"))
-    expect(projectLinks.length).toBe(4)
+    // Compare projects is also listed under Reports: count each page once.
+    expect(new Set(projectLinks).size).toBe(4)
     for (const h of projectLinks) {
       expect(existsSync(join(process.cwd(), "app", ...h.slice(1).split("/"), "page.tsx")), h).toBe(true)
     }
@@ -69,7 +70,7 @@ describe("generic nav — Projects & Contracts", () => {
 
 describe("generic nav — Partners & Capital (545)", () => {
   const partnerHrefs = (nav: unknown) =>
-    hrefs(nav as Record<string, MegaMenuGroup[]>).filter((h) => h.startsWith("/generic-partners") || h === "/generic-reports/partnership")
+    hrefs(nav as Record<string, MegaMenuGroup[]>).filter((h) => h.startsWith("/generic-partners") || h.startsWith("/generic-reports/partnership"))
 
   it("is hidden for a company that has not switched it on, and while settings load", () => {
     expect(partnerHrefs(buildGenericNavConfig(modules(BASE)))).toEqual([])

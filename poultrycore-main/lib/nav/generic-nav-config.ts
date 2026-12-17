@@ -27,6 +27,7 @@ import type { GenericModulesResult } from "@/hooks/use-generic-modules"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isFinancialNavItemVisible } from "@/lib/utils/financial-nav-access"
 import { applyPageAccess, legacyGate } from "@/lib/iam/nav-access"
+import { REPORT_CATEGORIES, visibleReports, type ReportCategory } from "@/lib/generic/report-catalog"
 
 export interface GenericNavConfig {
   billing: MegaMenuGroup[]
@@ -49,6 +50,56 @@ function item(href: string, title: string, icon: MegaMenuItem["icon"], visible?:
 /** Filter out items where visible === false. */
 function gated(items: MegaMenuItem[]): MegaMenuItem[] {
   return items.filter((i) => i.visible !== false)
+}
+
+/** Report menu icons: by report where one says more, else by category. */
+const REPORT_ICONS: Record<string, MegaMenuItem["icon"]> = {
+  "/generic-reports/period-pnl": DollarSign,
+  "/generic-reports/cash-summary": Wallet,
+  "/generic-reports/expenses-by-category": PieChart,
+  "/generic-reports/cash-accounts": Landmark,
+  "/generic-reports/money-movement": ArrowUpDown,
+  "/generic-reports/closing-report": FileText,
+  "/generic-financial-activity": Activity,
+  "/generic-reports/sales-by-product": ShoppingCart,
+  "/generic-reports/sales-by-customer": Users,
+  "/generic-reports/customer-balance": Scale,
+  "/generic-reports/collections": HandCoins,
+  "/generic-reports/invoice-aging": Hourglass,
+  "/generic-reports/customer-orders": ClipboardList,
+  "/generic-reports/order-aging": Clock,
+  "/generic-reports/delivery-report": Truck,
+  "/generic-reports/internal-consumption": PackageMinus,
+  "/generic-reports/restock-forecast": TrendingUp,
+  "/generic-reports/inventory-reconciliation": CheckCircle2,
+  "/generic-projects/compare": Columns3,
+  "/generic-reports/project-profitability": TrendingUp,
+  "/generic-reports/budget-vs-actual": PiggyBank,
+  "/generic-reports/contract-billing": FileText,
+  "/generic-reports/project-cash-flow": Wallet,
+  "/generic-reports/purchases-by-supplier": Truck,
+  "/generic-reports/purchases-by-product": ShoppingCart,
+  "/generic-reports/stock-ledger": History,
+  "/generic-reports/stock-adjustments": PackageMinus,
+  "/generic-reports/payroll-summary": Banknote,
+  "/generic-reports/employee-loans": HandCoins,
+  "/generic-reports/loans": Landmark,
+  "/generic-reports/asset-register": Building2,
+  "/generic-reports/supplier-payments": CreditCard,
+  "/generic-reports/balance-sheet": Scale,
+  "/generic-reports/sale-returns": ArrowLeftRight,
+  "/generic-reports/discounts": Tag,
+  "/generic-reports/tax-collected": Receipt,
+  "/generic-reports/tax-paid": Receipt,
+  "/generic-reports/mrr": TrendingUp,
+  "/generic-reports/customer-payments": CreditCard,
+  "/generic-reports/unpaid-customers": AlertTriangle,
+  "/generic-reports/break-even": Scale,
+  "/generic-crop-production/reports": Sprout,
+}
+const CATEGORY_ICONS: Record<ReportCategory, MegaMenuItem["icon"]> = {
+  money: BarChart3, sales: ShoppingCart, purchases: Truck, stock: Boxes, projects: Briefcase,
+  people: Users2, tax: Calculator, subscription: Repeat, partnership: Handshake, industry: BarChart3,
 }
 
 function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
@@ -492,76 +543,29 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   }] : []
 
   // ---- Reports ----
-  // Its own top-level section, matching the poultry Reports menu.
-  const reports: MegaMenuGroup[] = [
-    {
-      key: "reports-financial",
-      label: "Financial",
-      items: gated([
-        item("/generic-reports",                          "All Reports",        BarChart3, canSee("/generic-reports")),
-        item("/generic-reports/period-pnl",               "Profit & Loss",      DollarSign, canSee("/generic-reports")),
-        item("/generic-reports/daily-summary",            "Daily Business Summary", BarChart3, canSee("/generic-reports")),
-        item("/generic-reports/cash-summary",             "Cash Flow",          Wallet, canSee("/generic-reports")),
-        item("/generic-reports/expenses-by-category",     "Expense Report",     PieChart, canSee("/generic-reports")),
-        item("/generic-reports/cash-accounts",            "Cash Account Report", Landmark, canSee("/generic-reports")),
-        item("/generic-reports/cash-movement",            "Cash Movement",      Wallet, canSee("/generic-reports")),
-        item("/generic-reports/money-movement",           "Money Movement",     ArrowUpDown, canSee("/generic-reports")),
-        item("/generic-reports/closing-report",           "Closing Report",     FileText, canSee("/generic-reports")),
-        item("/generic-reports/closing-by-category",      "Closing by Category", BarChart3, canSee("/generic-reports")),
-        item("/generic-reports/customer-balance",         "Customer Balance",   Users, canSee("/generic-reports")),
-        item("/generic-reports/supplier-balance",         "Supplier Balance",   Truck, canSee("/generic-reports")),
-        item("/generic-reports/staff-cost",               "Staff & Contractor Cost", Users2, canSee("/generic-reports")),
-        ...(showNew("enablePartnerships")
-          ? [item("/generic-reports/partnership", "Partnership Reports", Handshake, canSee("/generic-reports/partnership"))] : []),
-      ]),
-    },
-    ...(showNew("enableInvoices") ? [{
-      key: "reports-invoicing",
-      label: "Invoicing",
-      items: gated([
-        item("/generic-reports/invoice-aging", "Invoice Aging",   FileText, canSee("/generic-reports")),
-        item("/generic-reports/collections",   "Collections",     HandCoins, canSee("/generic-reports")),
-      ]),
-    }] : []),
-    {
-      key: "reports-sales",
-      label: "Sales & Stock",
-      items: gated([
-        ...(showExisting("enableProducts") ? [
-          item("/generic-reports/sales-by-product",        "Sales by Product",        ShoppingCart, canSee("/generic-reports")),
-          item("/generic-reports/sales-by-customer",       "Sales by Customer",       Users, canSee("/generic-reports")),
-          item("/generic-reports/inventory-value",         "Inventory Value",         Boxes, canSee("/generic-reports")),
-          item("/generic-reports/inventory-balance",       "Inventory Balance",       Boxes, canSee("/generic-reports")),
-          item("/generic-reports/internal-consumption",    "Internal Consumption",    PackageMinus, canSee("/generic-reports")),
-          item("/generic-reports/restock-forecast",        "Restock Forecast",        TrendingUp, canSee("/generic-reports")),
-          item("/generic-reports/inventory-reconciliation","Inventory Reconciliation",CheckCircle2, canSee("/generic-reports")),
-          item("/generic-reports/delivery-report",         "Delivery Report",         Truck, canSee("/generic-reports")),
-          item("/generic-reports/customer-orders",         "Customer Orders Report",  ClipboardList, canSee("/generic-reports")),
-          item("/generic-reports/order-aging",             "Order Aging",             Clock, canSee("/generic-reports")),
-        ] : []),
-      ]),
-    },
-    ...(showNew("enableTax") ? [{
-      key: "reports-tax",
-      label: "Tax",
-      items: gated([
-        item("/generic-reports/tax-summary",    "Tax Summary",       Calculator, canSee("/generic-reports")),
-        item("/generic-reports/tax-collected",   "Tax Collected",     Receipt, canSee("/generic-reports")),
-        item("/generic-reports/tax-paid",        "Tax Paid on Purchases", Receipt, canSee("/generic-reports")),
-      ]),
-    }] : []),
-    ...(isSub ? [{
-      key: "reports-subscription",
-      label: "Subscription",
-      items: gated([
-        item("/generic-reports/subscription-revenue", `${labels.subscription} Revenue`, Repeat, canSee("/generic-reports")),
-        item("/generic-reports/mrr",                  "Monthly Recurring Revenue",      TrendingUp, canSee("/generic-reports")),
-        item("/generic-reports/customer-payments",    `${labels.customer} Payments`,    CreditCard, canSee("/generic-reports")),
-        item("/generic-reports/unpaid-customers",     `Unpaid ${labels.customerPlural}`, AlertTriangle, canSee("/generic-reports")),
-        item("/generic-reports/break-even",           "Break-even",                     Scale, canSee("/generic-reports")),
-      ]),
-    }] : []),
-  ]
+  // Built from the same catalogue as the Reports home (lib/generic/report-catalog),
+  // so the menu and the page list the same reports and cannot drift apart. One
+  // group per category; the partner reports share one entry.
+  const reportCtx = {
+    showNew: (k: string) => showNew(k as any),
+    showExisting: (k: string) => showExisting(k as any),
+    isSubscriptionBusiness: isSub,
+    industry,
+  }
+  const reportGate = (href: string) => {
+    const path = href.split("?")[0]
+    if (path.startsWith("/generic-reports/partnership")) return canSee("/generic-reports/partnership")
+    return canSee(path.startsWith("/generic-reports") ? "/generic-reports" : path)
+  }
+  const visible = visibleReports(labels, reportCtx)
+  const reports: MegaMenuGroup[] = REPORT_CATEGORIES.map((c) => {
+    const entries = visible.filter((e) => e.category === c.key)
+    // The fifteen partner reports share one entry; their own page switches between them.
+    const items = c.key === "partnership"
+      ? (entries.length ? [item("/generic-reports/partnership", "Partnership reports", Handshake, reportGate("/generic-reports/partnership"))] : [])
+      : entries.map((e) => item(e.href, e.menuTitle ?? e.title, REPORT_ICONS[e.href] ?? CATEGORY_ICONS[c.key], reportGate(e.href)))
+    return { key: `reports-${c.key}`, label: c.label, items: gated(items) }
+  }).filter((g) => g.items.length > 0)
 
   // ---- Setup ----
   // Mirrors the poultry Setup menu: Company, Finance, Delivery, People.

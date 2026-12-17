@@ -458,11 +458,34 @@ export function usePermissions(): UserPermissions {
     // reload the page.
     let loadedFarm: string | null | undefined = undefined
     let grantsSignature = ""
+    // A FAILED read (expired token, network blip, API restarting) is not an
+    // answer. Iam/status is anonymous, so with an expired token it still says
+    // page access is on while effective-permissions fails — treating that as
+    // "no grants" showed Access Restricted until the next re-check a minute
+    // later. Keep what we last knew and retry soon instead.
+    let loadedOnce = false
+    let firstLoadFailures = 0
+    let retryTimer: number | undefined
+    const scheduleRetry = () => {
+      if (retryTimer !== undefined || cancelled) return
+      retryTimer = window.setTimeout(() => { retryTimer = undefined; void loadIam(true) }, 3_000)
+    }
     const loadIam = async (force = false) => {
       if (!localStorage.getItem("auth_token")) { setAccessLoaded(true); return }
       const farmId = localStorage.getItem("farmId")
       const [status, res] = await readAccess(farmId, force)
       if (cancelled) return
+      const failed = status === null || (status.pageAccess === true && res === null)
+      if (failed) {
+        // Never reuse a failed read from the shared cache.
+        if (sharedAccess && sharedAccess.farmId === farmId) sharedAccess = null
+        // Already have a real answer for this company: keep it.
+        if (loadedOnce && loadedFarm === farmId) { scheduleRetry(); return }
+        // First read: wait (page stays blank, not "restricted") for a few
+        // tries; an old API without these endpoints then falls through below.
+        if (++firstLoadFailures <= 5) { scheduleRetry(); return }
+      }
+      if (!failed) firstLoadFailures = 0
       setIamEnforced(status?.enforced === true)
       setPageAccess(status?.pageAccess === true)
       setCompanyType(localStorage.getItem("farmType"))
@@ -479,6 +502,7 @@ export function usePermissions(): UserPermissions {
       }
       setIamOwner(res?.grants?.some((g) => g.source === "owner" || g.source === "superuser") ?? false)
       setAccessLoaded(true)
+      if (!failed) loadedOnce = true
     }
     void loadIam()
 
@@ -490,6 +514,8 @@ export function usePermissions(): UserPermissions {
       if (localStorage.getItem("farmId") === loadedFarm) return
       // Never carry the previous company's access into the next one.
       grantsSignature = ""
+      loadedOnce = false
+      firstLoadFailures = 0
       setIamGrants([])
       setIamOwner(false)
       setAccessLoaded(false)
@@ -511,6 +537,7 @@ export function usePermissions(): UserPermissions {
       window.removeEventListener("focus", onStale)
       document.removeEventListener("visibilitychange", onVisible)
       window.clearInterval(timer)
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
     }
   }, [computeFromStorage])
 

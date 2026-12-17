@@ -9,16 +9,8 @@
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, Handshake, Loader2 } from "lucide-react"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { useLogout } from "@/hooks/use-logout"
-import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
 import {
@@ -29,6 +21,9 @@ import {
 import { BALANCE_NOT_CASH, KIND_LABELS } from "@/lib/generic/partner-math"
 import { StatementView } from "@/components/generic/partners/tabs-other"
 import { ExportButtons, PartnerScopeFilter, PartnerSelect, usePartnerAccess, yearStartIso, todayIso } from "@/components/generic/partners/shared"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
+import type { PdfExportOptions } from "@/lib/utils/pdf-export"
 
 type Col = { key: string; header: string; money?: boolean; total?: boolean }
 type Built = { columns: Col[]; rows: Record<string, any>[]; note?: string }
@@ -164,96 +159,123 @@ const REPORTS: { key: string; title: string; purpose: string; statusFilter?: str
     } },
 ]
 
+type Row = Record<string, any>
+
+const emptyFilters = (): Filters => ({ project: "all", from: yearStartIso(), to: todayIso(), partnerId: null, status: "all" })
+
 function ReportsPage() {
   const router = useRouter()
   const params = useSearchParams()
-  const logout = useLogout()
-  const { toast } = useToast()
   const fmt = useFmt()
   const access = usePartnerAccess()
   const farmName = useAuthStore((s) => s.activeFarmName)
   const key = params.get("report") ?? "balances"
   const report = REPORTS.find((r) => r.key === key) ?? REPORTS[1]
-  const [f, setF] = useState<Filters>({ project: "all", from: yearStartIso(), to: todayIso(), partnerId: null, status: "all" })
+  const isStatement = report.key === "statement"
+  const [f, setF] = useState<Filters>(emptyFilters)
   const [partners, setPartners] = useState<Partner[]>([])
   const [built, setBuilt] = useState<Built | null>(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => { listPartners().then((l) => setPartners(l.partners)).catch(() => {}) }, [])
   useEffect(() => {
-    if (report.key === "statement") return
-    setLoading(true); setBuilt(null)
-    report.load(f).then(setBuilt).catch((e) => toast({ title: "Could not run the report", description: e?.message ?? String(e), variant: "destructive" })).finally(() => setLoading(false))
+    if (isStatement) return
+    let alive = true
+    setLoading(true); setBuilt(null); setError(null)
+    report.load(f)
+      .then((b) => { if (alive) setBuilt(b) })
+      .catch((e) => { if (alive) setError(`Could not run the report: ${e?.message ?? String(e)}`) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
   }, [report, f.project, f.from, f.to]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => (built?.rows ?? []).filter((r) => (f.partnerId == null || r.partnerId == null || r.partnerId === f.partnerId) && (f.status === "all" || r.status === f.status)), [built, f.partnerId, f.status])
-  const cell = (c: Col, v: any) => (c.money ? fmt(Number(v ?? 0)) : v ?? "")
-  const totals = built?.columns.some((c) => c.total)
-  const pdf = built ? {
-    title: report.title, filename: report.key, farmName: farmName ?? undefined, fromDate: f.from, toDate: f.to, orientation: "landscape" as const,
-    columns: built.columns.map((c) => ({ header: c.header, key: c.key, align: c.money ? "right" as const : "left" as const })),
-    rows: rows.map((r) => Object.fromEntries(built.columns.map((c) => [c.key, cell(c, r[c.key])]))),
-    totalsRow: totals ? built.columns.map((c, i) => i === 0 ? "Total" : c.total ? fmt(rows.reduce((s, r) => s + Number(r[c.key] ?? 0), 0)) : "") : undefined,
+  const rows = useMemo<Row[]>(() => (built?.rows ?? []).filter((r) => (f.partnerId == null || r.partnerId == null || r.partnerId === f.partnerId) && (f.status === "all" || r.status === f.status)), [built, f.partnerId, f.status])
+
+  // The report's own column list, as grid columns: same values, same totals.
+  const columns = useMemo<GridColumn<Row>[]>(() => (built?.columns ?? []).map((c, i) => ({
+    key: c.key,
+    header: c.header,
+    value: (r: Row) => (c.money ? Number(r[c.key] ?? 0) : c.key === "kind" ? (KIND_LABELS[r[c.key]] ?? r[c.key]) : (r[c.key] === "" ? null : r[c.key])),
+    format: c.money ? "money" as const : undefined,
+    total: c.total ? "sum" as const : undefined,
+    primary: i === 0,
+    cellClassName: c.money ? (r: Row) => (Number(r[c.key]) < 0 ? "text-rose-700" : undefined) : undefined,
+    render: c.key === "name" ? (r: Row) => (r.partnerId ? <Link className="hover:underline text-slate-900" href={`/generic-partners/${r.partnerId}`}>{r[c.key]}</Link> : r[c.key]) : undefined,
+  })), [built])
+  const grid = useReportGrid(columns, rows, { totalsLabel: "Total" })
+
+  // Exports keep going through the partner ExportButtons: they check the
+  // export permission and ask the server first. The shell's own PDF / Excel /
+  // email would skip that check, so the shell is not handed a PDF definition.
+  const pdf: PdfExportOptions | null = built ? {
+    ...grid.pdf({ title: report.title, filename: report.key, farmName: farmName ?? undefined, fromDate: f.from, toDate: f.to, orientation: "landscape" }),
   } : null
+
+  // Headline figures: the report's last few totalled money columns (the
+  // "net" / "balance" / "outstanding" end of each table), plus a count.
+  const totalled = (built?.columns ?? []).filter((c) => c.money && c.total).slice(-3)
+  const partnerCount = new Set(rows.map((r) => r.partnerId).filter((x) => x != null)).size
+
   return (
-    <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader />
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
-          <Link href="/generic-reports" className="text-sm text-slate-600 hover:underline inline-flex items-center gap-1 print:hidden"><ArrowLeft className="h-4 w-4" />Reports</Link>
-          <h1 className="text-2xl font-semibold flex items-center gap-2"><Handshake className="h-6 w-6 text-emerald-600" />Partnership Reports</h1>
-          <div className="flex flex-wrap items-end gap-2 rounded border bg-white p-2 print:hidden">
-            <div className="space-y-1">
-              <Label className="text-xs">Report</Label>
-              <Select value={report.key} onValueChange={(v) => router.replace(`/generic-reports/partnership?report=${v}`)}>
-                <SelectTrigger className="w-72"><SelectValue /></SelectTrigger>
-                <SelectContent>{REPORTS.map((r) => <SelectItem key={r.key} value={r.key}>{r.title}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            {report.key !== "statement" && (
-              <>
-                <PartnerScopeFilter value={f.project} onChange={(v) => setF({ ...f, project: v })} />
-                <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} className="w-40" /></div>
-                <div className="space-y-1"><Label className="text-xs">To</Label><Input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} className="w-40" /></div>
-                <div className="w-56 space-y-1"><Label className="text-xs">Partner</Label><PartnerSelect partners={partners} value={f.partnerId} onChange={(v) => setF({ ...f, partnerId: v })} allowAll="All partners" includeExited /></div>
-                {report.statusFilter && (
-                  <div className="space-y-1"><Label className="text-xs">Status</Label>
-                    <Select value={f.status} onValueChange={(v) => setF({ ...f, status: v })}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="all">All</SelectItem>{report.statusFilter.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
-                )}
-                {pdf && <ExportButtons pdf={pdf} canExport={access.exportReports} check={() => getPartnerReport(report.key === "balances" || report.key === "capital" || report.key === "undistributed" ? "positions" : "dashboard", { project: f.project }, true)} />}
-              </>
+    <GenericReportShell
+      reportId={`/generic-reports/partnership?report=${report.key}`}
+      // Its own ExportButtons check the partnership export permission first.
+      hideExports
+      title={report.title}
+      description={report.purpose}
+      busy={!isStatement && loading && !built}
+      error={error}
+      onClearError={() => setError(null)}
+      {...(isStatement ? {} : {
+        fromDate: f.from, toDate: f.to,
+        onFromDateChange: (from: string) => setF((p) => ({ ...p, from })),
+        onToDateChange: (to: string) => setF((p) => ({ ...p, to })),
+        onClearFilters: () => setF(emptyFilters()),
+      })}
+      filters={<>
+        <div className="flex items-center gap-1.5">
+          <Label className="text-xs text-slate-600 whitespace-nowrap">Report</Label>
+          <Select value={report.key} onValueChange={(v) => router.replace(`/generic-reports/partnership?report=${v}`)}>
+            <SelectTrigger className="w-64 h-9"><SelectValue /></SelectTrigger>
+            <SelectContent>{REPORTS.map((r) => <SelectItem key={r.key} value={r.key}>{r.title}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        {!isStatement && (
+          <>
+            <PartnerScopeFilter value={f.project} onChange={(v) => setF((p) => ({ ...p, project: v }))} />
+            <div className="w-56"><PartnerSelect partners={partners} value={f.partnerId} onChange={(v) => setF((p) => ({ ...p, partnerId: v }))} allowAll="All partners" includeExited /></div>
+            {report.statusFilter && (
+              <div className="flex items-center gap-1.5"><Label className="text-xs text-slate-600">Status</Label>
+                <Select value={f.status} onValueChange={(v) => setF((p) => ({ ...p, status: v }))}><SelectTrigger className="w-40 h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="all">All</SelectItem>{report.statusFilter.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select></div>
             )}
-          </div>
-          <p className="text-sm text-slate-600">{report.purpose}</p>
-          {report.key === "statement" ? <StatementView partners={partners} /> : (
-            <Card>
-              <CardContent className="pt-4 overflow-x-auto">
-                {loading && <Loader2 className="h-5 w-5 animate-spin text-slate-400" />}
-                {built && (
-                  <Table>
-                    <TableHeader><TableRow>{built.columns.map((c) => <TableHead key={c.key} className={c.money ? "text-right" : ""}>{c.header}</TableHead>)}</TableRow></TableHeader>
-                    <TableBody>
-                      {rows.length === 0 && <TableRow><TableCell colSpan={built.columns.length} className="text-center text-slate-500 py-6">Nothing for these filters.</TableCell></TableRow>}
-                      {rows.map((r, i) => (
-                        <TableRow key={i}>{built.columns.map((c) => (
-                          <TableCell key={c.key} className={c.money ? `text-right tabular-nums ${Number(r[c.key]) < 0 ? "text-rose-700" : ""}` : ""}>
-                            {c.key === "name" && r.partnerId ? <Link className="hover:underline" href={`/generic-partners/${r.partnerId}`}>{r[c.key]}</Link> : c.key === "kind" ? (KIND_LABELS[r[c.key]] ?? r[c.key]) : cell(c, r[c.key])}
-                          </TableCell>))}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                    {totals && rows.length > 0 && (
-                      <TableFooter><TableRow>{built.columns.map((c, i) => <TableCell key={c.key} className={c.money ? "text-right tabular-nums" : ""}>{i === 0 ? "Total" : c.total ? fmt(rows.reduce((s, r) => s + Number(r[c.key] ?? 0), 0)) : ""}</TableCell>)}</TableRow></TableFooter>
-                    )}
-                  </Table>
-                )}
-                {built?.note && <p className="mt-2 text-xs text-slate-500">{built.note}</p>}
-              </CardContent>
-            </Card>
-          )}
-        </main>
-      </div>
-    </div>
+          </>
+        )}
+      </>}
+      filterSummary={isStatement ? undefined : {
+        Project: f.project === "all" ? "" : f.project,
+        Partner: f.partnerId == null ? "" : partners.find((p) => p.partnerId === f.partnerId)?.name ?? String(f.partnerId),
+        Status: f.status,
+      }}
+      actions={!isStatement && pdf ? (
+        <ExportButtons pdf={pdf} canExport={access.exportReports}
+          check={() => getPartnerReport(report.key === "balances" || report.key === "capital" || report.key === "undistributed" ? "positions" : "dashboard", { project: f.project }, true)} />
+      ) : undefined}
+      summary={!isStatement && built && totalled.length > 0 ? <>
+        {partnerCount > 0 && <KpiTile label="Partners" value={partnerCount.toLocaleString()} hint={`${rows.length} line${rows.length === 1 ? "" : "s"}`} />}
+        {totalled.map((c) => {
+          const v = rows.reduce((s, r) => s + Number(r[c.key] ?? 0), 0)
+          return <KpiTile key={c.key} label={c.header} value={fmt(v)} tone={v < 0 ? "bad" : undefined} />
+        })}
+      </> : undefined}
+      mobileCards={false}
+    >
+      {isStatement ? <StatementView partners={partners} /> : (
+        <>
+          {built && <ReportGrid grid={grid} rowKey={(_r, i) => i} empty="Nothing for these filters." />}
+          {built?.note && <p className="mt-2 text-xs text-slate-500">{built.note}</p>}
+        </>
+      )}
+    </GenericReportShell>
   )
 }
 

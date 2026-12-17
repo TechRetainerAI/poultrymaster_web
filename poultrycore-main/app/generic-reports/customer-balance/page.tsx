@@ -1,150 +1,134 @@
 "use client"
 
-// Customer Balance Report — uses ReportShell for professional design.
+// Customer balance: who owes what, who has credit on account, and who is over
+// their credit limit. A point-in-time report (today's balances), so no period.
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ReportShell, SumTile } from "@/components/reports/report-shell"
-import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
-import { DataPagination } from "@/components/ui/data-pagination"
-import { usePagination } from "@/hooks/use-pagination"
-import { Users } from "lucide-react"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
+import { Findings, TopBars, type Finding } from "@/components/generic/reports/report-parts"
 import { useFmt } from "@/lib/currency"
 import { getCustomers, type GenericCustomer } from "@/lib/api/generic"
-import { cn } from "@/lib/utils"
+
+type Filter = "all" | "owing" | "credit"
+
+const status = (r: GenericCustomer) =>
+  r.currentBalance > r.creditLimit && r.creditLimit > 0 ? "Over limit"
+    : r.currentBalance > 0 ? "Owing" : r.currentBalance < 0 ? "Credit" : "Clear"
+
+const badge: Record<string, string> = {
+  "Over limit": "bg-red-100 text-red-800 hover:bg-red-100",
+  Owing: "bg-amber-100 text-amber-800 hover:bg-amber-100",
+  Credit: "bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
+  Clear: "bg-slate-100 text-slate-700 hover:bg-slate-100",
+}
 
 export default function CustomerBalanceReportPage() {
-  const fmtMoney = useFmt()
+  const fmt = useFmt()
   const [rows, setRows] = useState<GenericCustomer[]>([])
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
-  const [filter, setFilter] = useState<"all" | "owing" | "credit">("all")
+  const [filter, setFilter] = useState<Filter>("all")
 
-  async function load() {
+  useEffect(() => {
+    let alive = true
     setBusy(true); setError(null)
-    try { setRows(await getCustomers()) }
-    catch (e: any) { setError(e?.message ?? String(e)) }
-    finally { setBusy(false) }
-  }
+    getCustomers()
+      .then((r) => { if (alive) setRows(r) })
+      .catch((e) => { if (alive) setError(e?.message ?? String(e)) })
+      .finally(() => { if (alive) setBusy(false) })
+    return () => { alive = false }
+  }, [])
 
-  useEffect(() => { void load() }, [])
-
+  const active = useMemo(() => rows.filter((r) => r.isActive), [rows])
   const filtered = useMemo(() => {
-    let data = rows.filter((r) => r.isActive)
+    let data = active
     if (filter === "owing") data = data.filter((r) => r.currentBalance > 0)
     else if (filter === "credit") data = data.filter((r) => r.currentBalance < 0)
-    return filterByDateAndSearch(data, { search, searchKeys: ["customerName", "customerType", "phoneNumber"] })
-  }, [rows, search, filter])
+    const q = search.trim().toLowerCase()
+    return q ? data.filter((r) => `${r.customerName} ${r.customerType ?? ""} ${r.phoneNumber ?? ""}`.toLowerCase().includes(q)) : data
+  }, [active, search, filter])
 
-  const pg = usePagination(filtered)
+  const columns = useMemo<GridColumn<GenericCustomer>[]>(() => [
+    { key: "customer", header: "Customer", value: (r) => r.customerName, primary: true,
+      render: (r) => <Link href={`/generic-customers/${r.genericCustomerId}/ledger`} className="font-medium text-emerald-700 hover:underline">{r.customerName}</Link> },
+    { key: "type", header: "Type", value: (r) => r.customerType ?? null },
+    { key: "phone", header: "Phone", value: (r) => r.phoneNumber ?? null },
+    { key: "balance", header: "Balance", value: (r) => Number(r.currentBalance || 0), format: "money", total: "sum",
+      cellClassName: (r) => r.currentBalance > 0 ? "text-red-600 font-medium" : r.currentBalance < 0 ? "text-emerald-700 font-medium" : "text-slate-500" },
+    { key: "limit", header: "Credit limit", value: (r) => Number(r.creditLimit || 0), format: "money" },
+    { key: "status", header: "Status", value: (r) => status(r),
+      render: (r) => <Badge className={badge[status(r)]}>{status(r)}</Badge> },
+  ], [])
 
-  const totals = useMemo(() => {
-    const active = rows.filter((r) => r.isActive)
-    const owing = active.filter((r) => r.currentBalance > 0)
-    const credit = active.filter((r) => r.currentBalance < 0)
-    return {
-      totalOwing: owing.reduce((s, r) => s + r.currentBalance, 0),
-      owingCount: owing.length,
-      totalCredit: Math.abs(credit.reduce((s, r) => s + r.currentBalance, 0)),
-      creditCount: credit.length,
-      totalCustomers: active.length,
-    }
-  }, [rows])
+  const grid = useReportGrid(columns, filtered, { sort: { key: "balance", dir: "desc" }, totalsLabel: `Total · ${filtered.length} customers` })
+
+  const owing = active.filter((r) => r.currentBalance > 0)
+  const credit = active.filter((r) => r.currentBalance < 0)
+  const totalOwing = owing.reduce((s, r) => s + r.currentBalance, 0)
+  const totalCredit = Math.abs(credit.reduce((s, r) => s + r.currentBalance, 0))
+  const net = totalOwing - totalCredit
+  const overLimit = active.filter((r) => status(r) === "Over limit")
+
+  const topOwing = [...owing].sort((a, b) => b.currentBalance - a.currentBalance).slice(0, 8)
+  const findings: Finding[] = []
+  if (overLimit.length) findings.push({ tone: "warn", text: <><b>{overLimit.length} customer{overLimit.length === 1 ? " is" : "s are"}</b> over their credit limit, together owing {fmt(overLimit.reduce((s, r) => s + r.currentBalance, 0))}.</> })
+  if (totalOwing > 0 && topOwing[0] && topOwing[0].currentBalance / totalOwing >= 0.3)
+    findings.push({ tone: "info", text: <><b>{topOwing[0].customerName}</b> accounts for {Math.round((topOwing[0].currentBalance / totalOwing) * 100)}% of everything owed to you.</> })
+  if (credit.length) findings.push({ tone: "info", text: <>{credit.length} customer{credit.length === 1 ? " has" : "s have"} {fmt(totalCredit)} of credit on account to use against future sales.</> })
 
   return (
-    <ReportShell
-      title="Customer Balance Report"
-      description="Who owes what, who has credit on account, and which customers are over their limit."
-      backHref="/generic-reports"
-      pageIcon={<Users className="h-5 w-5" />}
-      busy={busy} error={error} onClearError={() => setError(null)}
-      fromDate="" toDate=""
-      onFromDateChange={() => {}} onToDateChange={() => {}}
-      pdf={{
-        title: "Customer Balance Report",
-        filename: "customer-balances",
-        columns: [
-          { header: "Customer", key: "customerName" },
-          { header: "Type", key: "customerType" },
-          { header: "Phone", key: "phoneNumber" },
-          { header: "Balance", align: "right", format: "currency" },
-          { header: "Credit Limit", align: "right", format: "currency" },
-          { header: "Status" },
-        ],
-        rows: filtered.map((r) => [
-          r.customerName, r.customerType, r.phoneNumber ?? "–",
-          fmtMoney(r.currentBalance), fmtMoney(r.creditLimit),
-          r.currentBalance > 0 ? "Owing" : r.currentBalance < 0 ? "Credit" : "Clear",
-        ]),
-        summaryLines: [
-          `Total owing: ${fmtMoney(totals.totalOwing)} (${totals.owingCount} customer(s))`,
-          `Total credit: ${fmtMoney(totals.totalCredit)} (${totals.creditCount} customer(s))`,
-          `Net receivable: ${fmtMoney(totals.totalOwing - totals.totalCredit)}`,
-          `Active customers: ${totals.totalCustomers}`,
-        ],
-      }}
-      summary={<>
-        <SumTile label="Total owing" value={fmtMoney(totals.totalOwing)} accent="rose" />
-        <SumTile label="Total credit" value={fmtMoney(totals.totalCredit)} accent="green" />
-        <SumTile label="Net receivable" value={fmtMoney(totals.totalOwing - totals.totalCredit)} accent={totals.totalOwing > totals.totalCredit ? "rose" : "green"} />
-        <SumTile label="Active customers" value={String(totals.totalCustomers)} />
-        <SumTile label="Owing" value={String(totals.owingCount)} accent="rose" />
-      </>}
+    <GenericReportShell
+      title="Customer balance"
+      description="Who owes what, who has credit on account, and who is over their limit. Balances as of today."
+      busy={busy}
+      error={error}
+      onClearError={() => setError(null)}
+      onClearFilters={() => { setSearch(""); setFilter("all") }}
       filters={<>
-        <ListFilters search={search} setSearch={setSearch} searchOnly searchPlaceholder="Search customer, type, phone..." />
-        <div className="flex gap-2 mt-2">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, type, phone" aria-label="Search customer, type, phone"
+          className="h-9 w-56 rounded-md border border-slate-300 bg-white px-2 text-sm" />
+        <div className="flex gap-1">
           {(["all", "owing", "credit"] as const).map((f) => (
-            <Button key={f} size="sm" variant={filter === f ? "default" : "outline"}
-              onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "owing" ? "Owing" : "In Credit"}</Button>
+            <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>
+              {f === "all" ? "All" : f === "owing" ? "Owing" : "In credit"}
+            </Button>
           ))}
         </div>
       </>}
+      filterSummary={{ Search: search, Showing: filter === "all" ? "" : filter === "owing" ? "Owing" : "In credit" }}
+      summary={<>
+        <KpiTile label="Owed to you" value={fmt(totalOwing)} tone={totalOwing > 0 ? "bad" : undefined} hint={`${owing.length} customers`} />
+        <KpiTile label="Credit on account" value={fmt(totalCredit)} tone={totalCredit > 0 ? "good" : undefined} hint={`${credit.length} customers`} />
+        <KpiTile label="Net owed to you" value={fmt(net)} tone={net > 0 ? "bad" : net < 0 ? "good" : undefined} />
+        <KpiTile label="Over their limit" value={overLimit.length.toLocaleString()} tone={overLimit.length ? "bad" : undefined} hint={`of ${active.length} active customers`} />
+      </>}
+      pdf={() => grid.pdf({
+        title: "Customer balance",
+        filename: "customer-balances",
+        recordLabel: "customers",
+        summaryCards: [
+          { label: "Owed to you", value: fmt(totalOwing), accent: "rose" },
+          { label: "Credit on account", value: fmt(totalCredit), accent: "green" },
+          { label: "Net owed to you", value: fmt(net) },
+          { label: "Active customers", value: String(active.length) },
+        ],
+      })}
+      mobileCards={false}
     >
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Customer</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
-              <TableHead className="text-right">Credit Limit</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={6} className="text-slate-500 text-center p-4">No customers match.</TableCell></TableRow>
-            ) : pg.pageItems.map((r) => (
-              <TableRow key={r.genericCustomerId}>
-                <TableCell className="font-medium">
-                  <Link href={`/generic-customers/${r.genericCustomerId}/ledger`} className="text-blue-600 hover:underline">
-                    {r.customerName}
-                  </Link>
-                </TableCell>
-                <TableCell>{r.customerType}</TableCell>
-                <TableCell>{r.phoneNumber ?? "–"}</TableCell>
-                <TableCell className={cn("text-right tabular-nums font-medium",
-                  r.currentBalance > 0 ? "text-red-600" : r.currentBalance < 0 ? "text-emerald-700" : "text-slate-500")}>
-                  {fmtMoney(r.currentBalance)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{fmtMoney(r.creditLimit)}</TableCell>
-                <TableCell>
-                  <Badge className={r.currentBalance > r.creditLimit && r.creditLimit > 0
-                    ? "bg-red-100 text-red-800 hover:bg-red-100" : r.currentBalance > 0 ? "bg-amber-100 text-amber-800 hover:bg-amber-100" : r.currentBalance < 0 ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-100" : "bg-slate-100 text-slate-700 hover:bg-slate-100"}>
-                    {r.currentBalance > r.creditLimit && r.creditLimit > 0 ? "Over limit" : r.currentBalance > 0 ? "Owing" : r.currentBalance < 0 ? "Credit" : "Clear"}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        {filtered.length > 0 && <DataPagination {...pg.paginationProps} />}
-      </div>
-    </ReportShell>
+      {owing.length > 0 && (
+        <div className="mb-4 grid gap-4 lg:grid-cols-3 print:hidden">
+          <div className="lg:col-span-2">
+            <TopBars title="Who owes the most" data={topOwing.map((r) => ({ label: r.customerName, value: r.currentBalance, display: fmt(r.currentBalance) }))} />
+          </div>
+          <Findings items={findings.length ? findings : [{ tone: "good", text: "No customer is over their credit limit." }]} />
+        </div>
+      )}
+      <ReportGrid grid={grid} rowKey={(r) => r.genericCustomerId} empty="No customers match." />
+    </GenericReportShell>
   )
 }

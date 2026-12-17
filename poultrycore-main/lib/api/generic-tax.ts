@@ -417,3 +417,42 @@ export const getTaxByProject = (farmId: string, from?: string, to?: string) => {
   return get<any[]>(`${base(farmId)}/by-project${p.toString() ? `?${p}` : ""}`)
 }
 export const getTaxReserve = (farmId: string) => get<{ reserve: number }>(`${base(farmId)}/reserve`)
+
+// --- 681: Enhanced Purchase Register with actual recoverability ---
+export const getPurchaseRegisterV2 = (farmId: string, from?: string, to?: string) => {
+  const p = new URLSearchParams(); if (from) p.set("from", from); if (to) p.set("to", to)
+  return get<any[]>(`${base(farmId)}/purchase-register-v2${p.toString() ? `?${p}` : ""}`)
+}
+
+// --- 681: Tax Credits & Refunds with utilization traceability ---
+export interface TaxCreditRow {
+  sourcetype: string
+  sourceid: number
+  transactiondate: string
+  description: string
+  taxauthorityid: number | null
+  taxtype: string | null
+  reportingperiod: string | null
+  originalrecoverableamount: number
+  amountutilized: number
+  amountrefunded: number
+  remainingcredit: number
+  recoverystatus: string
+}
+export const getCreditsAndRefunds = (farmId: string, from?: string, to?: string) => {
+  const p = new URLSearchParams(); if (from) p.set("from", from); if (to) p.set("to", to)
+  return get<TaxCreditRow[]>(`${base(farmId)}/credits-and-refunds${p.toString() ? `?${p}` : ""}`)
+}
+
+export interface TaxCreditUtilizationInput {
+  sourceType: string
+  sourceId: number
+  targetType?: string | null
+  targetId?: number | null
+  amount: number
+  effectiveDate?: string | null
+  taxReturnId?: number | null
+  settlementReference?: string | null
+}
+export const utilizeCredit = (farmId: string, m: TaxCreditUtilizationInput) => post<{ id: number }>(`${base(farmId)}/utilize-credit`, m)
+export const reverseUtilization = (farmId: string, id: number, reason?: string) => post<{ reversed: boolean }>(`${base(farmId)}/reverse-utilization/${id}`, { reason })

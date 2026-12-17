@@ -437,8 +437,13 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
             label="Reports" icon={BarChart3}
             title="Reports"
             blurb="Profit & loss, cash flow, expense, sales, inventory and balance reports."
+            viewAll={{ href: "/generic-reports", label: "View all reports →" }}
+            triggerActiveHrefs={["/generic-reports"]}
             groups={nav.reports}
-            columns={nav.reports.length >= 3 ? 3 : 2} widthRem={nav.reports.length >= 3 ? 42 : 30} layout="grid" accent="emerald"
+            /* Same frame as the poultry menu: groups flow down four columns,
+               balanced by height. Fewer groups, fewer columns. */
+            columns={nav.reports.length >= 4 ? 4 : nav.reports.length >= 3 ? 3 : 2}
+            widthRem={nav.reports.length >= 4 ? 58 : nav.reports.length >= 3 ? 44 : 30} accent="emerald"
           />
         )}
 

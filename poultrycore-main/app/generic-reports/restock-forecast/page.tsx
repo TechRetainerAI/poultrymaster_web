@@ -1,18 +1,13 @@
 "use client"
 
+// Restock forecast: when each item will run out at its recent pace (sales,
+// internal use and damage over the last 30 days), and how much to reorder.
+
 import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { DashboardSidebar } from "@/components/dashboard/sidebar"
-import { DashboardHeader } from "@/components/dashboard/header"
-import { Card, CardContent } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, TrendingUp, Loader2 } from "lucide-react"
-import { useAuthStore } from "@/lib/store/auth-store"
-import { useLogout } from "@/hooks/use-logout"
-import { useToast } from "@/hooks/use-toast"
+import { GenericReportShell } from "@/components/generic/reports/generic-report-shell"
+import { KpiTile, ReportGrid, useReportGrid, type GridColumn } from "@/components/generic/reports/report-grid"
+import { Findings, type Finding } from "@/components/generic/reports/report-parts"
 import { getRestockForecast, type GenericRestockForecastRow } from "@/lib/api/generic"
 
 const URGENCY_COLORS: Record<string, string> = {
@@ -21,30 +16,23 @@ const URGENCY_COLORS: Record<string, string> = {
   Warning: "bg-amber-100 text-amber-800",
   OK: "bg-emerald-100 text-emerald-800",
 }
+const URGENCY_ORDER: Record<string, number> = { Critical: 0, Urgent: 1, Warning: 2, OK: 3 }
+const NEVER = 9999
 
 export default function RestockForecastPage() {
-  const router = useRouter()
-  const activeFarmType = useAuthStore((s) => s.activeFarmType)
-  const logout = useLogout()
-  const { toast } = useToast()
   const [rows, setRows] = useState<GenericRestockForecastRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
 
   useEffect(() => {
-    if (activeFarmType && activeFarmType !== "Generic") { router.replace("/dashboard"); return }
     let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      try {
-        const data = await getRestockForecast(30)
-        if (!cancelled) setRows(data)
-      } catch (e: any) {
-        if (!cancelled) toast({ title: "Could not load forecast", description: e?.message ?? String(e), variant: "destructive" })
-      } finally { if (!cancelled) setLoading(false) }
-    })()
+    getRestockForecast(30)
+      .then((data) => { if (!cancelled) setRows(data ?? []) })
+      .catch((e) => { if (!cancelled) setError(e?.message ?? String(e)) })
+      .finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
-  }, [activeFarmType, router, toast])
+  }, [])
 
   const filtered = useMemo(() => {
     if (!search.trim()) return rows
@@ -52,64 +40,66 @@ export default function RestockForecastPage() {
     return rows.filter((r) => r.productName.toLowerCase().includes(s))
   }, [rows, search])
 
+  const columns = useMemo<GridColumn<GenericRestockForecastRow>[]>(() => [
+    { key: "item", header: "Item", value: (r) => r.productName, primary: true,
+      render: (r) => <><span className="font-medium text-slate-900">{r.productName}</span>{r.unitOfMeasure && <span className="block text-xs text-slate-500">{r.unitOfMeasure}</span>}</> },
+    { key: "stock", header: "Stock", value: (r) => r.currentStock, format: "num" },
+    { key: "sales", header: "Avg daily sales", value: (r) => r.avgDailySales, format: "num" },
+    { key: "internal", header: "Avg daily internal use", value: (r) => r.avgDailyInternalUse, format: "num" },
+    { key: "out", header: "Total daily out", value: (r) => r.avgDailyTotalOut, format: "num", cellClassName: "font-medium" },
+    { key: "days", header: "Days to run out", value: (r) => (r.daysUntilStockout >= NEVER ? null : Math.round(r.daysUntilStockout)), format: "int" },
+    { key: "reorder", header: "Reorder qty", value: (r) => (r.suggestedReorderQty > 0 ? Math.round(r.suggestedReorderQty) : null), format: "int" },
+    { key: "urgency", header: "Urgency", value: (r) => r.urgencyLevel,
+      render: (r) => <Badge className={`${URGENCY_COLORS[r.urgencyLevel] ?? "bg-slate-100"} hover:${URGENCY_COLORS[r.urgencyLevel]}`}>{r.urgencyLevel}</Badge> },
+  ], [])
+  // Most urgent first: sort by days to run out (blanks = never, last).
+  const grid = useReportGrid(columns, filtered, { sort: { key: "days", dir: "asc" }, totalsLabel: `${filtered.length} items` })
+
+  const count = (lvl: string) => filtered.filter((r) => r.urgencyLevel === lvl).length
+  const critical = count("Critical"), urgent = count("Urgent"), warning = count("Warning")
+  const toReorder = filtered.filter((r) => r.suggestedReorderQty > 0).length
+
+  const soonest = [...filtered]
+    .filter((r) => r.daysUntilStockout < NEVER && (URGENCY_ORDER[r.urgencyLevel] ?? 3) <= 1)
+    .sort((a, b) => a.daysUntilStockout - b.daysUntilStockout)
+  const findings: Finding[] = []
+  if (soonest.length) findings.push({ tone: "warn", text: <>Running out first: {soonest.slice(0, 4).map((r, i) => <span key={r.genericProductId}>{i > 0 && ", "}<b>{r.productName}</b> ({Math.round(r.daysUntilStockout)} day{Math.round(r.daysUntilStockout) === 1 ? "" : "s"})</span>)}{soonest.length > 4 ? "…" : ""}.</> })
+  const idle = filtered.filter((r) => r.avgDailyTotalOut === 0 && r.currentStock > 0).length
+  if (idle) findings.push({ tone: "info", text: <>{idle} item{idle === 1 ? "" : "s"} in stock had no sales or use in the last 30 days.</> })
+
   return (
-    <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader />
-        <main className="flex-1 overflow-auto p-4 md:p-6">
-          <Link href="/generic-reports" className="inline-flex items-center text-sm text-slate-500 hover:text-slate-700 mb-2">
-            <ArrowLeft className="h-3 w-3 mr-1" /> Back to reports
-          </Link>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2 mb-1">
-            <TrendingUp className="h-6 w-6 text-blue-600" /> Restock Forecast
-          </h1>
-          <p className="text-sm text-slate-500 mb-4">Projected stockout dates based on all consumption (sales, internal use, damage). Last 30 days of history.</p>
-
-          <Input className="max-w-xs mb-4" placeholder="Search item" value={search} onChange={(e) => setSearch(e.target.value)} />
-
-          {loading ? (
-            <div className="flex items-center gap-2 text-slate-500 py-8"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
-          ) : (
-            <Card>
-              <CardContent className="p-0 overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead className="text-right">Stock</TableHead>
-                      <TableHead className="text-right">Avg Daily Sales</TableHead>
-                      <TableHead className="text-right">Avg Daily Internal</TableHead>
-                      <TableHead className="text-right">Total Daily Out</TableHead>
-                      <TableHead className="text-right">Days to Stockout</TableHead>
-                      <TableHead className="text-right">Reorder Qty</TableHead>
-                      <TableHead>Urgency</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filtered.map((r) => (
-                      <TableRow key={r.genericProductId}>
-                        <TableCell>
-                          <div className="font-medium">{r.productName}</div>
-                          {r.unitOfMeasure && <div className="text-xs text-slate-500">{r.unitOfMeasure}</div>}
-                        </TableCell>
-                        <TableCell className="text-right">{r.currentStock.toLocaleString(undefined, { maximumFractionDigits: 1 })}</TableCell>
-                        <TableCell className="text-right">{r.avgDailySales.toFixed(2)}</TableCell>
-                        <TableCell className="text-right">{r.avgDailyInternalUse.toFixed(2)}</TableCell>
-                        <TableCell className="text-right font-medium">{r.avgDailyTotalOut.toFixed(2)}</TableCell>
-                        <TableCell className="text-right">{r.daysUntilStockout >= 9999 ? "—" : Math.round(r.daysUntilStockout)}</TableCell>
-                        <TableCell className="text-right">{r.suggestedReorderQty > 0 ? r.suggestedReorderQty.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}</TableCell>
-                        <TableCell><Badge className={`${URGENCY_COLORS[r.urgencyLevel] ?? "bg-slate-100"} hover:${URGENCY_COLORS[r.urgencyLevel]}`}>{r.urgencyLevel}</Badge></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {filtered.length === 0 && <p className="text-center text-slate-500 py-8">No items to forecast.</p>}
-              </CardContent>
-            </Card>
-          )}
-        </main>
-      </div>
-    </div>
+    <GenericReportShell
+      title="Restock forecast"
+      description="When each item will run out at its recent pace (sales, internal use and damage over the last 30 days), and how much to reorder."
+      busy={busy}
+      error={error}
+      onClearError={() => setError(null)}
+      onClearFilters={() => setSearch("")}
+      filters={
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search item" aria-label="Search item"
+          className="h-9 w-56 rounded-md border border-slate-300 bg-white px-2 text-sm" />
+      }
+      filterSummary={{ Search: search }}
+      summary={<>
+        <KpiTile label="Critical" value={critical.toLocaleString()} tone={critical ? "bad" : undefined} />
+        <KpiTile label="Urgent" value={urgent.toLocaleString()} tone={urgent ? "bad" : undefined} />
+        <KpiTile label="Warning" value={warning.toLocaleString()} />
+        <KpiTile label="Items to reorder" value={toReorder.toLocaleString()} hint={`of ${filtered.length} items`} />
+      </>}
+      pdf={() => grid.pdf({
+        title: "Restock forecast",
+        recordLabel: "items",
+        summaryCards: [
+          { label: "Critical", value: String(critical), accent: critical ? "rose" : undefined },
+          { label: "Urgent", value: String(urgent) },
+          { label: "Warning", value: String(warning) },
+          { label: "Items to reorder", value: String(toReorder) },
+        ],
+      })}
+      mobileCards={false}
+    >
+      {findings.length > 0 && <div className="mb-4 print:hidden"><Findings items={findings} /></div>}
+      <ReportGrid grid={grid} rowKey={(r) => r.genericProductId} empty="No items to forecast." />
+    </GenericReportShell>
   )
 }
