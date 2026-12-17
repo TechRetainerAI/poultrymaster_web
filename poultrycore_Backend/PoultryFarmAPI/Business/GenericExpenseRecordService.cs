@@ -265,6 +265,26 @@ namespace PoultryFarmAPIWeb.Business
             }
         }
 
+        // ====================================================================
+        // 689: receipts. Evidence only (no money moves), so any status.
+        // ====================================================================
+        public Task<string> GetReceiptsAsync(int id, string farmId)
+            => ScalarJsonAsync("SELECT spgenericexpense_getreceipts(p_farmid => @FarmId::text, p_expenseid => @Id::int)::text", farmId, id);
+
+        public async Task<string> SetReceiptsAsync(int id, string farmId, string receiptsJson, string? by)
+        {
+            await using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericexpense_setreceipts(p_farmid => @FarmId::text, p_expenseid => @Id::int, p_receipts => @Receipts::jsonb, p_by => @By::text)::text", conn);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@Receipts", receiptsJson);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            var o = await cmd.ExecuteScalarAsync();
+            return o is null || o is DBNull ? "[]" : (string)o;
+        }
+
         private async Task<string> ScalarJsonAsync(string sql, string farmId, int id)
         {
             await using var conn = new NpgsqlConnection(_connectionString);

@@ -15,7 +15,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { Check, Loader2, Package, Pencil, Plus, ArrowLeft, RotateCcw } from "lucide-react"
+import { Check, Eye, ImageIcon, Loader2, Package, Pencil, Plus, ArrowLeft, RotateCcw } from "lucide-react"
+import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
+import { getUserContext } from "@/lib/api/config"
+
+/** A link to the purchase's receipt photo, when it has one. */
+function ReceiptLink({ path }: { path?: string | null }) {
+  const url = toReceiptViewUrl(path, getUserContext().farmId)
+  if (!url) return null
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+       className="inline-flex shrink-0 align-middle text-blue-600 hover:text-blue-800" title="View receipt">
+      <ImageIcon className="h-4 w-4" />
+    </a>
+  )
+}
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
@@ -173,6 +187,7 @@ function GenericPurchasesPageInner() {
                     <>
                       <span>{fmtDateTime(p.purchaseDate, p)}</span>
                       {p.invoiceNumber && <><span>·</span><span className="text-xs">Inv {p.invoiceNumber}</span></>}
+                      <ReceiptLink path={p.receiptUrl} />
                     </>
                   )}
                   trailing={(p) => <StatusBadge p={p} />}
@@ -187,6 +202,9 @@ function GenericPurchasesPageInner() {
                   ]}
                   actions={(p) => (
                     <>
+                      <Button asChild size="sm" variant="outline" className="flex-1 h-10">
+                        <Link href={`/generic-purchases/${p.genericPurchaseId}`}><Eye className="h-4 w-4 mr-1" /> View</Link>
+                      </Button>
                       <ViewImpactButton type="purchase" id={p.genericPurchaseId} label className="flex-1 h-10 border" />
                       {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
                         <Button asChild size="sm" variant="outline" className="flex-1 h-10">
@@ -245,12 +263,15 @@ function GenericPurchasesPageInner() {
                             <TableCell>{fmtDateTime(p.purchaseDate, p)}</TableCell>
                             <TableCell>{p.supplierName ?? "–"}</TableCell>
                             {projectLabels.enabled && <ProjectCell labels={projectLabels.labelsOf(p.genericPurchaseId)} />}
-                            <TableCell>{p.invoiceNumber ?? "–"}</TableCell>
+                            <TableCell><span className="inline-flex items-center gap-1.5">{p.invoiceNumber ?? "–"}<ReceiptLink path={p.receiptUrl} /></span></TableCell>
                             <TableCell className="text-right">{fmt(p.totalAmount)}</TableCell>
                             <TableCell className="text-right">{fmt(p.amountPaid)}</TableCell>
                             <TableCell className={`text-right ${p.balance > 0 ? "text-rose-700 font-semibold" : ""}`}>{fmt(p.balance)}</TableCell>
                             <TableCell><StatusBadge p={p} /></TableCell>
                             <TableCell>
+                              <Button asChild size="icon" variant="ghost" className="h-8 w-8 mr-1.5" title="View purchase">
+                                <Link href={`/generic-purchases/${p.genericPurchaseId}`}><Eye className="h-4 w-4" /></Link>
+                              </Button>
                               <ViewImpactButton type="purchase" id={p.genericPurchaseId} className="h-8 w-8 mr-1.5" />
                               {canCreate && !!p.purchaseReversalId && !p.correctedByPurchaseId && (
                                 <Button asChild size="sm" variant="outline" className="mr-1.5" title="Enter this purchase again, corrected">

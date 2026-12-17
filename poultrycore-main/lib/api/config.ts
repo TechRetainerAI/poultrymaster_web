@@ -101,8 +101,29 @@ export function getUserContext(): { farmId: string; userId: string } {
     return { farmId: "", userId: "" }
   }
 
-  const farmId = localStorage.getItem("farmId") || ""
-  const userId = localStorage.getItem("userId") || ""
+  let farmId = localStorage.getItem("farmId") || ""
+  let userId = localStorage.getItem("userId") || ""
+
+  // Self-heal: the flat userId/farmId keys are written by the login handlers,
+  // but the session-refresh / restore path (session-core) only rehydrates the
+  // zustand "auth-storage" store — so after a token refresh these flat keys can
+  // be missing while the user is still signed in, which broke the dashboard
+  // ("User ID not found"). Fall back to the persisted store and write the flat
+  // keys back so every getUserContext caller sees a consistent context.
+  if (!userId || !farmId) {
+    try {
+      const raw = localStorage.getItem("auth-storage")
+      const s = raw ? JSON.parse(raw)?.state : null
+      if (s) {
+        if (!userId) userId = s.user?.id || ""
+        if (!farmId) farmId = s.activeFarmId || s.user?.farmId || ""
+        if (userId) localStorage.setItem("userId", userId)
+        if (farmId) localStorage.setItem("farmId", farmId)
+      }
+    } catch {
+      // Corrupt/absent store — leave the (possibly empty) values as-is.
+    }
+  }
 
   return { farmId, userId }
 }

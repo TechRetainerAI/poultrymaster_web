@@ -23,6 +23,7 @@ import {
 import { useFmt, useCurrency } from "@/lib/currency"
 import { PeriodSelect } from "@/components/ui/period-select"
 import { periodToRange, type PeriodKey } from "@/lib/date-ranges"
+import { reportDefaultPeriod } from "@/lib/reports/report-period-defaults"
 
 export default function PoultryDriverCollectionReportPage() {
   const router = useRouter()
@@ -38,10 +39,12 @@ export default function PoultryDriverCollectionReportPage() {
   // empty so headers stay clean regardless of toggle.
   const cur = ""
 
-  const def = periodToRange("last30")!
+  // Company Setup → Default period, else Last 30 Days.
+  const [defPeriod] = useState<PeriodKey>(() => reportDefaultPeriod("last30"))
+  const def = periodToRange(defPeriod) ?? periodToRange("last30")!
   const [fromDate, setFromDate] = useState(def.from)
   const [toDate,   setToDate]   = useState(def.to)
-  const [period,   setPeriod]   = useState<PeriodKey>("last30")
+  const [period,   setPeriod]   = useState<PeriodKey>(defPeriod)
   const [driverId, setDriverId] = useState<number>(0) // 0 = all drivers
 
   const [drivers, setDrivers] = useState<PoultryDriver[]>([])

@@ -39,7 +39,7 @@ import {
 } from "@/components/generic/cost-recognition"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
-import { PurchaseDetailsDialog, RecognitionBadge } from "@/components/generic/purchase-details-dialog"
+import { RecognitionBadge } from "@/components/generic/purchase-details-dialog"
 import { getUserContext } from "@/lib/api/config"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -277,7 +277,6 @@ function GenericInventoryPageInner() {
   const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
   // Bumped when a recognition change is posted, so the Recognition tab reloads.
   const [recReloadKey, setRecReloadKey] = useState(0)
-  const [viewPurchase, setViewPurchase] = useState<GenericPurchase | null>(null)
   // Change the project of an approved purchase without reversing it.
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
@@ -865,7 +864,7 @@ function GenericInventoryPageInner() {
                             <TableCell><PaymentStatusBadge status={p.paymentStatus} /></TableCell>
                             <TableCell><PurchaseStatusBadge status={p.status} reversed={!!p.purchaseReversalId} /></TableCell>
                             <TableCell className="whitespace-nowrap text-right">
-                              <IconAction label="View purchase details" onClick={() => setViewPurchase(p)}>
+                              <IconAction label="View purchase details" href={`/generic-purchases/${p.genericPurchaseId}`}>
                                 <Eye className="h-4 w-4" />
                               </IconAction>
                               <ViewImpactButton type="purchase" id={p.genericPurchaseId} />
@@ -944,8 +943,8 @@ function GenericInventoryPageInner() {
                               ["Payment", p.paymentStatus],
                             ]}
                             actions={<>
-                              <Button size="sm" variant="outline" onClick={() => setViewPurchase(p)}>
-                                <Eye className="h-4 w-4 mr-1" /> View
+                              <Button asChild size="sm" variant="outline">
+                                <Link href={`/generic-purchases/${p.genericPurchaseId}`}><Eye className="h-4 w-4 mr-1" /> View</Link>
                               </Button>
                               {p.status === "Draft" && (
                                 <>
@@ -1202,12 +1201,6 @@ function GenericInventoryPageInner() {
         confirmLabel="Reject"
         onSubmit={(reason) => rejectTarget !== null && onRejectAdj(rejectTarget, reason)}
       />
-
-      {/* View purchase details popup (573: everything captured on the purchase) */}
-      <PurchaseDetailsDialog
-        purchaseId={viewPurchase?.genericPurchaseId ?? null}
-        projectLabels={viewPurchase && purchaseProjects.enabled ? purchaseProjects.labelsOf(viewPurchase.genericPurchaseId) : null}
-        onClose={() => setViewPurchase(null)} />
     </div>
   )
 }

@@ -26,6 +26,8 @@ import {
   type Delivery, type DeliveryOption, type DriverReportRow, type FleetItem,
 } from "@/lib/api/livestock"
 import { AccountSelect, PeriodPicker, daysAgo, useCashAccounts } from "@/components/livestock/money-bits"
+import { periodToRange } from "@/lib/date-ranges"
+import { companyChosenPeriod } from "@/lib/reports/report-period-defaults"
 import { AMBER_BUTTON, EmptyState, LivestockPage, LoadError, Loading, fmtDate, fmtMoney, todayIso } from "@/components/livestock/livestock-page"
 
 const NONE = "__none"
@@ -36,8 +38,10 @@ export default function LivestockDeliveriesPage() {
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [returning, setReturning] = useState<Delivery | null>(null)
-  const [from, setFrom] = useState(daysAgo(30))
-  const [to, setTo] = useState(todayIso())
+  // Company Setup → Default period, else the last 30 days.
+  const [initial] = useState(() => { const p = companyChosenPeriod(); return (p && periodToRange(p)) || { from: daysAgo(30), to: todayIso() } })
+  const [from, setFrom] = useState(initial.from)
+  const [to, setTo] = useState(initial.to)
   const [report, setReport] = useState<DriverReportRow[]>([])
 
   const load = useCallback(async () => {

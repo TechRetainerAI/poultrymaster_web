@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/select"
 import { PERIOD_GROUPS, periodToRange, rangeToPeriod } from "@/lib/date-ranges"
 import { Search, X } from "lucide-react"
+import { useCompanyPeriodDefault } from "@/hooks/use-company-period-default"
 
 export interface ListFiltersProps {
   search: string
@@ -79,6 +80,11 @@ export function ListFilters({
   searchWidthClassName = "sm:w-[260px]",
 }: ListFiltersProps) {
   const showDates = !searchOnly && setDateFrom && setDateTo
+  // Company Setup → Default period: a list that starts with no dates opens on
+  // the company's chosen period, if it chose one.
+  useCompanyPeriodDefault(dateFrom, dateTo, showDates
+    ? (f, t) => { setDateFrom!(f); setDateTo!(t) }
+    : undefined)
   const activeCount =
     (search ? 1 : 0) + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0)
 
