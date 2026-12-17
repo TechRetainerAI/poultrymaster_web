@@ -96,7 +96,7 @@ export default function GenericTaxSettingsPage() {
   // Company Tax Settings
   // ================================================================
   const [settingsForm, setSettingsForm] = useState<CompanyTaxSettingsInput>({
-    taxEnabled: false, taxRegime: "None", taxRegistered: false,
+    taxEnabled: true, taxRegime: "None", taxRegistered: false,
     defaultSalesTaxProfileId: null, defaultPurchaseTaxProfileId: null, defaultExpenseTaxProfileId: null,
     defaultPricingMethod: "TaxExclusive", defaultRecoverability: "FullyRecoverable", defaultRecoveryPercent: 100,
     taxReportingBasis: "Invoice", reportingFrequency: "Monthly",

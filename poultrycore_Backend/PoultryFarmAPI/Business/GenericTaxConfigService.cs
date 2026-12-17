@@ -48,6 +48,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> GetSalesTaxRegisterAsync(string farmId, DateTime from, DateTime to);
         Task<string> GetPurchaseTaxRegisterAsync(string farmId, DateTime from, DateTime to);
         Task<string> GetTaxLiabilitiesAsync(string farmId);
+        Task<string> GetTaxCreditsAsync(string farmId);
         Task<string> GetPendingPaymentsAsync(string farmId);
         Task<string> GetTaxPaymentsAsync(string farmId, DateTime from, DateTime to);
         Task<string> GetTaxHistoryAsync(string farmId, DateTime from, DateTime to);
@@ -618,6 +619,9 @@ namespace PoultryFarmAPIWeb.Business
 
         public async Task<string> GetTaxLiabilitiesAsync(string farmId)
             => await JsonQueryAsync("SELECT * FROM fngeneric_taxliabilities(p_farmid => @F::text)", ("@F", farmId));
+
+        public async Task<string> GetTaxCreditsAsync(string farmId)
+            => await JsonQueryAsync("SELECT * FROM fngeneric_taxcredits(p_farmid => @F::text)", ("@F", farmId));
 
         public async Task<string> GetPendingPaymentsAsync(string farmId)
         {
