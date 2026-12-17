@@ -337,7 +337,9 @@ export default function GenericTaxManagementPage() {
                         <TableHeader><TableRow>
                           <TableHead>Date</TableHead><TableHead>Source</TableHead><TableHead>Reference</TableHead>
                           <TableHead>Supplier</TableHead><TableHead>Product/Expense</TableHead>
-                          <TableHead className="text-right">Rate</TableHead><TableHead className="text-right">Tax</TableHead>
+                          <TableHead>Tax Method</TableHead><TableHead className="text-right">Rate</TableHead>
+                          <TableHead className="text-right">Taxable</TableHead><TableHead className="text-right">Tax</TableHead>
+                          <TableHead className="text-right">Total</TableHead>
                           <TableHead className="text-right">Recoverable</TableHead><TableHead className="text-right">Non-Recoverable</TableHead>
                           <TableHead>Recovery</TableHead>
                         </TableRow></TableHeader>
@@ -349,8 +351,11 @@ export default function GenericTaxManagementPage() {
                               <TableCell className="text-sm">{r.reference || `#${r.source_id}`}</TableCell>
                               <TableCell className="text-sm">{r.supplier_name}</TableCell>
                               <TableCell className="text-sm">{r.product_or_expense}</TableCell>
+                              <TableCell><Badge variant={r.tax_calc_method === "Inclusive" ? "outline" : "secondary"}>{r.tax_calc_method || (r.tax_inclusive ? "Inclusive" : "Exclusive")}</Badge></TableCell>
                               <TableCell className="text-sm text-right">{r.tax_rate}%</TableCell>
+                              <TableCell className="text-sm text-right">{fmt(r.taxable_amount)}</TableCell>
                               <TableCell className="text-sm text-right font-medium">{fmt(r.tax_amount)}</TableCell>
+                              <TableCell className="text-sm text-right">{fmt(r.total_amount)}</TableCell>
                               <TableCell className="text-sm text-right text-emerald-600">{fmt(r.recoverable_amount)}</TableCell>
                               <TableCell className="text-sm text-right text-amber-600">{fmt(r.nonrecoverable_amount)}</TableCell>
                               <TableCell><Badge variant={r.recoverability === "FullyRecoverable" ? "default" : r.recoverability === "NonRecoverable" ? "secondary" : "outline"}>{r.recoverability}</Badge></TableCell>
