@@ -32,6 +32,9 @@ import { getBatches, getPurchaseBatches, setPurchaseBatches, type ProductBatch }
 import { batchKey, purchaseBatchProblem, shelfBatches } from "@/lib/generic/pharmacy"
 import { SizeRunDialog } from "@/components/generic/clothing/size-run-dialog"
 import { usePermissions } from "@/hooks/use-permissions"
+import { ExpenseReceiptField } from "@/components/expense/expense-receipt-field"
+import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
+import { getUserContext } from "@/lib/api/config"
 import {
   RECOGNITION_POLICIES, getCostingSettings, getProductCostingMethods, setPurchaseLineRecognition, type RecognitionPolicy,
 } from "@/lib/api/generic-costing"
@@ -100,6 +103,10 @@ export default function NewGenericPurchasePage() {
   const [companyUnits, setCompanyUnits] = useState<string[]>([])
   /** Set when the page edits an existing Draft (?edit=<id>). */
   const [editId, setEditId] = useState<number | null>(null)
+  // Receipt photo, as on Expenses: a new file is uploaded on save; a saved one
+  // (editing a draft, or reposting) is kept unless removed.
+  const [receiptFile, setReceiptFile] = useState<File | null>(null)
+  const [savedReceipt, setSavedReceipt] = useState<string | null>(null)
   /** 520: Edit & repost (?corrects=<reversed purchase>) -- the new purchase is linked to it on save. */
   const [correctsId, setCorrectsId] = useState<number | null>(null)
   const [correctsNumber, setCorrectsNumber] = useState<string | null>(null)
@@ -202,6 +209,7 @@ export default function NewGenericPurchasePage() {
             genericCashAccountId: existing.genericCashAccountId ? String(existing.genericCashAccountId) : "",
             notes: existing.notes ?? "",
           })
+          setSavedReceipt(existing.receiptUrl ?? null)
           // A saved part-payment is the user's own figure; a full payment keeps following the total.
           setPaidTouched(round2(existing.amountPaid ?? 0) !== round2(existing.totalAmount ?? 0))
           // Restore tax-inclusive toggle from saved items
@@ -585,6 +593,12 @@ export default function NewGenericPurchasePage() {
     setSaving(true)
     let savedId: number | null = editId
     try {
+      let receiptUrl = savedReceipt
+      if (receiptFile) {
+        const up = await uploadExpenseReceipt(receiptFile, getUserContext().farmId ?? "")
+        if (!up.success || !up.path) throw new Error(up.message ?? "Could not upload the receipt.")
+        receiptUrl = up.path
+      }
       const input = {
         purchaseDate: header.purchaseDate,
         genericSupplierId: header.genericSupplierId ? Number(header.genericSupplierId) : null,
@@ -597,6 +611,7 @@ export default function NewGenericPurchasePage() {
         notes: !header.genericSupplierId && header.supplierName.trim()
           ? (header.notes ? `Supplier: ${header.supplierName.trim()} | ${header.notes}` : `Supplier: ${header.supplierName.trim()}`)
           : (header.notes || null),
+        receiptUrl,
         taxInclusive,
         items,
         // 483: saved in the same statement as the purchase (nothing sent when the module is off).
@@ -955,6 +970,17 @@ export default function NewGenericPurchasePage() {
                     <div className="col-span-2">
                       <Label>Notes</Label>
                       <Textarea rows={2} value={header.notes} onChange={(e) => setHeader((h) => ({ ...h, notes: e.target.value }))} />
+                    </div>
+                    <div className="col-span-2">
+                      <ExpenseReceiptField
+                        label="Receipt / invoice photo (optional)"
+                        existingPath={savedReceipt}
+                        resolveReceiptFarmId={getUserContext().farmId ?? ""}
+                        pendingFile={receiptFile}
+                        onPendingFileChange={setReceiptFile}
+                        onRemoveExisting={() => setSavedReceipt(null)}
+                        disabled={saving}
+                      />
                     </div>
                   </CardContent>
                 </Card>
