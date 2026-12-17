@@ -17,7 +17,7 @@
 // Poultry-only parts are left out: flock / batch, feed rule, cost breakdown.
 // The Add / Edit form is shared with the full page /generic-expenses/new
 // (components/generic/expenses/generic-expense-form); the eye opens the
-// expense's own page /generic-expenses/[id]. 686: any number of receipts.
+// expense's own page /generic-expenses/[id]. 689: any number of receipts.
 
 export const dynamic = "force-dynamic"
 

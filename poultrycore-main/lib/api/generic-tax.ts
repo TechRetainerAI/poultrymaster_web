@@ -340,6 +340,7 @@ export const getPurchaseTaxRegister = (farmId: string, from?: string, to?: strin
   return get<any[]>(`${base(farmId)}/purchase-register${p.toString() ? `?${p}` : ""}`)
 }
 export const getTaxLiabilities = (farmId: string) => get<any[]>(`${base(farmId)}/liabilities`)
+export const getTaxCredits = (farmId: string) => get<any[]>(`${base(farmId)}/credits`)
 export const getPendingPayments = (farmId: string) => get<{ items: any[]; summary: { totalObligations: number; totalSettled: number; totalCredits: number; netOutstanding: number; pendingCount: number } }>(`${base(farmId)}/pending-payments`)
 export const getTaxPaymentsList = (farmId: string, from?: string, to?: string) => {
   const p = new URLSearchParams(); if (from) p.set("from", from); if (to) p.set("to", to)

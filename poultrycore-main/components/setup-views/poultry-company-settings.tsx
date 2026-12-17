@@ -294,7 +294,7 @@ export function CompanySettingsForm() {
           <BusinessTimeZoneSection ref={tzRef} readOnly={ro} onDirtyChange={setTzDirty} />
         </section>
 
-        {/* Report default period (687; saves itself) */}
+        {/* Report default period (690; saves itself) */}
         <section className="space-y-4 py-8">
           <ReportDefaultPeriodsField readOnly={ro} />
         </section>

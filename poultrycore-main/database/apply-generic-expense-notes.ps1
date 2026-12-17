@@ -1,5 +1,5 @@
 # =============================================================================
-# Apply 688_Enock_GenericExpenseNotesUnlimited: Generic expense Notes become
+# Apply 691_Enock_GenericExpenseNotesUnlimited: Generic expense Notes become
 # text with no length limit (was varchar(1000)). No data or money changes.
 #
 #   .\apply-generic-expense-notes.ps1 -Database VisibilityCoreDB          # measure + trial
@@ -28,10 +28,10 @@ if (-not (Test-Path $Psql)) { throw "psql not found at $Psql" }
 if (-not (Test-Path $MigrationsDir)) { throw "Migrations dir not found: $MigrationsDir" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$files  = @('688_Enock_GenericExpenseNotesUnlimited.postgres.sql')
+$files  = @('691_Enock_GenericExpenseNotesUnlimited.postgres.sql')
 if ($Only) { $files = @($files | Where-Object { $Only -contains $_ }); if (-not $files) { throw 'Nothing matches -Only.' } }
-$checks = @('generic-688-expense-notes.test.sql')
-$passMarkers = @('generic 688: all checks passed')
+$checks = @('generic-691-expense-notes.test.sql')
+$passMarkers = @('generic 691: all checks passed')
 foreach ($f in $files)  { if (-not (Test-Path (Join-Path $MigrationsDir $f))) { throw "Missing migration: $f" } }
 foreach ($c in $checks) { if (-not (Test-Path (Join-Path $ChecksDir $c)))     { throw "Missing check: $c" } }
 

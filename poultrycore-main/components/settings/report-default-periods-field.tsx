@@ -1,6 +1,6 @@
 "use client"
 
-// The period this company's pages open on (migration 687): every report and
+// The period this company's pages open on (migration 690): every report and
 // every list page with a Period filter. Shown on every Setup page.
 //
 // Self-contained like CompanyTimeZoneField: it lives on `farms`, is written by

@@ -2,7 +2,7 @@
 
 // One Generic expense, on its own page (opened from the eye on Expenses), laid
 // out like a sale's page: status and actions on top, what was spent on the
-// left, the money and the record on the right. 686: every receipt on the
+// left, the money and the record on the right. 689: every receipt on the
 // expense, and more can be added at any status (a receipt moves no money).
 
 export const dynamic = "force-dynamic"
@@ -302,7 +302,7 @@ export default function GenericExpenseDetailPage() {
                     </Card>
                   )}
 
-                  {/* 686: receipts -- any number, at any status */}
+                  {/* 689: receipts -- any number, at any status */}
                   <Card>
                     <CardHeader className="pb-1">
                       <CardTitle className="text-xs uppercase tracking-wide text-slate-500 flex items-center justify-between gap-2">

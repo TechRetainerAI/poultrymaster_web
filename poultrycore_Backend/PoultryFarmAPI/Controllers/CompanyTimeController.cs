@@ -91,7 +91,7 @@ namespace PoultryFarmAPIWeb.Controllers
             => Ok(await _svc.GetZonesAsync(search));
 
         /// <summary>
-        /// 687: the period this company's reports open on. Nulls mean the built-in
+        /// 690: the period this company's reports open on. Nulls mean the built-in
         /// defaults (All Time for summary reports, each page's own for list reports).
         /// Read on app boot by every user, so it is not admin-only.
         /// </summary>
@@ -101,7 +101,7 @@ namespace PoultryFarmAPIWeb.Controllers
                 ? BadRequest("Company ID is required.")
                 : Ok(await _svc.GetReportDefaultsAsync(farmId));
 
-        /// <summary>687: set the report default periods. Setup, so owners and admins only.</summary>
+        /// <summary>690: set the report default periods. Setup, so owners and admins only.</summary>
         [HttpPut("report-defaults")]
         [SetupAdminOnly]
         public async Task<ActionResult<CompanyReportDefaultsModel>> SetReportDefaults(

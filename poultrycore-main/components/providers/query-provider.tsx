@@ -64,7 +64,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
     }
   }, [activeFarmId])
 
-  // The period this company's reports open on (migration 687). Cached for the
+  // The period this company's reports open on (migration 690). Cached for the
   // same reason as the zone: defaultReportRange() runs inside useState
   // initialisers and cannot wait. Until it lands the built-in defaults apply
   // (All Time for summary reports), and a failed load keeps the last answer.

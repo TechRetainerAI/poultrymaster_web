@@ -5,7 +5,7 @@ import { periodToRange } from "@/lib/date-ranges"
 import { companyChosenPeriod } from "@/lib/reports/report-period-defaults"
 
 /**
- * Apply the company's default period (migration 687, Company Setup → Default
+ * Apply the company's default period (migration 690, Company Setup → Default
  * period) to a date filter that STARTS EMPTY, i.e. a page whose built-in start
  * is "show everything". Runs once, when the filter first appears, and only when
  * both dates are still empty and the company chose a period for this kind of

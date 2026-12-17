@@ -42,11 +42,11 @@ namespace PoultryFarmAPIWeb.Business
         /// <summary>The zones a company may choose.</summary>
         Task<IReadOnlyList<CompanyTimeZoneOption>> GetZonesAsync(string? search);
 
-        /// <summary>687: the period this company's reports open on (nulls = built-in defaults).</summary>
+        /// <summary>690: the period this company's reports open on (nulls = built-in defaults).</summary>
         Task<CompanyReportDefaultsModel> GetReportDefaultsAsync(string farmId);
 
         /// <summary>
-        /// 687: set both report default periods. Null or blank clears one back to
+        /// 690: set both report default periods. Null or blank clears one back to
         /// the built-in default. Throws PostgresException (P0001) for an unknown
         /// period key or company.
         /// </summary>

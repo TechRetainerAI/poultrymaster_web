@@ -1,5 +1,5 @@
 # =============================================================================
-# Apply 687_Enock_ReportDefaultPeriods: each company chooses the period its
+# Apply 690_Enock_ReportDefaultPeriods: each company chooses the period its
 # reports open on (summary reports: All Time by default; list reports: each
 # page's own). Two nullable farms columns + get/set SPs. Moves no money.
 #
@@ -29,10 +29,10 @@ if (-not (Test-Path $Psql)) { throw "psql not found at $Psql" }
 if (-not (Test-Path $MigrationsDir)) { throw "Migrations dir not found: $MigrationsDir" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$files  = @('687_Enock_ReportDefaultPeriods.postgres.sql')
+$files  = @('690_Enock_ReportDefaultPeriods.postgres.sql')
 if ($Only) { $files = @($files | Where-Object { $Only -contains $_ }); if (-not $files) { throw 'Nothing matches -Only.' } }
-$checks = @('company-687-report-defaults.test.sql')
-$passMarkers = @('company 687: all checks passed')
+$checks = @('company-690-report-defaults.test.sql')
+$passMarkers = @('company 690: all checks passed')
 foreach ($f in $files)  { if (-not (Test-Path (Join-Path $MigrationsDir $f))) { throw "Missing migration: $f" } }
 foreach ($c in $checks) { if (-not (Test-Path (Join-Path $ChecksDir $c)))     { throw "Missing check: $c" } }
 

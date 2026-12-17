@@ -1,5 +1,5 @@
 -- =============================================================================
--- 688_Enock_GenericExpenseNotesUnlimited
+-- 691_Enock_GenericExpenseNotesUnlimited
 -- Generic expense Notes: free text with no length limit (was varchar(1000)).
 -- Description is unchanged (varchar(500), the short line shown in lists).
 -- varchar -> text is binary compatible: no table rewrite, no data change.

@@ -305,3 +305,16 @@ input[type="datetime-local"] {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* No up/down arrows on any number box: they were easy to click by mistake
+   and change a quantity or price (the wheel is stopped separately, see
+   components/providers/number-input-wheel-guard.tsx). Typing is unchanged. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}

@@ -1,5 +1,5 @@
 # =============================================================================
-# Apply 686_Enock_GenericExpenseReceipts: any number of receipts per Generic
+# Apply 689_Enock_GenericExpenseReceipts: any number of receipts per Generic
 # expense (genericexpensereceipts), backfilled from genericexpenses.receipturl;
 # getreceipts / setreceipts. Receipts move no money; receipturl stays = first.
 #
@@ -29,10 +29,10 @@ if (-not (Test-Path $Psql)) { throw "psql not found at $Psql" }
 if (-not (Test-Path $MigrationsDir)) { throw "Migrations dir not found: $MigrationsDir" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$files  = @('686_Enock_GenericExpenseReceipts.postgres.sql')
+$files  = @('689_Enock_GenericExpenseReceipts.postgres.sql')
 if ($Only) { $files = @($files | Where-Object { $Only -contains $_ }); if (-not $files) { throw 'Nothing matches -Only.' } }
-$checks = @('generic-686-expense-receipts.test.sql')
-$passMarkers = @('generic 686: all checks passed')
+$checks = @('generic-689-expense-receipts.test.sql')
+$passMarkers = @('generic 689: all checks passed')
 foreach ($f in $files)  { if (-not (Test-Path (Join-Path $MigrationsDir $f))) { throw "Missing migration: $f" } }
 foreach ($c in $checks) { if (-not (Test-Path (Join-Path $ChecksDir $c)))     { throw "Missing check: $c" } }
 

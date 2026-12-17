@@ -272,6 +272,8 @@ export interface GenericPurchase {
   paymentStatus: string
   paymentMethod?: string | null
   invoiceNumber?: string | null
+  /** Receipt photo path (genericpurchases.receipturl). */
+  receiptUrl?: string | null
   status: "Draft" | "Approved" | "Cancelled" | string
   notes?: string | null
   createdAt: string
@@ -1197,7 +1199,7 @@ export async function getExpensePurchaseProducts(id: number): Promise<ExpensePur
   return getJson<ExpensePurchaseProducts | null>(`${farmBase()}/expenses/${id}/purchase-products`)
 }
 
-/** 686: one receipt on a Generic expense. `url` is the stored /receipt-uploads/... path. */
+/** 689: one receipt on a Generic expense. `url` is the stored /receipt-uploads/... path. */
 export interface GenericExpenseReceipt {
   id?: number
   url: string
@@ -1207,13 +1209,13 @@ export interface GenericExpenseReceipt {
   createdAt?: string | null
 }
 
-/** 686: every receipt on an expense, main one first. */
+/** 689: every receipt on an expense, main one first. */
 export async function getExpenseReceipts(id: number): Promise<GenericExpenseReceipt[]> {
   return (await getJson<GenericExpenseReceipt[] | null>(`${farmBase()}/expenses/${id}/receipts`)) ?? []
 }
 
 /**
- * 686: replace an expense's receipts with this ordered list (first = main).
+ * 689: replace an expense's receipts with this ordered list (first = main).
  * Allowed at any status: a receipt moves no money.
  */
 export async function setExpenseReceipts(id: number, receipts: { url: string; fileName?: string | null }[]): Promise<GenericExpenseReceipt[]> {
@@ -1307,6 +1309,8 @@ export interface GenericPurchaseCreateInput {
   genericCashAccountId?: number | null
   invoiceNumber?: string | null
   notes?: string | null
+  /** Receipt photo path from /api/receipt-upload (as on expenses). */
+  receiptUrl?: string | null
   items: GenericPurchaseItem[]
   /** 520: Edit & repost -- the reversed purchase this new one replaces. */
   correctsPurchaseId?: number | null

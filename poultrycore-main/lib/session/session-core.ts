@@ -168,7 +168,7 @@ export function sessionEndedText(reason: string | null | undefined): { title: st
     case "idle":
       return {
         title: "Your Session Has Expired",
-        body: "You were signed out because VisibilityCore was not used for a while. Please sign in again to continue.",
+        body: "You were signed out due to inactivity. Please sign in again to continue.",
       }
     case "no_access":
       return {

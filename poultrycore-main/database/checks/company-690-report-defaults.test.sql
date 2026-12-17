@@ -1,4 +1,4 @@
--- 687_Enock_ReportDefaultPeriods checks. Runs INSIDE the apply script's dry-run
+-- 690_Enock_ReportDefaultPeriods checks. Runs INSIDE the apply script's dry-run
 -- transaction (rolled back); never run it bare: it writes to a real company.
 DO $t$
 DECLARE
@@ -23,7 +23,7 @@ BEGIN
     RAISE NOTICE 'ok 2 read';
 
     -- 3. Set, read back (case-insensitive farm id), clear with blank.
-    PERFORM spcompany_setreportdefaults(p_farmid => upper(v_farm), p_summaryperiod => 'thisYear', p_listperiod => 'thisMonth', p_updatedby => 'check-687');
+    PERFORM spcompany_setreportdefaults(p_farmid => upper(v_farm), p_summaryperiod => 'thisYear', p_listperiod => 'thisMonth', p_updatedby => 'check-690');
     SELECT * INTO r FROM spcompany_reportdefaults(p_farmid => v_farm);
     IF r.summaryperiod IS DISTINCT FROM 'thisYear' OR r.listperiod IS DISTINCT FROM 'thisMonth' THEN RAISE EXCEPTION 'FAIL set/read %', r; END IF;
     PERFORM spcompany_setreportdefaults(p_farmid => v_farm, p_summaryperiod => '  ', p_listperiod => NULL);
@@ -50,6 +50,6 @@ BEGIN
     IF NOT v_failed THEN RAISE EXCEPTION 'FAIL check constraint missing'; END IF;
     RAISE NOTICE 'ok 4 refusals';
 
-    RAISE NOTICE 'company 687: all checks passed';
+    RAISE NOTICE 'company 690: all checks passed';
 END
 $t$;

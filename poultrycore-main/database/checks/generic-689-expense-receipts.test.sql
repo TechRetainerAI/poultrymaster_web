@@ -1,4 +1,4 @@
--- Checks for 686_Enock_GenericExpenseReceipts. Runs inside the apply script's
+-- Checks for 689_Enock_GenericExpenseReceipts. Runs inside the apply script's
 -- BEGIN ... ROLLBACK, so the test rows below never persist. Never run bare.
 DO $$
 DECLARE
@@ -20,7 +20,7 @@ BEGIN
 
     SELECT genericexpenseid, farmid, amount, status INTO v_id, v_farm, v_amt, v_st
     FROM genericexpenses WHERE COALESCE(isdeleted, false) = false ORDER BY genericexpenseid DESC LIMIT 1;
-    IF v_id IS NULL THEN RAISE NOTICE 'ok (no expenses to test)'; RAISE NOTICE 'generic 686: all checks passed'; RETURN; END IF;
+    IF v_id IS NULL THEN RAISE NOTICE 'ok (no expenses to test)'; RAISE NOTICE 'generic 689: all checks passed'; RETURN; END IF;
 
     -- set three, in order
     v_list := spgenericexpense_setreceipts(v_farm, v_id,
@@ -75,5 +75,5 @@ BEGIN
     END;
     RAISE NOTICE 'ok other farm refused';
 
-    RAISE NOTICE 'generic 686: all checks passed';
+    RAISE NOTICE 'generic 689: all checks passed';
 END $$;

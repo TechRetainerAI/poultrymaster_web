@@ -428,7 +428,7 @@ namespace PoultryFarmAPIWeb.Controllers
             return Content(await _expenses.GetPurchaseProductsAsync(id, farmId), "application/json");
         }
 
-        // ---------------------------------------------------------- 686: receipts
+        // ---------------------------------------------------------- 689: receipts
         [HttpGet("{id:int}/receipts")]
         public async Task<IActionResult> Receipts(string farmId, int id)
         {

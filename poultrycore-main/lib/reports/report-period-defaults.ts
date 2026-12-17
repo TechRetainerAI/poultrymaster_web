@@ -1,5 +1,5 @@
 /**
- * Which period a report opens on (migration 687).
+ * Which period a report opens on (migration 690).
  *
  * Two kinds of report:
  *   - SUMMARY: totals, statements and breakdowns (P&L, cash flow, by category /

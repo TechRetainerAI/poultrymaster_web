@@ -427,8 +427,9 @@ export default function LivestockCashAccountsPage() {
                   onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) || 0 })} />
               </FormField>
               <FormField label="As of">
-                <Input type="date" max={todayIso()} value={form.openingDate} disabled={!!editing?.hasTransactions}
+                <Input type="date" max={editing?.hasTransactions ? editing.openingDate : todayIso()} value={form.openingDate}
                   onChange={(e) => setForm({ ...form, openingDate: e.target.value })} />
+                {editing?.hasTransactions && <p className="text-xs text-slate-500 mt-1">You can move this earlier to record money from before the account was added.</p>}
               </FormField>
             </FormSection>
 

@@ -6,7 +6,7 @@
 //   * Paid / Partially paid / Unpaid with the due date (448);
 //   * Edit & repost of a reversed expense (520), Repeat previous (Smart repeat);
 //   * project / contract, production cycle, tax.
-// 686: any number of receipts (uploaded on save, then saved as the expense's
+// 689: any number of receipts (uploaded on save, then saved as the expense's
 // receipt list). The description list offers only descriptions people typed
 // on their own expenses, never the ones the system writes (purchases,
 // recognition adjustments, payroll and other automatic expenses).
@@ -316,7 +316,7 @@ export function GenericExpenseForm({
     if (problem) { setFormError(problem); return }
     setSaving(true); setFormError(null)
 
-    // 686: upload the picked receipts first; the expense keeps the main one in receiptUrl.
+    // 689: upload the picked receipts first; the expense keeps the main one in receiptUrl.
     let receiptList: { url: string; fileName?: string | null }[]
     try { receiptList = await uploadPendingReceipts(receipts) }
     catch (e: any) { setSaving(false); setFormError(e?.message ?? "Could not upload the receipts."); return }

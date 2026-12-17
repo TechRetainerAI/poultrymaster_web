@@ -224,6 +224,10 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> GetTaxLiabilities(string farmId)
             => Content(await _tax.GetTaxLiabilitiesAsync(farmId), "application/json");
 
+        [HttpGet("credits")]
+        public async Task<ActionResult> GetTaxCredits(string farmId)
+            => Content(await _tax.GetTaxCreditsAsync(farmId), "application/json");
+
         [HttpGet("pending-payments")]
         public async Task<ActionResult> GetPendingPayments(string farmId)
             => Content(await _tax.GetPendingPaymentsAsync(farmId), "application/json");

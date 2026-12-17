@@ -266,7 +266,7 @@ namespace PoultryFarmAPIWeb.Business
         }
 
         // ====================================================================
-        // 686: receipts. Evidence only (no money moves), so any status.
+        // 689: receipts. Evidence only (no money moves), so any status.
         // ====================================================================
         public Task<string> GetReceiptsAsync(int id, string farmId)
             => ScalarJsonAsync("SELECT spgenericexpense_getreceipts(p_farmid => @FarmId::text, p_expenseid => @Id::int)::text", farmId, id);

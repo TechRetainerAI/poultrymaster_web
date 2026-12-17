@@ -1,4 +1,4 @@
--- 687_Enock_ReportDefaultPeriods
+-- 690_Enock_ReportDefaultPeriods
 --
 -- Each company chooses the period its reports open on.
 --
@@ -26,10 +26,10 @@ ALTER TABLE farms ADD COLUMN IF NOT EXISTS reportsummaryperiod text;
 ALTER TABLE farms ADD COLUMN IF NOT EXISTS reportlistperiod    text;
 
 COMMENT ON COLUMN farms.reportsummaryperiod IS
-    '687: period summary reports (P&L, totals) open on. NULL = allTime. '
+    '690: period summary reports (P&L, totals) open on. NULL = allTime. '
     'A period key from the web app''s lib/date-ranges.ts, never "custom".';
 COMMENT ON COLUMN farms.reportlistperiod IS
-    '687: period list reports (individual entries) open on. NULL = each page''s '
+    '690: period list reports (individual entries) open on. NULL = each page''s '
     'own default. A period key from lib/date-ranges.ts, never "custom".';
 
 -- The allowed keys, in one place for both setters and the check.

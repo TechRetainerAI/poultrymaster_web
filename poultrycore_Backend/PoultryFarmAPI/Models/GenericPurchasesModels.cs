@@ -384,7 +384,7 @@ namespace PoultryFarmAPIWeb.Models
         public string? Reason { get; set; }
     }
 
-    /// <summary>686: the ordered receipts of one Generic expense (PUT .../expenses/{id}/receipts).</summary>
+    /// <summary>689: the ordered receipts of one Generic expense (PUT .../expenses/{id}/receipts).</summary>
     public class GenericExpenseReceiptsRequest
     {
         public List<GenericExpenseReceiptItem>? Receipts { get; set; }
@@ -459,7 +459,7 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(20)]
         public string Status { get; set; } = GenericExpenseStatus.Draft;
 
-        // No length limit: genericexpenses.notes is text since 688_Enock.
+        // No length limit: genericexpenses.notes is text since 691_Enock.
         public string? Notes { get; set; }
 
         public string? CreatedBy { get; set; }

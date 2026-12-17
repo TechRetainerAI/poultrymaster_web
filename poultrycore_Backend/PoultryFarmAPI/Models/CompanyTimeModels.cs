@@ -79,7 +79,7 @@ namespace PoultryFarmAPIWeb.Models
     }
 
     /// <summary>
-    /// 687: the period a company's reports open on. Null = the built-in default
+    /// 690: the period a company's reports open on. Null = the built-in default
     /// (All Time for summary reports, the page's own default for list reports).
     /// Values are period keys from the web app's lib/date-ranges.ts; the SP
     /// validates them.

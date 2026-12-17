@@ -131,7 +131,7 @@ const PRESETS: { label: string; compute: () => { from: string; to: string } }[] 
       }
     },
   },
-  // 687: summary reports open on All Time, so there has to be a way back to it.
+  // 690: summary reports open on All Time, so there has to be a way back to it.
   { label: "All time",   compute: () => ({ from: "2000-01-01", to: iso(new Date()) }) },
 ]
 
@@ -422,7 +422,7 @@ export function ReportShell({
 }
 
 /**
- * Starting range: the company's report default for this page (migration 687;
+ * Starting range: the company's report default for this page (migration 690;
  * All Time for summary reports), with today as the single date.
  */
 export function defaultReportRange(): ReportRange {
