@@ -18,7 +18,7 @@ const TOPICS: { q: string; a: React.ReactNode }[] = [
         <li>Choose the animals you keep on <L href="/livestock-animals-kept">Animals kept</L>. Pages for eggs, milk and breeding only show when you keep an animal that gives them.</li>
         <li>Add your <L href="/livestock-pens">pens</L> (hutches, sties, paddocks…).</li>
         <li>Add a <L href="/livestock-cash-accounts">cash account</L> for each place money is kept (cash box, bank, mobile money).</li>
-        <li>Add your feed, medicine and other stock on <L href="/livestock-items">Feed &amp; stock</L>, with what you have now.</li>
+        <li>Add your feed, medicine and other stock on <L href="/livestock-items">Inventory &amp; Supply Purchases</L>, with what you have now.</li>
         <li>Put your animals in <L href="/livestock-groups">groups</L>. Tag animals you want to follow one by one on the <L href="/livestock-animals">Animal register</L>.</li>
       </ol>
     ),

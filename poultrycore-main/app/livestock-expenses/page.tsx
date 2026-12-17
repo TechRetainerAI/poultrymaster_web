@@ -576,7 +576,7 @@ function ExpenseDialog({ expense, repeatFrom, groups, accounts, onClose, onDone 
           <DialogDescription>
             {editing
               ? "Changing the amount, account or date moves the money with it: the old payment is undone and the new one recorded."
-              : "Running costs: labour, vet, transport, fuel, repairs. Buying feed, medicine or animals is a purchase (Feed & stock, Animal purchases)."}
+              : "Running costs: labour, vet, transport, fuel, repairs. Buying feed, medicine or animals is a purchase (Inventory & Supply Purchases, Animal purchases)."}
           </DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-4">

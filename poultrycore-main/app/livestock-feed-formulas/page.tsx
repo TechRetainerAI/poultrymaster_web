@@ -49,7 +49,7 @@ export default function LivestockFeedFormulasPage() {
     >
       {error ? <LoadError message={error} onRetry={load} /> : !rows ? <Loading /> : rows.length === 0 ? (
         <EmptyState title="No formulas yet">
-          Add your ingredients (maize, soya, premix…) under Feed & stock as kind "Feed ingredient", and the finished feed as kind "Feed". Then write the recipe here.
+          Add your ingredients (maize, soya, premix…) under Inventory & Supply Purchases as kind "Feed ingredient", and the finished feed as kind "Feed". Then write the recipe here.
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -144,7 +144,7 @@ function FormulaDialog({ formula, onClose, onSaved }: { formula?: FeedFormula; o
             <div>
               <Label>Makes this feed</Label>
               <Select value={f.outputItemId ? String(f.outputItemId) : ""} onValueChange={(v) => set("outputItemId", Number(v))}>
-                <SelectTrigger><SelectValue placeholder={feeds.length ? "Choose" : "Add the feed under Feed & stock"} /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={feeds.length ? "Choose" : "Add the feed under Inventory & Supply Purchases"} /></SelectTrigger>
                 <SelectContent>{feeds.map((i) => <SelectItem key={i.itemId} value={String(i.itemId)}>{i.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>

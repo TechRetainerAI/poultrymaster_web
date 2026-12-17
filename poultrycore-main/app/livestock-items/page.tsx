@@ -1,6 +1,6 @@
 "use client"
 
-// Feed & Stock -- feed, medication, vaccines and supplies, with what is in
+// Inventory & Supply Purchases (was Feed & stock) -- feed, medication, vaccines and supplies, with what is in
 // stock and its value at average cost. The poultry raw-materials / feed
 // inventory page for livestock.
 
@@ -76,7 +76,7 @@ function LivestockItemsView() {
     router.replace(view === "purchases" ? "/livestock-items?tab=purchases" : "/livestock-items", { scroll: false })
   }, [searchParams]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Purchases with stock on them: Feed & stock only shows what came into stock.
+  // Purchases with stock on them: Inventory & Supply Purchases only shows what came into stock.
   const loadPurchases = useCallback(async () => {
     setPurchaseError(null)
     try {
@@ -105,7 +105,7 @@ function LivestockItemsView() {
 
   return (
     <LivestockPage
-      title="Feed & stock"
+      title="Inventory & Supply Purchases"
       description="Feed, medicine, vaccines and supplies on hand, valued at average cost."
       icon={Boxes}
       actions={
