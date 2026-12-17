@@ -150,6 +150,16 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlTypes.NpgsqlDbType.Jsonb) { Value = BuildItemsJson(req.Items) });
             await conn.OpenAsync();
             await cmd.ExecuteScalarAsync();
+
+            // spgenericpurchase_update has no receipt argument; the receipt photo
+            // (kept, replaced or removed on the edit form) is set here instead.
+            // Draft only, like the update itself.
+            using var receipt = new NpgsqlCommand(
+                "UPDATE genericpurchases SET receipturl = @ReceiptUrl WHERE genericpurchaseid = @Id AND farmid = @FarmId AND status = 'Draft'", conn);
+            receipt.Parameters.AddWithValue("@ReceiptUrl", (object?)req.ReceiptUrl ?? DBNull.Value);
+            receipt.Parameters.AddWithValue("@Id", id);
+            receipt.Parameters.AddWithValue("@FarmId", farmId);
+            await receipt.ExecuteNonQueryAsync();
         }
 
         // ====================================================================

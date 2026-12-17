@@ -8,7 +8,9 @@ import { ViewImpactButton } from "@/components/transaction-impact/view-impact-ac
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Check, Layers, Loader2, Package, Pencil, Trash2 } from "lucide-react"
+import { Check, ImageIcon, Layers, Loader2, Package, Pencil, Trash2 } from "lucide-react"
+import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
+import { getUserContext } from "@/lib/api/config"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -162,6 +164,12 @@ export default function GenericPurchaseDetailPage() {
                 <div>Invoice: {p.invoiceNumber ?? "—"}</div>
                 <div>Date: {fmtBusinessDate(p.purchaseDate)}</div>
                 <div>Payment: {p.paymentMethod ?? "—"}</div>
+                {toReceiptViewUrl(p.receiptUrl, getUserContext().farmId) && (
+                  <a href={toReceiptViewUrl(p.receiptUrl, getUserContext().farmId)!} target="_blank" rel="noopener noreferrer"
+                     className="inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-800">
+                    <ImageIcon className="h-4 w-4" /> View receipt
+                  </a>
+                )}
                 {p.notes && <><hr className="my-2" /><div>{p.notes}</div></>}
               </CardContent>
             </Card>
