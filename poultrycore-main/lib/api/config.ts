@@ -125,6 +125,34 @@ export function getUserContext(): { farmId: string; userId: string } {
     }
   }
 
+  // Final, authoritative fallback: decode the JWT, which is always present when
+  // signed in. The Login API sets ClaimTypes.NameIdentifier (serialized as the
+  // "nameid" claim) = the user id, plus a "FarmId" claim. This covers accounts
+  // whose flat keys AND persisted auth-store both lack the id (e.g. a session
+  // restored without a full user object) — the case that still 400'd the
+  // Business Office billing call with "The userId field is required".
+  if (!userId || !farmId) {
+    try {
+      const token = localStorage.getItem("auth_token") || ""
+      const part = token.split(".")[1]
+      if (part) {
+        const b64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")
+        const c = typeof atob === "function" ? JSON.parse(atob(b64)) : {}
+        if (!userId) {
+          userId =
+            c.nameid ||
+            c["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"] ||
+            c.sub || c.userId || c.UserId || ""
+        }
+        if (!farmId) farmId = c.FarmId || c.farmId || ""
+        if (userId) localStorage.setItem("userId", userId)
+        if (farmId) localStorage.setItem("farmId", farmId)
+      }
+    } catch {
+      // Unparseable token — nothing more we can do client-side.
+    }
+  }
+
   return { farmId, userId }
 }
 
