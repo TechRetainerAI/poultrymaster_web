@@ -272,6 +272,8 @@ export interface GenericPurchase {
   paymentStatus: string
   paymentMethod?: string | null
   invoiceNumber?: string | null
+  /** Receipt photo path (genericpurchases.receipturl). */
+  receiptUrl?: string | null
   status: "Draft" | "Approved" | "Cancelled" | string
   notes?: string | null
   createdAt: string
@@ -1283,6 +1285,8 @@ export interface GenericPurchaseCreateInput {
   genericCashAccountId?: number | null
   invoiceNumber?: string | null
   notes?: string | null
+  /** Receipt photo path from /api/receipt-upload (as on expenses). */
+  receiptUrl?: string | null
   items: GenericPurchaseItem[]
   /** 520: Edit & repost -- the reversed purchase this new one replaces. */
   correctsPurchaseId?: number | null
