@@ -33,6 +33,7 @@ export function sourceLink(r: Pick<StockMovementRow, "referenceType" | "referenc
     case "Sale": return { href: `/generic-sales?sale=${r.referenceId}`, label: "View sale" }
     case "GenericInternalUsage": return { href: `/generic-internal-use`, label: "View internal use" }
     case "GenericDelivery": return { href: `/generic-deliveries`, label: "View delivery" }
+    case "VehicleLoading": return { href: `/generic-deliveries/${r.referenceId}`, label: "View delivery run" }
     default: return null
   }
 }

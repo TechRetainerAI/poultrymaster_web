@@ -61,6 +61,19 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(new { id });
         }
 
+        /// <summary>694: direct stock and/or customer orders in one transaction (and loaded when Approve).</summary>
+        [HttpPost("create-with-orders")]
+        public async Task<ActionResult> CreateWithOrders(string farmId, [FromBody] GenericVehicleLoadingCreateWithOrdersRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                var id = await _svc.CreateWithOrdersAsync(farmId, req, GetUser());
+                return Ok(new { id });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
         [HttpPost("{id:int}/approve")]
         public async Task<ActionResult> Approve(string farmId, int id)
         {

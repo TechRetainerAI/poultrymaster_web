@@ -18,7 +18,7 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
-  createCustomerOrder, updateCustomerOrder, getCustomerOrder, getCustomerOrderItems,
+  createCustomerOrder, updateCustomerOrder, getCustomerOrder, getCustomerOrderItems, getOrderDeliverySettings,
   FULFILLMENT_METHODS,
   type CustomerOrderItemInput,
 } from "@/lib/api/generic-customer-orders"
@@ -30,6 +30,8 @@ import {
   type GenericUomConversion, type GenericCashAccount,
 } from "@/lib/api/generic"
 import { resolveTax } from "@/lib/api/generic-tax"
+import { ProjectPicker } from "@/components/generic/projects/project-picker"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { companyToday } from "@/lib/regional/business-time"
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
@@ -48,6 +50,10 @@ type Row = {
   discountAmount: number
   taxRate: number
   taxAmount: number
+  /** 694: the company's sale tax setting for this item (price already includes tax) */
+  taxInclusive: boolean
+  /** 694: which project/contract the line is for — carried to its sale */
+  genericProjectId: number | null
   notes: string
 }
 
@@ -62,8 +68,15 @@ const blankRow = (): Row => ({
   discountAmount: 0,
   taxRate: 0,
   taxAmount: 0,
+  taxInclusive: false,
+  genericProjectId: null,
   notes: "",
 })
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+// Tax on a line's amount after discounts, at the line's resolved rate.
+const taxOn = (net: number, rate: number, inclusive: boolean) =>
+  rate <= 0 || net <= 0 ? 0 : inclusive ? r2(net - net / (1 + rate / 100)) : r2(net * rate / 100)
 
 const FULFILLMENT_LABELS: Record<string, string> = {
   CompanyDelivery: "Company Delivery",
@@ -141,6 +154,10 @@ export default function NewCustomerOrderPage() {
         setCashAccounts(as_)
         const firstCash = as_.find(a => a.isActive)
         if (firstCash) setHeader(h => ({ ...h, genericCashAccountId: String(firstCash.genericCashAccountId) }))
+        // 696: the company's default fulfilment method for a new order (an edited order keeps its own)
+        if (activeFarmId) getOrderDeliverySettings(activeFarmId)
+          .then(st => { if (!cancelled && st?.defaultFulfillmentMethod) setHeader(h => h.fulfillmentMethod === "CompanyDelivery" ? { ...h, fulfillmentMethod: st.defaultFulfillmentMethod } : h) })
+          .catch(() => {})
 
         // Load existing order for editing or reordering
         const qp = new URLSearchParams(window.location.search)
@@ -185,6 +202,8 @@ export default function NewCustomerOrderPage() {
                   discountAmount: i.discountAmount ?? 0,
                   taxRate: i.taxRate ?? 0,
                   taxAmount: i.taxAmount ?? 0,
+                  taxInclusive: !!order.taxInclusive,
+                  genericProjectId: i.genericProjectId ?? null,
                   notes: i.notes ?? "",
                 })))
               }
@@ -239,7 +258,7 @@ export default function NewCustomerOrderPage() {
       } else {
         tax = Math.round(taxableAmount * rate / 100 * 100) / 100
       }
-      updateRow(idx, { taxRate: rate, taxAmount: tax })
+      updateRow(idx, { taxRate: rate, taxAmount: tax, taxInclusive: !!res.taxInclusive })
     } catch {
       // Silently leave tax at 0 if resolver fails
     }
@@ -293,12 +312,30 @@ export default function NewCustomerOrderPage() {
 
   const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
+  const { enabled: projectsOn } = useProjectsEnabled()
   const lineTotal = (r: Row) => r.orderedQuantity * r.agreedUnitPrice - r.discountAmount
   const subtotal = rows.reduce((s, r) => s + lineTotal(r), 0)
   const headerDisc = Number(header.headerDiscountAmount) || 0
-  const lineTaxTotal = rows.reduce((s, r) => s + r.taxAmount, 0)
+  // 694: the header discount is shared over the lines (by line amount) before tax,
+  // so every line — and the sale made from it on delivery — carries its part.
+  const spreadLines = useMemo(() => {
+    const valid = rows.map((r, i) => ({ r, i })).filter(x => (x.r.genericProductId || x.r.genericServiceId) && x.r.orderedQuantity > 0)
+    const base = valid.reduce((s, x) => s + Math.max(lineTotal(x.r), 0), 0)
+    let left = Math.min(headerDisc, base)
+    return valid.map((x, k) => {
+      const own = Math.max(lineTotal(x.r), 0)
+      const share = k === valid.length - 1 ? r2(left) : base > 0 ? r2(headerDisc * own / base) : 0
+      left -= share
+      const discount = r2(x.r.discountAmount + Math.min(share, own))
+      const net = r2(x.r.orderedQuantity * x.r.agreedUnitPrice - discount)
+      return { row: x.r, discount, net, tax: taxOn(net, x.r.taxRate, x.r.taxInclusive) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, headerDisc])
+  const taxInclusive = rows.some(r => r.taxInclusive && r.taxRate > 0)
+  const lineTaxTotal = spreadLines.reduce((s, l) => s + l.tax, 0)
   const tax = lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0)
-  const grandTotal = subtotal - headerDisc + tax
+  const grandTotal = subtotal - headerDisc + (taxInclusive ? 0 : tax)
   const paid = Number(header.amountPaid) || 0
   const balance = grandTotal - paid
 
@@ -326,7 +363,7 @@ export default function NewCustomerOrderPage() {
 
     setSaving(true)
     try {
-      const items: CustomerOrderItemInput[] = validRows.map(r => ({
+      const items: CustomerOrderItemInput[] = spreadLines.map(({ row: r, discount, tax: lineTax }) => ({
         itemType: r.itemType,
         genericProductId: r.genericProductId ?? null,
         genericServiceId: r.genericServiceId ?? null,
@@ -335,9 +372,10 @@ export default function NewCustomerOrderPage() {
         salesUnit: r.salesUnit || null,
         unitFactor: r.unitFactor,
         agreedUnitPrice: r.agreedUnitPrice,
-        discountAmount: r.discountAmount,
+        discountAmount: discount,
         taxRate: r.taxRate,
-        taxAmount: r.taxAmount,
+        taxAmount: lineTax,
+        genericProjectId: projectsOn ? r.genericProjectId : null,
         notes: r.notes || null,
       }))
 
@@ -357,6 +395,7 @@ export default function NewCustomerOrderPage() {
         advancePaymentAmount: Number(header.advancePaymentAmount) || 0,
         specialInstructions: header.specialInstructions || null,
         internalNotes: header.internalNotes || null,
+        taxInclusive,
         items,
       }
 
@@ -513,6 +552,7 @@ export default function NewCustomerOrderPage() {
                           <TableHead className="w-[90px] text-right">Qty</TableHead>
                           <TableHead className="w-[120px] text-right">Unit price</TableHead>
                           <TableHead className="w-[110px] text-right">Discount</TableHead>
+                          {projectsOn && <TableHead className="w-[170px]">Project</TableHead>}
                           <TableHead className="w-[120px] text-right">Line total</TableHead>
                           <TableHead className="w-[40px]"></TableHead>
                         </TableRow>
@@ -579,6 +619,9 @@ export default function NewCustomerOrderPage() {
                               <TableCell><NumberInput className="h-8 text-right" step="0.001" min="0" value={row.orderedQuantity} onChange={e => updateRow(idx, { orderedQuantity: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={row.agreedUnitPrice} onChange={e => updateRow(idx, { agreedUnitPrice: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell><NumberInput className="h-8 text-right" step="0.01" min="0" value={row.discountAmount} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
+                              {projectsOn && (
+                                <TableCell><ProjectPicker value={row.genericProjectId} onChange={v => updateRow(idx, { genericProjectId: v })} /></TableCell>
+                              )}
                               <TableCell className="text-right font-semibold leading-8">{fmt(line)}</TableCell>
                               <TableCell>
                                 <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setRows(rs => rs.filter((_, i) => i !== idx))}>
@@ -644,6 +687,12 @@ export default function NewCustomerOrderPage() {
                               <label className="text-xs text-slate-500">Discount</label>
                               <NumberInput className="h-9 text-right tabular-nums" step="0.01" min="0" value={row.discountAmount} onChange={e => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} />
                             </div>
+                            {projectsOn && (
+                              <div className="col-span-2">
+                                <label className="text-xs text-slate-500">Project</label>
+                                <ProjectPicker value={row.genericProjectId} onChange={v => updateRow(idx, { genericProjectId: v })} />
+                              </div>
+                            )}
                             <div>
                               <label className="text-xs text-slate-500">Line total</label>
                               <div className="h-9 flex items-center justify-end font-semibold tabular-nums pr-2">{fmt(line)}</div>
@@ -713,7 +762,7 @@ export default function NewCustomerOrderPage() {
                     <dl className="space-y-1 text-sm">
                       <div className="flex justify-between"><dt className="text-slate-600">Subtotal</dt><dd>{fmt(subtotal)}</dd></div>
                       <div className="flex justify-between"><dt className="text-slate-600">Header discount</dt><dd>{fmt(headerDisc)}</dd></div>
-                      <div className="flex justify-between"><dt className="text-slate-600">Tax</dt><dd>{fmt(tax)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-slate-600">{taxInclusive ? "Tax (included in prices)" : "Tax"}</dt><dd>{fmt(tax)}</dd></div>
                       <div className="flex justify-between font-semibold"><dt>Total</dt><dd>{fmt(grandTotal)}</dd></div>
                       <div className="flex justify-between"><dt className="text-slate-600">Paid</dt><dd className="text-emerald-700">{fmt(paid)}</dd></div>
                       <div className="flex justify-between"><dt className="text-slate-600">Balance</dt><dd className={balance > 0 ? "text-rose-700 font-bold" : ""}>{fmt(Math.max(balance, 0))}</dd></div>

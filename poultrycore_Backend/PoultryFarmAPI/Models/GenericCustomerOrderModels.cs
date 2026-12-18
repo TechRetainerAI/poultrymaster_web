@@ -45,6 +45,13 @@ namespace PoultryFarmAPIWeb.Models
         public string? DriverName { get; set; }
         public DateTime? DeliveryDate { get; set; }
         public DateTime? DeliveryRunDate { get; set; }
+        // 694: derived from the order's deposits, sales and assignments
+        public decimal AdvanceReceived { get; set; }
+        public decimal DepositAvailable { get; set; }
+        public decimal FulfilledValue { get; set; }
+        public decimal SalesBalance { get; set; }
+        public bool TaxInclusive { get; set; }
+        public long OpenAssignments { get; set; }
     }
 
     public class GenericCustomerOrderItemModel
@@ -72,6 +79,9 @@ namespace PoultryFarmAPIWeb.Models
         public decimal RemainingQuantity { get; set; }
         public int? GenericProjectId { get; set; }
         public string? Notes { get; set; }
+        // 694
+        public decimal UnassignedQuantity { get; set; }
+        public string? ProjectName { get; set; }
     }
 
     public class GenericCustomerOrderSummary
@@ -104,6 +114,8 @@ namespace PoultryFarmAPIWeb.Models
         public int? GenericProjectId { get; set; }
         public string? SpecialInstructions { get; set; }
         public string? InternalNotes { get; set; }
+        /// <summary>694: prices already include the tax (total = subtotal, not subtotal + tax).</summary>
+        public bool? TaxInclusive { get; set; }
         [MinLength(1)] public List<GenericCustomerOrderItemInput> Items { get; set; } = new();
     }
 
@@ -134,6 +146,21 @@ namespace PoultryFarmAPIWeb.Models
         [Required] public decimal Amount { get; set; }
         public string? PaymentMethod { get; set; }
         public string? Reference { get; set; }
+        // 694: the deposit is a real customer payment into this account
+        public int? GenericCashAccountId { get; set; }
+        public DateTime? PaymentDate { get; set; }
+    }
+
+    /// <summary>696: customer order &amp; delivery settings (the ones the system enforces).</summary>
+    public class GenericOrderDeliverySettings
+    {
+        public bool ReserveInventoryOnConfirm { get; set; } = true;
+        public bool AllowBackorders { get; set; } = true;
+        public bool AllowPartialFulfillment { get; set; } = true;
+        public bool AllowMultiRunAssignment { get; set; } = true;
+        public bool AllowCreditSalesDuringDelivery { get; set; } = true;
+        public string DefaultDeliveryType { get; set; } = "DirectSales";
+        public string DefaultFulfillmentMethod { get; set; } = "CompanyDelivery";
     }
 
     public class GenericOrderAlertModel

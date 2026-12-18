@@ -1223,6 +1223,17 @@ export async function setExpenseReceipts(id: number, receipts: { url: string; fi
     { receipts: receipts.map((r) => ({ url: r.url, fileName: r.fileName ?? null })) })) ?? []
 }
 
+/** 697: a sale's receipts / pictures, in order (first = main). */
+export async function getSaleReceipts(id: number): Promise<GenericExpenseReceipt[]> {
+  return (await getJson<GenericExpenseReceipt[] | null>(`${farmBase()}/sales/${id}/receipts`)) ?? []
+}
+
+/** 697: replace a sale's receipts with this ordered list. Allowed at any status: a receipt moves no money. */
+export async function setSaleReceipts(id: number, receipts: { url: string; fileName?: string | null }[]): Promise<GenericExpenseReceipt[]> {
+  return (await putJson<GenericExpenseReceipt[]>(`${farmBase()}/sales/${id}/receipts`,
+    { receipts: receipts.map((r) => ({ url: r.url, fileName: r.fileName ?? null })) })) ?? []
+}
+
 /** 448: delete. An approved expense gives its cash back and comes off the supplier first. */
 export async function deleteExpense(id: number, reason?: string | null): Promise<void> {
   await postJson(`${farmBase()}/expenses/${id}/delete`, { reason: reason ?? null })

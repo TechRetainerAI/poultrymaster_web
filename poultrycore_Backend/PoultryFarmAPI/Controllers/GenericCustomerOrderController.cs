@@ -26,6 +26,18 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> GetAlerts(string farmId)
             => Ok(await _svc.GetAlertsAsync(farmId));
 
+        // 696: order & delivery settings
+        [HttpGet("settings")]
+        public async Task<ActionResult> GetSettings(string farmId)
+            => Ok(await _svc.GetSettingsAsync(farmId));
+
+        [HttpPut("settings")]
+        public async Task<ActionResult> SaveSettings(string farmId, [FromBody] GenericOrderDeliverySettings s)
+        {
+            try { await _svc.SaveSettingsAsync(farmId, s); return Ok(await _svc.GetSettingsAsync(farmId)); }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
         [HttpGet("summary")]
         public async Task<ActionResult> GetSummary(string farmId)
             => Ok(await _svc.GetSummaryAsync(farmId));
@@ -72,8 +84,12 @@ namespace PoultryFarmAPIWeb.Controllers
         public async Task<ActionResult> Create(string farmId, [FromBody] GenericCustomerOrderCreateRequest req)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
-            var id = await _svc.CreateAsync(farmId, req, GetUser());
-            return Ok(new { id });
+            try
+            {
+                var id = await _svc.CreateAsync(farmId, req, GetUser());
+                return Ok(new { id });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
 
         [HttpPut("{id:int}")]
@@ -91,8 +107,12 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPost("{id:int}/confirm")]
         public async Task<ActionResult> Confirm(string farmId, int id)
         {
-            await _svc.ConfirmAsync(farmId, id, GetUser());
-            return Ok(new { confirmed = true });
+            try
+            {
+                await _svc.ConfirmAsync(farmId, id, GetUser());
+                return Ok(new { confirmed = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
 
         [HttpPost("{id:int}/cancel")]
@@ -112,8 +132,8 @@ namespace PoultryFarmAPIWeb.Controllers
             if (!ModelState.IsValid) return BadRequest(ModelState);
             try
             {
-                await _svc.RecordAdvanceAsync(farmId, id, req.Amount, req.PaymentMethod, req.Reference, GetUser());
-                return Ok(new { recorded = true });
+                var paymentId = await _svc.RecordAdvanceAsync(farmId, id, req, GetUser());
+                return Ok(new { recorded = true, genericCustomerPaymentId = paymentId });
             }
             catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
