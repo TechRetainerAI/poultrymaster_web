@@ -2,11 +2,42 @@ import { useEffect, useState, useCallback, useMemo } from "react"
 import { refreshFeaturePermissionsFromServer } from "@/lib/api/auth"
 import { getEffectivePermissions, getIamStatus } from "@/lib/api/iam"
 import { resolveEffectivePermissions } from "@/lib/iam/resolve"
-import { COMPANY_CHANGED_EVENT } from "@/lib/store/auth-store"
+import { COMPANY_CHANGED_EVENT, useAuthStore } from "@/lib/store/auth-store"
 import { WATER_STAFF_FEATURE_KEYS } from "@/lib/employees/permissions"
 import type { PermissionKey } from "@/lib/iam/keys"
 import { canOpenPath } from "@/lib/iam/page-registry"
 import { featureAccessFromKeys } from "@/lib/iam/feature-shim"
+import { getUserContext } from "@/lib/api/config"
+
+/**
+ * The company whose grants apply RIGHT NOW. The zustand store's activeFarmId is
+ * the source of truth — it is what the sidebar shows and what every page loads
+ * its data for. The flat localStorage "farmId" key is only written by
+ * syncCompanyToLocalStorage (login / setActiveCompany / setCompanies); the
+ * session-refresh / restore path (session-core) rehydrates the store but NOT
+ * that flat key, so after a token refresh it can be missing or point at a
+ * different company. Reading it directly then asked the server for the WRONG
+ * company's permissions — grants came back without e.g. generic.purchases.create
+ * even though the page was showing that generic company, so the "Record
+ * purchase" action and other can()-gated items disappeared in one browser (stale
+ * flat key) but not another (fresh login). Prefer the store, fall back to the
+ * flat key, then getUserContext (auth-store / JWT), and realign the flat key so
+ * other direct readers agree. Mirrors the getUserContext self-heal (config.ts).
+ */
+function activeFarmId(): string | null {
+  let id: string | null = null
+  try { id = useAuthStore.getState().activeFarmId } catch { /* store not ready */ }
+  if (!id && typeof window !== "undefined") {
+    try { id = localStorage.getItem("farmId") } catch { /* storage blocked */ }
+  }
+  if (!id) {
+    try { id = getUserContext().farmId || null } catch { /* no context */ }
+  }
+  if (id && typeof window !== "undefined") {
+    try { if (localStorage.getItem("farmId") !== id) localStorage.setItem("farmId", id) } catch { /* ignore */ }
+  }
+  return id
+}
 
 /**
  * Fired when the server answers 403, or anything else suggests the person's
@@ -472,7 +503,7 @@ export function usePermissions(): UserPermissions {
     }
     const loadIam = async (force = false) => {
       if (!localStorage.getItem("auth_token")) { setAccessLoaded(true); return }
-      const farmId = localStorage.getItem("farmId")
+      const farmId = activeFarmId()
       const [status, res] = await readAccess(farmId, force)
       if (cancelled) return
       const failed = status === null || (status.pageAccess === true && res === null)
@@ -511,7 +542,7 @@ export function usePermissions(): UserPermissions {
       // even when it is the same one. Only a real switch resets access —
       // resetting on every announcement made the page guard remount the page,
       // which re-synced the company, which announced again (a reload loop).
-      if (localStorage.getItem("farmId") === loadedFarm) return
+      if (activeFarmId() === loadedFarm) return
       // Never carry the previous company's access into the next one.
       grantsSignature = ""
       loadedOnce = false
