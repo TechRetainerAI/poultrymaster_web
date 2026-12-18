@@ -547,6 +547,20 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/cleaning/jobs/complete"] = "generic.sales",
             ["generic-company/cleaning/jobs/pay"] = "generic.sales",
             ["generic-company/cleaning/reports"] = "generic.inventory",
+            // Fashion studio (693): the board, clients and orders are read by every member ("~");
+            // placing an order, extras, payments, hand-over and cancelling move money, so they sit with Sales.
+            ["generic-company/fashion/settings"] = "~generic.setup",
+            ["generic-company/fashion/catalog"] = "~generic.products",
+            ["generic-company/fashion/fabrics"] = "generic.products",
+            ["generic-company/fashion/clients"] = "~generic.products",
+            ["generic-company/fashion/measurements"] = "~generic.products",
+            ["generic-company/fashion/orders"] = "~generic.sales",
+            ["generic-company/fashion/orders/move"] = "~generic.products",
+            ["generic-company/fashion/orders/extras"] = "generic.sales",
+            ["generic-company/fashion/orders/pay"] = "generic.sales",
+            ["generic-company/fashion/orders/deliver"] = "generic.sales",
+            ["generic-company/fashion/orders/cancel"] = "generic.sales",
+            ["generic-company/fashion/reports"] = "generic.inventory",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the
