@@ -78,9 +78,9 @@ import { RepeatPreviousButton } from "@/components/repeat/repeat-previous"
 import { latestEntry } from "@/lib/repeat/repeat-previous"
 import { genericExpensePolicy } from "@/lib/repeat/policies"
 import { GenericExpenseForm } from "@/components/generic/expenses/generic-expense-form"
-import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
+import { ExpenseReceiptsButton } from "@/components/expense/expense-receipts-field"
 import { getUserContext } from "@/lib/api/config"
-import { ImageIcon, Maximize2 } from "lucide-react"
+import { Maximize2 } from "lucide-react"
 import {
   approveExpense, rejectExpense, getExpenses, deleteExpense,
   getCashAccounts, getExpenseCategories, getSuppliers,
@@ -902,12 +902,7 @@ function GenericExpensesPageInner() {
                               <TableCell className="min-w-0 align-top overflow-hidden whitespace-normal">
                                 <div className="font-medium flex items-start gap-2 min-w-0">
                                   <span className="min-w-0 wrap-anywhere">{expense.description}</span>
-                                  {toReceiptViewUrl((expense as any).receiptUrl, getUserContext().farmId) && (
-                                    <a href={toReceiptViewUrl((expense as any).receiptUrl, getUserContext().farmId)!} target="_blank" rel="noopener noreferrer"
-                                       className="inline-flex shrink-0 text-blue-600 hover:text-blue-800" title="View receipt">
-                                      <ImageIcon className="h-4 w-4" />
-                                    </a>
-                                  )}
+                                  <ExpenseReceiptsButton expenseId={expense.genericExpenseId} mainUrl={(expense as any).receiptUrl} />
                                 </div>
                                 {expense.notes && <div className="text-sm text-slate-500 line-clamp-2 whitespace-pre-wrap break-words" title={expense.notes}>{expense.notes}</div>}
                                 {expense.sourceType === "GenericPayrollRun" ? (

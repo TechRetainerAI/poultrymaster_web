@@ -13,6 +13,7 @@ import { ImageViewer } from "@/components/medications/medicine-images"
 import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { getUserContext } from "@/lib/api/config"
+import { getExpenseReceipts } from "@/lib/api/generic"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 
@@ -129,5 +130,42 @@ export function ExpenseReceiptsField({ value, onChange, disabled, label = "Recei
       )}
       <ImageViewer images={srcs} index={view} onIndex={setView} title="Receipt" />
     </div>
+  )
+}
+
+/**
+ * The receipt icon in a list row. Clicking it loads every receipt on the
+ * expense and opens them in the full-size viewer (arrows to move between
+ * them). Falls back to the main receipt when the list cannot be read.
+ */
+export function ExpenseReceiptsButton({ expenseId, mainUrl }: { expenseId: number; mainUrl?: string | null }) {
+  const farmId = getUserContext().farmId
+  const mainSrc = toReceiptViewUrl(mainUrl, farmId)
+  const [srcs, setSrcs] = useState<string[]>([])
+  const [view, setView] = useState<number | null>(null)
+  const [loading, setLoading] = useState(false)
+  if (!mainSrc) return null
+
+  const open = async (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation()
+    setLoading(true)
+    let list: string[] = []
+    try {
+      const saved = await getExpenseReceipts(expenseId)
+      list = saved.map((r) => toReceiptViewUrl(r.url, farmId)).filter((u): u is string => !!u)
+    } catch { /* older API: only the main receipt */ }
+    setSrcs(list.length > 0 ? list : [mainSrc])
+    setView(0)
+    setLoading(false)
+  }
+
+  return (
+    <>
+      <button type="button" onClick={open} disabled={loading}
+        className="inline-flex shrink-0 text-blue-600 hover:text-blue-800 disabled:opacity-50" title="View receipts">
+        <ImageIcon className="h-4 w-4" />
+      </button>
+      <ImageViewer images={srcs} index={view} onIndex={setView} title="Receipt" />
+    </>
   )
 }

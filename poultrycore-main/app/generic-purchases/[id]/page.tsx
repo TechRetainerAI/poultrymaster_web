@@ -12,7 +12,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
-  ArrowLeft, ArrowRightLeft, Check, Layers, Loader2, Package, Pencil, Printer, RotateCcw, Trash2, Undo2,
+  ArrowLeft, ArrowRightLeft, Briefcase, Check, Layers, Loader2, Package, Pencil, Printer, RotateCcw, Trash2, Undo2,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,8 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
 import { PurchaseProjectChange } from "@/components/generic/projects/purchase-project-change"
+import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { RecognitionBadge, RECOGNITION_LABEL } from "@/components/generic/purchase-details-dialog"
 import { PurchaseUsageSection } from "@/components/generic/stock-movements/purchase-usage-section"
 import { ChangeCostRecognitionDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
@@ -83,6 +85,7 @@ export default function GenericPurchaseDetailPage() {
   const canCreate = permissions.isAdmin || permissions.can("generic.purchases.create" as any)
   const canApprove = permissions.isAdmin || permissions.can("generic.purchases.approve" as any)
   const recAccess = useCostRecognitionAccess()
+  const { enabled: projectsEnabled } = useProjectsEnabled()
 
   const [p, setP] = useState<GenericPurchaseDetail | null>(null)
   const [d, setD] = useState<GenericPurchaseFullDetails | null>(null)
@@ -91,6 +94,9 @@ export default function GenericPurchaseDetailPage() {
   const [effectsOpen, setEffectsOpen] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
   const [recognitionOpen, setRecognitionOpen] = useState(false)
+  const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
+  // Bumped when the project dialog closes, so the Project card below re-reads.
+  const [projectRev, setProjectRev] = useState(0)
 
   const load = async () => {
     setError(null)
@@ -228,6 +234,11 @@ export default function GenericPurchaseDetailPage() {
                   )}
                   {d.status === "Approved" && !reversed && (
                     <>
+                      {projectsEnabled && (
+                        <Button variant="outline" className="text-indigo-700" onClick={() => setProjectFor({ kind: "Purchase", id, label: `Purchase #${id}` })}>
+                          <Briefcase className="h-4 w-4 mr-1" /> Change project / contract
+                        </Button>
+                      )}
                       {recAccess.view && (
                         <Button variant="outline" onClick={() => setRecognitionOpen(true)}>
                           <ArrowRightLeft className="h-4 w-4 mr-1" /> Cost recognition
@@ -391,7 +402,7 @@ export default function GenericPurchaseDetailPage() {
                 {d.status === "Approved" && !reversed ? (
                   <Card><CardContent className="space-y-2 p-4">
                     <div className="text-base font-semibold">Project / Contract</div>
-                    <PurchaseProjectChange purchaseId={id} onChanged={() => void load()} />
+                    <PurchaseProjectChange key={projectRev} purchaseId={id} onChanged={() => void load()} />
                   </CardContent></Card>
                 ) : (
                   <ProjectAssignmentCard documentType="Purchase" documentId={id}
@@ -474,6 +485,8 @@ export default function GenericPurchaseDetailPage() {
 
           <TransactionEffectsDialog type="Purchase" id={d?.genericPurchaseId ?? null} open={effectsOpen} onOpenChange={setEffectsOpen}
             title={d ? `Purchase #${d.genericPurchaseId}` : undefined} />
+          <ChangeProjectDialog target={projectFor}
+            onOpenChange={(o) => { if (!o) { setProjectFor(null); setProjectRev((n) => n + 1); void load() } }} />
           <ChangeCostRecognitionDialog purchaseId={recognitionOpen ? id : null} open={recognitionOpen}
             onOpenChange={(o) => { if (!o) { setRecognitionOpen(false); void load() } }} />
           <ReversePurchaseDialog
