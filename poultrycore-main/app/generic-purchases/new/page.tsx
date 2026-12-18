@@ -570,6 +570,7 @@ export default function NewGenericPurchasePage() {
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
         taxInclusive,
+        recoverability: r.taxRecoverability || null,
       }))
     if (items.length === 0) {
       toast({ title: "Add at least one product line", variant: "destructive" })
