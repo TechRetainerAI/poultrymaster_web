@@ -129,7 +129,7 @@ export default function NewLivestockPurchasePage() {
                 <div key={i} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_8rem_8rem_auto] gap-2 items-start border-b pb-2 last:border-0">
                   {r.kind === "Item" ? (
                     <Select value={r.itemId ? String(r.itemId) : ""} onValueChange={(v) => setRow(i, { itemId: Number(v) })}>
-                      <SelectTrigger><SelectValue placeholder={items.length ? "Choose an item" : "Add items under Feed & stock"} /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={items.length ? "Choose an item" : "Add items under Inventory & Supply Purchases"} /></SelectTrigger>
                       <SelectContent>{items.map((x) => <SelectItem key={x.itemId} value={String(x.itemId)}>{x.name} ({x.unit})</SelectItem>)}</SelectContent>
                     </Select>
                   ) : r.kind === "Expense" ? (
