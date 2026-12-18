@@ -27,6 +27,10 @@ import {
   ORDER_STATUSES,
 } from "@/lib/api/generic-customer-orders"
 import { useFmt } from "@/lib/currency"
+import { getCashAccounts, getProfile, type GenericCashAccount } from "@/lib/api/generic"
+import { printDocuments, customerOrderDoc } from "@/lib/generic/delivery-documents"
+import { OrderSettingsDialog } from "@/components/generic/deliveries/order-settings-dialog"
+import { usePermissions } from "@/hooks/use-permissions"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
 const STATUS_COLORS: Record<string, string> = {
@@ -40,6 +44,10 @@ const STATUS_COLORS: Record<string, string> = {
   Cancelled: "bg-red-100 text-red-700",
 }
 
+// 694: an order can go on a run while some of it is still not on one.
+const canAssign = (o: CustomerOrder) =>
+  ["Confirmed", "Processing", "ReadyToLoad", "PartiallyFulfilled"].includes(o.orderStatus)
+
 const FULFILLMENT_COLORS: Record<string, string> = {
   Unfulfilled: "bg-slate-100 text-slate-600",
   PartiallyFulfilled: "bg-orange-100 text-orange-700",
@@ -52,6 +60,7 @@ export default function CustomerOrdersPage() {
   const { toast } = useToast()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
+  const activeFarmName = useAuthStore((s) => s.activeFarmName)
   const logout = useLogout()
   const gh = useFmt()
 
@@ -65,14 +74,17 @@ export default function CustomerOrdersPage() {
 
   // Advance payment dialog
   const [advanceOpen, setAdvanceOpen] = useState(false)
+  // 696: company order & delivery settings (owners / admins)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const { isAdmin } = usePermissions()
   const [advanceOrderId, setAdvanceOrderId] = useState<number>(0)
   const [advanceAmount, setAdvanceAmount] = useState("")
   const [advanceMethod, setAdvanceMethod] = useState("Cash")
+  // 694: the deposit is a real customer payment — it lands in a chosen account on a chosen date.
+  const [advanceAccountId, setAdvanceAccountId] = useState<number | null>(null)
+  const [advanceDate, setAdvanceDate] = useState(new Date().toISOString().split("T")[0])
+  const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
 
-  // Print dialog
-  const [printOrderId, setPrintOrderId] = useState<number | null>(null)
-  const [printItems, setPrintItems] = useState<CustomerOrderItem[]>([])
-  const [printOrder, setPrintOrder] = useState<CustomerOrder | null>(null)
 
   useEffect(() => {
     if (activeFarmType === null || activeFarmType === undefined) return
@@ -141,11 +153,18 @@ export default function CustomerOrdersPage() {
     setSelectedIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
   }
 
+  function openAdvance(id: number) {
+    setAdvanceOrderId(id); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceAccountId(null)
+    setAdvanceDate(new Date().toISOString().split("T")[0]); setAdvanceOpen(true)
+    if (cashAccounts.length === 0) getCashAccounts().then(a => setCashAccounts(a.filter(x => x.isActive))).catch(() => {})
+  }
+
   async function handleAdvance() {
     if (!activeFarmId || !advanceOrderId || !advanceAmount) return
     try {
-      await recordCustomerOrderAdvance(activeFarmId, advanceOrderId, Number(advanceAmount), advanceMethod)
-      toast({ title: "Advance payment recorded" })
+      await recordCustomerOrderAdvance(activeFarmId, advanceOrderId, Number(advanceAmount), advanceMethod, undefined,
+        advanceAccountId, advanceDate ? new Date(advanceDate).toISOString() : null)
+      toast({ title: "Deposit recorded", description: "Held as customer credit; it is used when the order's goods are delivered." })
       setAdvanceOpen(false)
       void loadData()
     } catch (e: any) {
@@ -153,50 +172,19 @@ export default function CustomerOrdersPage() {
     }
   }
 
+  // Phase B: same Customer Order document as the order page.
   async function handlePrint(order: CustomerOrder) {
     if (!activeFarmId) return
-    setPrintOrder(order)
-    setPrintOrderId(order.genericCustomerOrderId)
     try {
-      const items = await getCustomerOrderItems(activeFarmId, order.genericCustomerOrderId)
-      setPrintItems(items)
-      // Open print in new window
-      setTimeout(() => {
-        const w = window.open("", "_blank", "width=800,height=600")
-        if (!w) return
-        w.document.write(`<html><head><title>Customer Order #${order.genericCustomerOrderId}</title>
-          <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
-          table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
-          th{background:#f5f5f5}td.right{text-align:right}.header{display:flex;justify-content:space-between;margin-bottom:24px}
-          h1{margin:0;font-size:24px}h2{font-size:16px;margin:16px 0 8px}.meta{color:#666;font-size:14px}
-          .totals{text-align:right;margin-top:16px}.label{font-weight:bold}</style></head><body>
-          <div class="header"><div><h1>CUSTOMER ORDER</h1>
-          <p class="meta">Order #${order.genericCustomerOrderId}</p>
-          <p class="meta">Ref: ${order.orderReference || "—"}</p>
-          <p class="meta">Date: ${new Date(order.orderDate).toLocaleDateString()}</p></div>
-          <div style="text-align:right"><p class="label">Customer</p>
-          <p>${order.customerName || "—"}</p></div></div>
-          ${order.deliveryAddress ? `<p><span class="label">Delivery Address:</span> ${order.deliveryAddress}</p>` : ""}
-          ${order.requestedDeliveryDate ? `<p><span class="label">Requested Delivery:</span> ${String(order.requestedDeliveryDate).split("T")[0]}</p>` : ""}
-          <table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Unit Price</th>
-          <th class="right">Discount</th><th class="right">Line Total</th></tr></thead><tbody>
-          ${items.map(i => `<tr><td>${i.productName || i.description || "—"}</td>
-          <td class="right">${i.orderedQuantity}</td><td class="right">${gh(i.agreedUnitPrice)}</td>
-          <td class="right">${gh(i.discountAmount)}</td><td class="right">${gh(i.lineTotal)}</td></tr>`).join("")}
-          </tbody></table>
-          <div class="totals"><p>Subtotal: ${gh(order.subtotalAmount)}</p>
-          <p>Tax: ${gh(order.taxAmount)}</p>
-          <p style="font-size:18px;font-weight:bold">Total: ${gh(order.totalAmount)}</p>
-          ${order.advancePaymentAmount > 0 ? `<p>Advance Paid: ${gh(order.advancePaymentAmount)}</p>` : ""}
-          </div>
-          ${order.specialInstructions ? `<p style="margin-top:24px"><span class="label">Special Instructions:</span> ${order.specialInstructions}</p>` : ""}
-          <p style="margin-top:40px;color:#999;font-size:12px">This is a Customer Order, not an invoice or proof of payment.</p>
-          </body></html>`)
-        w.document.close()
-        w.print()
-      }, 100)
+      const [items, profile] = await Promise.all([
+        getCustomerOrderItems(activeFarmId, order.genericCustomerOrderId),
+        getProfile().catch(() => null),
+      ])
+      const company = { name: activeFarmName || "Company", address: profile?.mainLocation, phone: profile?.phoneNumber, email: null }
+      if (!printDocuments(`Order ${order.orderReference ?? order.genericCustomerOrderId}`, [customerOrderDoc(company, order, items, gh)]))
+        toast({ title: "The print window was blocked", description: "Allow pop-ups for this site and try again.", variant: "destructive" })
     } catch (e: any) {
-      toast({ title: "Failed to load order items", description: e?.message, variant: "destructive" })
+      toast({ title: "Could not print the order", description: e?.message, variant: "destructive" })
     }
   }
 
@@ -227,9 +215,12 @@ export default function CustomerOrdersPage() {
                 Receive customer orders, reserve products, prepare deliveries, track fulfillment and manage outstanding orders.
               </p>
             </div>
-            <Link href="/generic-customer-orders/new">
-              <Button className="gap-1"><Plus className="h-4 w-4" /> New Customer Order</Button>
-            </Link>
+            <div className="flex gap-2">
+              {isAdmin && <Button variant="outline" onClick={() => setSettingsOpen(true)}>Settings</Button>}
+              <Link href="/generic-customer-orders/new">
+                <Button className="gap-1"><Plus className="h-4 w-4" /> New Customer Order</Button>
+              </Link>
+            </div>
           </div>
 
           {/* Summary cards */}
@@ -316,6 +307,8 @@ export default function CustomerOrdersPage() {
                   details={o => [
                     { label: "Fulfillment", value: o.fulfillmentStatus },
                     { label: "Payment", value: o.paymentStatus },
+                    ...((o.advanceReceived ?? 0) > 0 ? [{ label: "Deposit", value: gh(o.advanceReceived ?? 0) }, { label: "Deposit left", value: gh(o.depositAvailable ?? 0) }] : []),
+                    ...((o.fulfilledValue ?? 0) > 0 ? [{ label: "Delivered", value: gh(o.fulfilledValue ?? 0) }] : []),
                     { label: "Method", value: o.fulfillmentMethod ?? "—" },
                     ...(o.requestedDeliveryDate ? [{ label: "Delivery", value: String(o.requestedDeliveryDate).split("T")[0] }] : []),
                   ]}
@@ -328,8 +321,13 @@ export default function CustomerOrdersPage() {
                         <Button size="sm" variant="outline" onClick={() => router.push(`/generic-customer-orders/new?edit=${o.genericCustomerOrderId}`)}>Edit</Button>
                       )}
                       {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && o.paymentStatus !== "Paid" && (
-                        <Button size="sm" variant="outline" onClick={() => { setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }}>
+                        <Button size="sm" variant="outline" onClick={() => openAdvance(o.genericCustomerOrderId)}>
                           <CreditCard className="h-3 w-3 mr-1" />Advance
+                        </Button>
+                      )}
+                      {canAssign(o) && (
+                        <Button size="sm" variant="outline" onClick={() => router.push(`/generic-deliveries?orders=${o.genericCustomerOrderId}`)}>
+                          <Truck className="h-3 w-3 mr-1" />Assign to run
                         </Button>
                       )}
                       <Button size="sm" variant="ghost" onClick={() => handlePrint(o)}><Printer className="h-3 w-3" /></Button>
@@ -368,7 +366,11 @@ export default function CustomerOrdersPage() {
                             <TableCell className="text-xs">{o.deliveryDate ? new Date(o.deliveryDate).toLocaleDateString() : o.requestedDeliveryDate ? String(o.requestedDeliveryDate).split("T")[0] : "—"}</TableCell>
                             <TableCell className="text-xs">{o.driverName ?? "—"}</TableCell>
                             <TableCell className="text-center tabular-nums">{o.itemCount}</TableCell>
-                            <TableCell className="text-right tabular-nums font-medium">{gh(o.totalAmount)}</TableCell>
+                            <TableCell className="text-right tabular-nums font-medium">
+                              {gh(o.totalAmount)}
+                              {(o.advanceReceived ?? 0) > 0 && <div className="text-[11px] font-normal text-slate-500">Deposit {gh(o.advanceReceived ?? 0)}{(o.depositAvailable ?? 0) > 0 && (o.depositAvailable ?? 0) < (o.advanceReceived ?? 0) ? ` · ${gh(o.depositAvailable ?? 0)} left` : ""}</div>}
+                              {(o.fulfilledValue ?? 0) > 0 && <div className="text-[11px] font-normal text-slate-500">Delivered {gh(o.fulfilledValue ?? 0)}</div>}
+                            </TableCell>
                             <TableCell><Badge className={STATUS_COLORS[o.orderStatus] ?? ""}>{o.orderStatus}</Badge></TableCell>
                             <TableCell><Badge className={FULFILLMENT_COLORS[o.fulfillmentStatus] ?? ""}>{o.fulfillmentStatus}</Badge></TableCell>
                             <TableCell><Badge className={o.paymentStatus === "Paid" ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}>{o.paymentStatus}</Badge></TableCell>
@@ -383,8 +385,13 @@ export default function CustomerOrdersPage() {
                                   </Button>
                                 )}
                                 {!["Cancelled", "Fulfilled", "Draft"].includes(o.orderStatus) && o.paymentStatus !== "Paid" && (
-                                  <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setAdvanceOrderId(o.genericCustomerOrderId); setAdvanceAmount(""); setAdvanceMethod("Cash"); setAdvanceOpen(true) }} title="Record advance payment">
+                                  <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); openAdvance(o.genericCustomerOrderId) }} title="Record advance payment">
                                     <CreditCard className="h-3 w-3" />
+                                  </Button>
+                                )}
+                                {canAssign(o) && (
+                                  <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); router.push(`/generic-deliveries?orders=${o.genericCustomerOrderId}`) }} title="Assign to a delivery run">
+                                    <Truck className="h-3 w-3" />
                                   </Button>
                                 )}
                                 <Button size="sm" variant="ghost" onClick={e => { e.stopPropagation(); handlePrint(o) }} title="Print order">
@@ -404,10 +411,12 @@ export default function CustomerOrdersPage() {
               </CardContent>
             </Card>
           )}
+          <OrderSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
           {/* Advance Payment Dialog */}
           <Dialog open={advanceOpen} onOpenChange={setAdvanceOpen}>
             <DialogContent className="max-w-sm">
-              <DialogHeader><DialogTitle>Record Advance Payment</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>Record Deposit</DialogTitle></DialogHeader>
+              <p className="text-xs text-slate-500">The money goes into the account below now and is held as the customer's credit. It is used on this order's sale when the goods are delivered.</p>
               <div className="space-y-3">
                 <div>
                   <Label>Amount *</Label>
@@ -424,6 +433,20 @@ export default function CustomerOrdersPage() {
                       <SelectItem value="Card">Card</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+                <div>
+                  <Label>Into account</Label>
+                  <Select value={advanceAccountId ? String(advanceAccountId) : "auto"} onValueChange={v => setAdvanceAccountId(v === "auto" ? null : Number(v))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="auto">Default account for the method</SelectItem>
+                      {cashAccounts.map(a => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Date received</Label>
+                  <Input type="date" value={advanceDate} onChange={e => setAdvanceDate(e.target.value)} />
                 </div>
               </div>
               <DialogFooter>

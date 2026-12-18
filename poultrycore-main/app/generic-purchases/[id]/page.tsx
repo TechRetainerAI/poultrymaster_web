@@ -142,7 +142,6 @@ export default function GenericPurchaseDetailPage() {
   const receiptHref = d?.receiptUrl ? toReceiptViewUrl(d.receiptUrl, getUserContext().farmId) : null
   // Line tax comes from the saved purchase lines; matched by line id.
   const lineTax = (lineId: number) => p?.items.find((it) => it.genericPurchaseItemId === lineId)
-  const anyLineTax = !!p?.items.some((it) => (it.taxAmount ?? 0) > 0)
   const taxInclusive = !!p?.items.some((it) => it.taxInclusive)
   const deferredTotal = d ? d.lines.reduce((s, l) => s + (l.deferredCost ?? 0), 0) : 0
 
@@ -300,8 +299,8 @@ export default function GenericPurchaseDetailPage() {
                             <TableHead className="w-[130px] text-right">Cost per unit</TableHead>
                             <TableHead className="w-[120px] text-right">Discount</TableHead>
                             <TableHead className="w-[130px] text-right">Line total</TableHead>
-                            {anyLineTax && <TableHead className="w-[100px] text-right">Tax</TableHead>}
-                            {anyLineTax && <TableHead className="w-[150px]">Recoverability</TableHead>}
+                            <TableHead className="w-[100px] text-right">Tax</TableHead>
+                            <TableHead className="w-[150px]">Recoverability</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -322,16 +321,12 @@ export default function GenericPurchaseDetailPage() {
                                 <TableCell className="align-top text-right tabular-nums">{fmt(l.unitCost)}</TableCell>
                                 <TableCell className="align-top text-right tabular-nums">{fmt(l.discountAmount)}</TableCell>
                                 <TableCell className="align-top text-right font-semibold tabular-nums">{fmt(l.lineTotal)}</TableCell>
-                                {anyLineTax && (
-                                  <TableCell className="align-top text-right text-xs text-slate-600">
-                                    {(t?.taxAmount ?? 0) > 0 ? <span title={`${t?.taxRate ?? 0}%`}>{fmt(t!.taxAmount!)}</span> : "—"}
-                                  </TableCell>
-                                )}
-                                {anyLineTax && (
-                                  <TableCell className="align-top text-xs text-slate-600">
-                                    {(t?.taxAmount ?? 0) > 0 ? (RECOVERABILITY_LABEL[t?.recoverability ?? ""] ?? dash(t?.recoverability)) : "—"}
-                                  </TableCell>
-                                )}
+                                <TableCell className="align-top text-right text-xs text-slate-600">
+                                  {(t?.taxAmount ?? 0) > 0 ? <span title={`${t?.taxRate ?? 0}%`}>{fmt(t!.taxAmount!)}</span> : "—"}
+                                </TableCell>
+                                <TableCell className="align-top text-xs text-slate-600">
+                                  {(t?.taxAmount ?? 0) > 0 ? (RECOVERABILITY_LABEL[t?.recoverability ?? ""] ?? dash(t?.recoverability)) : "—"}
+                                </TableCell>
                               </TableRow>
                             )
                           })}
@@ -351,8 +346,8 @@ export default function GenericPurchaseDetailPage() {
                               <MiniField label={`Cost per ${unit || "unit"}`}>{fmt(l.unitCost)}</MiniField>
                               <MiniField label="Discount">{fmt(l.discountAmount)}</MiniField>
                               <MiniField label="Line total"><span className="font-semibold">{fmt(l.lineTotal)}</span></MiniField>
-                              {(t?.taxAmount ?? 0) > 0 && <MiniField label={`Tax (${t?.taxRate ?? 0}%)`}>{fmt(t!.taxAmount!)}</MiniField>}
-                              {(t?.taxAmount ?? 0) > 0 && <MiniField label="Recoverability">{RECOVERABILITY_LABEL[t?.recoverability ?? ""] ?? dash(t?.recoverability)}</MiniField>}
+                              <MiniField label={(t?.taxAmount ?? 0) > 0 ? `Tax (${t?.taxRate ?? 0}%)` : "Tax"}>{(t?.taxAmount ?? 0) > 0 ? fmt(t!.taxAmount!) : "—"}</MiniField>
+                              <MiniField label="Recoverability">{(t?.taxAmount ?? 0) > 0 ? (RECOVERABILITY_LABEL[t?.recoverability ?? ""] ?? dash(t?.recoverability)) : "—"}</MiniField>
                             </div>
                           </div>
                         )

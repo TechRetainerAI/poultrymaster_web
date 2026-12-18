@@ -24,6 +24,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Button as Btn } from "@/components/ui/button"
 import { useFmt } from "@/lib/currency"
+import { getProfile } from "@/lib/api/generic"
+import { printDocuments, customerOrderDoc } from "@/lib/generic/delivery-documents"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 
 const STATUS_COLORS: Record<string, string> = {
@@ -43,6 +45,7 @@ export default function CustomerOrderDetailPage() {
   const { toast } = useToast()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
+  const activeFarmName = useAuthStore((s) => s.activeFarmName)
   const logout = useLogout()
   const gh = useFmt()
 
@@ -99,47 +102,14 @@ export default function CustomerOrderDetailPage() {
     }
   }
 
-  function handlePrint() {
+  // Phase B: Customer Order / Pro Forma Invoice on the shared document layout.
+  async function handlePrint(kind: "order" | "proforma" = "order") {
     if (!order) return
-    const w = window.open("", "_blank", "width=800,height=600")
-    if (!w) return
-    w.document.write(`<html><head><title>Customer Order #${order.genericCustomerOrderId}</title>
-      <style>body{font-family:sans-serif;padding:20px;max-width:800px;margin:0 auto}
-      table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #ddd;padding:8px;text-align:left}
-      th{background:#f5f5f5}.right{text-align:right}.header{display:flex;justify-content:space-between;margin-bottom:24px}
-      h1{margin:0;font-size:24px}.meta{color:#666;font-size:14px}.label{font-weight:bold}</style></head><body>
-      <div class="header"><div><h1>CUSTOMER ORDER</h1>
-      <p class="meta">Order #${order.genericCustomerOrderId}</p>
-      <p class="meta">Ref: ${order.orderReference || "—"}</p>
-      <p class="meta">Date: ${new Date(order.orderDate).toLocaleDateString()}</p>
-      <p class="meta">Status: ${order.orderStatus}</p></div>
-      <div style="text-align:right"><p class="label">Customer</p>
-      <p>${order.customerName || "—"}</p>
-      ${order.contactPerson ? `<p>${order.contactPerson}</p>` : ""}
-      ${order.contactPhone ? `<p>${order.contactPhone}</p>` : ""}</div></div>
-      ${order.deliveryAddress ? `<p><span class="label">Delivery Address:</span> ${order.deliveryAddress}</p>` : ""}
-      ${order.requestedDeliveryDate ? `<p><span class="label">Requested Delivery:</span> ${String(order.requestedDeliveryDate).split("T")[0]}</p>` : ""}
-      ${order.fulfillmentMethod ? `<p><span class="label">Fulfillment:</span> ${order.fulfillmentMethod}</p>` : ""}
-      <table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Unit Price</th>
-      <th class="right">Discount</th><th class="right">Tax</th><th class="right">Line Total</th>
-      <th class="right">Fulfilled</th><th class="right">Remaining</th></tr></thead><tbody>
-      ${items.map(i => `<tr><td>${i.productName || i.description || "—"}</td>
-      <td class="right">${i.orderedQuantity}</td><td class="right">${gh(i.agreedUnitPrice)}</td>
-      <td class="right">${gh(i.discountAmount)}</td><td class="right">${gh(i.taxAmount)}</td>
-      <td class="right">${gh(i.lineTotal)}</td>
-      <td class="right">${i.fulfilledQuantity}</td><td class="right">${i.remainingQuantity}</td></tr>`).join("")}
-      </tbody></table>
-      <div style="text-align:right"><p>Subtotal: ${gh(order.subtotalAmount)}</p>
-      <p>Tax: ${gh(order.taxAmount)}</p>
-      <p style="font-size:18px;font-weight:bold">Total: ${gh(order.totalAmount)}</p>
-      ${order.advancePaymentAmount > 0 ? `<p>Advance Paid: ${gh(order.advancePaymentAmount)}</p>` : ""}
-      </div>
-      ${order.specialInstructions ? `<p style="margin-top:24px"><span class="label">Special Instructions:</span> ${order.specialInstructions}</p>` : ""}
-      ${order.paymentTerms ? `<p><span class="label">Payment Terms:</span> ${order.paymentTerms}</p>` : ""}
-      <p style="margin-top:40px;color:#999;font-size:12px">This is a Customer Order, not an invoice or proof of payment.</p>
-      </body></html>`)
-    w.document.close()
-    w.print()
+    const profile = await getProfile().catch(() => null)
+    const company = { name: activeFarmName || "Company", address: profile?.mainLocation, phone: profile?.phoneNumber, email: null }
+    const ok = printDocuments(kind === "proforma" ? `Pro forma ${order.orderReference ?? order.genericCustomerOrderId}` : `Order ${order.orderReference ?? order.genericCustomerOrderId}`,
+      [customerOrderDoc(company, order, items, gh, kind)])
+    if (!ok) toast({ title: "The print window was blocked", description: "Allow pop-ups for this site and try again.", variant: "destructive" })
   }
 
   return (
@@ -193,15 +163,24 @@ export default function CustomerOrderDetailPage() {
                       <Button size="sm" variant="outline" className="gap-1">Reorder</Button>
                     </Link>
                   )}
-                  <Button size="sm" variant="outline" onClick={handlePrint} className="gap-1"><Printer className="h-4 w-4" /> Print Order</Button>
+                  {["Confirmed", "Processing", "ReadyToLoad", "PartiallyFulfilled"].includes(order.orderStatus)
+                    && items.some(i => (i.unassignedQuantity ?? i.remainingQuantity) > 0) && (
+                    <Link href={`/generic-deliveries?orders=${order.genericCustomerOrderId}`}>
+                      <Button size="sm" variant="outline" className="gap-1"><Truck className="h-4 w-4" /> Assign to Delivery Run</Button>
+                    </Link>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => handlePrint("order")} className="gap-1"><Printer className="h-4 w-4" /> Print Order</Button>
+                  {order.orderStatus !== "Cancelled" && (
+                    <Button size="sm" variant="outline" onClick={() => handlePrint("proforma")} className="gap-1"><Printer className="h-4 w-4" /> Pro Forma</Button>
+                  )}
                 </div>
               </div>
 
               {/* Summary cards */}
               <div className="mb-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                 <SummaryCard label="Total" value={gh(order.totalAmount)} />
-                <SummaryCard label="Advance Paid" value={gh(order.advancePaymentAmount)} />
-                <SummaryCard label="Items" value={String(items.length)} />
+                <SummaryCard label="Deposit received" value={`${gh(order.advanceReceived ?? order.advancePaymentAmount)}${(order.advanceReceived ?? 0) > 0 ? ` · ${gh(order.depositAvailable ?? 0)} left` : ""}`} />
+                <SummaryCard label="Delivered value" value={gh(order.fulfilledValue ?? 0)} />
                 <SummaryCard label="Fulfilled" value={`${items.reduce((s, i) => s + i.fulfilledQuantity, 0)} / ${items.reduce((s, i) => s + i.orderedQuantity, 0)}`} />
               </div>
 
@@ -233,12 +212,16 @@ export default function CustomerOrderDetailPage() {
                       <TableHead className="text-right">Reserved</TableHead>
                       <TableHead className="text-right">Fulfilled</TableHead>
                       <TableHead className="text-right">Remaining</TableHead>
+                      <TableHead className="text-right">Not on a run</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {items.map(i => (
                       <TableRow key={i.genericCustomerOrderItemId}>
-                        <TableCell className="font-medium">{i.productName || i.description || "—"}</TableCell>
+                        <TableCell className="font-medium">
+                          {i.productName || i.description || "—"}
+                          {i.projectName && <div className="text-xs font-normal text-slate-500">{i.projectName}</div>}
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">{i.orderedQuantity}</TableCell>
                         <TableCell className="text-right tabular-nums">{gh(i.agreedUnitPrice)}</TableCell>
                         <TableCell className="text-right tabular-nums">{gh(i.discountAmount)}</TableCell>
@@ -247,6 +230,7 @@ export default function CustomerOrderDetailPage() {
                         <TableCell className="text-right tabular-nums">{i.reservedQuantity > 0 ? i.reservedQuantity : "—"}</TableCell>
                         <TableCell className="text-right tabular-nums">{i.fulfilledQuantity > 0 ? <span className="text-green-700">{i.fulfilledQuantity}</span> : "—"}</TableCell>
                         <TableCell className="text-right tabular-nums">{i.remainingQuantity > 0 ? <span className="text-orange-600 font-medium">{i.remainingQuantity}</span> : <span className="text-green-600">Done</span>}</TableCell>
+                        <TableCell className="text-right tabular-nums">{(i.unassignedQuantity ?? 0) > 0 ? i.unassignedQuantity : "—"}</TableCell>
                       </TableRow>
                     ))}
                     <TableRow className="bg-slate-50 font-semibold">
@@ -259,6 +243,7 @@ export default function CustomerOrderDetailPage() {
                       <TableCell className="text-right">{items.reduce((s, i) => s + i.reservedQuantity, 0) || "—"}</TableCell>
                       <TableCell className="text-right">{items.reduce((s, i) => s + i.fulfilledQuantity, 0)}</TableCell>
                       <TableCell className="text-right">{items.reduce((s, i) => s + i.remainingQuantity, 0)}</TableCell>
+                      <TableCell className="text-right">{items.reduce((s, i) => s + (i.unassignedQuantity ?? 0), 0) || "—"}</TableCell>
                     </TableRow>
                   </TableBody>
                 </Table>
@@ -316,8 +301,11 @@ export default function CustomerOrderDetailPage() {
                   <Row label="Discount" value={gh(order.discountAmount)} />
                   <Row label="Tax" value={gh(order.taxAmount)} />
                   <Row label="Total" value={<span className="font-semibold text-base">{gh(order.totalAmount)}</span>} />
-                  <Row label="Advance Received" value={gh(order.advancePaymentAmount)} />
-                  <Row label="Balance Due" value={gh(Math.max(order.totalAmount - order.advancePaymentAmount, 0))} />
+                  <Row label="Deposit received" value={gh(order.advanceReceived ?? order.advancePaymentAmount)} />
+                  <Row label="Deposit not yet used" value={gh(order.depositAvailable ?? 0)} />
+                  <Row label="Delivered (sold) value" value={gh(order.fulfilledValue ?? 0)} />
+                  <Row label="Owed on delivered sales" value={gh(order.salesBalance ?? 0)} />
+                  <Row label="Not yet delivered" value={gh(Math.max(order.totalAmount - (order.fulfilledValue ?? 0), 0))} />
                 </dl>
               </Section>
 

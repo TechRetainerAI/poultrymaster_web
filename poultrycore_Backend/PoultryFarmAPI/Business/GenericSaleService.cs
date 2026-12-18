@@ -10,6 +10,32 @@ namespace PoultryFarmAPIWeb.Business
         private readonly string _connectionString;
         public GenericSaleService(string connectionString) => _connectionString = connectionString;
 
+        // 697: receipts. Evidence only (no money moves), so any status.
+        public async Task<string> GetReceiptsAsync(int id, string farmId)
+        {
+            await using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT spgenericsale_getreceipts(p_farmid => @FarmId::text, p_saleid => @Id::int)::text", conn);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            var o = await cmd.ExecuteScalarAsync();
+            return o is null || o is DBNull ? "[]" : (string)o;
+        }
+
+        public async Task<string> SetReceiptsAsync(int id, string farmId, string receiptsJson, string? by)
+        {
+            await using var conn = new NpgsqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericsale_setreceipts(p_farmid => @FarmId::text, p_saleid => @Id::int, p_receipts => @Receipts::jsonb, p_by => @By::text)::text", conn);
+            cmd.Parameters.AddWithValue("@FarmId", farmId);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@Receipts", receiptsJson);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            var o = await cmd.ExecuteScalarAsync();
+            return o is null || o is DBNull ? "[]" : (string)o;
+        }
+
         // ====================================================================
         // Reads
         // ====================================================================

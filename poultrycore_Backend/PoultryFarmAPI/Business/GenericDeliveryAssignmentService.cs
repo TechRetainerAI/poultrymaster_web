@@ -13,6 +13,12 @@ namespace PoultryFarmAPIWeb.Business
         Task<List<GenericAggregatedStockModel>> AggregateOrderStockAsync(string farmId, int loadingId);
         Task<List<GenericEligibleOrderModel>> GetEligibleOrdersAsync(string farmId);
         Task FulfillAsync(string farmId, int assignmentId, GenericFulfillAssignmentRequest req, string? fulfilledBy);
+        Task<int> AssignPartialAsync(string farmId, GenericAssignPartialRequest req, string? assignedBy);
+        Task CancelAsync(string farmId, int assignmentId, string? cancelledBy);
+        Task<int> AddToLoadedAsync(string farmId, GenericAddToLoadedRequest req, string? by);
+        Task UnloadAsync(string farmId, int assignmentId, string mode, string? by);
+        Task<int> ReassignAsync(string farmId, int fromAssignmentId, GenericReassignRequest req, string? by);
+        Task SetSequenceAsync(string farmId, GenericSetSequenceRequest req);
     }
 
     public class GenericDeliveryAssignmentService : IGenericDeliveryAssignmentService
@@ -68,6 +74,21 @@ namespace PoultryFarmAPIWeb.Business
                 AssignedAt = ODate(r, "assignedat"),
                 ItemCount = r.GetInt64(r.GetOrdinal("itemcount")),
                 TotalAssignedQuantity = r.GetDecimal(r.GetOrdinal("totalassignedquantity")),
+                GenericCustomerId = OInt(r, "genericcustomerid"),
+                CashPaid = ODec(r, "cashpaid"),
+                MoMoPaid = ODec(r, "momopaid"),
+                BankPaid = ODec(r, "bankpaid"),
+                RecipientName = OStr(r, "recipientname"),
+                RecipientContact = OStr(r, "recipientcontact"),
+                DriverNotes = OStr(r, "drivernotes"),
+                ActualDeliveryDate = ODate(r, "actualdeliverydate"),
+                OutcomeRecordedAt = ODate(r, "outcomerecordedat"),
+                OutcomeRecordedBy = OStr(r, "outcomerecordedby"),
+                PostedAt = ODate(r, "postedat"),
+                GenericDriverReturnId = OInt(r, "genericdriverreturnid"),
+                DepositAvailable = ODec(r, "depositavailable"),
+                SpecialInstructions = OStr(r, "specialinstructions"),
+                RequestedDeliveryDate = ODate(r, "requesteddeliverydate"),
             });
             return list;
         }
@@ -96,6 +117,15 @@ namespace PoultryFarmAPIWeb.Business
                 UnitPrice = r.GetDecimal(r.GetOrdinal("unitprice")),
                 GenericProjectId = OInt(r, "genericprojectid"),
                 Notes = OStr(r, "notes"),
+                GenericCustomerOrderItemId = OInt(r, "genericcustomerorderitemid"),
+                UnitFactor = ODec(r, "unitfactor", 1),
+                SalesUnit = OStr(r, "salesunit"),
+                RefusedQuantity = ODec(r, "refusedquantity"),
+                OrderedQuantity = ODec(r, "orderedquantity"),
+                TaxRate = ODec(r, "taxrate"),
+                ProjectName = OStr(r, "projectname"),
+                DeliveredGross = ODec(r, "deliveredgross"),
+                AssignedGross = ODec(r, "assignedgross"),
             });
             return list;
         }
@@ -144,6 +174,10 @@ namespace PoultryFarmAPIWeb.Business
                 ItemCount = r.GetInt64(r.GetOrdinal("itemcount")),
                 RemainingQuantity = r.GetDecimal(r.GetOrdinal("remainingquantity")),
                 ExistingLoadingId = OInt(r, "existingloadingid"),
+                GenericCustomerId = OInt(r, "genericcustomerid"),
+                DepositAvailable = ODec(r, "depositavailable"),
+                ReservedQuantity = ODec(r, "reservedquantity"),
+                FulfillmentMethod = OStr(r, "fulfillmentmethod"),
             });
             return list;
         }
@@ -154,7 +188,7 @@ namespace PoultryFarmAPIWeb.Business
             {
                 genericDeliveryAssignmentItemId = i.GenericDeliveryAssignmentItemId,
                 deliveredQuantity = i.DeliveredQuantity,
-                returnedQuantity = i.ReturnedQuantity,
+                refusedQuantity = i.RefusedQuantity,
                 damagedQuantity = i.DamagedQuantity,
             }));
 
@@ -164,10 +198,17 @@ namespace PoultryFarmAPIWeb.Business
                 "SELECT spgenericdeliveryassignment_fulfill(" +
                 "p_farmid => @F::text, p_assignmentid => @A::int, p_outcome => @O::varchar, " +
                 "p_recipientname => @RN::varchar, p_recipientcontact => @RC::varchar, " +
-                "p_drivernotes => @DN::varchar, p_fulfilledby => @By::text, p_items => @Items::jsonb)", c);
+                "p_drivernotes => @DN::varchar, p_fulfilledby => @By::text, p_items => @Items::jsonb, " +
+                "p_failurereason => @FR::varchar, p_deliverydate => @DD::timestamp, " +
+                "p_cashpaid => @Cash::numeric, p_momopaid => @MoMo::numeric, p_bankpaid => @Bank::numeric)", c);
             cmd.Parameters.AddWithValue("@F", farmId);
             cmd.Parameters.AddWithValue("@A", assignmentId);
-            cmd.Parameters.AddWithValue("@O", req.Outcome);
+            cmd.Parameters.AddWithValue("@O", (object?)req.Outcome ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@FR", (object?)req.FailureReason ?? DBNull.Value);
+            cmd.Parameters.Add(new NpgsqlParameter("@DD", NpgsqlDbType.Timestamp) { Value = (object?)req.DeliveryDate ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("@Cash", req.CashPaid);
+            cmd.Parameters.AddWithValue("@MoMo", req.MoMoPaid);
+            cmd.Parameters.AddWithValue("@Bank", req.BankPaid);
             cmd.Parameters.AddWithValue("@RN", (object?)req.RecipientName ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@RC", (object?)req.RecipientContact ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@DN", (object?)req.DriverNotes ?? DBNull.Value);
@@ -177,6 +218,100 @@ namespace PoultryFarmAPIWeb.Business
             catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
         }
 
+        public async Task<int> AssignPartialAsync(string farmId, GenericAssignPartialRequest req, string? assignedBy)
+        {
+            var itemsJson = req.Items == null || req.Items.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(req.Items.Select(i => new
+            {
+                genericCustomerOrderItemId = i.GenericCustomerOrderItemId,
+                quantity = i.Quantity,
+            }));
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericdeliveryassignment_assignpartial(p_farmid => @F::text, p_loadingid => @L::int, p_orderid => @O::int, " +
+                "p_items => @Items::jsonb, p_assignedby => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@L", req.GenericVehicleLoadingId);
+            cmd.Parameters.AddWithValue("@O", req.GenericCustomerOrderId);
+            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = (object?)itemsJson ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("@By", (object?)assignedBy ?? DBNull.Value);
+            try { return Convert.ToInt32(await cmd.ExecuteScalarAsync()); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task CancelAsync(string farmId, int assignmentId, string? cancelledBy)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericdeliveryassignment_cancel(p_farmid => @F::text, p_assignmentid => @A::int, p_cancelledby => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@A", assignmentId);
+            cmd.Parameters.AddWithValue("@By", (object?)cancelledBy ?? DBNull.Value);
+            try { await cmd.ExecuteNonQueryAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        private static string? LinesJson(List<GenericAssignLineInput>? items) =>
+            items == null || items.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(items.Select(i => new
+            {
+                genericCustomerOrderItemId = i.GenericCustomerOrderItemId,
+                quantity = i.Quantity,
+            }));
+
+        private async Task<object?> RunAsync(string sql, Action<NpgsqlCommand> bind)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            bind(cmd);
+            try { return await cmd.ExecuteScalarAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        public async Task<int> AddToLoadedAsync(string farmId, GenericAddToLoadedRequest req, string? by) =>
+            Convert.ToInt32(await RunAsync(
+                "SELECT spgenericdeliveryassignment_addtoloaded(p_farmid => @F::text, p_loadingid => @L::int, p_orderid => @O::int, " +
+                "p_items => @Items::jsonb, p_source => @S::text, p_by => @By::text)", cmd =>
+                {
+                    cmd.Parameters.AddWithValue("@F", farmId);
+                    cmd.Parameters.AddWithValue("@L", req.GenericVehicleLoadingId);
+                    cmd.Parameters.AddWithValue("@O", req.GenericCustomerOrderId);
+                    cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = (object?)LinesJson(req.Items) ?? DBNull.Value });
+                    cmd.Parameters.AddWithValue("@S", (object?)req.Source ?? "Warehouse");
+                    cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+                }));
+
+        public async Task UnloadAsync(string farmId, int assignmentId, string mode, string? by) =>
+            await RunAsync("SELECT spgenericdeliveryassignment_unload(p_farmid => @F::text, p_assignmentid => @A::int, p_mode => @M::text, p_by => @By::text)", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@F", farmId);
+                cmd.Parameters.AddWithValue("@A", assignmentId);
+                cmd.Parameters.AddWithValue("@M", mode);
+                cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            });
+
+        public async Task<int> ReassignAsync(string farmId, int fromAssignmentId, GenericReassignRequest req, string? by) =>
+            Convert.ToInt32(await RunAsync(
+                "SELECT spgenericdeliveryassignment_reassign(p_farmid => @F::text, p_fromassignmentid => @A::int, p_toorderid => @O::int, " +
+                "p_items => @Items::jsonb, p_by => @By::text)", cmd =>
+                {
+                    cmd.Parameters.AddWithValue("@F", farmId);
+                    cmd.Parameters.AddWithValue("@A", fromAssignmentId);
+                    cmd.Parameters.AddWithValue("@O", req.ToOrderId);
+                    cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = (object?)LinesJson(req.Items) ?? DBNull.Value });
+                    cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+                }));
+
+        public async Task SetSequenceAsync(string farmId, GenericSetSequenceRequest req) =>
+            await RunAsync("SELECT spgenericdeliveryassignment_setsequence(p_farmid => @F::text, p_loadingid => @L::int, p_assignmentids => @Ids::int[])", cmd =>
+            {
+                cmd.Parameters.AddWithValue("@F", farmId);
+                cmd.Parameters.AddWithValue("@L", req.GenericVehicleLoadingId);
+                cmd.Parameters.Add(new NpgsqlParameter("@Ids", NpgsqlDbType.Array | NpgsqlDbType.Integer) { Value = req.AssignmentIds.ToArray() });
+            });
+
+        private static decimal ODec(NpgsqlDataReader r, string n, decimal dflt = 0) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? dflt : r.GetDecimal(o); } catch { return dflt; } }
         private static string? OStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }
         private static int? OInt(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetInt32(o); } catch { return null; } }
         private static DateTime? ODate(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetDateTime(o); } catch { return null; } }

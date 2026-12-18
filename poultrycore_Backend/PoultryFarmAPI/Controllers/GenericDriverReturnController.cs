@@ -58,16 +58,20 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPost("{id:int}/cancel")]
         public async Task<ActionResult> Cancel(string farmId, int id)
         {
-            await _svc.CancelAsync(farmId, id, GetUser());
-            return Ok(new { cancelled = true });
+            try
+            {
+                await _svc.CancelAsync(farmId, id, GetUser());
+                return Ok(new { cancelled = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
 
         [HttpPost("{id:int}/reverse")]
-        public async Task<ActionResult> Reverse(string farmId, int id)
+        public async Task<ActionResult> Reverse(string farmId, int id, [FromBody] GenericDriverReturnReverseRequest? req)
         {
             try
             {
-                await _svc.ReverseAsync(farmId, id, GetUser());
+                await _svc.ReverseAsync(farmId, id, GetUser(), req?.Reason);
                 return Ok(new { reversed = true });
             }
             catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }

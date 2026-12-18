@@ -47,6 +47,13 @@ export interface CustomerOrder {
   driverName?: string | null
   deliveryDate?: string | null
   deliveryRunDate?: string | null
+  /** 694: derived from the deposits, sales and runs */
+  advanceReceived?: number
+  depositAvailable?: number
+  fulfilledValue?: number
+  salesBalance?: number
+  taxInclusive?: boolean
+  openAssignments?: number
 }
 
 export interface CustomerOrderItem {
@@ -73,6 +80,9 @@ export interface CustomerOrderItem {
   remainingQuantity: number
   genericProjectId?: number | null
   notes?: string | null
+  /** 694: still to be put on a delivery run */
+  unassignedQuantity?: number
+  projectName?: string | null
 }
 
 export interface CustomerOrderSummary {
@@ -119,6 +129,8 @@ export interface CustomerOrderCreateInput {
   genericProjectId?: number | null
   specialInstructions?: string | null
   internalNotes?: string | null
+  /** 694: prices already include the tax */
+  taxInclusive?: boolean
   items: CustomerOrderItemInput[]
 }
 
@@ -137,9 +149,20 @@ export const ORDER_STATUSES = [
 
 const base = (farmId: string) => `/generic-company/${farmId}/customer-orders`
 
+/** Turns an API error body ({ message } / ProblemDetails / text) into a readable message. */
+async function errorText(res: Response): Promise<string> {
+  const raw = await res.text()
+  try {
+    const j = JSON.parse(raw)
+    if (j?.message) return String(j.message)
+    if (j?.title) return String(j.title)
+  } catch { /* not JSON */ }
+  return raw || res.statusText || `Request failed (${res.status})`
+}
+
 async function get<T>(endpoint: string): Promise<T> {
   const res = await fetch(buildApiUrl(endpoint), { headers: getAuthHeaders() })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await errorText(res))
   return res.json()
 }
 
@@ -149,7 +172,17 @@ async function post<T>(endpoint: string, body: unknown): Promise<T> {
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await errorText(res))
+  return res.json()
+}
+
+async function put<T>(endpoint: string, body: unknown): Promise<T> {
+  const res = await fetch(buildApiUrl(endpoint), {
+    method: "PUT",
+    headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await errorText(res))
   return res.json()
 }
 
@@ -191,7 +224,7 @@ export const updateCustomerOrder = (farmId: string, id: number, m: CustomerOrder
     method: "PUT",
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(m),
-  }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() })
+  }).then(async r => { if (!r.ok) throw new Error(await errorText(r)); return r.json() })
 
 export const confirmCustomerOrder = (farmId: string, id: number) =>
   post<{ confirmed: boolean }>(`${base(farmId)}/${id}/confirm`, {})
@@ -199,8 +232,11 @@ export const confirmCustomerOrder = (farmId: string, id: number) =>
 export const cancelCustomerOrder = (farmId: string, id: number, reason?: string) =>
   post<{ cancelled: boolean }>(`${base(farmId)}/${id}/cancel`, { reason })
 
-export const recordCustomerOrderAdvance = (farmId: string, id: number, amount: number, paymentMethod?: string, reference?: string) =>
-  post<{ recorded: boolean }>(`${base(farmId)}/${id}/advance`, { amount, paymentMethod, reference })
+/** 694: a real customer payment into an account, kept as the customer's credit until the order's sales use it. */
+export const recordCustomerOrderAdvance = (farmId: string, id: number, amount: number, paymentMethod?: string, reference?: string,
+  genericCashAccountId?: number | null, paymentDate?: string | null) =>
+  post<{ recorded: boolean; genericCustomerPaymentId: number }>(`${base(farmId)}/${id}/advance`,
+    { amount, paymentMethod, reference, genericCashAccountId: genericCashAccountId ?? null, paymentDate: paymentDate ?? null })
 
 export const assignCustomerOrder = (farmId: string, id: number, genericVehicleLoadingId: number) =>
   post<{ assigned: boolean }>(`${base(farmId)}/${id}/assign`, { genericVehicleLoadingId })
@@ -233,6 +269,22 @@ export interface DeliveryAssignment {
   assignedAt?: string | null
   itemCount?: number
   totalAssignedQuantity?: number
+  /** 694 */
+  genericCustomerId?: number | null
+  cashPaid?: number
+  moMoPaid?: number
+  bankPaid?: number
+  recipientName?: string | null
+  recipientContact?: string | null
+  driverNotes?: string | null
+  actualDeliveryDate?: string | null
+  outcomeRecordedAt?: string | null
+  outcomeRecordedBy?: string | null
+  postedAt?: string | null
+  genericDriverReturnId?: number | null
+  depositAvailable?: number
+  specialInstructions?: string | null
+  requestedDeliveryDate?: string | null
 }
 
 export interface DeliveryAssignmentItem {
@@ -249,6 +301,16 @@ export interface DeliveryAssignmentItem {
   unitPrice: number
   genericProjectId?: number | null
   notes?: string | null
+  /** 694 */
+  genericCustomerOrderItemId?: number | null
+  unitFactor?: number
+  salesUnit?: string | null
+  refusedQuantity?: number
+  orderedQuantity?: number
+  taxRate?: number
+  projectName?: string | null
+  deliveredGross?: number
+  assignedGross?: number
 }
 
 export interface AggregatedStock {
@@ -274,12 +336,18 @@ export interface EligibleOrder {
   itemCount: number
   remainingQuantity: number
   existingLoadingId?: number | null
+  /** 694 */
+  genericCustomerId?: number | null
+  depositAvailable?: number
+  reservedQuantity?: number
+  fulfillmentMethod?: string | null
 }
 
 export interface FulfillmentItemInput {
   genericDeliveryAssignmentItemId: number
   deliveredQuantity: number
-  returnedQuantity: number
+  /** Part of what came back that the customer refused (returned = sent - delivered - damaged). */
+  refusedQuantity?: number
   damagedQuantity: number
 }
 
@@ -300,10 +368,56 @@ export const getAggregatedOrderStock = (farmId: string, loadingId: number) =>
 export const getEligibleOrders = (farmId: string) =>
   get<EligibleOrder[]>(`${abase(farmId)}/eligible-orders`)
 
+/** 694: records what happened at the stop; no money is posted until the run is reconciled. */
 export const fulfillDeliveryAssignment = (farmId: string, assignmentId: number, body: {
-  outcome: string; recipientName?: string; recipientContact?: string; driverNotes?: string;
+  outcome?: string | null; failureReason?: string | null; recipientName?: string | null; recipientContact?: string | null;
+  driverNotes?: string | null; deliveryDate?: string | null; cashPaid?: number; moMoPaid?: number; bankPaid?: number;
   items: FulfillmentItemInput[];
 }) => post<{ fulfilled: boolean }>(`${abase(farmId)}/${assignmentId}/fulfill`, body)
+
+/** 694: put (part of) an order on a draft run. items omitted = everything not yet on a run. */
+export const assignOrderPartial = (farmId: string, genericVehicleLoadingId: number, genericCustomerOrderId: number,
+  items?: { genericCustomerOrderItemId: number; quantity: number }[]) =>
+  post<{ genericDeliveryAssignmentId: number }>(`${abase(farmId)}/assign-partial`, { genericVehicleLoadingId, genericCustomerOrderId, items: items ?? null })
+
+/** 694: take an order off a run that is not loaded yet. */
+export const cancelDeliveryAssignment = (farmId: string, assignmentId: number) =>
+  post<{ cancelled: boolean }>(`${abase(farmId)}/${assignmentId}/cancel`, {})
+
+// --- 696: changes to a run that is already out (vehicle loaded, return not recorded) ---
+type LineQty = { genericCustomerOrderItemId: number; quantity: number }
+
+/** Add an order to a loaded run. source: Warehouse (stock leaves now) or Vehicle (from its direct-sale stock). */
+export const addOrderToLoadedRun = (farmId: string, genericVehicleLoadingId: number, genericCustomerOrderId: number,
+  source: "Warehouse" | "Vehicle", items?: LineQty[]) =>
+  post<{ genericDeliveryAssignmentId: number }>(`${abase(farmId)}/add-to-loaded`,
+    { genericVehicleLoadingId, genericCustomerOrderId, source, items: items ?? null })
+
+/** Take an order off a loaded run: Return = back to the warehouse, KeepForDirect = stays on the vehicle for direct sales. */
+export const unloadDeliveryAssignment = (farmId: string, assignmentId: number, mode: "Return" | "KeepForDirect") =>
+  post<{ unloaded: boolean }>(`${abase(farmId)}/${assignmentId}/unload`, { mode })
+
+/** Move one stop's stock to another order on the same run (one step). */
+export const reassignDeliveryAssignment = (farmId: string, assignmentId: number, toOrderId: number, items?: LineQty[]) =>
+  post<{ genericDeliveryAssignmentId: number }>(`${abase(farmId)}/${assignmentId}/reassign`, { toOrderId, items: items ?? null })
+
+/** Save the order the driver visits the stops in. */
+export const saveStopSequence = (farmId: string, genericVehicleLoadingId: number, assignmentIds: number[]) =>
+  post<{ saved: boolean }>(`${abase(farmId)}/sequence`, { genericVehicleLoadingId, assignmentIds })
+
+// --- 696: customer order & delivery settings ---
+export interface OrderDeliverySettings {
+  reserveInventoryOnConfirm: boolean
+  allowBackorders: boolean
+  allowPartialFulfillment: boolean
+  allowMultiRunAssignment: boolean
+  allowCreditSalesDuringDelivery: boolean
+  defaultDeliveryType: "DirectSales" | "CustomerOrder" | "Mixed" | string
+  defaultFulfillmentMethod: string
+}
+export const getOrderDeliverySettings = (farmId: string) => get<OrderDeliverySettings>(`${base(farmId)}/settings`)
+export const saveOrderDeliverySettings = (farmId: string, s: OrderDeliverySettings) =>
+  put<OrderDeliverySettings>(`${base(farmId)}/settings`, s)
 
 export const DELIVERY_OUTCOMES = ["Full", "Partial", "Refused", "Unavailable", "Rescheduled", "Damaged"] as const
 
