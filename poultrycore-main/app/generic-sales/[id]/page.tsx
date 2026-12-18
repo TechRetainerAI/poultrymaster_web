@@ -2,6 +2,7 @@
 
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
+import { SaleReceiptsCard } from "@/components/generic/sales/sale-receipts-card"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -416,6 +417,9 @@ export default function GenericSaleDetailPage() {
                       {sale.notes && <><hr className="my-2" /><div>{sale.notes}</div></>}
                     </CardContent>
                   </Card>
+
+                  {/* 697: receipts / pictures (any status; they move no money) */}
+                  <SaleReceiptsCard saleId={sale.genericSaleId} />
 
                   {/* 609: returns recorded against this sale */}
                   {returns.length > 0 && (

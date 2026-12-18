@@ -45,6 +45,12 @@ export interface VehicleLoadingItem {
   unitPrice: number
   expectedAmount?: number
   notes?: string | null
+  /** 694 */
+  genericProjectId?: number | null
+  projectName?: string | null
+  /** Direct = stock for direct sales; Order = a customer order's stock (base units). */
+  loadPurpose?: "Direct" | "Order" | string
+  genericDeliveryAssignmentItemId?: number | null
 }
 
 export interface VehicleLoading {
@@ -86,7 +92,29 @@ export interface VehicleLoadingCreateInput {
 export interface VehicleLoadingReloadInput {
   openingCashWithDriver?: number | null
   notes?: string | null
+  /** Omit / empty = keep the current lines (header-only edit). */
+  items?: VehicleLoadingItem[]
+  genericDriverId?: number | null
+  genericVehicleId?: number | null
+  genericRouteId?: number | null
+  driverAssistantName?: string | null
+  loadDate?: string | null
+}
+
+/** 694: a run with direct stock and/or customer orders, saved (and loaded) in one transaction. */
+export interface VehicleLoadingCreateWithOrdersInput {
+  loadDate?: string | null
+  genericVehicleId?: number | null
+  genericDriverId?: number | null
+  genericRouteId?: number | null
+  driverAssistantName?: string | null
+  openingCashWithDriver: number
+  notes?: string | null
+  deliveryType: "DirectSales" | "CustomerOrder" | "Mixed" | string
   items: VehicleLoadingItem[]
+  orders: { genericCustomerOrderId: number; items?: { genericCustomerOrderItemId: number; quantity: number }[] | null }[]
+  /** true (default) = load now: stock leaves the warehouse. */
+  approve?: boolean
 }
 
 export const VEHICLE_TYPES = ["Truck", "Van", "Tricycle", "Motorcycle", "MotorKing", "Bicycle", "Other"] as const
@@ -99,9 +127,20 @@ export const VEHICLE_STATUSES = ["Active", "Inactive", "UnderMaintenance"] as co
 
 const base = (farmId: string) => `/generic-company/${farmId}`
 
+/** Turns an API error body ({ message } / ProblemDetails / text) into a readable message. */
+async function errorText(res: Response): Promise<string> {
+  const raw = await res.text()
+  try {
+    const j = JSON.parse(raw)
+    if (j?.message) return String(j.message)
+    if (j?.title) return String(j.title)
+  } catch { /* not JSON */ }
+  return raw || res.statusText || `Request failed (${res.status})`
+}
+
 async function get<T>(endpoint: string): Promise<T> {
   const res = await fetch(buildApiUrl(endpoint), { headers: getAuthHeaders() })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await errorText(res))
   return res.json()
 }
 
@@ -111,7 +150,7 @@ async function post<T>(endpoint: string, body: unknown): Promise<T> {
     headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw new Error(await errorText(res))
   return res.json()
 }
 
@@ -129,6 +168,7 @@ export const getVehicleLoadingItems = (farmId: string, id: number) => get<Vehicl
 export const createVehicleLoading = (farmId: string, m: VehicleLoadingCreateInput) => post<{ id: number }>(`${base(farmId)}/vehicle-loadings`, m)
 export const approveVehicleLoading = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/approve`, {})
 export const voidVehicleLoading = (farmId: string, id: number) => post<{ voided: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/void`, {})
+export const createVehicleLoadingWithOrders = (farmId: string, m: VehicleLoadingCreateWithOrdersInput) => post<{ id: number }>(`${base(farmId)}/vehicle-loadings/create-with-orders`, m)
 export const reloadVehicleLoading = (farmId: string, id: number, m: VehicleLoadingReloadInput) => post<{ reloaded: boolean }>(`${base(farmId)}/vehicle-loadings/${id}/reload`, m)
 
 // ============================================================================
@@ -165,6 +205,11 @@ export interface DriverReturn {
   vehicleName?: string | null
   routeName?: string | null
   loadDate?: string | null
+  /** 693 */
+  primaryCustomerId?: number | null
+  genericDriverId?: number | null
+  genericVehicleId?: number | null
+  genericRouteId?: number | null
 }
 
 export interface DriverReturnItem {
@@ -178,6 +223,14 @@ export interface DriverReturnItem {
   unitPrice: number
   expectedSales?: number
   notes?: string | null
+  /** 694: lines are per product and project; the order part is counted on the orders */
+  genericProjectId?: number | null
+  projectName?: string | null
+  orderDelivered?: number
+  orderReturned?: number
+  orderDamaged?: number
+  /** Loaded minus the customer-order stock: sold + returned + damaged must equal this. */
+  directLoaded?: number
 }
 
 export interface DriverReturnCustomerSale {
@@ -189,14 +242,30 @@ export interface DriverReturnCustomerSale {
   bankPaid: number
   creditAmount: number
   notes?: string | null
+  /** JSON array text: [{ genericProductId, productName, quantity, unitPrice }] */
   items?: string | null
+  generatedSaleId?: number | null
 }
 
 export interface DeliveryExpense {
+  genericDeliveryExpenseId?: number
   expenseCategory: string
   amount: number
   description?: string | null
+  isApproved?: boolean
   notes?: string | null
+}
+
+/** Customer-sale items come back as JSON text (older rows: JSON text inside a JSON string). */
+export function parseCustomerSaleItems(items?: string | null): { genericProductId: number; productName?: string; quantity: number; unitPrice: number }[] {
+  if (!items) return []
+  try {
+    let v: unknown = JSON.parse(items)
+    if (typeof v === "string") v = JSON.parse(v)
+    return Array.isArray(v) ? (v as any[]) : []
+  } catch {
+    return []
+  }
 }
 
 export interface DriverReturnCreateInput {
@@ -213,6 +282,25 @@ export interface DriverReturnCreateInput {
   items: DriverReturnItem[]
   customerSales?: DriverReturnCustomerSale[]
   expenses?: DeliveryExpense[]
+  /** Editing a Draft: the return this one replaces. */
+  replaceReturnId?: number | null
+  /** 694: customer-order outcomes (optional when already recorded on the run). */
+  orders?: OrderOutcomeInput[]
+}
+
+/** 694: what happened at one customer-order stop. Quantities are in the order's units. */
+export interface OrderOutcomeInput {
+  genericDeliveryAssignmentId: number
+  outcome?: string | null
+  failureReason?: string | null
+  recipientName?: string | null
+  recipientContact?: string | null
+  driverNotes?: string | null
+  deliveryDate?: string | null
+  cashPaid: number
+  moMoPaid: number
+  bankPaid: number
+  items: { genericDeliveryAssignmentItemId: number; deliveredQuantity: number; refusedQuantity: number; damagedQuantity: number }[]
 }
 
 export const EXPENSE_CATEGORIES = ["Fuel", "ChopMoney", "LoadingBoys", "Toll", "Repair", "PhoneCredit", "Other"] as const
@@ -229,10 +317,10 @@ export const getDeliveryExpenses = (farmId: string) => get<DeliveryExpense[]>(`$
 export const createDriverReturn = (farmId: string, m: DriverReturnCreateInput) => post<{ id: number }>(`${base(farmId)}/driver-returns`, m)
 export const approveReconcileDriverReturn = (farmId: string, id: number) => post<{ approved: boolean }>(`${base(farmId)}/driver-returns/${id}/approve-reconcile`, {})
 export const cancelDriverReturn = (farmId: string, id: number) => post<{ cancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/cancel`, {})
-export const reverseDriverReturn = (farmId: string, id: number) => post<{ reversed: boolean }>(`${base(farmId)}/driver-returns/${id}/reverse`, {})
+export const reverseDriverReturn = (farmId: string, id: number, reason?: string) => post<{ reversed: boolean }>(`${base(farmId)}/driver-returns/${id}/reverse`, { reason })
 export const uncancelDriverReturn = (farmId: string, id: number) => post<{ uncancelled: boolean }>(`${base(farmId)}/driver-returns/${id}/uncancel`, {})
 export const deleteDriverReturn = (farmId: string, id: number) =>
-  fetch(buildApiUrl(`${base(farmId)}/driver-returns/${id}`), { method: "DELETE", headers: getAuthHeaders() }).then(r => { if (!r.ok) throw new Error(r.statusText); return r.json() })
+  fetch(buildApiUrl(`${base(farmId)}/driver-returns/${id}`), { method: "DELETE", headers: getAuthHeaders() }).then(async r => { if (!r.ok) throw new Error(await errorText(r)); return r.json() })
 export const updateDriverReturnPostingMode = (farmId: string, id: number, salesPostingMode: string, primaryCustomerId?: number | null) =>
   post<{ updated: boolean }>(`${base(farmId)}/driver-returns/${id}/posting-mode`, { salesPostingMode, primaryCustomerId })
 
@@ -260,6 +348,12 @@ export const getDriverShortages = (farmId: string, status?: string) => {
 }
 export const resolveDriverShortage = (farmId: string, id: number, status: string, reason?: string) =>
   post<{ resolved: boolean }>(`${base(farmId)}/driver-returns/shortages/${id}/resolve`, { status, reason })
+
+// --- Reports (639) ---
+export const getDriverCollectionReport = (farmId: string, from?: string, to?: string) => {
+  const p = new URLSearchParams(); if (from) p.set("from", from); if (to) p.set("to", to)
+  return get<any[]>(`${base(farmId)}/driver-returns/reports/driver-collection${p.toString() ? `?${p}` : ""}`)
+}
 
 // --- Driver-Employee linking (643) ---
 export const listDriversForFarm = (farmId: string) => get<any[]>(`${base(farmId)}/drivers/list-for-farm?farmId=${farmId}`)

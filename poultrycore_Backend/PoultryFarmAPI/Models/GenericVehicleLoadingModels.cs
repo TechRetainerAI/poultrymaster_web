@@ -85,6 +85,12 @@ namespace PoultryFarmAPIWeb.Models
         public decimal UnitPrice { get; set; }
         public decimal ExpectedAmount { get; set; }
         public string? Notes { get; set; }
+        // 694
+        public int? GenericProjectId { get; set; }
+        public string? ProjectName { get; set; }
+        /// <summary>Direct (stock for direct sales) or Order (a customer order's stock).</summary>
+        public string LoadPurpose { get; set; } = "Direct";
+        public int? GenericDeliveryAssignmentItemId { get; set; }
     }
 
     public class GenericVehicleLoadingCreateRequest
@@ -109,13 +115,45 @@ namespace PoultryFarmAPIWeb.Models
         public string? Unit { get; set; }
         public decimal UnitPrice { get; set; }
         public string? Notes { get; set; }
+        public int? GenericProjectId { get; set; }
+    }
+
+    /// <summary>694: a run with direct stock and/or customer orders, saved (and loaded) in one transaction.</summary>
+    public class GenericVehicleLoadingCreateWithOrdersRequest
+    {
+        public DateTime? LoadDate { get; set; }
+        public int? GenericVehicleId { get; set; }
+        public int? GenericDriverId { get; set; }
+        public int? GenericRouteId { get; set; }
+        public string? DriverAssistantName { get; set; }
+        public decimal OpeningCashWithDriver { get; set; }
+        public string? Notes { get; set; }
+        /// <summary>DirectSales, CustomerOrder or Mixed.</summary>
+        public string DeliveryType { get; set; } = "DirectSales";
+        public List<GenericVehicleLoadingItemInput> Items { get; set; } = new();
+        public List<GenericLoadOrderInput> Orders { get; set; } = new();
+        /// <summary>true = load the vehicle now (stock leaves the warehouse); false = keep it as a draft.</summary>
+        public bool Approve { get; set; } = true;
+    }
+
+    public class GenericLoadOrderInput
+    {
+        [Required] public int GenericCustomerOrderId { get; set; }
+        /// <summary>Null = everything of the order not yet on a run.</summary>
+        public List<GenericAssignLineInput>? Items { get; set; }
     }
 
     public class GenericVehicleLoadingReloadRequest
     {
         public decimal? OpeningCashWithDriver { get; set; }
         public string? Notes { get; set; }
-        [MinLength(1)]
-        public List<GenericVehicleLoadingItemInput> Items { get; set; } = new();
+        /// <summary>Empty or null keeps the current lines (header-only edit).</summary>
+        public List<GenericVehicleLoadingItemInput>? Items { get; set; }
+        // 693: the run's header can be changed too
+        public int? GenericDriverId { get; set; }
+        public int? GenericVehicleId { get; set; }
+        public int? GenericRouteId { get; set; }
+        public string? DriverAssistantName { get; set; }
+        public DateTime? LoadDate { get; set; }
     }
 }

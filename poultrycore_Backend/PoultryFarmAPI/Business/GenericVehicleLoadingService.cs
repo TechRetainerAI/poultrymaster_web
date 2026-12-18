@@ -20,6 +20,7 @@ namespace PoultryFarmAPIWeb.Business
         Task ApproveAsync(string farmId, int id, string? approvedBy);
         Task VoidAsync(string farmId, int id, string? voidedBy);
         Task ReloadAsync(string farmId, int id, GenericVehicleLoadingReloadRequest req, string? by);
+        Task<int> CreateWithOrdersAsync(string farmId, GenericVehicleLoadingCreateWithOrdersRequest req, string? createdBy);
     }
 
     public class GenericVehicleService : IGenericVehicleService
@@ -135,9 +136,62 @@ namespace PoultryFarmAPIWeb.Business
                 UnitPrice = r.GetDecimal(r.GetOrdinal("unitprice")),
                 ExpectedAmount = r.GetDecimal(r.GetOrdinal("expectedamount")),
                 Notes = r.IsDBNull(r.GetOrdinal("notes")) ? null : r.GetString(r.GetOrdinal("notes")),
+                GenericProjectId = OInt(r, "genericprojectid"),
+                ProjectName = OStr(r, "projectname"),
+                LoadPurpose = OStr(r, "loadpurpose") ?? "Direct",
+                GenericDeliveryAssignmentItemId = OInt(r, "genericdeliveryassignmentitemid"),
             });
             return list;
         }
+
+        public async Task<int> CreateWithOrdersAsync(string farmId, GenericVehicleLoadingCreateWithOrdersRequest req, string? createdBy)
+        {
+            var itemsJson = System.Text.Json.JsonSerializer.Serialize((req.Items ?? new()).Select(i => new
+            {
+                genericProductId = i.GenericProductId,
+                productName = i.ProductName,
+                quantityLoaded = i.QuantityLoaded,
+                unit = i.Unit,
+                unitPrice = i.UnitPrice,
+                notes = i.Notes,
+                genericProjectId = i.GenericProjectId,
+            }));
+            var ordersJson = System.Text.Json.JsonSerializer.Serialize((req.Orders ?? new()).Select(o => new
+            {
+                genericCustomerOrderId = o.GenericCustomerOrderId,
+                items = o.Items == null || o.Items.Count == 0 ? null : o.Items.Select(i => new
+                {
+                    genericCustomerOrderItemId = i.GenericCustomerOrderItemId,
+                    quantity = i.Quantity,
+                }),
+            }));
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericvehicleloading_createwithorders(p_farmid => @F::text, p_loaddate => @D::timestamp, " +
+                "p_genericvehicleid => @V::int, p_genericdriverid => @Dr::int, p_genericrouteid => @R::int, " +
+                "p_driverassistantname => @DA::varchar, p_openingcash => @OC::numeric, p_notes => @N::varchar, " +
+                "p_createdby => @By::text, p_deliverytype => @T::varchar, p_items => @Items::jsonb, " +
+                "p_orders => @Orders::jsonb, p_approve => @Ap::boolean)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.Add(new NpgsqlParameter("@D", NpgsqlDbType.Timestamp) { Value = (object?)req.LoadDate ?? DBNull.Value });
+            cmd.Parameters.AddWithValue("@V", (object?)req.GenericVehicleId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Dr", (object?)req.GenericDriverId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@R", (object?)req.GenericRouteId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@DA", (object?)req.DriverAssistantName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@OC", req.OpeningCashWithDriver);
+            cmd.Parameters.AddWithValue("@N", (object?)req.Notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)createdBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@T", string.IsNullOrWhiteSpace(req.DeliveryType) ? "DirectSales" : req.DeliveryType);
+            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = itemsJson });
+            cmd.Parameters.Add(new NpgsqlParameter("@Orders", NpgsqlDbType.Jsonb) { Value = ordersJson });
+            cmd.Parameters.AddWithValue("@Ap", req.Approve);
+            try { return Convert.ToInt32(await cmd.ExecuteScalarAsync()); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        private static string? OStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }
+        private static int? OInt(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetInt32(o); } catch { return null; } }
 
         public async Task<int> CreateAsync(string farmId, GenericVehicleLoadingCreateRequest req, string? createdBy)
         {
@@ -196,7 +250,7 @@ namespace PoultryFarmAPIWeb.Business
 
         public async Task ReloadAsync(string farmId, int id, GenericVehicleLoadingReloadRequest req, string? by)
         {
-            var itemsJson = System.Text.Json.JsonSerializer.Serialize(req.Items.Select(i => new
+            var itemsJson = req.Items == null || req.Items.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(req.Items.Select(i => new
             {
                 genericProductId = i.GenericProductId,
                 productName = i.ProductName,
@@ -204,16 +258,24 @@ namespace PoultryFarmAPIWeb.Business
                 unit = i.Unit,
                 unitPrice = i.UnitPrice,
                 notes = i.Notes,
+                genericProjectId = i.GenericProjectId,
             }));
             await using var c = new NpgsqlConnection(_cs);
             await c.OpenAsync();
             await using var cmd = new NpgsqlCommand(
                 "SELECT spgenericvehicleloading_reload(p_farmid => @F::text, p_id => @Id::int, p_items => @Items::jsonb, " +
-                "p_openingcash => @OC::decimal, p_notes => @N::varchar, p_by => @By::text)", c);
+                "p_openingcash => @OC::decimal, p_notes => @N::varchar, p_by => @By::text, " +
+                "p_genericdriverid => @Drv::int, p_genericvehicleid => @Veh::int, p_genericrouteid => @Rte::int, " +
+                "p_driverassistantname => @Asst::varchar, p_loaddate => @LD::timestamp)", c);
             cmd.Parameters.AddWithValue("@F", farmId);
             cmd.Parameters.AddWithValue("@Id", id);
-            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = itemsJson });
+            cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = (object?)itemsJson ?? DBNull.Value });
             cmd.Parameters.AddWithValue("@OC", (object?)req.OpeningCashWithDriver ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Drv", (object?)req.GenericDriverId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Veh", (object?)req.GenericVehicleId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Rte", (object?)req.GenericRouteId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Asst", (object?)req.DriverAssistantName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@LD", (object?)req.LoadDate ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@N", (object?)req.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
             try { await cmd.ExecuteNonQueryAsync(); }
