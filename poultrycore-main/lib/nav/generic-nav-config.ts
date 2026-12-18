@@ -51,7 +51,14 @@ function gated(items: MegaMenuItem[]): MegaMenuItem[] {
 }
 
 function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
-  const { showNew, showExisting, labels, isSubscriptionBusiness: isSub, industry } = modules
+  const { showNew, labels, isSubscriptionBusiness: isSub, industry } = modules
+  // A Cleaning service company sits on the subscription template, which switches the stock
+  // pages off when the company is created (migration 242). The cleaning jobs use them (service
+  // menu, supplies, internal use), and the user wants the same Generic menus every other type
+  // has (17 Dec), so for Cleaning service they always show.
+  const CLEANING_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
+  const showExisting: GenericModulesResult["showExisting"] = (key) =>
+    (industry === "CleaningService" && CLEANING_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
   const isSchool = industry === "School"
   const { featureAccess, isAdmin } = permissions ?? { featureAccess: {} as any, isAdmin: true }
   /** Gate a nav item on financial permissions. Admins always pass. No permissions = show all. */
@@ -249,6 +256,10 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-cleaning",          "Schedule",          CalendarDays),
         item("/generic-cleaning/new",      "New booking",       ClipboardPlus),
         item("/generic-cleaning/sites",    "Clients' places",   MapPin),
+        // What a cleaning job draws on: the services it sells, the supplies it uses.
+        item("/generic-products",          "Service menu",      ShoppingBag),
+        item("/generic-inventory",         "Cleaning supplies", Boxes),
+        item("/generic-internal-use",      "Supplies used",     PackageMinus),
         item("/generic-cleaning/reports",  "Cleaning reports",  BarChart3),
         item("/generic-cleaning/settings", "Cleaning settings", Cog),
       ],
