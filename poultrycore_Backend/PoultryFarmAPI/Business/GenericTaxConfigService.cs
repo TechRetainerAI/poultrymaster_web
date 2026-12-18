@@ -971,23 +971,35 @@ namespace PoultryFarmAPIWeb.Business
         }
 
         public async Task<string> GetPaymentDetailsAsync(string farmId, int paymentId)
-            => await JsonQueryAsync(
+            => await JsonbScalarAsync(
                 "SELECT spgenerictax_getpaymentdetails(p_farmid => @F::text, p_paymentid => @Id::int)",
                 ("@F", farmId), ("@Id", paymentId));
 
         public async Task<string> GetObligationHistoryAsync(string farmId, long ledgerId)
-            => await JsonQueryAsync(
+            => await JsonbScalarAsync(
                 "SELECT spgenerictax_obligationhistory(p_farmid => @F::text, p_ledger_id => @Id::bigint)",
                 ("@F", farmId), ("@Id", ledgerId));
 
         public async Task<string> GetCreditHistoryAsync(string farmId, string sourceType, int sourceId)
-            => await JsonQueryAsync(
+            => await JsonbScalarAsync(
                 "SELECT spgenerictax_credithistory(p_farmid => @F::text, p_source_type => @ST::text, p_source_id => @SI::int)",
                 ("@F", farmId), ("@ST", sourceType), ("@SI", sourceId));
 
         public async Task<string> GetCompatibleObligationsAsync(string farmId, int? taxAuthorityId)
-            => await JsonQueryAsync(
+            => await JsonbScalarAsync(
                 "SELECT spgenerictax_getcompatibleobligations(p_farmid => @F::text, p_taxauthorityid => @Aid::int)",
                 ("@F", farmId), ("@Aid", (object?)taxAuthorityId ?? DBNull.Value));
+
+        // Helper: execute a query that returns a single JSONB scalar value
+        private async Task<string> JsonbScalarAsync(string sql, params (string name, object? value)[] parms)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            foreach (var (name, value) in parms)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            var result = await cmd.ExecuteScalarAsync();
+            return result?.ToString() ?? "{}";
+        }
     }
 }
