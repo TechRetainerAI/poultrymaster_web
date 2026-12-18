@@ -12,6 +12,8 @@
 // allocation opens underneath as its own small stack -- the pattern used by the
 // list pages -- so a phone never has to scroll a table sideways inside a modal.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
+import { paymentImpactTarget } from "@/lib/transaction-impact/payment-target"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useEffect, useState } from "react"
@@ -292,6 +294,10 @@ export function PaymentHistoryDialog({
                           <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Reverse
                         </Button>
                       )}
+                      {(() => {
+                        const t = paymentImpactTarget(module, side, row)
+                        return t && <ViewImpactButton type={t.type} id={t.id} label className="mt-2 h-10 w-full border bg-white" />
+                      })()}
 
                       {isOpen && (
                         <div className="mt-2 rounded-md bg-slate-50 p-2">
@@ -394,6 +400,7 @@ export function PaymentHistoryDialog({
                                   <Undo2 className="mr-1.5 h-3.5 w-3.5" /> Reverse
                                 </Button>
                               )}
+                              {(() => { const t = paymentImpactTarget(module, side, row); return t && <ViewImpactButton type={t.type} id={t.id} /> })()}
                             </TableCell>
                           </TableRow>
 

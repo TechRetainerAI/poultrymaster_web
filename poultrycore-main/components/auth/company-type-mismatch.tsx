@@ -1,5 +1,6 @@
 "use client"
 
+import { signOut } from "@/lib/session/session-client"
 import { useRouter } from "next/navigation"
 import { ShieldAlert } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -14,16 +15,9 @@ export function CompanyTypeMismatch({ activeFarmType }: Props) {
   const router = useRouter()
 
   const handleLogout = () => {
-    localStorage.removeItem("auth_token")
-    localStorage.removeItem("refresh_token")
-    localStorage.removeItem("username")
-    localStorage.removeItem("userId")
-    localStorage.removeItem("farmId")
-    localStorage.removeItem("farmName")
-    localStorage.removeItem("isStaff")
-    localStorage.removeItem("isSubscriber")
-    router.push("/login")
+    void signOut({ reason: "logout" })
   }
+
 
   return (
     <div className="fixed inset-0 z-[9998] flex min-h-screen bg-slate-50 dark:bg-slate-950">

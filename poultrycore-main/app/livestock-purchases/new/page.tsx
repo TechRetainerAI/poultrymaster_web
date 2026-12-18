@@ -20,11 +20,27 @@ import {
 } from "@/lib/api/livestock"
 import { useLivestockSpecies } from "@/hooks/use-livestock-species"
 import { SupplierSelect } from "@/components/livestock/supplier-select"
-import { AgeTextInput, BreedSelect } from "@/components/livestock/breed-age-inputs"
+import { AgeTextInput, BreedMultiSelect } from "@/components/livestock/breed-age-inputs"
 import { AMBER_BUTTON, LivestockPage, fmtMoney, fmtNum, todayIso } from "@/components/livestock/livestock-page"
 
-type Row = { kind: "Item" | "Animals" | "Expense"; itemId: number | null; speciesCode: string; quantity: string; unitCost: string; breed: string; age: string; category: string; description: string }
-const blankRow = (kind: Row["kind"] = "Item"): Row => ({ kind, itemId: null, speciesCode: "", quantity: kind === "Expense" ? "1" : "", unitCost: "", breed: "", age: "", category: "", description: "" })
+// Price can be typed per unit or as the total for the line; priceBy says which
+// one was typed, and the other box is worked out from it.
+type Row = { kind: "Item" | "Animals" | "Expense"; itemId: number | null; speciesCode: string; quantity: string; unitCost: string; lineTotal: string; priceBy: "each" | "total"; breed: string; age: string; category: string; description: string }
+const blankRow = (kind: Row["kind"] = "Item"): Row => ({ kind, itemId: null, speciesCode: "", quantity: kind === "Expense" ? "1" : "", unitCost: "", lineTotal: "", priceBy: "each", breed: "", age: "", category: "", description: "" })
+
+const trimNum = (n: number, dp: number) => String(Number(n.toFixed(dp)))
+// The amount the line comes to, the way the database will total it.
+const rowAmount = (r: Row) => {
+  const q = Number(r.quantity) || 0
+  return r.priceBy === "total" ? (q > 0 ? Number(r.lineTotal) || 0 : 0) : Math.round(q * (Number(r.unitCost) || 0) * 100) / 100
+}
+// Price per unit sent to the database: kept to 4 decimals (its column), so a
+// typed total such as 1,000 for 3 still adds back to 1,000.00.
+const unitCostOf = (r: Row) => {
+  if (r.priceBy !== "total") return Number(r.unitCost) || 0
+  const q = Number(r.quantity) || 0
+  return q > 0 ? Math.round(((Number(r.lineTotal) || 0) / q) * 10000) / 10000 : 0
+}
 
 export default function NewLivestockPurchasePage() {
   const router = useRouter()
@@ -51,18 +67,26 @@ export default function NewLivestockPurchasePage() {
   // No supplier: a cash purchase, paid in full there and then.
   useEffect(() => { if (!supplierId) setPayment("full") }, [supplierId])
 
-  const total = useMemo(() => rows.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r.unitCost) || 0), 0), [rows])
+  const total = useMemo(() => rows.reduce((s, r) => s + rowAmount(r), 0), [rows])
   const amountPaid = payment === "full" ? total : payment === "none" ? 0 : Number(paid) || 0
   const account = accounts.find((a) => a.accountId === accountId)
   const short = account && !account.allowNegative && amountPaid > account.balance
   const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  // Keep the price box that was not typed in step with the one that was.
+  const setPrice = (i: number, r: Row, patch: Partial<Row>) => {
+    const n = { ...r, ...patch }
+    const q = Number(n.quantity) || 0
+    if (n.priceBy === "each") n.lineTotal = n.unitCost === "" || q <= 0 ? "" : trimNum(q * (Number(n.unitCost) || 0), 2)
+    else n.unitCost = n.lineTotal === "" || q <= 0 ? "" : trimNum((Number(n.lineTotal) || 0) / q, 4)
+    setRow(i, n)
+  }
 
   const save = async () => {
     const lines: PurchaseLineInput[] = rows.filter((r) => r.quantity).map((r) => r.kind === "Item"
-      ? { lineType: "Item", itemId: r.itemId as number, quantity: Number(r.quantity), unitCost: Number(r.unitCost) || 0 }
+      ? { lineType: "Item", itemId: r.itemId as number, quantity: Number(r.quantity), unitCost: unitCostOf(r) }
       : r.kind === "Expense"
-      ? { lineType: "Expense", expenseCategory: r.category, description: r.description.trim() || null, groupId: null, quantity: Number(r.quantity), unitCost: Number(r.unitCost) || 0 }
-      : { lineType: "Animals", speciesCode: r.speciesCode, quantity: Number(r.quantity), unitCost: Number(r.unitCost) || 0, breed: r.breed || null, ageAtIntake: r.age || null })
+      ? { lineType: "Expense", expenseCategory: r.category, description: r.description.trim() || null, groupId: null, quantity: Number(r.quantity), unitCost: unitCostOf(r) }
+      : { lineType: "Animals", speciesCode: r.speciesCode, quantity: Number(r.quantity), unitCost: unitCostOf(r), breed: r.breed || null, ageAtIntake: r.age || null })
     const input: PurchaseInput = { supplierId, date, reference: null, dueDate: dueDate || null, notes: notes.trim() || null,
       lines, amountPaid, accountId: amountPaid > 0 ? accountId : null }
     setSaving(true)
@@ -102,10 +126,10 @@ export default function NewLivestockPurchasePage() {
             {rows.map((r, i) => {
               const it = items.find((x) => x.itemId === r.itemId)
               return (
-                <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_7rem_8rem_7rem_auto] gap-2 items-start border-b pb-2 last:border-0">
+                <div key={i} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_8rem_8rem_auto] gap-2 items-start border-b pb-2 last:border-0">
                   {r.kind === "Item" ? (
                     <Select value={r.itemId ? String(r.itemId) : ""} onValueChange={(v) => setRow(i, { itemId: Number(v) })}>
-                      <SelectTrigger><SelectValue placeholder={items.length ? "Choose an item" : "Add items under Feed & stock"} /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={items.length ? "Choose an item" : "Add items under Inventory & Supply Purchases"} /></SelectTrigger>
                       <SelectContent>{items.map((x) => <SelectItem key={x.itemId} value={String(x.itemId)}>{x.name} ({x.unit})</SelectItem>)}</SelectContent>
                     </Select>
                   ) : r.kind === "Expense" ? (
@@ -117,12 +141,12 @@ export default function NewLivestockPurchasePage() {
                       <Input placeholder="What exactly" value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} />
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                       <Select value={r.speciesCode} onValueChange={(v) => setRow(i, { speciesCode: v, breed: "" })}>
                         <SelectTrigger><SelectValue placeholder="Animal" /></SelectTrigger>
                         <SelectContent>{kept.map((s) => <SelectItem key={s.speciesCode} value={s.speciesCode}>{s.name}</SelectItem>)}</SelectContent>
                       </Select>
-                      <BreedSelect speciesCode={r.speciesCode} value={r.breed || null} onChange={(v) => setRow(i, { breed: v ?? "" })} placeholder="Breed" />
+                      <BreedMultiSelect speciesCode={r.speciesCode} value={r.breed || null} onChange={(v) => setRow(i, { breed: v ?? "" })} placeholder="Breed (one or more)" />
                       <div className="col-span-2">
                         <AgeTextInput key={`${i}-${rows.length}`} value={r.age || null} onChange={(v) => setRow(i, { age: v ?? "" })} />
                         <p className="text-xs text-stone-500 mt-0.5">Age when bought</p>
@@ -130,10 +154,11 @@ export default function NewLivestockPurchasePage() {
                     </div>
                   )}
                   <Input type="number" min={0} step={r.kind === "Animals" ? 1 : "any"} placeholder={r.kind === "Animals" ? "Head" : it?.unit ?? "Qty"}
-                    value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} aria-label="Quantity" />
+                    value={r.quantity} onChange={(e) => setPrice(i, r, { quantity: e.target.value })} aria-label="Quantity" />
                   <Input type="number" min={0} step="0.01" placeholder={r.kind === "Animals" ? "Price each" : `Price per ${it?.unit ?? "unit"}`}
-                    value={r.unitCost} onChange={(e) => setRow(i, { unitCost: e.target.value })} aria-label="Price" />
-                  <div className="text-right text-sm pt-2">{fmtMoney((Number(r.quantity) || 0) * (Number(r.unitCost) || 0))}</div>
+                    value={r.unitCost} onChange={(e) => setPrice(i, r, { unitCost: e.target.value, priceBy: "each" })} aria-label="Price" />
+                  <Input type="number" min={0} step="0.01" placeholder="Total price"
+                    value={r.lineTotal} onChange={(e) => setPrice(i, r, { lineTotal: e.target.value, priceBy: "total" })} aria-label="Total price" />
                   <Button variant="ghost" size="icon" aria-label="Remove line" disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
                 </div>
               )

@@ -63,6 +63,7 @@ import {
   type WaterCashAccount, type WaterLoan, type WaterLoanPayment, type WaterLoanSummary,
 } from "@/lib/api/water"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "FamilyFriend", "Supplier", "Other"]
 const INTEREST_TYPES = ["Simple", "ReducingBalance", "Flat", "Unknown"]
@@ -332,6 +333,7 @@ export default function WaterLoansPage() {
               ]}
               actions={(l) => (
                 <>
+                  {!isFromCashFlow(l) && <ViewImpactButton type="loan" id={l.waterLoanId} label className="flex-1 h-10 border" />}
                   {/* Recorded on the Cash Flow page, so it is edited and deleted
                       there. Repaying from here would need a loan record that
                       does not exist. */}
@@ -395,6 +397,7 @@ export default function WaterLoansPage() {
                           </TableCell>
                           <TableCell><Badge className={statusClass(l)}>{l.isOverdue ? "Overdue" : l.status}</Badge></TableCell>
                           <TableCell className="text-right">
+                            {!isFromCashFlow(l) && <ViewImpactButton type="loan" id={l.waterLoanId} />}
                             {isRepayableLoan(toLoanOption(l)) && (
                               <Button size="sm" variant="outline" onClick={() => openRepay(l)}>
                                 <HandCoins className="h-3 w-3 mr-1" /> Repay
@@ -469,6 +472,7 @@ export default function WaterLoansPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
+                            <ViewImpactButton type="loan-payment" id={p.waterLoanPaymentId} />
                             {p.status === "Posted" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(p); setReason("") }}>

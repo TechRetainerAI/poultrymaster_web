@@ -128,6 +128,7 @@ builder.Services.AddScoped<IFlockCloseoutService>(sp => new FlockCloseoutService
 
 // Audit logs service
 builder.Services.AddScoped<IAuditLogService>(sp => new AuditLogService(connectionString));
+builder.Services.AddScoped<ILoginAlertsService>(sp => new LoginAlertsService(connectionString));
 
 // Platform activity analytics foundation (migration 346) — normalized
 // cross-company usage events + the aggregation service behind the
@@ -173,6 +174,9 @@ builder.Services.AddScoped<IPlatformRevenueService>(sp => new PlatformRevenueSer
 // service RequirePermissionAttribute resolves once enforcement lands (phase 3).
 builder.Services.AddScoped<IIamService>(sp => new IamService(connectionString));
 builder.Services.AddScoped<IIamDataGuard, IamDataGuard>();
+// Sessions + employee termination / suspension / rehire (migrations 636-638).
+builder.Services.AddScoped<IEmployeeAccessService>(sp => new EmployeeAccessService(connectionString));
+builder.Services.AddHostedService<EmploymentScheduleWorker>();
 
 // Weekly observations (notes per farm + week) — migration 018
 builder.Services.AddScoped<IFarmObservationService>(sp => new FarmObservationService(connectionString));
@@ -362,6 +366,12 @@ builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFi
 // Company time (298). Cross-vertical on purpose: one company, one business day.
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
 builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
+builder.Services.AddScoped<IGenericTaxConfigService>(sp => new GenericTaxConfigService(connectionString));
+builder.Services.AddScoped<IGenericVehicleService>(sp => new GenericVehicleService(connectionString));
+builder.Services.AddScoped<IGenericVehicleLoadingService>(sp => new GenericVehicleLoadingService(connectionString));
+builder.Services.AddScoped<IGenericDriverReturnService>(sp => new GenericDriverReturnService(connectionString));
+builder.Services.AddScoped<IGenericCustomerOrderService>(sp => new GenericCustomerOrderService(connectionString));
+builder.Services.AddScoped<IGenericDeliveryAssignmentService>(sp => new GenericDeliveryAssignmentService(connectionString));
 builder.Services.AddScoped<IHospitalityRegionalSettingsService>(sp => new HospitalityRegionalSettingsService(connectionString));
 // Missing Activity Detector (332). Each IActivityCheck is one deterministic
 // "expected but not done" question; ActivityCheckService runs the ones that
@@ -526,6 +536,7 @@ builder.Services.AddScoped<IGenericLaundryService>(sp => new GenericLaundryServi
 builder.Services.AddScoped<IGenericFreelancerService>(sp => new GenericFreelancerService(connectionString)); // 563
 builder.Services.AddScoped<IGenericHardwareShopService>(sp => new GenericHardwareShopService(connectionString)); // 564
 builder.Services.AddScoped<IGenericProduceSellerService>(sp => new GenericProduceSellerService(connectionString)); // 564
+builder.Services.AddScoped<ICropProductionService>(sp => new CropProductionService(connectionString)); // 668
 
 // Phase 4: Suppliers + Purchases + Expenses + Cash Transfers (the money-out
 // side). Purchase_Approve mirrors Sale_Approve; Expense_Approve branches on
@@ -596,6 +607,8 @@ builder.Services.AddScoped<IHotelSuppliesService>(sp => new HotelSuppliesService
 builder.Services.AddScoped<IHotelFinancialActivityService>(sp => new HotelFinancialActivityService(connectionString));
 builder.Services.AddScoped<IGenericFinancialActivityService>(sp => new GenericFinancialActivityService(connectionString));
 builder.Services.AddScoped<IWaterFinancialActivityService>(sp => new WaterFinancialActivityService(connectionString));   // 461
+builder.Services.AddScoped<ITransactionImpactService>(sp => new TransactionImpactService(connectionString,
+    sp.GetRequiredService<IIamService>(), sp.GetRequiredService<IIamDataGuard>()));   // 628 Transaction Impact Explorer
 builder.Services.AddScoped<IWaterClosingReportService>(sp => new WaterClosingReportService(connectionString));   // 463
 builder.Services.AddScoped<IWaterAlertsService>(sp => new WaterAlertsService(connectionString));   // 465
 // =================================================================
@@ -669,6 +682,9 @@ builder.Services.AddControllers(options =>
     // as an attempted change. Shadow mode by default (Iam:Enforced = false):
     // it logs what it would have blocked and lets everything through. See
     // Filters/IamEnforcementFilter.cs before switching it on.
+    // Sessions first (Session:Enforced, on by default, separate from IAM's
+    // shadow mode): an ended sign-in or an ended company membership stops here.
+    options.Filters.AddService<PoultryFarmAPIWeb.Filters.SessionEnforcementFilter>();
     options.Filters.AddService<PoultryFarmAPIWeb.Filters.IamEnforcementFilter>();
     options.Filters.AddService<PoultryFarmAPIWeb.Filters.CompanyTypeFilter>();
     options.Filters.AddService<PoultryFarmAPIWeb.Filters.GenericModuleFilter>();
@@ -679,6 +695,8 @@ builder.Services.AddControllers(options =>
     options.Filters.AddService<AuditLogActionFilter>();
 });
 builder.Services.AddScoped<PoultryFarmAPIWeb.Filters.IamEnforcementFilter>();
+builder.Services.AddScoped<PoultryFarmAPIWeb.Filters.SessionEnforcementFilter>();
+builder.Services.AddMemoryCache();
 
 // Page access upgrade: authenticated by default. 99 controllers carry no
 // [Authorize]; with this on, every endpoint needs a signed-in user unless it is
@@ -814,6 +832,27 @@ builder.Services.AddAuthentication(cfg =>
         ValidateAudience = false,
         RoleClaimType = System.Security.Claims.ClaimTypes.Role,
         NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
+    };
+    // Sessions (migration 637): say WHY a token was refused, so the web app can
+    // renew an expired token quietly but show "session ended" for a real end.
+    options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+    {
+        OnAuthenticationFailed = ctx =>
+        {
+            ctx.HttpContext.Items[PoultryFarmAPIWeb.Filters.SessionEnforcementFilter.FailureItem] =
+                ctx.Exception is Microsoft.IdentityModel.Tokens.SecurityTokenExpiredException ? "token_expired" : "token_invalid";
+            return Task.CompletedTask;
+        },
+        OnChallenge = async ctx =>
+        {
+            ctx.HandleResponse();
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            ctx.Response.ContentType = "application/json";
+            var expired = ctx.HttpContext.Items[PoultryFarmAPIWeb.Filters.SessionEnforcementFilter.FailureItem] as string == "token_expired";
+            await ctx.Response.WriteAsync(expired
+                ? "{\"code\":\"token_expired\",\"message\":\"Your sign-in token has expired.\"}"
+                : "{\"code\":\"authentication_required\",\"message\":\"Please sign in.\"}");
+        },
     };
 });
 

@@ -396,6 +396,7 @@ const GENERIC: PageDef[] = [
   pg("generic", "freelancer", "Freelance Work", "Operations", "Catalog & Stock", ["/generic-freelancer-projects", "/generic-freelancer-timelog", "/generic-freelancer-milestones", "/generic-freelancer-reports"], "always", { actions: CRUD }),
   pg("generic", "hardware", "Hardware Shop", "Operations", "Catalog & Stock", ["/generic-hardware-quotes", "/generic-hardware-rentals", "/generic-hardware-specialorders", "/generic-hardware-reports"], "always", { actions: CRUD }),
   pg("generic", "produce", "Produce & Farm", "Operations", "Catalog & Stock", ["/generic-produce-harvest", "/generic-produce-marketprices", "/generic-produce-spoilage", "/generic-produce-reports"], "always", { actions: CRUD }),
+  pg("generic", "crop-production", "Crop Production", "Operations", "Crop Production", ["/generic-crop-production", "/generic-crop-production/cycles", "/generic-crop-production/costs", "/generic-crop-production/reports"], "always", { actions: CRUD }),
   pg("generic", "stock-adjustments", "Stock Adjustments", "Operations", "Catalog & Stock", ["/generic-stock-adjustments"], "always", { actions: ["create", "edit", "delete", "approve"] }),
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements", "/generic-stock-by-project"], "always", { actions: ["create", "edit", "reverse"], carry: "generic.inventory.view", description: "See every stock movement and the stock each project holds (view). Record manual movements: add, remove, physical count, opening inventory (create). Correct which project unassigned or wrongly entered stock belongs to (edit). Reverse a manual movement exactly (reverse)." }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
@@ -448,15 +449,18 @@ const GENERIC: PageDef[] = [
   ...reportCategories("generic", {
     "reports-financial": ["/generic-reports/period-pnl", "/generic-reports/daily-summary", "/generic-reports/cash-summary",
       "/generic-reports/cash-accounts", "/generic-reports/cash-movement", "/generic-reports/money-movement",
-      "/generic-reports/closing-report", "/generic-reports/closing-by-category", "/generic-reports/break-even", "/generic-reports/hosting-cost"],
+      "/generic-reports/closing-report", "/generic-reports/closing-by-category", "/generic-reports/break-even", "/generic-reports/hosting-cost",
+      "/generic-reports/project-profitability", "/generic-reports/budget-vs-actual", "/generic-reports/contract-billing", "/generic-reports/project-cash-flow",
+      "/generic-reports/loans", "/generic-reports/asset-register", "/generic-reports/balance-sheet"],
     "reports-expenses": ["/generic-reports/expenses-by-category"],
     "reports-customers": ["/generic-reports/customer-balance", "/generic-reports/unpaid-customers", "/generic-reports/customer-payments",
       "/generic-reports/invoice-aging", "/generic-reports/collections"],
-    "reports-suppliers": ["/generic-reports/supplier-balance"],
-    "reports-payroll": ["/generic-reports/staff-cost"],
-    "reports-sales": ["/generic-reports/sales-by-product", "/generic-reports/sales-by-customer", "/generic-reports/subscription-revenue", "/generic-reports/mrr"],
+    "reports-suppliers": ["/generic-reports/supplier-balance", "/generic-reports/purchases-by-supplier", "/generic-reports/purchases-by-product", "/generic-reports/supplier-payments"],
+    "reports-payroll": ["/generic-reports/staff-cost", "/generic-reports/payroll-summary", "/generic-reports/employee-loans"],
+    "reports-sales": ["/generic-reports/sales-by-product", "/generic-reports/sales-by-customer", "/generic-reports/subscription-revenue", "/generic-reports/mrr",
+      "/generic-reports/sale-returns", "/generic-reports/discounts"],
     "reports-inventory": ["/generic-reports/inventory-value", "/generic-reports/inventory-balance", "/generic-reports/internal-consumption",
-      "/generic-reports/restock-forecast", "/generic-reports/inventory-reconciliation"],
+      "/generic-reports/restock-forecast", "/generic-reports/inventory-reconciliation", "/generic-reports/stock-ledger", "/generic-reports/stock-adjustments"],
     "reports-operations": ["/generic-reports/delivery-report"],
   }),
   pg("generic", "setup", "Business Profile, Features & Settings", "Setup", "Company",
@@ -560,7 +564,7 @@ const LIVESTOCK: PageDef[] = [
   pg("livestock", "breeding", "Breeding & Births", "Operations", "Production", ["/livestock-breeding"], "always", { actions: CRUD }),
   pg("livestock", "weigh-ins", "Weigh-ins & Growth", "Operations", "Production", ["/livestock-weigh-ins"], "always", { actions: CRUDX }),
   pg("livestock", "feed-production", "Feed Mixing", "Operations", "Production", ["/livestock-feed-production"], "always", { actions: ["create", "edit", "delete", "approve"] }),
-  pg("livestock", "items", "Feed & Stock", "Operations", "Inventory & Health", ["/livestock-items"], "always", { actions: CRUD }),
+  pg("livestock", "items", "Inventory & Supply Purchases", "Operations", "Inventory & Health", ["/livestock-items"], "always", { actions: CRUD }),
   pg("livestock", "animal-stock", "Animal Stock", "Operations", "Inventory & Health", ["/livestock-animal-stock"], "always", { actions: ["edit", "export"] }),
   pg("livestock", "health", "Health Records", "Operations", "Inventory & Health", ["/livestock-health"], "always", { actions: CRUD }),
   pg("livestock", "vaccination", "Vaccinations & Deworming", "Operations", "Inventory & Health", ["/livestock-vaccinations"], "always", { actions: CRUD }),
@@ -628,6 +632,10 @@ const OFFICE: PageDef[] = [
   pg("office", "employee-status", "Suspend or Terminate Employee", "Employees", "Employees", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.employees", carry: "office.employees.delete" }),
   pg("office", "employee-security", "View Employee Security History", "Employees", "Employees", [], "admin", { sensitive: true, dependsOn: "office.employees", carry: "office.access.view" }),
   pg("office", "audit-log", "Activity Log", "Administration", "Administration", ["/audit-logs"], [A], { actions: ["export"], sensitive: true }),
+  pg("office", "login-activity", "View Login Activity", "Administration", "Administration", [], "admin", { sensitive: true, dependsOn: "office.audit-log",
+    carry: "office.access.view", description: "See who signed in, signed out or was refused sign-in, in the Activity Log." }),
+  pg("office", "login-alerts", "Manage Login Alerts", "Administration", "Administration", [], "admin", { actions: ["edit"], sensitive: true, dependsOn: "office.login-activity",
+    carry: "office.access.edit", description: "Turn login alert emails on or off and choose who receives them." }),
   pg("office", "companies", "Companies", "Administration", "Administration", ["/companies", "/business-office/companies"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "billing", "Billing & Subscription", "Administration", "Administration", ["/business-office/billing", "/billing"], "always", { actions: ["edit"], sensitive: true }),
   pg("office", "organization", "Organization Profile", "Administration", "Administration", ["/business-office/organization-profile"], "admin", { actions: ["edit"], sensitive: true }),
@@ -645,11 +653,15 @@ export const MEMBER_ROUTES: readonly string[] = [
   "/", "/dashboard", "/water-dashboard", "/generic-dashboard", "/hotel-dashboard", "/restaurant-dashboard", "/livestock-dashboard",
   "/business-office", "/business-office/help", "/profile", "/help", "/resources", "/support", "/terms", "/chat",
   "/poultry-setup-guide", "/poultry-videos", "/livestock-help", "/generic-setup/wizard",
+  // 628: Transaction Impact Explorer. Any member may open it; every record is
+  // then gated server-side by its own module permission (and cost/bank/payroll).
+  "/transaction-impact",
 ]
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */
 export const PUBLIC_ROUTES: readonly string[] = [
-  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account",
+  "/login", "/login-2fa", "/register", "/forgot-password", "/reset-password", "/verify-account", "/recover-access",
+  "/confirm-login-alerts",
   "/test-email-confirmation", "/pricing", "/restaurant-order-online",
 ]
 

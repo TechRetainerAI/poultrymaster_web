@@ -1,176 +1,211 @@
 "use client"
 
-// The reports hub.
+// The Generic Reports home.
 //
-// Twelve reports for a subscription business, six for everyone else. The
-// subscription set is HIDDEN rather than shown-and-empty for a shop: a report
-// that can only ever say "no data" is noise on the page that is meant to help
-// you find things.
-//
-// Several cards point at pages that already existed -- cash summary, P&L,
-// customer and supplier balances. They are reports, they answer the question
-// the spec asks, and pointing at them beats building a second page that reads
-// the same rows.
+// Every report the company can use, found three ways: search, a category
+// filter, and the reports you pinned or opened recently. The list itself is
+// lib/generic/report-catalog.ts, gated on the modules this company has switched
+// on and on the pages this person may open -- a report that can only say "no
+// data" (or "access restricted") is noise on the page meant to help you find
+// things.
 
 import Link from "next/link"
-import { useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { BarChart3, Clock, Pin, PinOff, Search, X } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  BarChart3, Boxes, CreditCard, DollarSign, Repeat, Scale, ShoppingCart,
-  TrendingUp, Truck, Users, Users2, Wallet, AlertTriangle, Cloud, ArrowLeft, Handshake,
-} from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useGenericModules } from "@/hooks/use-generic-modules"
-import type { TemplateLabels } from "@/lib/generic/template-labels"
+import { usePermissions } from "@/hooks/use-permissions"
+import { REPORT_CATEGORIES, searchReports, visibleReports, type ReportCategory, type ReportEntry } from "@/lib/generic/report-catalog"
+import { useReportPins } from "@/lib/generic/report-pins"
+import { cn } from "@/lib/utils"
 
-type Accent = "emerald" | "sky" | "cyan" | "amber" | "orange" | "slate" | "rose" | "violet"
-
-interface ReportCard {
-  href: string
-  title: string
-  description: string
-  icon: any
-  accent: Accent
-}
-
-/** The reports every Generic company gets. */
-function coreReports(l: TemplateLabels): ReportCard[] {
-  return [
-    { href: "/generic-reports/period-pnl", title: "Profit & loss", description: "Income, expenses, cost-of-goods-sold and profit for any date range.", icon: DollarSign, accent: "emerald" },
-    { href: "/generic-reports/daily-summary", title: "Daily business summary", description: "Today's snapshot: sales, expenses, profit, cash positions and alerts.", icon: BarChart3, accent: "sky" },
-    { href: "/generic-reports/cash-summary", title: "Cash flow", description: "Money in, money out and the closing balance of every cash account.", icon: Wallet, accent: "slate" },
-    { href: "/generic-reports/expenses-by-category", title: "Expense report", description: "Where the money went — by category, by supplier, and month by month.", icon: BarChart3, accent: "amber" },
-    { href: "/generic-reports/closing-report", title: "Closing report", description: "Every daily closing with cash reconciliation and approval status.", icon: BarChart3, accent: "slate" },
-    { href: "/generic-reports/closing-by-category", title: "Closing by category", description: "Period totals from approved daily closings, grouped into financial categories.", icon: BarChart3, accent: "slate" },
-    { href: "/generic-reports/customer-balance", title: "Customer balance", description: "Who owes what, who has credit on account, and which customers are over their limit.", icon: Users, accent: "cyan" },
-    { href: "/generic-reports/supplier-balance", title: "Supplier balance", description: "What is owed to suppliers, any advances paid, and net payable position.", icon: Truck, accent: "orange" },
-    { href: "/generic-reports/cash-accounts", title: "Cash account report", description: "Per-account opening, money in, money out and closing, with reconciliation status.", icon: Wallet, accent: "slate" },
-    { href: "/generic-reports/cash-movement", title: "Cash movement", description: "Every cash inflow and outflow across all accounts, by type and source.", icon: Wallet, accent: "sky" },
-    { href: "/generic-reports/money-movement", title: "Money movement", description: "Cash transfers, owner money and loans — what moved but is not income or expense.", icon: Wallet, accent: "violet" },
-    { href: "/generic-reports/staff-cost", title: "Staff & contractor cost", description: "Everything paid to people — staff payments and payroll — by person, month and role.", icon: Users2, accent: "violet" },
-  ]
-}
-
-/** Only for a business that bills on a schedule. */
-function subscriptionReports(l: TemplateLabels): ReportCard[] {
-  return [
-    { href: "/generic-reports/subscription-revenue", title: `${l.subscription} revenue`, description: `What was billed and collected, split by month, by ${l.plan.toLowerCase()} and by ${l.customer.toLowerCase()}.`, icon: Repeat, accent: "emerald" },
-    { href: "/generic-reports/mrr", title: "Monthly recurring revenue", description: "Active, new and lost MRR month by month.", icon: TrendingUp, accent: "sky" },
-    { href: "/generic-reports/customer-payments", title: `${l.customer} payments`, description: "Every payment received, how it was paid, and what it settled.", icon: CreditCard, accent: "cyan" },
-    { href: "/generic-reports/unpaid-customers", title: `Unpaid ${l.customerPlural.toLowerCase()}`, description: `Who is late, by how much, for how long, and how to reach them.`, icon: AlertTriangle, accent: "rose" },
-    { href: "/generic-reports/hosting-cost", title: "Hosting & cloud cost", description: "What infrastructure costs each month, and what share of revenue it eats.", icon: Cloud, accent: "violet" },
-    { href: "/generic-reports/break-even", title: "Break-even", description: `How many paying ${l.customerPlural.toLowerCase()} it takes to cover a month.`, icon: Scale, accent: "amber" },
-  ]
-}
-
-/** 545: Partners & Capital — fifteen reports on one page (?report=). Only when the module is on. */
-function partnershipReports(): ReportCard[] {
-  const r = (key: string, title: string, description: string, accent: Accent = "emerald"): ReportCard =>
-    ({ href: `/generic-reports/partnership?report=${key}`, title, description, icon: Handshake, accent })
-  return [
-    r("capital", "Partner capital summary", "Contributions, withdrawals and net capital per partner."),
-    r("balances", "Partner account balances", "Each partner's capital, profit, distributions and balance."),
-    r("statement", "Partner financial statement", "One partner's transactions with a running balance.", "sky"),
-    r("allocations", "Profit allocation report", "Approved profit and loss allocations."),
-    r("distributions", "Profit distribution report", "What was actually paid to partners.", "orange"),
-    r("undistributed", "Undistributed profit", "Allocated profit not yet paid.", "amber"),
-    r("retained", "Retained profit", "Profit kept in the company and later released.", "slate"),
-    r("project-partnership", "Project partnership report", "Partner participation by project.", "cyan"),
-    r("project-capital", "Project capital contributions", "Contributions per partner per project.", "cyan"),
-    r("project-profit", "Project profit sharing", "Allocated project profit per partner.", "cyan"),
-    r("loans", "Partner loans", "Loans to and from partners, outstanding.", "violet"),
-    r("commitments", "Capital commitments", "Promised versus actual funding.", "violet"),
-    r("agreements", "Partnership agreement history", "Every agreement version and its ratios.", "slate"),
-    r("reconciliation", "Profit allocation reconciliation", "Allocated versus unallocated profit, by project and General.", "rose"),
-    r("performance", "Partner investment performance", "Profit earned on average capital, with the formula.", "sky"),
-  ]
-}
-
-/** Stock and product reports: only meaningful when the company sells things. */
-function retailReports(): ReportCard[] {
-  return [
-    { href: "/generic-reports/sales-by-product", title: "Sales by product", description: "Which products generated the most revenue this period.", icon: ShoppingCart, accent: "sky" },
-    { href: "/generic-reports/sales-by-customer", title: "Sales by customer", description: "Top customers by revenue, including outstanding balances.", icon: Users, accent: "cyan" },
-    { href: "/generic-reports/inventory-value", title: "Inventory value", description: "Stock value at cost and at retail, with a per-category breakdown.", icon: Boxes, accent: "orange" },
-    { href: "/generic-reports/delivery-report", title: "Delivery report", description: "Driver performance, product sell-through rates, and route profitability.", icon: Truck, accent: "emerald" },
-  ]
-}
-
-const accents: Record<Accent, string> = {
-  emerald: "text-emerald-600 bg-emerald-50",
-  sky: "text-sky-600 bg-sky-50",
-  cyan: "text-cyan-600 bg-cyan-50",
-  amber: "text-amber-600 bg-amber-50",
-  orange: "text-orange-600 bg-orange-50",
-  slate: "text-slate-600 bg-slate-100",
-  rose: "text-rose-600 bg-rose-50",
-  violet: "text-violet-600 bg-violet-50",
+function ago(at: number): string {
+  const mins = Math.round((Date.now() - at) / 60_000)
+  if (mins < 1) return "just now"
+  if (mins < 60) return `${mins} min ago`
+  const hrs = Math.round(mins / 60)
+  if (hrs < 24) return `${hrs} h ago`
+  const days = Math.round(hrs / 24)
+  return days === 1 ? "yesterday" : `${days} days ago`
 }
 
 export default function GenericReportsHubPage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
-  const { labels, isSubscriptionBusiness, settings } = useGenericModules()
+  const modules = useGenericModules()
+  const permissions = usePermissions()
+  const { pins, recent, isPinned, togglePin } = useReportPins()
+  const [q, setQ] = useState("")
+  const [cat, setCat] = useState<ReportCategory | "all">("all")
 
   useEffect(() => {
     if (activeFarmType && activeFarmType !== "Generic") router.replace("/dashboard")
   }, [activeFarmType, router])
 
-  // Products off means the stock reports have nothing to report. Default to
-  // showing them: a company with no settings row keeps everything it has today.
-  const showRetail = settings ? settings.enableProducts : true
+  const all = useMemo(
+    () => visibleReports(modules.labels, {
+      showNew: (k) => modules.showNew(k as any),
+      showExisting: (k) => modules.showExisting(k as any),
+      isSubscriptionBusiness: modules.isSubscriptionBusiness,
+      industry: modules.industry,
+    }, permissions.accessLoaded ? permissions.canOpen : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modules.settings, modules.industry, modules.isSubscriptionBusiness, modules.labels, permissions.accessLoaded, permissions.canOpen],
+  )
+  const byId = useMemo(() => new Map(all.map((e) => [e.id, e])), [all])
+  const counts = useMemo(() => {
+    const m = new Map<ReportCategory, number>()
+    for (const e of all) m.set(e.category, (m.get(e.category) ?? 0) + 1)
+    return m
+  }, [all])
+
+  const searching = q.trim().length > 0
+  const shown = useMemo(() => {
+    const list = searchReports(all, q)
+    return cat === "all" ? list : list.filter((e) => e.category === cat)
+  }, [all, q, cat])
+
+  const pinned = pins.map((id) => byId.get(id)).filter((e): e is ReportEntry => !!e)
+  const recentList = recent.map((r) => ({ e: byId.get(r.id), at: r.at })).filter((x): x is { e: ReportEntry; at: number } => !!x.e && !isPinned(x.e.id)).slice(0, 4)
+  const groups = REPORT_CATEGORIES
+    .map((c) => ({ ...c, items: shown.filter((e) => e.category === c.key) }))
+    .filter((g) => g.items.length > 0)
 
   return (
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <DashboardHeader />
-        <main className="flex-1 overflow-auto p-4 md:p-6">
-          <div className="mb-4">
-            <button onClick={() => router.back()} className="rounded-full p-1 hover:bg-slate-200 transition" title="Go back"><ArrowLeft className="w-5 h-5 text-slate-600" /></button>
-            <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
-              <BarChart3 className="h-6 w-6 text-slate-700" /> Reports
-            </h1>
-            <p className="text-sm text-slate-500">
-              Aggregations over the immutable sales / purchases / expenses / cash / ledger tables.
-            </p>
-          </div>
+        <main className="flex-1 overflow-y-auto p-4 md:p-8">
+          <div className="mx-auto max-w-7xl space-y-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  <BarChart3 className="h-7 w-7 text-emerald-600" aria-hidden /> Reports
+                </h1>
+                <p className="mt-1 text-sm md:text-base text-slate-600">
+                  Every figure in your business, ready to read, download or email.
+                  {all.length > 0 && <> {all.length} reports for the modules you have switched on.</>}
+                </p>
+              </div>
+              <label className="relative block w-full lg:w-96">
+                <span className="sr-only">Search reports</span>
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search reports, e.g. supplier, VAT, contract"
+                  className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-9 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                />
+                {searching && (
+                  <button type="button" onClick={() => setQ("")} aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </label>
+            </div>
 
-          {isSubscriptionBusiness && (
-            <Section title={`${labels.subscription} reports`} cards={subscriptionReports(labels)} />
-          )}
-          <Section title="Money" cards={coreReports(labels)} />
-          {showRetail && <Section title="Products & stock" cards={retailReports()} />}
-          {settings?.enablePartnerships && <Section title="Partnership & capital" cards={partnershipReports()} />}
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Report categories">
+              <CategoryChip active={cat === "all"} onClick={() => setCat("all")} label="All" count={all.length} />
+              {REPORT_CATEGORIES.filter((c) => counts.get(c.key)).map((c) => (
+                <CategoryChip key={c.key} active={cat === c.key} onClick={() => setCat(c.key)} label={c.label} count={counts.get(c.key)!} />
+              ))}
+            </div>
+
+            {!searching && cat === "all" && (pinned.length > 0 || recentList.length > 0) && (
+              <div className="grid gap-6 lg:grid-cols-2">
+                {pinned.length > 0 && (
+                  <QuickList title="Pinned" icon={<Pin className="h-3.5 w-3.5" aria-hidden />}
+                    items={pinned.map((e) => ({ e, meta: REPORT_CATEGORIES.find((c) => c.key === e.category)?.label ?? "" }))}
+                    onUnpin={togglePin} />
+                )}
+                {recentList.length > 0 && (
+                  <QuickList title="Recently opened" icon={<Clock className="h-3.5 w-3.5" aria-hidden />}
+                    items={recentList.map(({ e, at }) => ({ e, meta: ago(at) }))} />
+                )}
+              </div>
+            )}
+
+            {groups.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">
+                {modules.isLoading ? "Loading reports…" : <>No report matches &ldquo;{q}&rdquo;. Try another word, or clear the search.</>}
+              </div>
+            ) : (
+              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 items-start">
+                {groups.map((g) => (
+                  <section key={g.key} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="mb-2 flex items-baseline justify-between gap-2">
+                      <h2 className="text-base font-semibold text-slate-900">{g.label}</h2>
+                      <span className="text-xs text-slate-500">{g.items.length}</span>
+                    </div>
+                    <p className="mb-2 text-xs text-slate-500">{g.blurb}</p>
+                    <ul className="divide-y divide-slate-100">
+                      {g.items.map((e) => (
+                        <li key={e.id} className="group flex items-start gap-2">
+                          <Link href={e.href} className="flex-1 min-w-0 py-2.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+                            <span className="block text-sm font-semibold text-slate-900 group-hover:text-emerald-700">{e.title}</span>
+                            <span className="block text-[13px] leading-snug text-slate-600">{e.description}</span>
+                          </Link>
+                          <button type="button" onClick={() => togglePin(e.id)}
+                            aria-label={isPinned(e.id) ? `Unpin ${e.title}` : `Pin ${e.title}`}
+                            title={isPinned(e.id) ? "Unpin" : "Pin to the top"}
+                            className={cn("mt-2 rounded-md p-1.5 transition",
+                              isPinned(e.id) ? "text-emerald-600" : "text-slate-300 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-600")}>
+                            <Pin className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </div>
         </main>
       </div>
     </div>
   )
 }
 
-function Section({ title, cards }: { title: string; cards: ReportCard[] }) {
+function CategoryChip({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
   return (
-    <section className="mb-6">
-      <h2 className="text-xs uppercase tracking-wide text-slate-500 mb-2">{title}</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {cards.map((r) => (
-          <Link key={r.href} href={r.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer h-full">
-              <CardHeader className="flex flex-row items-start gap-3">
-                <div className={`rounded-md p-2 ${accents[r.accent]}`}><r.icon className="h-5 w-5" /></div>
-                <div>
-                  <CardTitle className="text-base">{r.title}</CardTitle>
-                  <CardDescription className="text-xs mt-1">{r.description}</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent />
-            </Card>
-          </Link>
+    <button type="button" role="tab" aria-selected={active} onClick={onClick}
+      className={cn("h-9 rounded-full px-3.5 text-sm transition",
+        active ? "bg-slate-900 text-white font-semibold" : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300")}>
+      {label} <span className={cn("ml-1 text-xs", active ? "text-slate-300" : "text-slate-400")}>{count}</span>
+    </button>
+  )
+}
+
+function QuickList({ title, icon, items, onUnpin }: {
+  title: string
+  icon: React.ReactNode
+  items: { e: ReportEntry; meta: string }[]
+  onUnpin?: (id: string) => void
+}) {
+  return (
+    <section>
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">{icon}{title}</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {items.map(({ e, meta }) => (
+          <div key={e.id} className="group relative rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-300 hover:shadow-sm transition">
+            <Link href={e.href} className="block pr-6">
+              <span className="block text-[15px] font-semibold text-slate-900">{e.title}</span>
+              <span className="mt-1 block text-xs text-slate-500">{meta}</span>
+            </Link>
+            {onUnpin && (
+              <button type="button" onClick={() => onUnpin(e.id)} aria-label={`Unpin ${e.title}`} title="Unpin"
+                className="absolute right-2 top-2 rounded p-1 text-slate-300 hover:text-slate-600">
+                <PinOff className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </section>

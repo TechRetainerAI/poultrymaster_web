@@ -21,7 +21,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DataPagination } from "@/components/ui/data-pagination"
 import { PromptDialog } from "@/components/ui/prompt-dialog"
 import { PeriodSelect } from "@/components/ui/period-select"
-import { rangeToPeriod, type DateRange, type PeriodKey } from "@/lib/date-ranges"
+import { periodToRange, rangeToPeriod, type DateRange, type PeriodKey } from "@/lib/date-ranges"
+import { companyChosenPeriod } from "@/lib/reports/report-period-defaults"
 import { usePagination } from "@/hooks/use-pagination"
 import {
   listCustomerBalances, listCustomerPayments, listSupplierBalances, listSupplierPayments,
@@ -57,8 +58,10 @@ export function PaymentsList({ direction }: { direction: "customer" | "supplier"
   const [rows, setRows] = useState<Pay[] | null>(null)
   const [owing, setOwing] = useState<Owing[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [from, setFrom] = useState(monthStart())
-  const [to, setTo] = useState(todayIso())
+  // Company Setup → Default period, else this month so far.
+  const [initial] = useState(() => { const p = companyChosenPeriod(); return (p && periodToRange(p)) || { from: monthStart(), to: todayIso() } })
+  const [from, setFrom] = useState(initial.from)
+  const [to, setTo] = useState(initial.to)
   const [search, setSearch] = useState("")
   const [partyF, setPartyF] = useState(ALL)
   const [account, setAccount] = useState(ALL)

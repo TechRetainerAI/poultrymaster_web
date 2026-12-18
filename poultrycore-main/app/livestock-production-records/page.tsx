@@ -33,6 +33,7 @@ import {
 } from "@/lib/api/livestock"
 import { LivestockProductionRecordModal } from "@/components/livestock/production-record-modal"
 import { AMBER_BUTTON, LivestockPage, LoadError, StatCard, fmtDate, fmtMoney, fmtNum, todayIso } from "@/components/livestock/livestock-page"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const ALL = "ALL"
 const EGGS_PER_CRATE = 30
@@ -378,6 +379,7 @@ export default function LivestockProductionRecordsPage() {
                     <TableCell className="px-2 py-1.5">{r.meds || "-"}</TableCell>
                     <TableCell className="px-2 py-1.5 text-right whitespace-nowrap">{fmtMoney(r.feedCost + r.medicationCost)}</TableCell>
                     <TableCell className="px-2 py-1.5 whitespace-nowrap">
+                      <ViewImpactButton type="production-record" id={r.recordId} className="h-7 w-7" />
                       <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit(r.recordId)}>Edit</Button>
                       <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-red-600" onClick={() => setDeleting(r)}>Delete</Button>
                     </TableCell>

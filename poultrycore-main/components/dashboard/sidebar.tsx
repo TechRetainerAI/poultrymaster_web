@@ -170,8 +170,11 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
   const router = useRouter()
   // Several pages render <DashboardSidebar /> without an onLogout prop, which
   // left the Logout button dead on those pages. Fall back to the shared hook.
-  const fallbackLogout = useLogout()
-  const doLogout = onLogout ?? fallbackLogout
+  // Pages still pass their own onLogout (which only cleared this browser).
+  // Logout always goes through the shared sign-out now, so the session also
+  // ends on the server and in the other tabs.
+  void onLogout
+  const doLogout = useLogout()
   const permissions = usePermissions()
   const isMobile = useIsMobile()
   // The fixed rail exists from lg (1024px) up; below that the sidebar is the

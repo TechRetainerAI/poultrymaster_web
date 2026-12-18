@@ -4,6 +4,7 @@
 //
 // 499: Trial periods, coupon codes, and upgrade/downgrade with proration.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { SUBSCRIPTION_CANCEL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useState } from "react"
@@ -317,6 +318,7 @@ export default function GenericSubscriptionsPage() {
     const finished = s.status === "Cancelled" || s.status === "Expired"
     return (
       <div className="flex gap-1 flex-wrap">
+        <ViewImpactButton type="subscription" id={s.genericSubscriptionId} />
         {(live || paused) && (
           <Button size="sm" variant="ghost" className="h-8" onClick={() => openChangePlan(s)} title="Change plan">
             <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Change plan

@@ -24,6 +24,8 @@
 // Built on the same module/side props as BalancesPage, so poultry and water are
 // two thin route wrappers rather than two copies of this file.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
+import { paymentImpactTarget } from "@/lib/transaction-impact/payment-target"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
@@ -49,6 +51,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { usePagination } from "@/hooks/use-pagination"
 import { PERIOD_GROUPS, periodToRange, rangeToPeriod } from "@/lib/date-ranges"
+import { useCompanyPeriodDefault } from "@/hooks/use-company-period-default"
 import {
   ChevronDown, ChevronRight, Download, ExternalLink, FileText,
   Loader2, Receipt, SlidersHorizontal, Undo2,
@@ -107,6 +110,7 @@ export function payableTypeLabel(t: string | null | undefined): string {
   if (!s) return "—"
   return PAYABLE_TYPE_LABELS[s] ?? s
 }
+
 
 export interface PaymentsLedgerPageProps {
   module: BalanceModule
@@ -173,6 +177,8 @@ export function PaymentsLedgerPage({
   const [period, setPeriod] = useState("all")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
+  // Company Setup → Default period (All time when the company chose none).
+  useCompanyPeriodDefault(from, to, (f, t) => { setFrom(f); setTo(t); setPeriod(rangeToPeriod(f, t)) })
   const [supplierFilter, setSupplierFilter] = useState("all")
   const [methodFilter, setMethodFilter] = useState("all")
   const [accountFilter, setAccountFilter] = useState("all")
@@ -558,6 +564,7 @@ export function PaymentsLedgerPage({
                         Reverse via purchase
                       </span>
                     )}
+                    {(() => { const t = paymentImpactTarget(module, "supplier", row); return t && <ViewImpactButton type={t.type} id={t.id} /> })()}
                   </TableCell>
                 </TableRow>
 
@@ -923,6 +930,7 @@ export function PaymentsLedgerPage({
                       {(module === "poultry" || module === "water") && (
                         <PaymentPLToggle row={r} side="supplier" onChanged={() => { void load() }} className="h-10 flex-1" />
                       )}
+                      {(() => { const t = paymentImpactTarget(module, "supplier", r); return t && <ViewImpactButton type={t.type} id={t.id} label className="h-10 flex-1 border bg-white" /> })()}
                     </>
                   )}
                   emptyState={

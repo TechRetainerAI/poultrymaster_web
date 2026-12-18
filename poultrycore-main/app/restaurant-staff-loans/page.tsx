@@ -17,6 +17,7 @@
  * ?staffId=<id> opens the page filtered to one staff member (the Staff page links here).
  */
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import Link from "next/link"
@@ -402,6 +403,7 @@ function StaffLoansInner() {
               <Button size="sm" variant="outline" className="flex-1 basis-32 h-10 bg-white" onClick={() => openDetail(l)}>
                 <Eye className="h-4 w-4 mr-1" /> Details
               </Button>
+              <ViewImpactButton type="employee-loan" id={l.staffLoanId} label className="flex-1 basis-32 h-10 bg-white border" />
               {l.status === "Draft" && (
                 <Button size="sm" variant="outline" className="flex-1 basis-32 h-10 bg-white"
                         onClick={() => { setPayOut(l); setPayOutForm({ cashAccountId: "", date: todayIso(), reference: l.reference ?? "" }) }}>
@@ -448,6 +450,7 @@ function StaffLoansInner() {
                 <td className="p-3 text-xs">{staffLoanMethodLabel(l.repaymentMethod)}{l.defaultPayrollDeduction > 0 && <div className="text-gray-500">{fmt(l.defaultPayrollDeduction)} per payroll</div>}</td>
                 <td className="p-3 text-center"><Badge variant="outline" className={`text-xs ${STATUS_STYLE[l.status] ?? ""}`}>{l.status}</Badge></td>
                 <td className="p-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  <ViewImpactButton type="employee-loan" id={l.staffLoanId} />
                   {l.status === "Draft" && <Button size="sm" variant="outline" onClick={() => { setPayOut(l); setPayOutForm({ cashAccountId: "", date: todayIso(), reference: l.reference ?? "" }) }}><HandCoins className="h-4 w-4 mr-1" />Pay out</Button>}
                   {l.status === "Active" && <Button size="sm" variant="outline" onClick={() => { setRepayTarget(l); setRepayForm({ amount: "", source: "Cash", cashAccountId: "", date: todayIso(), reference: "", notes: "" }) }}><Wallet className="h-4 w-4 mr-1" />Repay</Button>}
                 </td>

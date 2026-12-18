@@ -19,6 +19,7 @@
 // approved loan back to Draft (money out again) so it can be corrected and
 // approved again. Cancel discards a Draft.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Fragment, useEffect, useMemo, useState } from "react"
@@ -62,7 +63,7 @@ import {
 } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
-import { listPartners, type Partner } from "@/lib/api/generic-partners"
+import { listPartnerLoans, listPartners, setLoanLenderPartner, type Partner } from "@/lib/api/generic-partners"
 import { PartnerSelect, usePartnershipsEnabled } from "@/components/generic/partners/shared"
 import { companyToday } from "@/lib/regional/business-time"
 const LENDER_TYPES = ["Bank", "FinancialInstitution", "Individual", "Owner", "Partner", "FamilyFriend", "Supplier", "Other"]
@@ -165,7 +166,8 @@ function LoanRepaymentTable({ payments, fmt, onReverse }: {
                     {p.status}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right whitespace-nowrap">
+                  <ViewImpactButton type="loan-payment" id={p.genericLoanPaymentId} className="h-8 w-8 mr-1" />
                   {p.status === "Posted" && (
                     <Button size="sm" variant="outline" onClick={() => onReverse(p)}>
                       <Undo2 className="h-3 w-3 mr-1" /> Reverse
@@ -217,6 +219,7 @@ function LoanRepaymentList({ payments, fmt, onReverse }: {
                 : "bg-emerald-100 text-emerald-800 hover:bg-emerald-100")}>
                 {p.status}
               </Badge>
+              <ViewImpactButton type="loan-payment" id={p.genericLoanPaymentId} className="h-7 w-7 ml-1" />
             </div>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
@@ -267,6 +270,18 @@ export default function GenericLoansPage() {
   const { enabled: partnershipsOn } = usePartnershipsEnabled()
   const [partners, setPartners] = useState<Partner[]>([])
   useEffect(() => { if (partnershipsOn) listPartners().then((l) => setPartners(l.partners)).catch(() => setPartners([])) }, [partnershipsOn])
+  // Which partner lent each loan (the loans list does not carry it), so editing
+  // a loan -- Draft or approved -- shows and can change its partner.
+  const [loanPartnerOf, setLoanPartnerOf] = useState<Record<number, number>>({})
+  const loadLoanPartners = () => {
+    if (!partnershipsOn) { setLoanPartnerOf({}); return }
+    listPartnerLoans()
+      .then((x) => setLoanPartnerOf(Object.fromEntries((x?.fromPartners ?? []).map((l) => [l.loanId, l.partnerId]))))
+      .catch(() => setLoanPartnerOf({}))
+  }
+  useEffect(() => { loadLoanPartners() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [partnershipsOn])
+  /** The partner the loan being edited had when the form opened. */
+  const [originalPartnerId, setOriginalPartnerId] = useState<number | null>(null)
   const [form, setForm] = useState(blankForm())
 
   const [repaying, setRepaying] = useState<GenericLoan | null>(null)
@@ -393,8 +408,10 @@ export default function GenericLoansPage() {
     if (projectsEnabled) {
       void loadSingleProject("Loan", l.genericLoanId).then((v) => setProject({ ...v, costClass: "Financing" }))
     }
+    const currentPartner = loanPartnerOf[l.genericLoanId] ?? null
+    setOriginalPartnerId(currentPartner)
     setForm({
-      partnerId: null, lenderName: l.lenderName ?? "", lenderType: l.lenderType || "Other", accountNumber: l.accountNumber ?? "",
+      partnerId: currentPartner, lenderName: l.lenderName ?? "", lenderType: l.lenderType || "Other", accountNumber: l.accountNumber ?? "",
       originalPrincipal: String(l.originalPrincipal), amountReceived: String(l.amountReceived),
       genericCashAccountId: l.genericCashAccountId ? String(l.genericCashAccountId) : "",
       startDate: dateOnly(l.startDate ?? l.loanDate),
@@ -419,6 +436,11 @@ export default function GenericLoansPage() {
     }
     setSaving(true)
     try {
+      // Partner first (it renames the lender to the partner); the form's lender
+      // fields already follow the choice, so the update below keeps them. No money moves.
+      if (editing && partnershipsOn && form.partnerId !== originalPartnerId) {
+        await setLoanLenderPartner(editing.genericLoanId, form.partnerId)
+      }
       if (editing && lightEdit) {
         // Approved: the light fields only -- plus the project / contract split,
         // which is not a financial change (it only re-attributes the loan on the
@@ -487,6 +509,7 @@ export default function GenericLoansPage() {
           : { title: "Saved as Draft", description: "Nothing has posted. Approve it when the details are right." })
       }
       setNewOpen(false); setEditing(null)
+      loadLoanPartners()
       await load()
     } catch (e: any) {
       toast({ title: editing ? "Could not update the loan" : "Could not record the loan",
@@ -663,6 +686,7 @@ export default function GenericLoansPage() {
               )}
               actions={(l) => (
                 <>
+                  <ViewImpactButton type="loan" id={l.genericLoanId} label className="flex-1 h-10 border" />
                   {isRepayableLoan(toLoanOption(l)) && (
                     <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openRepay(l)}>
                       <HandCoins className="h-4 w-4 mr-1" /> Repay
@@ -752,6 +776,7 @@ export default function GenericLoansPage() {
                           <TableCell><Badge className={statusClass(l)}>{l.isOverdue ? "Overdue" : l.status}</Badge></TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
+                              <ViewImpactButton type="loan" id={l.genericLoanId} />
                               {isRepayableLoan(toLoanOption(l)) && (
                                 <Button size="sm" variant="outline"
                                         onClick={(e) => { e.stopPropagation(); openRepay(l) }}>
@@ -840,7 +865,7 @@ export default function GenericLoansPage() {
             </DialogTitle>
             <DialogDescription>
               {lightEdit
-                ? "This loan is approved, so only a light edit is allowed: lender, account number, next payment date, notes and the project / contract. To change the amounts or terms, reverse it back to Draft."
+                ? "This loan is approved, so only a light edit is allowed: lender (and the partner who lent it), account number, next payment date, notes and the project / contract. To change the amounts or terms, reverse it back to Draft."
                 : editing
                   ? "A Draft has posted nothing — everything can change. Approve it when the details are right; the money posts then."
                   : "Save it as a Draft to check it first, or approve it now. The money arriving is cash in, but it is not revenue — the business borrowed it and still owes it."}
@@ -849,11 +874,25 @@ export default function GenericLoansPage() {
 
           <div className="space-y-4">
             <FormSection title="Lender" color="purple">
-              {partnershipsOn && !editing && (
+              {partnershipsOn && (
                 <FormField label="Lent by a partner?" full>
                   <PartnerSelect partners={partners} value={form.partnerId} allowAll="No — another lender"
-                    onChange={(v) => setForm((f) => ({ ...f, partnerId: v, lenderName: v ? (partners.find((p) => p.partnerId === v)?.name ?? f.lenderName) : f.lenderName, lenderType: v ? "Partner" : f.lenderType }))} />
-                  <p className="text-[11px] text-slate-500 mt-1">A partner's loan is a debt of the company, never capital: it does not change ownership or profit shares.</p>
+                    onChange={(v) => setForm((f) => ({
+                      ...f, partnerId: v,
+                      lenderName: v ? (partners.find((p) => p.partnerId === v)?.name ?? f.lenderName) : f.lenderName,
+                      lenderType: v ? "Partner" : (f.lenderType === "Partner" ? "Other" : f.lenderType),
+                    }))} />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    A partner's loan is a debt of the company, never capital: it does not change ownership or profit shares.
+                    {editing && form.partnerId !== originalPartnerId && (
+                      <span className="block text-amber-700">
+                        {lightEdit ? "This loan is approved: changing the partner moves no money. " : ""}
+                        The loan, its balance and its repayments will show under {form.partnerId
+                          ? (partners.find((p) => p.partnerId === form.partnerId)?.name ?? "the chosen partner")
+                          : "no partner"} from now on.
+                      </span>
+                    )}
+                  </p>
                 </FormField>
               )}
               <FormField label="Lender *" full>

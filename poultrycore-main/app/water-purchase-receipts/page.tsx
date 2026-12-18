@@ -44,6 +44,7 @@ import {
   type PurchaseReceipt, type PurchaseReceiptPaymentStatus,
 } from "@/lib/api/water-purchase-receipts"
 import { ReceivePurchaseDialog, type ReceiptSupplier } from "@/components/water/receive-purchase-dialog"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const day = (v: string | null | undefined) => (v ? v.slice(0, 10) : "—")
 
@@ -254,7 +255,10 @@ function PurchaseReceiptsInner() {
                     { label: "Due", value: r.balance > 0 ? day(r.dueDate) : "—" },
                   ]}
                   actions={(r) => (
-                    <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => void openDetail(r.waterPurchaseReceiptId)}>Open</Button>
+                    <>
+                      <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => void openDetail(r.waterPurchaseReceiptId)}>Open</Button>
+                      <ViewImpactButton type="purchase-receipt" id={r.waterPurchaseReceiptId} label className="flex-1 h-10 border" />
+                    </>
                   )}
                   desktopTable={
                     <div className="overflow-x-auto">
@@ -264,7 +268,7 @@ function PurchaseReceiptsInner() {
                             <TableHead>Receipt</TableHead><TableHead>Date</TableHead><TableHead>Supplier</TableHead>
                             <TableHead>Invoice</TableHead><TableHead>Items</TableHead>
                             <TableHead className="text-right">Total</TableHead><TableHead className="text-right">Paid</TableHead>
-                            <TableHead className="text-right">Balance</TableHead><TableHead>Status</TableHead>
+                            <TableHead className="text-right">Balance</TableHead><TableHead>Status</TableHead><TableHead />
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -280,6 +284,9 @@ function PurchaseReceiptsInner() {
                               <TableCell className="text-right tabular-nums">{gh(r.amountPaid)}</TableCell>
                               <TableCell className="text-right tabular-nums font-semibold">{gh(r.balance)}</TableCell>
                               <TableCell><StatusBadge r={r} /></TableCell>
+                              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                                <ViewImpactButton type="purchase-receipt" id={r.waterPurchaseReceiptId} />
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>

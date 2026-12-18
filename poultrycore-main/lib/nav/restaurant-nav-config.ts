@@ -21,6 +21,7 @@ import {
   CreditCard, Crown, DollarSign, Gift, Globe, HandCoins, Heart, Hourglass, Inbox, MapPin, PackageMinus,
   PartyPopper, QrCode, Receipt, Scale, Settings, ShoppingCart, TrendingUp, Truck, User, UserCog, Users,
   UtensilsCrossed, Wallet, Bell, Repeat,
+  ScanSearch,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isRestaurantNavItemVisible } from "@/lib/utils/restaurant-nav-access"
@@ -214,6 +215,8 @@ function buildRestaurantNavConfigUnfiltered(
           { id: "events",    title: "Events & Catering", icon: PartyPopper, href: "/restaurant-events",      visible: vis("/restaurant-events") },
           { id: "giftcards", title: "Gift Cards",        icon: Gift,        href: "/restaurant-gift-cards",   visible: vis("/restaurant-gift-cards") },
           { id: "notifs",    title: "Notifications",     icon: Bell,        href: "/restaurant-notifications", visible: vis("/restaurant-notifications") },
+          // 628: Transaction Impact Explorer (shared page; kept out of Money, which mirrors Poultry, and Finance).
+          { id: "transaction-impact", title: "Transaction Impact", icon: ScanSearch, href: "/transaction-impact" },
         ],
       },
     ],

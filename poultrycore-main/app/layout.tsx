@@ -13,6 +13,9 @@ import { CompanyTypeGuard } from '@/components/auth/company-type-guard'
 import { PageAccessGuard } from '@/components/auth/page-access-guard'
 import { PartnershipSetupGuard } from '@/components/auth/partnership-setup-guard'
 import { Toaster } from '@/components/ui/toaster'
+import { SessionProvider } from '@/components/session/session-provider'
+import { TransactionImpactDrawer } from '@/components/transaction-impact/impact-drawer'
+import { NumberInputWheelGuard } from '@/components/providers/number-input-wheel-guard'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -33,6 +36,7 @@ export default function RootLayout({
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
         <QueryProvider>
           <StoreHydration />
+          <NumberInputWheelGuard />
           <SubscriptionGuard />
           <WaterAccessGuard />
           <HotelAccessGuard />
@@ -40,8 +44,11 @@ export default function RootLayout({
           <CompanyTypeGuard />
           <PartnershipSetupGuard />
           <PageAccessGuard>{children}</PageAccessGuard>
+          {/* 628: the one "View impact" drawer, opened from any page's row actions. */}
+          <TransactionImpactDrawer />
           <FloatingChatWidget />
           <Toaster />
+          <SessionProvider />
         </QueryProvider>
         {enableVercelAnalytics ? <Analytics /> : null}
       </body>

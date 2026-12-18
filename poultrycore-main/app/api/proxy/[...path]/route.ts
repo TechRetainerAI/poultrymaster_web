@@ -177,6 +177,15 @@ async function handleRequest(
       }
     })
 
+    // The browser's address, for the backends' sign-in rate limits and the
+    // security history (x-forwarded-for itself is dropped above). The last
+    // entry is the one our own front end added; earlier ones are client-supplied.
+    // Always overwritten here, so a browser cannot choose its own value.
+    const xff = request.headers.get('x-forwarded-for') || ''
+    const clientIp = xff.split(',').map((v) => v.trim()).filter(Boolean).pop() || ''
+    headers.delete('x-vc-client-ip')
+    if (clientIp) headers.set('x-vc-client-ip', clientIp)
+
     // Prepare fetch options
     const fetchOptions: RequestInit = {
       method,
@@ -201,15 +210,11 @@ async function handleRequest(
         if (body) {
           fetchOptions.body = body
           // Log request body for debugging (limit to first 2000 chars to avoid huge logs)
+          // Never log credentials: sign-in, password, recovery and token bodies
+          // are summarised, and secret-looking fields are masked everywhere.
           try {
-            const bodyPreview = body.length > 2000 ? body.substring(0, 2000) + '...' : body
-            console.log('[Proxy API] Request body:', bodyPreview)
-            try {
-              const bodyJson = JSON.parse(body)
-              console.log('[Proxy API] Request body (parsed):', JSON.stringify(bodyJson, null, 2))
-            } catch {
-              // Not JSON, log as-is
-            }
+            const bodyPreview = redactForLog(body)
+            console.log('[Proxy API] Request body:', bodyPreview.length > 2000 ? bodyPreview.substring(0, 2000) + '...' : bodyPreview)
           } catch (e) {
             console.log('[Proxy API] Could not log request body:', e)
           }
@@ -399,3 +404,25 @@ async function handleRequest(
   }
 }
 
+const SECRET_KEY = /pass(word)?|token|secret|otp|code|pin|credential/i
+
+/** A loggable copy of a request body with every secret-looking field masked. */
+function redactForLog(body: string): string {
+  try {
+    const mask = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(mask)
+      if (v && typeof v === 'object') {
+        const out: Record<string, unknown> = {}
+        for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+          out[k] = SECRET_KEY.test(k) && !/^(farm|org|loan|sale|item|product|currency|country)code$/i.test(k) ? '[redacted]' : mask(val)
+        }
+        return out
+      }
+      return v
+    }
+    return JSON.stringify(mask(JSON.parse(body)))
+  } catch {
+    // Not JSON: say how big it was, never what it said.
+    return `[${body.length} bytes, not JSON]`
+  }
+}

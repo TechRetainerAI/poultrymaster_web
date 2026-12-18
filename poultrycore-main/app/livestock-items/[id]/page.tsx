@@ -41,7 +41,7 @@ export default function LivestockItemPage() {
   }, [itemId])
   useEffect(() => { load() }, [load])
 
-  const back = { href: "/livestock-items", label: "Feed & stock" }
+  const back = { href: "/livestock-items", label: "Inventory & Supply Purchases" }
   const pg = usePagination(item?.movements ?? [], 10)
 
   if (error) return <LivestockPage title="Stock item" back={back}><LoadError message={error} onRetry={load} /></LivestockPage>

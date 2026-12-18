@@ -582,6 +582,18 @@ export interface Completeness {
 }
 export const getCompleteness = (startDate: string, endDate: string) => call<Completeness>(`completeness?startDate=${startDate}&endDate=${endDate}`)
 
+/** 655: bird cost on the batch records vs what reached the flocks (the establishment tile). */
+export type BirdCostReason = "Matches" | "NoFlock" | "FlocksDeleted" | "NotPlacedYet" | "NotEligible" | "Other"
+export interface BirdCostCheck {
+  asOf: string
+  onRecord: number
+  inFlocks: number
+  difference: number
+  batches: { batchId: number; batchCode: string; isHistorical: boolean; onRecord: number; inFlocks: number; difference: number
+    liveFlocks: number; deletedFlocks: number; reason: BirdCostReason }[]
+}
+export const getBirdCostCheck = (asOf: string) => call<BirdCostCheck>(`bird-cost-check?asOf=${asOf}`)
+
 /** A small CSV writer (the page's exports). */
 export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
   const esc = (v: string | number | null | undefined) => {

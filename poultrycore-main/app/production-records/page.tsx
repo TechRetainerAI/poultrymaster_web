@@ -62,6 +62,7 @@ import { fmtDateTime, businessSortValue } from "@/lib/utils/company-datetime"
 import { getEggSortingPicks, getEggSortingSettings } from "@/lib/api/egg-sorting"
 import { useEggsPerCrate } from "@/hooks/use-eggs-per-crate"
 import { groupProductionDays, type PickStatus } from "@/lib/production/egg-sorting"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 // A tap-to-read note beside a stat's label. Popover rather than Tooltip on
 // purpose: hover doesn't exist on a phone, and these notes were written for
@@ -1232,6 +1233,7 @@ export default function ProductionRecordsPage() {
                                     <div><span className="text-slate-500">Age</span> <span className="text-slate-700 truncate">{formatAge(r)}</span></div>
                                   </div>
                                   <div className="flex gap-2 pt-2">
+                                    <ViewImpactButton type="production-record" id={r.id} label className="flex-1 h-10 border" />
                                     <Button variant="outline" size="sm" className="flex-1 h-10" onClick={(e) => { e.stopPropagation(); setEditing(r); setFormOpen(true) }}>
                                       <Pencil className="h-4 w-4 mr-2" /> Edit
                                     </Button>
@@ -1351,6 +1353,7 @@ export default function ProductionRecordsPage() {
                             <TableCell className="px-2 py-1.5">{r.medication || "-"}</TableCell>
                             <TableCell className="text-left px-2 py-1.5 whitespace-nowrap">
                               <div className="flex items-center gap-1 min-w-[110px]">
+                                <ViewImpactButton type="production-record" id={r.id} className="shrink-0 h-7 w-7" />
                                 <Button variant="ghost" size="sm" className="shrink-0 h-7 px-2 text-xs" onClick={() => { setEditing(r); setFormOpen(true) }}>Edit</Button>
                                 {permissions.canDelete && (
                                   <Button variant="ghost" size="sm" className="text-red-600 shrink-0 h-7 px-2 text-xs" onClick={() => openDeleteDialog(r.id)}>Delete</Button>

@@ -1,5 +1,6 @@
 "use client"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, REOPEN_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -1301,6 +1302,7 @@ export default function GenericPayrollPage() {
     const buttons = (
       <>
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/generic-payroll/${r.genericPayrollRunId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
+        <ViewImpactButton type="payroll" id={r.genericPayrollRunId} label={mobile} className={mobile ? "h-10 w-full border" : undefined} />
         {r.status === "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="Edit lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {r.status !== "Draft" && <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title="View lines"><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>}
         {canApprove && (r.status === "Draft" || r.status === "Reopened") && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => openPay(r, "approve")} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}

@@ -11,6 +11,7 @@
 // or take one payment and spread it across several. The read-only, printable
 // version of the same numbers lives under Reports.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -49,6 +50,29 @@ import { PaymentHistoryDialog } from "./payment-history-dialog"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { DataPagination } from "@/components/ui/data-pagination"
 import { usePagination } from "@/hooks/use-pagination"
+
+
+/**
+ * 628: the Transaction Impact type of an open document on this page, per
+ * company type and side; null = no impact view (opening balances, hand-made
+ * debts, asset costs), so no button rather than a dead one.
+ */
+function impactTypeOfDocument(module: BalanceModule, side: BalanceSide, documentType: string): string | null {
+  if (side === "customer") {
+    switch (module) {
+      case "restaurant": return "order"                                        // 633: every document is an order
+      case "hotel":      return documentType === "OpeningBalance" ? null : "booking"   // 632
+      default:           return documentType === "Sale" ? "sale" : null        // poultry, water, generic, livestock
+    }
+  }
+  switch (documentType) {
+    case "Expense":             return "expense"
+    case "Purchase":            return "purchase"                              // generic, hotel, restaurant, livestock
+    case "RawMaterialPurchase": return "purchase"                              // poultry, water
+    case "FlockBatch":          return module === "poultry" ? "bird-batch" : null
+    default:                    return null
+  }
+}
 
 export interface BalancesPageProps {
   module: BalanceModule
@@ -697,6 +721,10 @@ export function BalancesPage({
                                             <History className="mr-2 h-4 w-4" /> History
                                           </Button>
                                         )}
+                                        {(() => {
+                                          const t = impactTypeOfDocument(module, side, d.documentType)
+                                          return t && <ViewImpactButton type={t} id={d.documentId} label className="h-10 w-full" />
+                                        })()}
                                         {documentActions?.(d, party, false, () => { void load() })}
                                       </div>
                                     </div>
@@ -870,6 +898,10 @@ export function BalancesPage({
                                                     <span className="sr-only">Payment history</span>
                                                   </Button>
                                                 )}
+                                                {(() => {
+                                                  const t = impactTypeOfDocument(module, side, d.documentType)
+                                                  return t && <ViewImpactButton type={t} id={d.documentId} />
+                                                })()}
                                                 {documentActions?.(d, party, true, () => { void load() })}
                                               </div>
                                             </TableCell>

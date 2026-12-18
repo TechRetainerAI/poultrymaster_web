@@ -77,6 +77,7 @@ import { useBusinessDate } from "@/hooks/use-business-date"
 import { PrefilledBanner, RepeatPreviousButton, ReviewMark, reviewRing } from "@/components/repeat/repeat-previous"
 import { buildRepeatPrefill, latestEntry, repeatSubmitBlocker, unconfirmedFields, type RepeatPrefill } from "@/lib/repeat/repeat-previous"
 import { FIELD_LABELS, expensePolicy, isRepeatableExpense, type ExpenseForm } from "@/lib/repeat/policies"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 // Sentinel for a farm-wide expense (flockId = null), matching /expenses/new.
 const ALL_FLOCKS = "ALL"
@@ -1514,6 +1515,7 @@ function ExpensesPageInner() {
                                   <div><span className="text-slate-500">Paid to</span> <span className="font-medium">{expense.paidTo || "N/A"}</span></div>
                                 </div>
                                 <div className="flex gap-2 pt-2">
+                                  <ViewImpactButton type="expense" id={(expense as any).expenseId ?? (expense as any).ExpenseId} label className="flex-1 h-10 border" />
                                   {isReversedExpense(expense) ? (
                                     <p className="text-xs text-slate-500">Batch {reversalOf(expense)?.batchCode} reversed ({reversalOf(expense)?.reversalNumber}): {reversalOf(expense)?.reason}</p>
                                   ) : (<>
@@ -1668,6 +1670,7 @@ function ExpensesPageInner() {
                                 instead would come out of Description, which
                                 expenses-table-width.test.ts exists to protect. */}
                             <div className="flex flex-wrap items-center justify-end gap-2 min-w-[80px]">
+                              <ViewImpactButton type="expense" id={(expense as any).expenseId ?? (expense as any).ExpenseId} />
                               {isReversedExpense(expense) ? (
                                 <span className="text-xs text-slate-500" title={reversalOf(expense)?.reason}>{reversalOf(expense)?.reversalNumber}</span>
                               ) : (<>

@@ -54,6 +54,7 @@ import {
   type CashAccount, type Expense, type ExpenseCategory, type LivestockGroup,
 } from "@/lib/api/livestock"
 import type { OpenDocumentRow, PartyBalanceRow } from "@/lib/api/balances"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const ALL = "all"
 const NONE = "__none"
@@ -255,6 +256,13 @@ export default function LivestockExpensesPage() {
     if (o.href) out.push(labelled
       ? <Button key="open" asChild variant="outline" size="sm" className="h-10 w-full"><Link href={o.href}><ExternalLink className="h-4 w-4 mr-2" />{o.label}</Link></Button>
       : <Button key="open" asChild variant="ghost" size="sm" title={`Open ${o.label}`}><Link href={o.href}><ExternalLink className="h-4 w-4" /></Link></Button>)
+    const impact: [string, number | null | undefined] | null =
+      r.source === "Paid" ? ["expense", r.id]
+      : r.source === "Bill" || r.source === "Purchase" ? ["purchase", r.purchaseId]
+      : r.source === "StockUsed" && r.reference === "ProductionRecord" ? ["production-record", r.sourceId]
+      : r.source === "StockUsed" && r.reference === "TreatmentDay" ? ["treatment-day", r.sourceId]
+      : null
+    if (impact && impact[1] != null) out.push(<ViewImpactButton key="impact" type={impact[0]} id={impact[1]} label={labelled} className={labelled ? "h-10 w-full border" : undefined} />)
     if (r.source === "Paid" && !r.reversedAt && canReverse)
       out.push(btn("rev", <Undo2 className="h-4 w-4" />, "Reverse", () => setReversing(r), "text-red-600 hover:bg-red-50"))
     return out
@@ -568,7 +576,7 @@ function ExpenseDialog({ expense, repeatFrom, groups, accounts, onClose, onDone 
           <DialogDescription>
             {editing
               ? "Changing the amount, account or date moves the money with it: the old payment is undone and the new one recorded."
-              : "Running costs: labour, vet, transport, fuel, repairs. Buying feed, medicine or animals is a purchase (Feed & stock, Animal purchases)."}
+              : "Running costs: labour, vet, transport, fuel, repairs. Buying feed, medicine or animals is a purchase (Inventory & Supply Purchases, Animal purchases)."}
           </DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-4">

@@ -7,6 +7,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -228,6 +229,7 @@ export default function HotelBookingsPage() {
                             <td className="p-3"><Badge variant="outline" className={STATUS_COLORS[b.status] ?? ""}>{b.status}</Badge></td>
                             <td className="p-3 text-right space-x-1">
                               <Button variant="ghost" size="icon" title="Print Receipt" onClick={() => setReceiptBooking(b)}><Printer className="h-4 w-4" /></Button>
+                              <ViewImpactButton type="booking" id={b.hotelBookingId} className="h-9 w-9" />
                               <Button variant="ghost" size="icon" onClick={() => openEdit(b)}><Edit2 className="h-4 w-4" /></Button>
                               {b.status === "Confirmed" && <Button variant="ghost" size="icon" className="text-red-600" onClick={() => handleCancel(b)}><X className="h-4 w-4" /></Button>}
                             </td>

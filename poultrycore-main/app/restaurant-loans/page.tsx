@@ -7,6 +7,7 @@
  * API: lib/api/restaurant-finance.ts (migration 323).
  */
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -425,6 +426,7 @@ export default function RestaurantLoansPage() {
                         <Button size="sm" variant="outline" className="flex-1 h-10 bg-white" onClick={() => openPayments(l)}>
                           <ListOrdered className="h-4 w-4 mr-1" /> Payments
                         </Button>
+                        <ViewImpactButton type="loan" id={l.loanId} className="h-10 w-10 bg-white border" />
                         {l.status === "Active" && l.principalRepaid + l.interestPaid + l.feesPaid === 0 && (
                           <Button size="sm" variant="outline" className="h-10 bg-white text-red-600" onClick={() => { setCancelTarget(l); setCancelReason("") }}>
                             <Ban className="h-4 w-4 mr-1" /> Cancel
@@ -478,6 +480,7 @@ export default function RestaurantLoansPage() {
                                   <Button size="sm" variant="outline" onClick={() => openPayments(l)}>
                                     <ListOrdered className="h-4 w-4 mr-1" /> Payments
                                   </Button>
+                                  <ViewImpactButton type="loan" id={l.loanId} />
                                   {/* Same rule as sprestaurant_loan_cancel: only with no live
                                       repayments. Reversed repayments are backed out of these
                                       totals, so they read zero again once all are reversed. */}
@@ -734,7 +737,8 @@ export default function RestaurantLoansPage() {
                           <Badge variant="outline" className="text-xs">{p.status}</Badge>
                           {reversed && p.reversalReason && <p className="text-xs mt-1 max-w-[12rem]">{p.reversalReason}</p>}
                         </td>
-                        <td className="p-2 text-right">
+                        <td className="p-2 text-right whitespace-nowrap">
+                          <ViewImpactButton type="loan-payment" id={p.loanPaymentId} />
                           {!reversed && (
                             <Button size="sm" variant="outline" onClick={() => { setReversePayment(p); setReverseReason("") }}>
                               <Undo2 className="h-4 w-4 mr-1" /> Reverse

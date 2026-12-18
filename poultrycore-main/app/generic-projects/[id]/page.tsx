@@ -10,8 +10,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Suspense } from "react"
 import {
   Archive, Briefcase, Flag, HandCoins, LayoutDashboard, ListChecks, Loader2, Package, Pencil, PiggyBank, Receipt,
-  RotateCcw, ShoppingCart, TrendingUp, Users, Wallet, Handshake,
+  RotateCcw, ShoppingCart, Sprout, TrendingUp, Users, Wallet, Handshake,
 } from "lucide-react"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { Badge } from "@/components/ui/badge"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ProjectPage } from "@/components/generic/projects/project-page"
 import { ProjectKpis } from "@/components/generic/projects/project-kpis"
 import { ProjectStatusBadge } from "@/components/generic/projects/project-status-badge"
+import { ProjectPicker } from "@/components/generic/projects/project-picker"
 import {
   BudgetTab, CashTab, ExpensesTab, InventoryTab, MilestonesTab, PnlStatement, SalesTab, TransactionsTab,
 } from "@/components/generic/projects/project-tabs"
@@ -32,6 +36,7 @@ import { useFmt } from "@/lib/currency"
 import { TeamTab } from "@/components/generic/projects/team-tab"
 import { ProjectWorkspacePartnersTab } from "@/components/generic/partners/tabs-other"
 import { usePartnershipsEnabled } from "@/components/generic/partners/shared"
+import { useGenericModules } from "@/hooks/use-generic-modules"
 import {
   archiveProject, getProject, getProjectSummary, getProjectTransactions, restoreProject, setProjectStatus,
   PROJECT_STATUSES, type GenericProject, type ProjectSummary, type ProjectTransactions,
@@ -50,8 +55,48 @@ const TABS = [
   ["inventory", "Purchases & Inventory", Package], ["sales", "Sales & Receivables", ShoppingCart],
   ["costs", "Expenses & Costs", Receipt], ["cash", "Cash Flow & Funding", Wallet],
   ["pnl", "Profit & Loss", TrendingUp], ["budget", "Budget", PiggyBank],
+  ["production", "Production Cycles", Sprout],
   ["milestones", "Milestones", Flag], ["team", "Team", Users], ["partners", "Partners & Profit Sharing", Handshake],
 ] as const
+
+function ProductionCyclesProjectTab({ projectId }: { projectId: number }) {
+  const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
+  const [cycles, setCycles] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const fmt = useFmt()
+  useEffect(() => {
+    if (!farmId) return
+    import("@/lib/api/generic-crop-production").then(({ getProductionCycles }) =>
+      getProductionCycles(farmId).then((all) => setCycles(all.filter((c: any) => c.genericProjectId === projectId)))
+    ).catch(() => {}).finally(() => setLoading(false))
+  }, [farmId, projectId])
+  if (loading) return <div className="flex items-center gap-2 text-slate-500 py-8"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
+  if (cycles.length === 0) return (
+    <Card><CardContent className="py-8 text-center"><Sprout className="h-10 w-10 mx-auto text-slate-300 mb-3" /><p className="text-sm text-slate-500">No production cycles linked to this project.</p><p className="text-xs text-slate-400 mt-1">Create a production cycle and select this project as the related project.</p></CardContent></Card>
+  )
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Production Cycles</CardTitle></CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader><TableRow><TableHead>Cycle</TableHead><TableHead>Product</TableHead><TableHead>Method</TableHead><TableHead className="text-right">Costs</TableHead><TableHead className="text-right">Harvested</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {cycles.map((c: any) => (
+              <TableRow key={c.genericProductionCycleId}>
+                <TableCell><Link href={`/generic-crop-production/cycles/${c.genericProductionCycleId}`} className="text-blue-600 hover:underline font-medium">{c.cycleName}</Link></TableCell>
+                <TableCell>{c.productName ?? "—"}</TableCell>
+                <TableCell className="text-xs">{c.harvestMethod}</TableCell>
+                <TableCell className="text-right">{fmt(c.totalCosts)}</TableCell>
+                <TableCell className="text-right">{c.totalHarvested > 0 ? `${c.totalHarvested.toLocaleString()} ${c.yieldUnit}` : "—"}</TableCell>
+                <TableCell><Badge variant="outline" className="text-xs">{c.status}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}
 
 function Workspace() {
   const { id } = useParams<{ id: string }>()
@@ -65,6 +110,8 @@ function Workspace() {
   // 545: the Partners tab, only when Partners & Capital is on (or has history) and the user may see partners.
   const partnerships = usePartnershipsEnabled()
   const showPartners = partnerships.enabled && can("generic.partners.view")
+  // Production Cycles tab only when Crop Production & Harvest is turned on.
+  const showProduction = useGenericModules().showNew("enableCropProduction")
   const [tab, setTab] = useState<string>(sp.get("tab") ?? "overview")
   const [project, setProject] = useState<GenericProject | null>(null)
   const [summary, setSummary] = useState<ProjectSummary | null>(null)
@@ -131,6 +178,10 @@ function Workspace() {
         {project.expectedEndDate && <> · Due {project.expectedEndDate}</>}
       </>}
       actions={<>
+        {/* Jump to another project, staying on the same tab. */}
+        <ProjectPicker value={projectId} includeClosed allowGeneral={false} placeholder="Switch project…"
+          className="h-9 w-64 min-w-0"
+          onChange={(p) => { if (p != null && p !== projectId) router.push(`/generic-projects/${p}?tab=${tab}`) }} />
         {!archived && can("generic.projects.edit") && <>
           <Button variant="outline" size="sm" asChild><Link href={`/generic-projects/${projectId}/edit`}><Pencil className="mr-1 h-4 w-4" />Edit</Link></Button>
           <Button variant="outline" size="sm" onClick={() => { setNewStatus(project.status); setStatusOpen(true) }}><Flag className="mr-1 h-4 w-4" />Status</Button>
@@ -176,11 +227,11 @@ function Workspace() {
         </Card>
       )}
 
-      <Tabs value={tab} onValueChange={go}>
+      <Tabs key={projectId} value={tab} onValueChange={go}>
         {/* One row of pill tabs; scrolls sideways on narrow screens instead of wrapping. */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm">
           <TabsList className="flex h-auto w-max min-w-full justify-start gap-1 bg-transparent p-0">
-            {TABS.filter(([v]) => v !== "partners" || showPartners).map(([v, l, Icon]) => (
+            {TABS.filter(([v]) => (v !== "partners" || showPartners) && (v !== "production" || showProduction)).map(([v, l, Icon]) => (
               <TabsTrigger key={v} value={v}
                 className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[state=active]:bg-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-sm data-[state=active]:hover:bg-indigo-600">
                 <Icon className="h-4 w-4" />{l}
@@ -213,6 +264,7 @@ function Workspace() {
         <TabsContent value="cash"><CashTab cash={tx.cash} /></TabsContent>
         <TabsContent value="pnl"><PnlStatement rows={tx.pnl} projectId={projectId} /></TabsContent>
         <TabsContent value="budget">{tab === "budget" && <BudgetTab projectId={projectId} />}</TabsContent>
+        {showProduction && <TabsContent value="production">{tab === "production" && <ProductionCyclesProjectTab projectId={projectId} />}</TabsContent>}
         <TabsContent value="milestones">{tab === "milestones" && <MilestonesTab projectId={projectId} openNew={newMilestone} />}</TabsContent>
         <TabsContent value="team">{tab === "team" && <TeamTab projectId={projectId} />}</TabsContent>
         {showPartners && <TabsContent value="partners">{tab === "partners" && <ProjectWorkspacePartnersTab projectId={projectId} />}</TabsContent>}

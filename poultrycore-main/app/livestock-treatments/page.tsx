@@ -144,7 +144,7 @@ function CreateTreatmentDialog({ onClose, onCreated }: { onClose: () => void; on
             <div>
               <Label>Medicine or vaccine</Label>
               <Select value={f.itemId ? String(f.itemId) : ""} onValueChange={(v) => setF((s) => ({ ...s, itemId: Number(v), groupIds: [] }))}>
-                <SelectTrigger><SelectValue placeholder={items.length ? "Choose" : "Add it under Feed & stock first"} /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={items.length ? "Choose" : "Add it under Inventory & Supply Purchases first"} /></SelectTrigger>
                 <SelectContent>{items.map((i) => <SelectItem key={i.itemId} value={String(i.itemId)}>{i.name} · {fmtNum(i.stock)} {i.unit} left</SelectItem>)}</SelectContent>
               </Select>
             </div>

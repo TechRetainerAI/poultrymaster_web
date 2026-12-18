@@ -16,9 +16,10 @@ import { useProjectOptions, useProjectsEnabled } from "@/hooks/use-generic-proje
 import { getAllocations, splitFromAllocation, type CostClass, type ProjectSplit } from "@/lib/api/generic-projects"
 import { ProjectPicker } from "./project-picker"
 import { ProjectSplitEditor } from "./project-split-editor"
+import { BudgetSpendCheck, type BudgetCheckInput } from "./budget-spend-check"
 
 export function RelatedProjectField({
-  value, onChange, className, hint, label = "Related project / contract", disabled,
+  value, onChange, className, hint, label = "Related project / contract", disabled, budgetCheck,
 }: {
   value: number | null
   onChange: (v: number | null) => void
@@ -26,6 +27,8 @@ export function RelatedProjectField({
   hint?: string
   label?: string
   disabled?: boolean
+  /** 666: warn when this document takes the project's budget line near or over. */
+  budgetCheck?: BudgetCheckInput & { amount: number }
 }) {
   const { enabled } = useProjectsEnabled()
   if (!enabled) return null
@@ -33,6 +36,7 @@ export function RelatedProjectField({
     <div className={cn("space-y-1", className)}>
       <Label className="flex items-center gap-1"><Briefcase className="h-3.5 w-3.5 text-slate-400" />{label}</Label>
       <ProjectPicker value={value} onChange={onChange} disabled={disabled} />
+      {budgetCheck && value != null && <BudgetSpendCheck projectId={value} amount={budgetCheck.amount} input={budgetCheck} />}
       {hint && <p className="text-[11px] text-slate-500">{hint}</p>}
     </div>
   )
@@ -149,7 +153,7 @@ const KINDS: { value: CostClass; label: string }[] = [
 ]
 
 export function SingleProjectField({
-  value, onChange, amount, showCostClass = true, label = "Related project / contract", hint, className,
+  value, onChange, amount, showCostClass = true, label = "Related project / contract", hint, className, budgetCheck,
 }: {
   value: SingleProjectValue
   onChange: (v: SingleProjectValue) => void
@@ -158,6 +162,8 @@ export function SingleProjectField({
   label?: string
   hint?: string
   className?: string
+  /** 666: warn when this cost takes the project's budget line near or over (one project only). */
+  budgetCheck?: BudgetCheckInput
 }) {
   const { enabled } = useProjectsEnabled()
   const { options } = useProjectOptions()
@@ -187,6 +193,9 @@ export function SingleProjectField({
           onChange={(e) => onChange({ ...value, costClass: e.target.value as CostClass })} aria-label="Kind of cost">
           {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
         </select>
+      )}
+      {budgetCheck && !split && value.projectId != null && (
+        <BudgetSpendCheck projectId={value.projectId} amount={amount} costClass={value.costClass} input={budgetCheck} />
       )}
       {hint && <p className="text-[11px] text-slate-500">{hint}</p>}
       <ProjectSplitEditor open={open} onOpenChange={setOpen} title="Share between projects" wholeAmount={amount}

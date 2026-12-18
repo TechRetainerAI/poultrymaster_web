@@ -6,6 +6,7 @@
 // Reversal), their acquisition value and the expense they put on the P&L,
 // and can be reversed exactly from here.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -415,6 +416,7 @@ export default function GenericStockMovementsPage() {
                     { label: "", value: (
                       <div className="flex gap-2">
                         <Button size="sm" variant="outline" onClick={() => view(r)}><Eye className="h-4 w-4 mr-1" />View</Button>
+                        <ViewImpactButton type="stock-movement" id={r.genericStockMovementId} label className="border" />
                         {reversible(r) && (
                           <Button size="sm" variant="outline" className="border-rose-200 text-rose-700" onClick={() => reverse(r)}>
                             <Undo2 className="h-4 w-4 mr-1" />Reverse
@@ -483,6 +485,7 @@ export default function GenericStockMovementsPage() {
                                 <Button size="icon" variant="ghost" className="h-8 w-8" title="View" onClick={() => view(r)}>
                                   <Eye className="h-4 w-4" />
                                 </Button>
+                                <ViewImpactButton type="stock-movement" id={r.genericStockMovementId} />
                                 {reversible(r) && (
                                   <Button size="icon" variant="ghost" className="h-8 w-8 text-rose-600" title={r.isTransfer ? "Reverse transfer" : "Reverse movement"}
                                           onClick={() => reverse(r)}>

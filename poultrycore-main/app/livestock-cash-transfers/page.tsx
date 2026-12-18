@@ -29,6 +29,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn, formatDateShort } from "@/lib/utils"
 import { approveTransfer, createTransfer, listCashAccounts, listTransfers, reverseTransfer, type CashAccount, type CashTransfer } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const STATUS_CLS: Record<CashTransfer["status"], string> = {
@@ -119,6 +120,7 @@ export default function LivestockCashTransfersPage() {
                       <TableCell className="text-xs">{t.createdBy ?? "—"}</TableCell>
                       <TableCell><span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_CLS[t.status])}>{t.status}</span></TableCell>
                       <TableCell className="text-right whitespace-nowrap">
+                        <ViewImpactButton type="cash-transfer" id={t.transferId} />
                         {t.status === "Draft" && canApprove && <Button size="sm" variant="ghost" title="Approve" className="text-emerald-700" onClick={async () => {
                           try { await approveTransfer(t.transferId); toast({ title: `${t.transferNumber} approved` }); load() } catch (e: any) { toast({ title: "Not approved", description: e?.message, variant: "destructive" }) }
                         }}><CheckCircle2 className="h-4 w-4" /></Button>}

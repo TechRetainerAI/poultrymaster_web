@@ -58,6 +58,7 @@ import { RecalculateStockButton } from "@/components/poultry/recalculate-stock-b
 import { PoultryPurchaseDialog } from "@/components/raw-materials/poultry-purchase-dialog"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { ensureDefaultFeedFormulas } from "@/lib/api/poultry-feed-production"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const CATEGORIES = ["FeedIngredient", "FinishedFeed", "Packaging", "Medication", "Vaccine", "Supplement", "Bedding", "Disinfectant", "Equipment", "SparePart", "Fuel", "Other"]
 // Readable labels for the camel-case category codes stored in the DB.
@@ -743,7 +744,13 @@ function PoultryRawMaterialsPageInner() {
   )
   // A feed-production lot belongs to its batch: editing or deleting it here
   // would desync the batch's costing and its stock. Reverse the batch instead.
-  const purchaseActions = (p: PoultryRawMaterialPurchase) => p.sourceFeedProductionBatchId ? (
+  const purchaseActions = (p: PoultryRawMaterialPurchase) => (
+    <>
+      <ViewImpactButton type="purchase" id={p.poultryRawMaterialPurchaseId} />
+      {purchaseOwnActions(p)}
+    </>
+  )
+  const purchaseOwnActions = (p: PoultryRawMaterialPurchase) => p.sourceFeedProductionBatchId ? (
     <IconAction label="Open feed production batch" onClick={() => router.push(`/poultry-feed-production/${p.sourceFeedProductionBatchId}`)}>
       <Factory className="w-4 h-4 text-indigo-600" />
     </IconAction>

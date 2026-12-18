@@ -36,6 +36,7 @@ import {
   reverseAsset, reverseAssetCost, updateAsset,
   type AssetCostLine, type AssetFull, type CashAccount,
 } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const STATUS_LABEL: Record<AssetFull["status"], string> = { Active: "In service", Disposed: "Sold / scrapped", FullyDepreciated: "Fully depreciated", Reversed: "Reversed" }
@@ -165,6 +166,7 @@ export default function LivestockAssetsPage() {
                         <TableCell>{a.usefulMonths ? `${a.usefulMonths} months` : "Not depreciated"}</TableCell>
                         <TableCell><span className={cn("rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", STATUS_CLS[a.status])}>{STATUS_LABEL[a.status]}</span></TableCell>
                         <TableCell className="text-right whitespace-nowrap">
+                          <ViewImpactButton type="asset" id={a.assetId} />
                           {(a.status === "Active" || a.status === "FullyDepreciated") && canCreate && <Button size="sm" variant="outline" className="mr-1" onClick={() => setDisposing(a)}>Sold / scrapped</Button>}
                           {a.status === "Disposed" && canCreate && <Button size="sm" variant="ghost" title="Undo sale" onClick={() => setReversing(a)}><Undo2 className="h-4 w-4" /></Button>}
                           {(a.status === "Active" || a.status === "FullyDepreciated") && canCreate && <Button size="sm" variant="ghost" title="Reverse" className="text-red-600" onClick={() => setReversing(a)}><Trash2 className="h-4 w-4" /></Button>}

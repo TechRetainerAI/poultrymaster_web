@@ -36,6 +36,8 @@ namespace PoultryFarmAPIWeb.Filters
         private static readonly string[] Exempt =
         {
             "iam", "chat", "email", "test", "weatherforecast", "announcements",
+            // Login alert settings (639): checks the owner / office.login-alerts.* itself.
+            "loginalerts",
             // Guest QR ordering. These endpoints are deliberately anonymous — the
             // person scanning a table's QR code has no account and never will.
             // Without this the IAM filter treats every one of them as an
@@ -566,6 +568,11 @@ namespace PoultryFarmAPIWeb.Filters
 
             // ---- Page access upgrade: every remaining route, keyed to its page ----
             ["companytime"] = "member",
+            // 628. Transaction Impact Explorer. One route serves every record type of
+            // every company type, so it is open to members and the service checks the
+            // source record's own view right (<m>.sales.view ...) plus the cost / cash /
+            // payroll rights for the figures it returns, and enforces membership itself.
+            ["transaction-impact"] = "member",
             ["userquicklinks"] = "member",
             ["poultry/cash-flow"] = "poultry.cash-flow",
             ["poultry/financial-activity"] = "poultry.financial-activity",

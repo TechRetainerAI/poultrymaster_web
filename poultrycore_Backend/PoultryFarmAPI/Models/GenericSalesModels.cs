@@ -510,6 +510,14 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(50)]
         public string? SaleUnit { get; set; }
         public decimal UnitFactor { get; set; } = 1;
+
+        // Line-level tax (629)
+        [StringLength(30)]
+        public string? TaxMode { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxRate { get; set; }
+        public decimal TaxAmount { get; set; }
+        public bool TaxInclusive { get; set; }
     }
 
     public class GenericSaleModel
@@ -633,6 +641,9 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>485: Correct sale / Edit &amp; repost -- the reversed sale this one replaces.</summary>
         public int? CorrectsSaleId { get; set; }
+
+        /// <summary>669: Per-sale tax-inclusive override. When set, overrides the company default.</summary>
+        public bool? TaxInclusive { get; set; }
     }
 
     public class GenericSaleCancelRequest

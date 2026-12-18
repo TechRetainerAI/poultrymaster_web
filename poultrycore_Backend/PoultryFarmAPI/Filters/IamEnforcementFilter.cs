@@ -246,7 +246,10 @@ namespace PoultryFarmAPIWeb.Filters
                 // The JWT carries no session id, so derive a stable one per
                 // (user, device, address). That groups a person's requests from
                 // one browser into a single row an admin can recognise and end.
-                var sessionId = StableSessionId(userId, userAgent, ip);
+                // Since 637 the token carries its real session id; older tokens
+                // still get the derived one.
+                var sessionId = context.HttpContext.User.FindFirst(SessionEnforcementFilter.SessionClaim)?.Value
+                                ?? StableSessionId(userId, userAgent, ip);
 
                 var now = DateTime.UtcNow;
                 if (LastTouched.TryGetValue(sessionId, out var previous) && now - previous < TouchInterval) return;

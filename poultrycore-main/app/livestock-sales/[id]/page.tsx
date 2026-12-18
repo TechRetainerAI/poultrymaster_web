@@ -16,6 +16,7 @@ import { getSale, type Sale } from "@/lib/api/livestock"
 import { PURCHASE_STATUS as STATUS } from "@/components/livestock/labels"
 import { ReceivePaymentDialog } from "@/components/livestock/receive-payment-dialog"
 import { AMBER_BUTTON, LivestockPage, LoadError, Loading, StatCard, fmtDate, fmtMoney, fmtNum } from "@/components/livestock/livestock-page"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 export default function LivestockSalePage() {
   const { id } = useParams<{ id: string }>()
@@ -40,12 +41,13 @@ export default function LivestockSalePage() {
       description={[s.reference && `Sale no. ${s.reference}`, s.dueDate && `to be paid by ${fmtDate(s.dueDate)}`, s.customerPhone, s.createdBy && `recorded by ${s.createdBy}`].filter(Boolean).join(" · ")}
       icon={ShoppingBag}
       back={back}
-      actions={!s.reversedAt ? (
+      actions={
         <>
-          {s.owed > 0 && s.customerId && <Button className={AMBER_BUTTON} onClick={() => setReceiving(true)}>Receive {fmtMoney(s.owed)}</Button>}
-          <Button variant="outline" className="text-rose-700" onClick={() => setReversing(true)}>Reverse</Button>
+          <ViewImpactButton type="sale" id={s.saleId} label className="border" />
+          {!s.reversedAt && s.owed > 0 && s.customerId && <Button className={AMBER_BUTTON} onClick={() => setReceiving(true)}>Receive {fmtMoney(s.owed)}</Button>}
+          {!s.reversedAt && <Button variant="outline" className="text-rose-700" onClick={() => setReversing(true)}>Reverse</Button>}
         </>
-      ) : undefined}
+      }
     >
       {s.reversedAt && <div className="rounded-md border border-stone-300 bg-stone-50 p-3 text-sm">Reversed: {s.reverseReason}</div>}
       {s.withdrawalOverride && <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">Sold during a withdrawal period: {s.withdrawalOverride}</div>}

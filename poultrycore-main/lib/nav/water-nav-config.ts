@@ -17,7 +17,8 @@ import {
   Activity, AlertTriangle, Banknote, BarChart3, Bell, Boxes, Box, Building2,
   CalendarDays, Cog, Coins, CreditCard, Droplets, FileText, Factory, ListTodo, PackageMinus, Receipt,
   Route as RouteIcon, Settings, ShoppingBag, ShoppingCart, Truck, User, UserCog,
-  Users, Users2, Wallet, Wrench, History, Hourglass, Scale, ArrowLeftRight, HandCoins, TrendingUp, Repeat, PiggyBank
+  Users, Users2, Wallet, Wrench, History, Hourglass, Scale, ArrowLeftRight, HandCoins, TrendingUp, Repeat, PiggyBank,
+  ScanSearch,
 } from "lucide-react"
 import type { UserPermissions } from "@/hooks/use-permissions"
 import { isWaterNavItemVisible } from "@/lib/utils/water-nav-access"
@@ -241,6 +242,8 @@ function buildWaterNavConfigUnfiltered({ permissions, onOpenAlerts, alertCount, 
           // 461. The bridge between the two above: every event with its cash
           // AND its profit effect, agreeing with both reports.
           { id: "financial-activity", title: "Financial Activity", icon: Wallet, href: "/water-financial-activity" },
+          // 628: Transaction Impact Explorer -- membership page; each record is gated by its own module permission server-side.
+          { id: "transaction-impact", title: "Transaction Impact", icon: ScanSearch, href: "/transaction-impact" },
           // Migration 258. Owner funding in and out -- financing, never trading.
           { id: "owner-money", title: "Owner Money", icon: HandCoins, href: "/water-owner-money" },
           // Migration 259. Borrowing and repayments.

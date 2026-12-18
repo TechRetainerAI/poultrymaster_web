@@ -3,6 +3,7 @@
 // Employee Loans & Advances for Generic businesses.
 // Adapted from the Poultry employee loans page — same UX, Generic data model.
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { CANCEL_REASONS, LOAN_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -436,6 +437,7 @@ export default function GenericEmployeeLoansPage() {
                             onClick={() => setDetailFor(l)}>
                       <Eye className="h-4 w-4 mr-1" /> Details
                     </Button>
+                    <ViewImpactButton type="employee-loan" id={l.genericEmployeeLoanId} label className="flex-1 basis-32 h-10 border" />
                     {l.status === "Draft" && (
                       <Button size="sm" variant="outline" className="flex-1 basis-32 h-10"
                               onClick={() => setDisburseFor(l)}>
@@ -513,6 +515,7 @@ export default function GenericEmployeeLoansPage() {
                                 <Button size="sm" variant="ghost" onClick={() => setDetailFor(l)}>
                                   <Eye className="h-4 w-4" />
                                 </Button>
+                                <ViewImpactButton type="employee-loan" id={l.genericEmployeeLoanId} />
                                 {l.status === "Draft" && (
                                   <Button size="sm" variant="outline" onClick={() => setDisburseFor(l)}>
                                     Hand over

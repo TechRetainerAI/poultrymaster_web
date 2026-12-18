@@ -34,7 +34,10 @@ namespace PoultryFarmAPIWeb.Filters
 
             // Skip logging for audit logs endpoint itself to avoid infinite loops
             var controllerName = context.RouteData.Values["controller"]?.ToString();
-            if (controllerName == "AuditLogs")
+            // LoginAlerts writes its own LOGIN_ALERTS_CHANGED rows (639), scoped to the
+            // organisation; a generic row here would show recipient addresses to
+            // everyone who can read ordinary activity.
+            if (controllerName == "AuditLogs" || controllerName == "LoginAlerts")
             {
                 return;
             }

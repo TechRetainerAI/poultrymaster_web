@@ -94,6 +94,8 @@ export async function createSupplier(input: SupplierInput): Promise<ApiResponse<
         ...input,
         supplierId: 0,
         contactEmail: input.contactEmail?.trim() || null,
+        // A blank phone must go as null: the API's [Phone] check refuses "".
+        contactPhone: input.contactPhone?.trim() || null,
         createdDate: new Date().toISOString(),
       }),
     })
@@ -116,6 +118,8 @@ export async function updateSupplier(id: number, input: SupplierInput): Promise<
         ...input,
         supplierId: id,
         contactEmail: input.contactEmail?.trim() || null,
+        // A blank phone must go as null: the API's [Phone] check refuses "".
+        contactPhone: input.contactPhone?.trim() || null,
       }),
     })
     if (!response.ok) {

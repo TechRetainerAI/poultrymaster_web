@@ -17,18 +17,20 @@ import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
 import type { ProjectSplit } from "@/lib/api/generic-projects"
+import { resolveTax, getCompanyTaxSettings } from "@/lib/api/generic-tax"
 // 608: a stock line sells one project's stock (or General); warn on shortage, offer a transfer
 import { SaleLineStockScope } from "@/components/generic/sales/sale-line-stock-scope"
 import { TransferStockDialog, type TransferPrefill } from "@/components/generic/stock-movements/transfer-stock-dialog"
 import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
-import { lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
+import { heldElsewhere, lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
 import { splitRuleMessage } from "@/lib/api/generic-project-sales"
-import { ArrowLeft, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import {
+  approveSale,
   createCustomer,
   createSale,
   updateSale,
@@ -101,6 +103,9 @@ type Row = {
   unitFactor: number
   /** 483: this line's own project split; null = follows "Related project". */
   projects?: ProjectSplit[] | null
+  // Line-level tax (629)
+  taxRate: number
+  taxAmount: number
 }
 
 const blankRow = (): Row => ({
@@ -112,11 +117,14 @@ const blankRow = (): Row => ({
   discountAmount: 0,
   saleUnit: "",
   unitFactor: 1,
+  taxRate: 0,
+  taxAmount: 0,
 })
 
 export default function NewGenericSalePage() {
   const router = useRouter()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
+  const farmId = useAuthStore((s) => s.activeFarmId)
   const modules = useGenericModules()
   // A car dealership sells cars, not services: no "Service" line type (kept on a line that already is one).
   const isCar = modules.industry === "CarDealership"
@@ -156,6 +164,15 @@ export default function NewGenericSalePage() {
     notes: "",
     applyCreditAmount: "0",
   }})
+
+  // Tax inclusive/exclusive toggle — loaded from company settings, user can override
+  const [taxInclusive, setTaxInclusive] = useState(false)
+  // Whether the company has auto-tax enabled
+  const [autoTaxEnabled, setAutoTaxEnabled] = useState(false)
+  // User must check this to override the auto-calculated tax
+  const [overrideAutoTax, setOverrideAutoTax] = useState(false)
+  // Track whether user has manually edited the Tax field
+  const [taxTouched, setTaxTouched] = useState(false)
 
   // Track whether user has manually edited amountPaid
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
@@ -215,6 +232,13 @@ export default function NewGenericSalePage() {
         getUnitsOfMeasure()
           .then((us) => { if (!cancelled) setCompanyUnits(us.filter((u) => u.isActive !== false).map((u) => u.unitName)) })
           .catch(() => {})
+        // Load company tax settings for inclusive/exclusive default
+        if (farmId) getCompanyTaxSettings(farmId).then((ts) => {
+          if (!cancelled && ts?.taxEnabled) {
+            setTaxInclusive(ts.defaultPricingMethod === "TaxInclusive")
+            setAutoTaxEnabled(true)
+          }
+        }).catch(() => {})
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter((p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
@@ -259,7 +283,12 @@ export default function NewGenericSalePage() {
                 receiptNumber: old.receiptNumber || h.receiptNumber,
               } : {}),
             }))
-            setAmountPaidTouched(true)
+            // Repost: amount paid is 0, mark as touched so auto-fill doesn't override.
+            // Edit: leave untouched so amount paid auto-tracks total as items change.
+            if (!isEdit) setAmountPaidTouched(true)
+            // 669: Restore the per-sale tax-inclusive toggle from saved items
+            if (old.items?.some((i) => i.taxInclusive)) setTaxInclusive(true)
+            else if (old.items?.some((i) => i.taxInclusive === false && (Number(i.taxRate) || 0) > 0)) setTaxInclusive(false)
             if (old.items?.length) {
               setRows(old.items.map((i) => ({
                 itemType: i.itemType === "Service" ? "Service" : "Product",
@@ -271,6 +300,8 @@ export default function NewGenericSalePage() {
                 discountAmount: Number(i.discountAmount) || 0,
                 saleUnit: i.saleUnit ?? "",
                 unitFactor: Number(i.unitFactor) || 1,
+                taxRate: Number(i.taxRate) || 0,
+                taxAmount: Number(i.taxAmount) || 0,
               })))
               // The sale's project / contract, line by line (a reversed sale keeps
               // its tags), so neither a repost nor an edit is left General.
@@ -315,6 +346,8 @@ export default function NewGenericSalePage() {
                   discountAmount: 0,
                   saleUnit: matchedSvc?.pricingUnit ?? "Per Job",
                   unitFactor: 1,
+                  taxRate: 0,
+                  taxAmount: 0,
                 }
                 setRows([svcRow])
                 if (prefill.notes) setHeader((h) => ({ ...h, notes: prefill.notes! }))
@@ -336,14 +369,20 @@ export default function NewGenericSalePage() {
   const totals = useMemo(() => {
     const subtotal = rows.reduce((s, r) => s + (r.quantity * r.unitPrice - r.discountAmount), 0)
     const headerDisc = Number(header.headerDiscountAmount) || 0
-    const tax = Number(header.taxAmount) || 0
-    const total = subtotal - headerDisc + tax
+    const lineTaxTotal = rows.reduce((s, r) => s + (r.taxAmount || 0), 0)
+    // When user overrides auto tax, use their manually entered value
+    const tax = (overrideAutoTax && taxTouched) ? (Number(header.taxAmount) || 0) : (lineTaxTotal > 0 ? lineTaxTotal : (Number(header.taxAmount) || 0))
+    // Tax-inclusive: total stays at subtotal (tax is extracted from within, not added on top)
+    // Tax-exclusive: tax is added on top of subtotal
+    const total = taxInclusive
+      ? subtotal - headerDisc          // inclusive: price already contains tax
+      : subtotal - headerDisc + tax    // exclusive: tax added on top
     const creditApplied = Number(header.applyCreditAmount) || 0
     const paid = Number(header.amountPaid) || 0
     const balance = total - paid - creditApplied
     const overpayment = paid > total - creditApplied ? paid - (total - creditApplied) : 0
-    return { subtotal, headerDisc, tax, total, paid, creditApplied, balance, overpayment }
-  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, header.applyCreditAmount])
+    return { subtotal, headerDisc, tax, total, paid, creditApplied, balance, overpayment, lineTaxTotal }
+  }, [rows, header.headerDiscountAmount, header.taxAmount, header.amountPaid, header.applyCreditAmount, taxInclusive, overrideAutoTax, taxTouched])
 
   // Auto-fill amountPaid with invoice total when untouched
   useEffect(() => {
@@ -352,6 +391,63 @@ export default function NewGenericSalePage() {
       setHeader((h) => ({ ...h, amountPaid: totalAfterCredit > 0 ? String(totalAfterCredit) : "0" }))
     }
   }, [totals.total, totals.creditApplied, amountPaidTouched])
+
+  // Auto-sync header Tax field from line taxes (unless user manually changed it)
+  useEffect(() => {
+    if (!taxTouched) {
+      setHeader((h) => ({ ...h, taxAmount: String(totals.lineTaxTotal) }))
+    }
+  }, [totals.lineTaxTotal, taxTouched])
+
+  // Auto-resolve tax when a product/service is selected but taxRate is still 0
+  // This catches cases where the event handler's resolveLineTax call didn't fire or failed
+  useEffect(() => {
+    if (!farmId) return
+    const timer = setTimeout(() => {
+      rows.forEach((r, idx) => {
+        const itemId = r.itemType === "Product" ? r.genericProductId : r.genericServiceId
+        if (!itemId) return
+        const lineAmt = r.quantity * r.unitPrice - r.discountAmount
+        if (lineAmt <= 0) return
+        // If a product/service is selected but tax hasn't been resolved yet, resolve it
+        if (r.taxRate === 0 && r.taxAmount === 0) {
+          resolveLineTax(idx, r.itemType, itemId, lineAmt)
+        }
+      })
+    }, 200)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows.map((r) => `${r.itemType}|${r.genericProductId}|${r.genericServiceId}|${r.unitPrice}|${r.quantity}`).join(","), farmId])
+
+  // Recalculate line taxes when qty/price/discount changes (debounced)
+  useEffect(() => {
+    if (!farmId) return
+    const timer = setTimeout(() => {
+      rows.forEach((r, idx) => {
+        const itemId = r.itemType === "Product" ? r.genericProductId : r.genericServiceId
+        if (!itemId) return
+        const lineAmt = r.quantity * r.unitPrice - r.discountAmount
+        if (lineAmt <= 0) {
+          if (r.taxAmount !== 0) updateRow(idx, { taxRate: 0, taxAmount: 0 })
+          return
+        }
+        // Recalculate using stored rate (avoid re-fetching from API on every keystroke)
+        if (r.taxRate > 0) {
+          let tax: number
+          if (taxInclusive) {
+            tax = Math.round((lineAmt - lineAmt / (1 + r.taxRate / 100)) * 100) / 100
+          } else {
+            tax = Math.round(lineAmt * r.taxRate / 100 * 100) / 100
+          }
+          if (Math.abs(tax - r.taxAmount) > 0.005) {
+            updateRow(idx, { taxAmount: tax })
+          }
+        }
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows.map((r) => `${r.quantity}|${r.unitPrice}|${r.discountAmount}|${r.taxRate}`).join(","), taxInclusive, farmId])
 
   // Customer credit available
   const selectedCustomer = useMemo(() => {
@@ -367,19 +463,50 @@ export default function NewGenericSalePage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
+  // Auto-resolve tax for a sale line
+  const resolveLineTax = useCallback(async (idx: number, itemType: string, itemId: number | undefined, taxableAmount: number) => {
+    if (!farmId || !itemId || taxableAmount <= 0) {
+      updateRow(idx, { taxRate: 0, taxAmount: 0 })
+      return
+    }
+    try {
+      const res = await resolveTax(farmId, { transactionType: "Sale", itemType, itemId })
+      if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
+        updateRow(idx, { taxRate: 0, taxAmount: 0 })
+        return
+      }
+      const rate = res.resolvedRate
+      // Use the inclusive flag from the toggle (user can override company setting)
+      const inclusive = taxInclusive
+      let tax: number
+      if (inclusive) {
+        tax = Math.round((taxableAmount - taxableAmount / (1 + rate / 100)) * 100) / 100
+      } else {
+        tax = Math.round(taxableAmount * rate / 100 * 100) / 100
+      }
+      updateRow(idx, { taxRate: rate, taxAmount: tax })
+    } catch {
+      // Silently leave tax at 0 if resolver fails
+    }
+  }, [farmId, taxInclusive])
+
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
     if (!p) {
-      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1 })
+      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 })
       return
     }
+    const price = p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice
+    const qty = rows[idx].quantity || 1
+    const disc = rows[idx].discountAmount || 0
     updateRow(idx, {
       genericProductId: p.genericProductId,
       description: p.productName,
-      unitPrice: p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice,
+      unitPrice: price,
       saleUnit: p.salesUnit || p.unitOfMeasure || "",
       unitFactor: unitOptionsFor(p, conversions, companyUnits).find((o) => sameUnit(o.unit, p.salesUnit || p.unitOfMeasure))?.factor ?? 1,
     })
+    resolveLineTax(idx, "Product", p.genericProductId, qty * price - disc)
   }
 
   const onPickService = (idx: number, serviceId: string) => {
@@ -396,14 +523,17 @@ export default function NewGenericSalePage() {
       updateRow(idx, { genericServiceId: undefined, description: "", saleUnit: "", unitFactor: 1 })
       return
     }
+    const price = s.defaultPrice > 0 ? s.defaultPrice : rows[idx].unitPrice
+    const qty = rows[idx].quantity || 1
     updateRow(idx, {
       genericServiceId: s.genericServiceId,
       description: s.serviceName,
-      unitPrice: s.defaultPrice > 0 ? s.defaultPrice : rows[idx].unitPrice,
+      unitPrice: price,
       saleUnit: s.pricingUnit || "Job",
       unitFactor: 1,
-      quantity: rows[idx].quantity || 1,
+      quantity: qty,
     })
+    resolveLineTax(idx, "Service", s.genericServiceId, qty * price)
   }
 
   const handleInlineServiceSave = async () => {
@@ -458,7 +588,7 @@ export default function NewGenericSalePage() {
     return !!o && !o.known
   }
 
-  const onSave = async () => {
+  const onSave = async (approve = false) => {
     // Overpayment requires a named customer
     if (totals.overpayment > 0 && !header.genericCustomerId && !walkInName.trim()) {
       toast({
@@ -482,6 +612,50 @@ export default function NewGenericSalePage() {
       return
     }
 
+    // 678: with projects on, a stock line sells only ITS scope's stock (General
+    // never draws a project's). Checking the company total let a General line
+    // through on another contract's stock. Say where the item is instead.
+    if (scopeShortages.length > 0) {
+      const details = scopeShortages.map((sh) => {
+        const name = rows[sh.lines[0]]?.description || products.find((p) => p.genericProductId === sh.productId)?.productName || "Product"
+        const unit = unitOf(sh.productId)
+        const where = sh.scope.kind === "Project"
+          ? (holdingsOf(sh.productId)?.find((h) => h.scopeKind === "Project" && h.projectId === (sh.scope as { projectId: number }).projectId)?.scope ?? "this project")
+          : "General company activity"
+        const others = heldElsewhere(holdingsOf(sh.productId), sh.scope)
+        const advice = others.length > 0
+          ? ` ${others.map((o) => `${o.label} has ${o.quantity} ${unit}`).join(", ")}. Change this line's project / contract to ${others[0].label} to sell from it, or transfer stock to ${where} first.`
+          : " No project or contract holds any either."
+        return `${name}: ${where} has ${sh.available} ${unit}, this sale needs ${sh.needed}.${advice}`
+      }).join(" ")
+      toast({ title: "Not enough stock in the chosen project", description: details, variant: "destructive" })
+      return
+    }
+
+    // Block sale when a tracked product is out of stock
+    const outOfStock = rows.filter((r) => {
+      if (r.itemType !== "Product" || !r.genericProductId || r.quantity <= 0) return false
+      const p = products.find((x) => x.genericProductId === r.genericProductId)
+      if (!p || p.trackInventory === false) return false
+      const needed = r.quantity * (r.unitFactor || 1)
+      return p.currentStock < needed
+    })
+    if (outOfStock.length > 0) {
+      const details = outOfStock.map((r) => {
+        const p = products.find((x) => x.genericProductId === r.genericProductId)
+        const name = r.description || p?.productName || "Product"
+        const needed = r.quantity * (r.unitFactor || 1)
+        const have = p?.currentStock ?? 0
+        // Show which scopes hold stock if project data is available
+        const scopes = holdingsOf(r.genericProductId!)
+        const withStock = scopes?.filter((s) => s.available > 0).map((s) => `${s.label ?? (s.projectId ? `Project #${s.projectId}` : "General")}: ${s.available}`) ?? []
+        const hint = withStock.length > 0 ? ` Stock found in: ${withStock.join(", ")}.` : ""
+        return `${name}: needs ${needed}, only ${have} available.${hint}`
+      }).join(" ")
+      toast({ title: "Insufficient stock", description: details, variant: "destructive" })
+      return
+    }
+
     const keptRows = rows.filter((r) => r.quantity > 0 && (r.itemType === "Service" ? r.genericServiceId : r.genericProductId))
     const items: GenericSaleItem[] = keptRows
       .map((r) => ({
@@ -494,6 +668,9 @@ export default function NewGenericSalePage() {
         discountAmount: r.discountAmount,
         saleUnit: r.saleUnit || null,
         unitFactor: r.unitFactor,
+        taxRate: r.taxRate || 0,
+        taxAmount: r.taxAmount || 0,
+        taxInclusive,
       }))
 
     if (items.length === 0) {
@@ -528,13 +705,14 @@ export default function NewGenericSalePage() {
         salesType: header.salesType,
         salesChannel: null,
         headerDiscountAmount: Number(header.headerDiscountAmount) || 0,
-        taxAmount: Number(header.taxAmount) || 0,
+        taxAmount: (overrideAutoTax && taxTouched) ? (Number(header.taxAmount) || 0) : (totals.lineTaxTotal > 0 ? totals.lineTaxTotal : (Number(header.taxAmount) || 0)),
         amountPaid: Number(header.amountPaid) || 0,
         paymentMethod: header.paymentMethod,
         genericCashAccountId: header.genericCashAccountId ? Number(header.genericCashAccountId) : null,
         receiptNumber: header.receiptNumber || null,
         notes: header.notes || null,
         applyCreditAmount: Number(header.applyCreditAmount) || 0,
+        taxInclusive,
         items,
         // 483: revenue and cost of goods follow each line's project; payments follow the sale.
         projects: projectsEnabled ? buildAssignment(projectId, keptRows.map((r) => r.projects)) : undefined,
@@ -548,12 +726,21 @@ export default function NewGenericSalePage() {
       }
       const created = await createSale(input)
       if (created) {
-        toast({
-          title: `Sale #${created.genericSaleId} created as Draft`,
-          description: corrects
-            ? `It replaces reversed sale #${corrects.genericSaleId}. Review and approve to commit it.`
-            : "Review and approve to commit it.",
-        })
+        if (approve) {
+          try {
+            await approveSale(created.genericSaleId)
+            toast({ title: `Sale #${created.genericSaleId} saved and approved`, description: "Inventory, cash and customer ledger updated." })
+          } catch (approveErr: any) {
+            toast({ title: `Saved as Draft #${created.genericSaleId}, but not approved`, description: splitRuleMessage(approveErr?.message ?? String(approveErr)).text, variant: "destructive" })
+          }
+        } else {
+          toast({
+            title: `Sale #${created.genericSaleId} created as Draft`,
+            description: corrects
+              ? `It replaces reversed sale #${corrects.genericSaleId}. Review and approve to commit it.`
+              : "Review and approve to commit it.",
+          })
+        }
         router.push(`/generic-sales/${created.genericSaleId}`)
       }
     } catch (e: any) {
@@ -863,8 +1050,34 @@ export default function NewGenericSalePage() {
                       <NumberInput step="0.01" min="0" value={header.headerDiscountAmount} onChange={(e) => setHeader((h) => ({ ...h, headerDiscountAmount: e.target.value }))} />
                     </div>
                     <div>
-                      <Label>Tax</Label>
-                      <NumberInput step="0.01" min="0" value={header.taxAmount} onChange={(e) => setHeader((h) => ({ ...h, taxAmount: e.target.value }))} />
+                      <Label>Tax {autoTaxEnabled && !overrideAutoTax ? "(auto)" : overrideAutoTax ? "(override)" : ""}</Label>
+                      <NumberInput step="0.01" min="0" value={header.taxAmount}
+                        disabled={autoTaxEnabled && !overrideAutoTax}
+                        className={autoTaxEnabled && !overrideAutoTax ? "bg-slate-100 cursor-not-allowed" : ""}
+                        onChange={(e) => { setTaxTouched(true); setHeader((h) => ({ ...h, taxAmount: e.target.value })) }} />
+                      {autoTaxEnabled && (
+                        <label className="flex items-center gap-1.5 mt-1.5 text-xs cursor-pointer text-slate-600">
+                          <input type="checkbox" checked={overrideAutoTax} onChange={(e) => {
+                            setOverrideAutoTax(e.target.checked)
+                            if (!e.target.checked) {
+                              // Revert to auto-calculated tax
+                              setTaxTouched(false)
+                            }
+                          }} className="accent-amber-600 h-3.5 w-3.5" />
+                          Override auto tax calculation
+                        </label>
+                      )}
+                    </div>
+                    <div className="col-span-2 flex items-center gap-4">
+                      <Label className="text-sm whitespace-nowrap">Pricing:</Label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={!taxInclusive} onChange={() => setTaxInclusive(false)} className="accent-emerald-600" />
+                        Tax excluded (added on top)
+                      </label>
+                      <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                        <input type="radio" name="taxMode" checked={taxInclusive} onChange={() => setTaxInclusive(true)} className="accent-emerald-600" />
+                        Tax included in price
+                      </label>
                     </div>
 
                     {/* Customer credit section */}
@@ -939,9 +1152,9 @@ export default function NewGenericSalePage() {
                   <CardHeader className="pb-2"><CardTitle className="text-base">Totals</CardTitle></CardHeader>
                   <CardContent>
                     <dl className="space-y-1 text-sm">
-                      <SummaryRow label="Subtotal" value={fmt(totals.subtotal)} />
+                      <SummaryRow label={taxInclusive ? "Subtotal (incl. tax)" : "Subtotal"} value={fmt(totals.subtotal)} />
                       <SummaryRow label="Header discount" value={fmt(totals.headerDisc)} />
-                      <SummaryRow label="Tax" value={fmt(totals.tax)} />
+                      <SummaryRow label={taxInclusive ? "Tax (included)" : "Tax"} value={fmt(totals.tax)} />
                       <SummaryRow label="Total" value={fmt(totals.total)} bold />
                       {totals.creditApplied > 0 && (
                         <SummaryRow label="Credit applied" value={`-${fmt(totals.creditApplied)}`} valueClass="text-emerald-700" />
@@ -968,10 +1181,16 @@ export default function NewGenericSalePage() {
 
                     <div className="flex justify-end gap-2 mt-4">
                       <Button variant="outline" onClick={() => router.push(editing ? `/generic-sales/${editing.genericSaleId}` : "/generic-sales")}>Cancel</Button>
-                      <Button onClick={onSave} disabled={saving}>
+                      <Button variant="outline" onClick={() => onSave(false)} disabled={saving}>
                         {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                        {editing ? "Save Draft" : "Create as Draft"}
+                        {editing ? "Save Draft" : "Save as Draft"}
                       </Button>
+                      {!editing && (
+                        <Button onClick={() => onSave(true)} disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                          {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                          Save &amp; Approve
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

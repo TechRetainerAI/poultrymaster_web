@@ -34,6 +34,7 @@ import {
   INTERNAL_USE_CATEGORY_LABEL, deleteInternalUse, listInternalUse, listItems, postInternalUse, reverseInternalUse, saveInternalUse,
   type InternalUse, type InternalUseCategory, type LivestockItem,
 } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const STATUS_CLS = { Draft: "bg-slate-100 text-slate-700", Posted: "bg-emerald-100 text-emerald-700", Reversed: "bg-amber-100 text-amber-800" }
@@ -107,6 +108,7 @@ export default function LivestockInternalUsePage() {
   const rowActions = (r: InternalUse) => (
     <div className="flex justify-end gap-0.5">
       <Button size="sm" variant="ghost" title="View details" onClick={() => setViewing(r)}><Eye className="h-4 w-4" /></Button>
+      <ViewImpactButton type="internal-use" id={r.internalUseId} />
       {r.status === "Draft" && canEdit && <Button size="sm" variant="ghost" title="Edit" onClick={() => setEditing(r)}><Edit className="h-4 w-4" /></Button>}
       {r.status === "Draft" && canEdit && <Button size="sm" variant="ghost" title="Post" className="text-emerald-700" onClick={() => setConfirm({ row: r, kind: "post" })}><Send className="h-4 w-4" /></Button>}
       {r.status === "Draft" && canDelete && <Button size="sm" variant="ghost" title="Delete" className="text-red-600" onClick={() => setConfirm({ row: r, kind: "delete" })}><Trash2 className="h-4 w-4" /></Button>}

@@ -19,6 +19,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { PageHeader } from "@/components/hotel/page-header"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NumberInput } from "@/components/ui/number-input"
@@ -714,9 +715,12 @@ export default function HotelInternalUsePage() {
 
   function rowActions(r: HotelInternalUsage) {
     const view = (
-      <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
-        <Eye className="w-4 h-4 text-slate-600" />
-      </Button>
+      <>
+        <Button size="sm" variant="ghost" title="View details" onClick={() => setViewTarget(r)}>
+          <Eye className="w-4 h-4 text-slate-600" />
+        </Button>
+        <ViewImpactButton type="internal-use" id={r.internalUsageId} />
+      </>
     )
     if (r.status === "Draft") {
       return (

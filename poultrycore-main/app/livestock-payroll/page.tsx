@@ -45,6 +45,7 @@ import {
 import { PAY_METHODS, PayrollLinesEditor, payLineDeductions, payLineGross, payLineNet } from "@/components/livestock/payroll-lines-editor"
 import { PayDialog } from "@/components/livestock/payroll-dialogs"
 import { LivestockPayrollDeductionsDialog, type LivestockDeductionsChange } from "@/components/livestock/payroll-deductions-dialog"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const monthStart = () => todayIso().slice(0, 8) + "01"
@@ -880,6 +881,7 @@ export default function LivestockPayrollPage() {
     const buttons = (
       <>
         <Button size="sm" variant={v} className={cls} onClick={() => router.push(`/livestock-payroll/${r.payrollId}`)} title="Details"><Eye className="h-4 w-4 mr-1" />{label("Details")}</Button>
+        <ViewImpactButton type="payroll" id={r.payrollId} label={mobile} className={mobile ? "h-10 w-full border" : undefined} />
         <Button size="sm" variant={v} className={cls} onClick={() => openItems(r)} title={r.status === "Draft" ? "Edit lines" : "View lines"}><Users className="h-4 w-4 mr-1" />{label("Lines")}</Button>
         {r.status === "Draft" && canApprove && <Button size="sm" variant={v} className={`${cls} text-blue-700`} onClick={() => setPayDlg({ run: r, mode: "approve" })} title="Approve"><CheckCircle2 className="h-4 w-4 mr-1" />{label("Approve")}</Button>}
         {r.status === "Approved" && canApprove && <Button size="sm" variant={v} className={`${cls} text-green-700`} onClick={() => setPayDlg({ run: r, mode: "pay" })} title="Mark paid"><Banknote className="h-4 w-4 mr-1" />{label("Mark paid")}</Button>}

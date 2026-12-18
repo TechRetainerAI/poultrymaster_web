@@ -21,6 +21,7 @@ import { TREATMENT_STATUS } from "@/components/livestock/labels"
 import {
   AMBER_BUTTON, LivestockPage, LoadError, Loading, StatCard, fmtDate, fmtMoney, fmtNum, todayIso,
 } from "@/components/livestock/livestock-page"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const BASIS = { PerAnimal: "per animal", Per100Animals: "per 100 animals", PerGroup: "per group" } as const
 
@@ -134,7 +135,10 @@ export default function LivestockTreatmentPage() {
                     <div className="text-stone-600">{d.lines.map((l) => `${l.groupName} ${fmtNum(l.quantity)} ${t.unit}`).join(" · ")}</div>
                     {d.reverseReason && <div className="text-xs">Reversed: {d.reverseReason}</div>}
                   </div>
-                  {!d.reversedAt && <Button variant="ghost" size="sm" onClick={() => setReversing(d)}>Reverse</Button>}
+                  <div className="flex items-center gap-1">
+                    <ViewImpactButton type="treatment-day" id={d.dayId} />
+                    {!d.reversedAt && <Button variant="ghost" size="sm" onClick={() => setReversing(d)}>Reverse</Button>}
+                  </div>
                 </li>
               ))}
             </ul>

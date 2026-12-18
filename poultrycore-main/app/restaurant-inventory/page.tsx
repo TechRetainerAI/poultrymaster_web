@@ -1,5 +1,6 @@
 "use client"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { STOCK_ADJUSTMENT_REASONS, STOCK_REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Suspense, useEffect, useRef, useState } from "react"
@@ -378,7 +379,10 @@ function RestaurantInventoryInner() {
                               <Badge variant="outline" className="ml-2 text-[10px] h-5">{w.reason}</Badge>
                               <div className="text-xs text-muted-foreground mt-0.5">{w.quantity} {w.unit} | {fmtInstant(w.createdAt)} {w.loggedBy && `by ${w.loggedBy}`}</div>
                             </div>
-                            <span className="font-bold text-amber-700">{w.costAmount.toFixed(2)}</span>
+                            <div className="flex items-center gap-1">
+                              <span className="font-bold text-amber-700">{w.costAmount.toFixed(2)}</span>
+                              <ViewImpactButton type="waste" id={w.wasteLogId} />
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -472,13 +476,14 @@ function RestaurantInventoryInner() {
                                 </div>
                               </div>
                             </div>
-                            {pu.status === "Posted" && (
-                              <div className="flex justify-end mt-2">
+                            <div className="flex justify-end gap-2 mt-2">
+                              <ViewImpactButton type="purchase" id={pu.purchaseId} label className="h-8 text-xs border" />
+                              {pu.status === "Posted" && (
                                 <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { setReversing(pu); setReverseReason("") }}>
                                   <Undo2 className="h-3 w-3 mr-1" /> Reverse
                                 </Button>
-                              </div>
-                            )}
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>

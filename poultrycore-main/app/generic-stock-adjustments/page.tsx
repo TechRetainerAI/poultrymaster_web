@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { REJECT_REASONS, STOCK_ADJUSTMENT_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { Suspense, useEffect, useMemo, useState } from "react"
@@ -271,6 +272,7 @@ function GenericStockAdjustmentsPageInner() {
                   ]}
                   actions={(a) => (
                     <>
+                      <ViewImpactButton type="stock-adjustment" id={a.genericStockAdjustmentId} label className="flex-1 h-10 border" />
                       {a.status === "Submitted" && (
                         <>
                           <Button size="sm" variant="outline" className="flex-1 h-10 text-emerald-700 border-emerald-200" onClick={() => onApprove(a.genericStockAdjustmentId)}>
@@ -316,6 +318,7 @@ function GenericStockAdjustmentsPageInner() {
                             <TableCell className="max-w-xs truncate" title={a.reason}>{a.reason}</TableCell>
                             <TableCell><Badge className={badgeClass(a.status)}>{a.status}</Badge></TableCell>
                             <TableCell className="flex gap-1">
+                              <ViewImpactButton type="stock-adjustment" id={a.genericStockAdjustmentId} />
                               {a.status === "Submitted" && (
                                 <>
                                   <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => onApprove(a.genericStockAdjustmentId)}><Check className="h-3 w-3 mr-1" />Approve</Button>

@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useToast } from "@/hooks/use-toast"
 import { RegionalSettingsSection, type RegionalSectionHandle } from "@/components/generic/regional-settings-section"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 import {
   getRestaurantProfile, upsertRestaurantProfile,
   listMenuSchedules, createMenuSchedule, updateMenuSchedule, deleteMenuSchedule,
@@ -442,6 +443,7 @@ export default function RestaurantSetupPage() {
                         onDirtyChange={setRegionalDirty}
                       />
                     )}
+                    <ReportDefaultPeriodsField className="mt-6 border-t border-slate-100 pt-6" />
                   </CardContent>
                 </Card>
               </TabsContent>

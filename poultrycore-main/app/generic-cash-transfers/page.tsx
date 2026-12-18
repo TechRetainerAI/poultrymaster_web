@@ -16,6 +16,7 @@
  * Reverse undoes an approved transfer with two opposite rows, the original kept.
  */
 
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -325,6 +326,7 @@ export default function GenericCashTransfersPage() {
               ]}
               actions={(t) => (
                 <>
+                  <ViewImpactButton type="cash-transfer" id={t.genericCashTransferId} label className="flex-1 h-10 border" />
                   {t.status === "Approved" && (
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                             onClick={() => { setReversing(t); setReason("") }}>
@@ -388,6 +390,7 @@ export default function GenericCashTransfersPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
+                            <ViewImpactButton type="cash-transfer" id={t.genericCashTransferId} className="h-8 w-8 mr-1" />
                             {t.status === "Approved" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(t); setReason("") }}>

@@ -15,6 +15,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { FormSection, FormField } from "@/components/ui/form-section"
@@ -309,6 +310,7 @@ export default function HotelOwnerMoneyPage() {
               ]}
               actions={(o) => (
                 <>
+                  <ViewImpactButton type="owner-money" id={o.hotelOwnerMoneyId} label className="flex-1 h-10 border bg-white" />
                   {o.status === "Posted" && (
                     <Button size="sm" variant="outline" className="flex-1 h-10"
                             onClick={() => { setReversing(o); setReason("") }}>
@@ -363,7 +365,8 @@ export default function HotelOwnerMoneyPage() {
                               {o.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
+                            <ViewImpactButton type="owner-money" id={o.hotelOwnerMoneyId} />
                             {o.status === "Posted" && (
                               <Button size="sm" variant="outline"
                                       onClick={() => { setReversing(o); setReason("") }}>

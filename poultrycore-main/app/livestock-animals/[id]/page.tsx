@@ -11,30 +11,25 @@ import { Baby, MoreHorizontal, Pencil, Scale, Shuffle, Tag, Trash2 } from "lucid
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { useToast } from "@/hooks/use-toast"
 import {
-  deleteAnimal, getAnimal, listAnimalWeights, listBreeding, listGroups, moveAnimal, setAnimalStatus,
-  type AnimalStatus, type BreedingEvent, type LivestockAnimalDetail, type LivestockGroup,
+  deleteAnimal, getAnimal, listAnimalWeights, listBreeding, setAnimalStatus,
+  type BreedingEvent, type LivestockAnimalDetail,
 } from "@/lib/api/livestock"
 import { AnimalFormDialog } from "@/components/livestock/animal-form-dialog"
+import { ANIMAL_STATUS_LABEL as STATUS_LABEL, AnimalMoveDialog, AnimalStatusDialog } from "@/components/livestock/animal-status-dialogs"
 import { MOVEMENT_LABEL, breedingSummary } from "@/components/livestock/labels"
 import { BreedingDialog } from "@/components/livestock/breeding-dialog"
 import { WeighInDialog } from "@/components/livestock/growth-panel"
 import { useLivestockSpecies } from "@/hooks/use-livestock-species"
 import {
-  AMBER_BUTTON, LivestockPage, LoadError, Loading, fmtAge, fmtDate, fmtMoney, todayIso,
+  AMBER_BUTTON, LivestockPage, LoadError, Loading, fmtAge, fmtDate, fmtMoney,
 } from "@/components/livestock/livestock-page"
 
-const STATUS_LABEL: Record<AnimalStatus, string> = { Active: "Alive", Sold: "Sold", Dead: "Died", Culled: "Culled" }
 
 export default function LivestockAnimalPage() {
   const { id } = useParams<{ id: string }>()
@@ -180,8 +175,8 @@ export default function LivestockAnimalPage() {
       <BreedingDialog open={dialog === "breeding"} onOpenChange={(o) => !o && setDialog(null)} preset={{ damId: animalId }} onSaved={load} />
       {dialog === "weigh" && <WeighInDialog target={{ animalId, label: `tag ${a.tagNumber}` }} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load() }} />}
       <AnimalFormDialog open={dialog === "edit"} onOpenChange={(o) => !o && setDialog(null)} animal={a} onSaved={load} />
-      {dialog === "status" && <StatusDialog animal={a} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load() }} />}
-      {dialog === "move" && <MoveDialog animal={a} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load() }} />}
+      {dialog === "status" && <AnimalStatusDialog animal={a} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load() }} />}
+      {dialog === "move" && <AnimalMoveDialog animal={a} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load() }} />}
       <ConfirmDeleteDialog
         open={dialog === "delete"}
         onOpenChange={(o) => !o && setDialog(null)}
@@ -196,99 +191,4 @@ export default function LivestockAnimalPage() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div><dt className="text-xs text-stone-500">{label}</dt><dd className="text-stone-900">{children}</dd></div>
-}
-
-function StatusDialog({ animal, onClose, onDone }: { animal: LivestockAnimalDetail; onClose: () => void; onDone: () => void }) {
-  const { toast } = useToast()
-  const [status, setStatus] = useState<AnimalStatus>("Sold")
-  const [date, setDate] = useState(todayIso())
-  const [notes, setNotes] = useState("")
-  const [saving, setSaving] = useState(false)
-  const save = async () => {
-    setSaving(true)
-    try {
-      await setAnimalStatus(animal.animalId, status, date, notes.trim() || null)
-      toast({ title: `Tag ${animal.tagNumber} marked ${STATUS_LABEL[status].toLowerCase()}` })
-      onDone()
-    } catch (e: any) {
-      toast({ title: "Not changed", description: e?.message ?? String(e), variant: "destructive" })
-    } finally { setSaving(false) }
-  }
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Tag {animal.tagNumber} left the farm</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>What happened</Label>
-              <Select value={status} onValueChange={(v) => setStatus(v as AnimalStatus)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Sold">Sold</SelectItem>
-                  <SelectItem value="Dead">Died</SelectItem>
-                  <SelectItem value="Culled">Culled</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="s-date">Date</Label>
-              <Input id="s-date" type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="s-notes">{status === "Dead" ? "Cause" : "Notes"}</Label>
-            <Textarea id="s-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
-          <p className="text-xs text-stone-500">{animal.groupName} goes down by one.</p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className={AMBER_BUTTON} disabled={saving || !date} onClick={save}>{saving ? "Saving…" : "Save"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function MoveDialog({ animal, onClose, onDone }: { animal: LivestockAnimalDetail; onClose: () => void; onDone: () => void }) {
-  const { toast } = useToast()
-  const [groups, setGroups] = useState<LivestockGroup[]>([])
-  const [to, setTo] = useState("")
-  const [date, setDate] = useState(todayIso())
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    listGroups().then((gs) => setGroups(gs.filter((g) => g.speciesCode === animal.speciesCode && g.groupId !== animal.groupId)))
-      .catch(() => setGroups([]))
-  }, [animal.speciesCode, animal.groupId])
-  const save = async () => {
-    setSaving(true)
-    try { await moveAnimal(animal.animalId, Number(to), date); toast({ title: "Moved" }); onDone() }
-    catch (e: any) { toast({ title: "Not moved", description: e?.message ?? String(e), variant: "destructive" }) }
-    finally { setSaving(false) }
-  }
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Move tag {animal.tagNumber}</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <Label>To group</Label>
-            <Select value={to} onValueChange={setTo}>
-              <SelectTrigger><SelectValue placeholder={groups.length ? "Choose" : "No other group"} /></SelectTrigger>
-              <SelectContent>{groups.map((g) => <SelectItem key={g.groupId} value={String(g.groupId)}>{g.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="m-date">Date</Label>
-            <Input id="m-date" type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className={AMBER_BUTTON} disabled={saving || !to} onClick={save}>{saving ? "Saving…" : "Move"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }

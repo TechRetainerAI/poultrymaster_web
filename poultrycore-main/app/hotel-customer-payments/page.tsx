@@ -5,6 +5,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -158,7 +159,8 @@ export default function HotelCustomerPaymentsPage() {
                         <td className="p-3 text-right font-mono">{fmt(p.amount)}</td>
                         <td className="p-3">{p.paymentMethod}</td>
                         <td className="p-3 text-center"><Badge className={STATUS_COLORS[p.status] || ""}>{p.status}</Badge></td>
-                        <td className="p-3 text-right space-x-1">
+                        <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                          <ViewImpactButton type="customer-payment" id={p.hotelCustomerPaymentId} />
                           {p.status === "Draft" && (
                             <span className="inline-flex gap-1">
                               <Button size="sm" variant="outline" onClick={() => doApprove(p.hotelCustomerPaymentId)}><CheckCircle2 className="h-4 w-4 mr-1" />Approve</Button>

@@ -36,6 +36,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useFmt } from "@/lib/currency"
 import { cn, formatDateShort } from "@/lib/utils"
 import { PERIOD_GROUPS, periodToRange, type PeriodKey } from "@/lib/date-ranges"
+import { reportDefaultPeriod } from "@/lib/reports/report-period-defaults"
 import {
   getByproductTracker,
   type ByproductRole, type ByproductTracker, type ByproductTrackerFlockRow, type ByproductTrackerMovement,
@@ -149,8 +150,9 @@ export function ByproductTracker({ role }: { role: ByproductRole }) {
   const isMobile = useIsMobile()
   const fmt = useFmt()
 
-  const [period, setPeriod] = useState<PeriodKey>("last30")
-  const initial = periodToRange("last30")!
+  // Company Setup → Default period, else Last 30 Days.
+  const [period, setPeriod] = useState<PeriodKey>(() => reportDefaultPeriod("last30"))
+  const [initial] = useState(() => periodToRange(period) ?? periodToRange("last30")!)
   const [from, setFrom] = useState(initial.from)
   const [to, setTo] = useState(initial.to)
   const [data, setData] = useState<ByproductTracker | null>(null)

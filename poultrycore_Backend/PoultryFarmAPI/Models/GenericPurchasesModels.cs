@@ -241,6 +241,19 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>Base units in one PurchaseUnit (1 bag = 50 kg -> 50). Stock rises by Quantity x UnitFactor.</summary>
         [Range(0.0001, double.MaxValue)]
         public decimal UnitFactor { get; set; } = 1;
+
+        // Line-level tax (629)
+        [StringLength(30)]
+        public string? TaxMode { get; set; }
+        public int? TaxProfileId { get; set; }
+        public decimal TaxRate { get; set; }
+        public decimal TaxAmount { get; set; }
+        public bool TaxInclusive { get; set; }
+        [StringLength(30)]
+        public string? Recoverability { get; set; }
+        public decimal RecoveryPercent { get; set; } = 100;
+        public decimal RecoverableAmount { get; set; }
+        public decimal NonRecoverableAmount { get; set; }
     }
 
     public class GenericPurchaseModel
@@ -360,12 +373,27 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>520: Edit &amp; repost -- the reversed purchase this new one replaces (linked in the same transaction).</summary>
         public int? CorrectsPurchaseId { get; set; }
+
+        /// <summary>672: Per-purchase tax-inclusive override. When set, overrides the company default.</summary>
+        public bool? TaxInclusive { get; set; }
     }
 
     public class GenericPurchaseCancelRequest
     {
         [StringLength(500)]
         public string? Reason { get; set; }
+    }
+
+    /// <summary>689: the ordered receipts of one Generic expense (PUT .../expenses/{id}/receipts).</summary>
+    public class GenericExpenseReceiptsRequest
+    {
+        public List<GenericExpenseReceiptItem>? Receipts { get; set; }
+    }
+
+    public class GenericExpenseReceiptItem
+    {
+        public string? Url { get; set; }
+        public string? FileName { get; set; }
     }
 
     /// <summary>500: reverse an approved purchase (the shared Reverse Purchase dialog).</summary>
@@ -431,7 +459,7 @@ namespace PoultryFarmAPIWeb.Models
         [StringLength(20)]
         public string Status { get; set; } = GenericExpenseStatus.Draft;
 
-        [StringLength(1000)]
+        // No length limit: genericexpenses.notes is text since 691_Enock.
         public string? Notes { get; set; }
 
         public string? CreatedBy { get; set; }
@@ -461,6 +489,12 @@ namespace PoultryFarmAPIWeb.Models
         public int? CorrectsExpenseId { get; set; }
         /// <summary>520: on a reversed expense, the live expense that reposts it (null = it can still be reposted). Read only.</summary>
         public int? CorrectedByExpenseId { get; set; }
+        /// <summary>657: Tax amount on the expense.</summary>
+        public decimal? TaxAmount { get; set; }
+        /// <summary>657: Tax rate (%) applied to the expense.</summary>
+        public decimal? TaxRate { get; set; }
+        /// <summary>668: Link to a crop production cycle.</summary>
+        public int? GenericProductionCycleId { get; set; }
     }
 
     public class GenericExpenseDeleteRequest

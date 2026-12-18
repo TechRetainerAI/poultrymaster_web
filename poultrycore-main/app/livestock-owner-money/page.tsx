@@ -28,6 +28,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn, formatDateShort } from "@/lib/utils"
 import { getOwnerMoney, listCashAccounts, recordOwnerMoney, reverseOwnerMoney, type CashAccount, type OwnerMoney, type OwnerMoneyEntry } from "@/lib/api/livestock"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const METHODS = ["Cash", "MoMo", "Bank Transfer", "Cheque", "Other"]
@@ -129,7 +130,7 @@ export default function LivestockOwnerMoneyPage() {
                       <TableCell>{e.method ?? "—"}</TableCell>
                       <TableCell>{e.reference ?? "—"}{e.notes && <div className="text-xs text-slate-500">{e.notes}</div>}</TableCell>
                       <TableCell>{e.status}</TableCell>
-                      <TableCell className="text-right">{e.status === "Posted" && canCreate && <Button size="sm" variant="ghost" className="text-amber-700" title="Reverse" onClick={() => setReversing(e)}><Undo2 className="h-4 w-4" /></Button>}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap"><ViewImpactButton type="owner-money" id={e.entryId} />{e.status === "Posted" && canCreate && <Button size="sm" variant="ghost" className="text-amber-700" title="Reverse" onClick={() => setReversing(e)}><Undo2 className="h-4 w-4" /></Button>}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

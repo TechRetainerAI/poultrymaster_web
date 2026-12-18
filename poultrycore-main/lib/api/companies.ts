@@ -1,5 +1,6 @@
 import { getAuthHeaders, loginApiUrl, buildApiUrl, readApiError } from "./config"
 import { tryRefreshAccessToken } from "./auth"
+import { storeTokens } from "@/lib/session/session-client"
 
 // 60-minute access tokens expire while the user is still on the page. Without
 // a refresh-then-retry wrapper the next /Companies/* call surfaces a hard 401
@@ -175,5 +176,9 @@ export async function switchCompany(farmId: string): Promise<SwitchFarmResponse>
     body: JSON.stringify({ FarmId: farmId }),
   })
   if (!res.ok) throw new Error(await readApiError(res, "Couldn't switch company"))
-  return lower<SwitchFarmResponse>(await res.json())
+  const out = lower<SwitchFarmResponse>(await res.json())
+  // Switching renews the session's tokens (the old refresh token stops
+  // working a minute later), so keep the new pair straight away.
+  if (out?.accessToken?.token) storeTokens(out.accessToken.token, out.refreshToken?.token)
+  return out
 }

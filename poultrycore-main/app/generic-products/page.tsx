@@ -48,6 +48,7 @@ import { filterByDateAndSearch } from "@/components/ui/list-filters"
 import { GenericServicesTab } from "@/components/generic/services-tab"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { addBatch, getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
+import { ProductTaxSettings } from "@/components/generic/product-tax-settings"
 import {
   EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
   medicineFormFrom, medicineFormProblems, medicineInputFrom, type MedicineForm,
@@ -1285,6 +1286,9 @@ export default function GenericProductsPage() {
               />
             )}
 
+
+            {/* 676: Product-level tax overrides */}
+            <ProductTaxSettings itemType="Product" itemId={editingId} showPurchase={!form.canSell || form.canUseInProduction || form.canUseInternally || true} />
 
             {/* Advanced (collapsible) */}
             <div>

@@ -44,6 +44,7 @@ export interface GenericModuleSettings {
    * and stops NEW project assignment; projects and their history are kept.
    * Optional on save: leaving it out keeps what is stored.
    */
+  enableTax?: boolean
   enableProjects?: boolean
   /**
    * 545: Partnership & Capital. Off by default, the company's own choice (no
@@ -51,6 +52,8 @@ export interface GenericModuleSettings {
    * statements and history stay readable. Optional on save.
    */
   enablePartnerships?: boolean
+  /** 668: Crop Production & Harvest Management. Off by default. */
+  enableCropProduction?: boolean
 }
 
 /**
@@ -92,6 +95,19 @@ export interface GenericBusinessSettings {
   allowNegativeCashAccounts: boolean
   requireReconciliationWarning: boolean
   reconciliationReminderFrequency: string
+
+  // customer orders (649)
+  enableCustomerOrders?: boolean
+  reserveInventoryOnConfirm?: boolean
+  allowBackorders?: boolean
+  allowPartialFulfillment?: boolean
+  allowMultiRunAssignment?: boolean
+  defaultDeliveryType?: string
+  allowCreditSalesDuringDelivery?: boolean
+  requireDeliveryConfirmation?: boolean
+  requireApprovalForStockRelease?: boolean
+  requireApprovalForPriceOverride?: boolean
+  defaultFulfillmentMethod?: string
 
   // dashboard cards
   showMrr: boolean

@@ -26,6 +26,7 @@ import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useSetupDirty, useSetupEmbedded, SetupTaskBar } from "@/components/setup/setup-embed"
 import { BusinessTimeZoneSection, type BusinessTimeZoneHandle } from "@/components/settings/business-timezone-section"
+import { ReportDefaultPeriodsField } from "@/components/settings/report-default-periods-field"
 import {
   getPoultryCompanyProfile, setupPoultryCompany, updatePoultryCompanyProfile,
   POULTRY_BUSINESS_TYPES, POULTRY_HOUSING_SYSTEMS, POULTRY_HOUSING_LABELS,
@@ -291,6 +292,11 @@ export function CompanySettingsForm() {
             <p className="mt-1 text-sm leading-relaxed text-slate-500">Decides which day new records fall on, and where Today and daily and period reports start and end.</p>
           </div>
           <BusinessTimeZoneSection ref={tzRef} readOnly={ro} onDirtyChange={setTzDirty} />
+        </section>
+
+        {/* Report default period (690; saves itself) */}
+        <section className="space-y-4 py-8">
+          <ReportDefaultPeriodsField readOnly={ro} />
         </section>
 
         {/* Notes */}

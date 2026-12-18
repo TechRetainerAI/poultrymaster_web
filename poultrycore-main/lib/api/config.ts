@@ -101,8 +101,57 @@ export function getUserContext(): { farmId: string; userId: string } {
     return { farmId: "", userId: "" }
   }
 
-  const farmId = localStorage.getItem("farmId") || ""
-  const userId = localStorage.getItem("userId") || ""
+  let farmId = localStorage.getItem("farmId") || ""
+  let userId = localStorage.getItem("userId") || ""
+
+  // Self-heal: the flat userId/farmId keys are written by the login handlers,
+  // but the session-refresh / restore path (session-core) only rehydrates the
+  // zustand "auth-storage" store — so after a token refresh these flat keys can
+  // be missing while the user is still signed in, which broke the dashboard
+  // ("User ID not found"). Fall back to the persisted store and write the flat
+  // keys back so every getUserContext caller sees a consistent context.
+  if (!userId || !farmId) {
+    try {
+      const raw = localStorage.getItem("auth-storage")
+      const s = raw ? JSON.parse(raw)?.state : null
+      if (s) {
+        if (!userId) userId = s.user?.id || ""
+        if (!farmId) farmId = s.activeFarmId || s.user?.farmId || ""
+        if (userId) localStorage.setItem("userId", userId)
+        if (farmId) localStorage.setItem("farmId", farmId)
+      }
+    } catch {
+      // Corrupt/absent store — leave the (possibly empty) values as-is.
+    }
+  }
+
+  // Final, authoritative fallback: decode the JWT, which is always present when
+  // signed in. The Login API sets ClaimTypes.NameIdentifier (serialized as the
+  // "nameid" claim) = the user id, plus a "FarmId" claim. This covers accounts
+  // whose flat keys AND persisted auth-store both lack the id (e.g. a session
+  // restored without a full user object) — the case that still 400'd the
+  // Business Office billing call with "The userId field is required".
+  if (!userId || !farmId) {
+    try {
+      const token = localStorage.getItem("auth_token") || ""
+      const part = token.split(".")[1]
+      if (part) {
+        const b64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")
+        const c = typeof atob === "function" ? JSON.parse(atob(b64)) : {}
+        if (!userId) {
+          userId =
+            c.nameid ||
+            c["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"] ||
+            c.sub || c.userId || c.UserId || ""
+        }
+        if (!farmId) farmId = c.FarmId || c.farmId || ""
+        if (userId) localStorage.setItem("userId", userId)
+        if (farmId) localStorage.setItem("farmId", farmId)
+      }
+    } catch {
+      // Unparseable token — nothing more we can do client-side.
+    }
+  }
 
   return { farmId, userId }
 }

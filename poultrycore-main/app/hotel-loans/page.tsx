@@ -18,6 +18,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { FormSection, FormField } from "@/components/ui/form-section"
@@ -123,7 +124,8 @@ function LoanRepaymentTable({ payments, fmt, onReverse }: {
                     {p.status}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right whitespace-nowrap">
+                  <ViewImpactButton type="loan-payment" id={p.hotelLoanPaymentId} />
                   {p.status === "Posted" && (
                     <Button size="sm" variant="outline" onClick={() => onReverse(p)}>
                       <Undo2 className="h-3 w-3 mr-1" /> Reverse
@@ -440,6 +442,7 @@ export default function HotelLoansPage() {
               )}
               actions={(l) => (
                 <>
+                  <ViewImpactButton type="loan" id={l.hotelLoanId} label className="flex-1 h-10 border bg-white" />
                   {isRepayableLoan(toLoanOption(l)) && (
                     <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => setRepaying(l)}>
                       <HandCoins className="h-4 w-4 mr-1" /> Repay
@@ -497,7 +500,8 @@ export default function HotelLoansPage() {
                             {l.nextPaymentDate ? fmtDateTime(l.nextPaymentDate) : "–"}
                           </TableCell>
                           <TableCell><Badge className={statusClass(l)}>{l.isOverdue ? "Overdue" : l.status}</Badge></TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="text-right whitespace-nowrap">
+                            <ViewImpactButton type="loan" id={l.hotelLoanId} />
                             {isRepayableLoan(toLoanOption(l)) && (
                               <Button size="sm" variant="outline"
                                       onClick={(e) => { e.stopPropagation(); setRepaying(l) }}>
