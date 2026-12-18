@@ -346,7 +346,12 @@ namespace PoultryFarmAPIWeb.Controllers
             if (!ModelState.IsValid) return BadRequest(ModelState);
             try
             {
-                var id = await _tax.RecordTaxPaymentAsync(farmId, req, GetUser());
+                // Use allocated payment when allocations are provided (692)
+                int id;
+                if (req.Allocations != null && req.Allocations.Count > 0)
+                    id = await _tax.RecordAllocatedPaymentAsync(farmId, req, GetUser());
+                else
+                    id = await _tax.RecordTaxPaymentAsync(farmId, req, GetUser());
                 return Ok(new { id });
             }
             catch (PostgresException ex) when (ex.SqlState == "P0001")
@@ -354,6 +359,41 @@ namespace PoultryFarmAPIWeb.Controllers
                 return BadRequest(new { message = ex.MessageText });
             }
         }
+
+        // 692: Reverse a tax payment
+        [HttpPost("payments/{paymentId:int}/reverse")]
+        public async Task<ActionResult> ReversePayment(string farmId, int paymentId, [FromBody] TaxPaymentReversalRequest req)
+        {
+            try
+            {
+                await _tax.ReversePaymentAsync(farmId, paymentId, req.Reason, GetUser());
+                return Ok(new { reversed = true });
+            }
+            catch (PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(new { message = ex.MessageText });
+            }
+        }
+
+        // 692: Get payment details with allocations
+        [HttpGet("payments/{paymentId:int}")]
+        public async Task<ActionResult> GetPaymentDetails(string farmId, int paymentId)
+            => Content(await _tax.GetPaymentDetailsAsync(farmId, paymentId), "application/json");
+
+        // 692: Get settlement history for an obligation
+        [HttpGet("obligations/{ledgerId:long}/history")]
+        public async Task<ActionResult> GetObligationHistory(string farmId, long ledgerId)
+            => Content(await _tax.GetObligationHistoryAsync(farmId, ledgerId), "application/json");
+
+        // 692: Get recovery history for a credit
+        [HttpGet("credits/{sourceType}/{sourceId:int}/history")]
+        public async Task<ActionResult> GetCreditHistory(string farmId, string sourceType, int sourceId)
+            => Content(await _tax.GetCreditHistoryAsync(farmId, sourceType, sourceId), "application/json");
+
+        // 692: Get compatible outstanding obligations for credit recovery
+        [HttpGet("compatible-obligations")]
+        public async Task<ActionResult> GetCompatibleObligations(string farmId, [FromQuery] int? taxAuthorityId)
+            => Content(await _tax.GetCompatibleObligationsAsync(farmId, taxAuthorityId), "application/json");
 
         // 681: Enhanced purchase register with actual recoverability
         [HttpGet("purchase-register-v2")]

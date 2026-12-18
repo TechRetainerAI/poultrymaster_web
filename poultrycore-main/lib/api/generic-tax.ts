@@ -351,6 +351,10 @@ export const getTaxHistory = (farmId: string, from?: string, to?: string) => {
   return get<any[]>(`${base(farmId)}/history${p.toString() ? `?${p}` : ""}`)
 }
 
+export interface TaxPaymentAllocationItem {
+  ledgerId: number
+  amount: number
+}
 export interface TaxPaymentInput {
   paymentType: string
   taxAuthorityId?: number | null
@@ -363,6 +367,9 @@ export interface TaxPaymentInput {
   genericCashAccountId?: number | null
   governmentReference?: string | null
   notes?: string | null
+  // 692: Per-obligation allocations
+  allocations?: TaxPaymentAllocationItem[] | null
+  creditAmount?: number
 }
 export const recordTaxPayment = (farmId: string, m: TaxPaymentInput) => post<{ id: number }>(`${base(farmId)}/payments`, m)
 
@@ -457,3 +464,13 @@ export interface TaxCreditUtilizationInput {
 }
 export const utilizeCredit = (farmId: string, m: TaxCreditUtilizationInput) => post<{ id: number }>(`${base(farmId)}/utilize-credit`, m)
 export const reverseUtilization = (farmId: string, id: number, reason?: string) => post<{ reversed: boolean }>(`${base(farmId)}/reverse-utilization/${id}`, { reason })
+
+// --- 692: Payment Allocation & Credit Recovery ---
+export const reversePayment = (farmId: string, paymentId: number, reason?: string) => post<{ reversed: boolean }>(`${base(farmId)}/payments/${paymentId}/reverse`, { reason })
+export const getPaymentDetails = (farmId: string, paymentId: number) => get<any>(`${base(farmId)}/payments/${paymentId}`)
+export const getObligationHistory = (farmId: string, ledgerId: number) => get<any>(`${base(farmId)}/obligations/${ledgerId}/history`)
+export const getCreditHistory = (farmId: string, sourceType: string, sourceId: number) => get<any>(`${base(farmId)}/credits/${sourceType}/${sourceId}/history`)
+export const getCompatibleObligations = (farmId: string, taxAuthorityId?: number) => {
+  const p = new URLSearchParams(); if (taxAuthorityId) p.set("taxAuthorityId", String(taxAuthorityId))
+  return get<any[]>(`${base(farmId)}/compatible-obligations${p.toString() ? `?${p}` : ""}`)
+}

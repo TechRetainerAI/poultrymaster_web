@@ -28,12 +28,15 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
 import {
   type CompanyTaxSettings, type TaxSummary, type TaxPaymentInput, type TaxReturnInput,
+  type TaxCreditUtilizationInput, type TaxPaymentAllocationItem,
   getCompanyTaxSettings, getTaxSummary,
   getSalesTaxRegister, getPurchaseTaxRegister, getTaxLiabilities, getTaxCredits,
   getTaxPaymentsList, getTaxHistory, recordTaxPayment,
   getTaxAuthorities, getTaxRegistrations, type TaxAuthority, type TaxRegistration,
   getTaxReturns, upsertTaxReturn, fileTaxReturn, updateTaxReturnStatus,
   getTaxByProject, getPendingPayments,
+  utilizeCredit, reverseUtilization, getCompatibleObligations,
+  reversePayment, getPaymentDetails,
 } from "@/lib/api/generic-tax"
 import { listProjects, type GenericProject } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -85,6 +88,18 @@ export default function GenericTaxManagementPage() {
   const [projects, setProjects] = useState<GenericProject[]>([])
   const { enabled: projectsEnabled } = useProjectsEnabled()
 
+  // 692: Bulk selection for pending payments
+  const [selectedObligations, setSelectedObligations] = useState<Set<number>>(new Set())
+  // 692: Credit recovery dialog
+  const [creditDialog, setCreditDialog] = useState(false)
+  const [creditRecoverySource, setCreditRecoverySource] = useState<any>(null)
+  const [creditRecoveryAmount, setCreditRecoveryAmount] = useState(0)
+  const [compatibleObligations, setCompatibleObligations] = useState<any[]>([])
+  const [selectedCreditTarget, setSelectedCreditTarget] = useState<any>(null)
+  // 692: Payment detail dialog
+  const [paymentDetailDialog, setPaymentDetailDialog] = useState(false)
+  const [paymentDetail, setPaymentDetail] = useState<any>(null)
+
   // Return dialog
   const [returnDialog, setReturnDialog] = useState(false)
   const [returnForm, setReturnForm] = useState<Partial<TaxReturnInput>>({ adjustments: 0, openingCredits: 0 })
@@ -134,7 +149,7 @@ export default function GenericTaxManagementPage() {
         else if (tab === "purchase-taxes") setPurchaseRegister(await getPurchaseTaxRegister(farmId))
         else if (tab === "liabilities") setLiabilities(await getTaxLiabilities(farmId))
         else if (tab === "pending") getPendingPayments(farmId).then((r) => { setPendingItems(r.items ?? []); setPendingSummary(r.summary ?? null) }).catch(() => {})
-        else if (tab === "credits") getTaxCredits(farmId).then(setCreditRecords).catch(() => setCreditRecords([]))
+        else if (tab === "credits") getTaxCredits(farmId).then((r) => setCreditRecords(r ?? [])).catch(() => setCreditRecords([]))
         else if (tab === "payments") setPayments(await getTaxPaymentsList(farmId))
         else if (tab === "returns") setReturns(await getTaxReturns(farmId))
         else if (tab === "history") setHistory(await getTaxHistory(farmId))
@@ -143,20 +158,41 @@ export default function GenericTaxManagementPage() {
     f()
   }, [tab, farmId, settings?.taxEnabled])
 
-  const openPayDialog = (type: "Payment" | "Refund", prefillAmount?: number) => {
+  // 692: Track which obligations are being paid in this payment
+  const [payAllocations, setPayAllocations] = useState<{ ledgerId: number; reference: string; originalTax: number; remaining: number; amount: number }[]>([])
+
+  const openPayDialog = (type: "Payment" | "Refund", prefillAmount?: number, obligations?: any[]) => {
     setPayType(type)
-    const amount = prefillAmount ?? (type === "Payment" ? (summary?.outstandingPayable ?? 0) : 0)
+    // Build allocations from obligations (if paying specific ones)
+    const allocs = (obligations ?? []).filter((o: any) => (o.remainingOutstanding ?? o.originalTax) > 0).map((o: any) => ({
+      ledgerId: o.ledgerId,
+      reference: o.reference,
+      originalTax: o.originalTax,
+      remaining: o.remainingOutstanding ?? o.originalTax,
+      amount: o.remainingOutstanding ?? o.originalTax,
+    }))
+    setPayAllocations(allocs)
+    const totalFromAllocs = allocs.reduce((s: number, a: any) => s + a.amount, 0)
+    const amount = allocs.length > 0 ? totalFromAllocs : (prefillAmount ?? (type === "Payment" ? (summary?.outstandingPayable ?? 0) : 0))
     setPayForm({ paymentType: type, paymentAmount: amount > 0 ? amount : 0, paymentDate: new Date().toISOString().slice(0, 10), paymentMethod: "Bank" })
     if (authorities.length === 0 && farmId) {
       Promise.all([getTaxAuthorities(farmId), getTaxRegistrations(farmId), getCashAccounts()]).then(([a, r, ca]) => {
         setAuthorities(a); setRegistrations(r); setCashAccounts(ca)
-        // Pre-select first active cash account
         const first = ca.find((c) => c.isActive)
         if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
       }).catch(() => {})
     } else {
       const first = cashAccounts.find((c) => c.isActive)
       if (first) setPayForm((f) => ({ ...f, genericCashAccountId: first.genericCashAccountId }))
+    }
+    // Pre-fill authority if all obligations are for the same authority
+    if (allocs.length > 0 && obligations) {
+      const authorityId = obligations[0]?.taxAuthorityId
+      if (authorityId && obligations.every((o: any) => o.taxAuthorityId === authorityId)) {
+        setPayForm((f) => ({ ...f, taxAuthorityId: authorityId }))
+      }
+      const notes = allocs.map((a: any) => a.reference).join(", ")
+      setPayForm((f) => ({ ...f, notes: `Payment for: ${notes}` }))
     }
     setPayDialog(true)
   }
@@ -165,6 +201,11 @@ export default function GenericTaxManagementPage() {
     if (!payForm.paymentAmount || payForm.paymentAmount <= 0) return
     setSaving(true)
     try {
+      // 692: Build allocation items if we have specific obligations
+      const allocations: TaxPaymentAllocationItem[] | undefined = payAllocations.length > 0
+        ? payAllocations.filter(a => a.amount > 0).map(a => ({ ledgerId: a.ledgerId, amount: a.amount }))
+        : undefined
+
       await recordTaxPayment(farmId, {
         paymentType: payType,
         taxAuthorityId: payForm.taxAuthorityId ? Number(payForm.taxAuthorityId) : null,
@@ -177,6 +218,7 @@ export default function GenericTaxManagementPage() {
         genericCashAccountId: payForm.genericCashAccountId ? Number(payForm.genericCashAccountId) : null,
         governmentReference: payForm.governmentReference || null,
         notes: payForm.notes || null,
+        allocations,
       })
       toast({ title: payType === "Refund" ? "Tax refund recorded" : "Tax payment recorded" })
 
@@ -498,7 +540,7 @@ export default function GenericTaxManagementPage() {
                 </div>
               </TabsContent>
 
-              {/* ============ PENDING PAYMENTS (676) ============ */}
+              {/* ============ PENDING PAYMENTS (676 + 692) ============ */}
               <TabsContent value="pending">
                 <div className="space-y-4">
                   {pendingSummary && (
@@ -512,12 +554,29 @@ export default function GenericTaxManagementPage() {
                   )}
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
-                      <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
-                      {(pendingSummary?.netOutstanding ?? 0) > 0 && (
-                        <Button size="sm" onClick={() => openPayDialog("Payment", pendingSummary?.netOutstanding)} className="bg-emerald-600 hover:bg-emerald-700">
-                          <Banknote className="h-4 w-4 mr-1" /> Record Tax Payment ({fmt(pendingSummary?.netOutstanding ?? 0)})
-                        </Button>
-                      )}
+                      <div>
+                        <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
+                        {selectedObligations.size > 0 && (
+                          <p className="text-sm text-emerald-700 mt-1">
+                            {selectedObligations.size} selected — Total: {fmt(pendingItems.filter(r => selectedObligations.has(r.ledgerId)).reduce((s, r) => s + (r.remainingOutstanding ?? r.originalTax), 0))}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        {selectedObligations.size > 0 && (
+                          <Button size="sm" onClick={() => {
+                            const selected = pendingItems.filter(r => selectedObligations.has(r.ledgerId))
+                            openPayDialog("Payment", undefined, selected)
+                          }} className="bg-emerald-600 hover:bg-emerald-700">
+                            <Banknote className="h-4 w-4 mr-1" /> Pay Selected ({selectedObligations.size})
+                          </Button>
+                        )}
+                        {pendingItems.length > 0 && selectedObligations.size === 0 && (
+                          <Button size="sm" onClick={() => openPayDialog("Payment", pendingSummary?.netOutstanding, pendingItems)} className="bg-emerald-600 hover:bg-emerald-700">
+                            <Banknote className="h-4 w-4 mr-1" /> Pay All Outstanding ({fmt(pendingSummary?.netOutstanding ?? 0)})
+                          </Button>
+                        )}
+                      </div>
                     </CardHeader>
                     <CardContent className="p-0">
                       {pendingItems.length === 0 ? (
@@ -525,38 +584,70 @@ export default function GenericTaxManagementPage() {
                       ) : (
                         <Table>
                           <TableHeader><TableRow>
+                            <TableHead className="w-10">
+                              <input type="checkbox"
+                                checked={pendingItems.length > 0 && selectedObligations.size === pendingItems.length}
+                                onChange={e => {
+                                  if (e.target.checked) setSelectedObligations(new Set(pendingItems.map(r => r.ledgerId)))
+                                  else setSelectedObligations(new Set())
+                                }}
+                                className="accent-emerald-600 h-4 w-4"
+                              />
+                            </TableHead>
                             <TableHead>Date</TableHead>
                             <TableHead>Reference</TableHead>
                             <TableHead>Source</TableHead>
                             <TableHead>Tax Type</TableHead>
                             <TableHead>Authority</TableHead>
-                            <TableHead className="text-right">Tax Amount</TableHead>
-                            <TableHead>Description</TableHead>
+                            <TableHead className="text-right">Original</TableHead>
+                            <TableHead className="text-right">Paid</TableHead>
+                            <TableHead className="text-right">Outstanding</TableHead>
+                            <TableHead>Status</TableHead>
                             <TableHead className="text-right">Action</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
-                            {pendingItems.map((r, i) => (
-                              <TableRow key={r.ledgerId ?? i}>
-                                <TableCell className="text-sm">{r.transactionDate?.slice(0, 10)}</TableCell>
-                                <TableCell className="text-sm font-medium">{r.reference}</TableCell>
-                                <TableCell className="text-sm">{r.sourceType}</TableCell>
-                                <TableCell className="text-sm"><Badge variant="outline">{r.taxType}</Badge></TableCell>
-                                <TableCell className="text-sm">{r.authorityName ?? "—"}</TableCell>
-                                <TableCell className="text-sm text-right font-semibold">{fmt(r.originalTax)}</TableCell>
-                                <TableCell className="text-sm text-slate-500">{r.description}</TableCell>
-                                <TableCell className="text-right">
-                                  <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
-                                    openPayDialog("Payment", r.originalTax)
-                                    // Pre-fill authority from this obligation
-                                    if (r.taxAuthorityId) {
-                                      setPayForm((f) => ({ ...f, taxAuthorityId: r.taxAuthorityId, notes: `Payment for ${r.reference} — ${r.description || r.taxType}` }))
-                                    }
-                                  }}>
-                                    <Banknote className="h-3 w-3 mr-1" /> Pay
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
-                            ))}
+                            {pendingItems.map((r, i) => {
+                              const remaining = r.remainingOutstanding ?? r.originalTax
+                              const cashPaid = r.cashPaid ?? 0
+                              const creditApplied = r.creditApplied ?? 0
+                              const totalPaid = cashPaid + creditApplied
+                              const status = r.settlementStatus ?? (totalPaid > 0 ? "Partially Paid" : "Unpaid")
+                              return (
+                                <TableRow key={r.ledgerId ?? i} className={selectedObligations.has(r.ledgerId) ? "bg-emerald-50" : ""}>
+                                  <TableCell>
+                                    <input type="checkbox"
+                                      checked={selectedObligations.has(r.ledgerId)}
+                                      onChange={e => {
+                                        const next = new Set(selectedObligations)
+                                        if (e.target.checked) next.add(r.ledgerId); else next.delete(r.ledgerId)
+                                        setSelectedObligations(next)
+                                      }}
+                                      className="accent-emerald-600 h-4 w-4"
+                                    />
+                                  </TableCell>
+                                  <TableCell className="text-sm">{r.transactionDate?.slice(0, 10)}</TableCell>
+                                  <TableCell className="text-sm font-medium">{r.reference}</TableCell>
+                                  <TableCell className="text-sm">{r.sourceType}</TableCell>
+                                  <TableCell className="text-sm"><Badge variant="outline">{r.taxType}</Badge></TableCell>
+                                  <TableCell className="text-sm">{r.authorityName ?? "—"}</TableCell>
+                                  <TableCell className="text-sm text-right">{fmt(r.originalTax)}</TableCell>
+                                  <TableCell className="text-sm text-right text-emerald-600">{totalPaid > 0 ? fmt(totalPaid) : "—"}</TableCell>
+                                  <TableCell className="text-sm text-right font-semibold text-amber-700">{fmt(remaining)}</TableCell>
+                                  <TableCell>
+                                    <Badge variant={status === "Fully Paid" ? "default" : status === "Partially Paid" ? "outline" : "secondary"}>
+                                      {status}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
+                                      openPayDialog("Payment", undefined, [r])
+                                    }}>
+                                      <Banknote className="h-3 w-3 mr-1" /> Pay {fmt(remaining)}
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              )
+                            })}
                           </TableBody>
                         </Table>
                       )}
@@ -565,13 +656,15 @@ export default function GenericTaxManagementPage() {
                 </div>
               </TabsContent>
 
-              {/* ============ TAX CREDITS & REFUNDS ============ */}
+              {/* ============ TAX CREDITS & REFUNDS (692 enhanced) ============ */}
               <TabsContent value="credits">
                 <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-4">
-                    <StatCard title="Recoverable Tax" value={fmt(summary?.recoverableTax ?? 0)} icon={CreditCard} variant="success" />
-                    <StatCard title="Tax Payments Made" value={fmt(summary?.taxPaymentsMade ?? 0)} icon={Receipt} />
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                    <StatCard title="Total Recoverable" value={fmt(summary?.recoverableTax ?? 0)} icon={CreditCard} variant="success" />
+                    <StatCard title="Credits Utilized" value={fmt(creditRecords.reduce((s: number, r: any) => s + (r.utilized ?? 0), 0))} icon={Receipt} />
+                    <StatCard title="Refunded" value={fmt(creditRecords.reduce((s: number, r: any) => s + (r.refunded ?? 0), 0))} icon={Banknote} />
                     <StatCard title="Available Credits" value={fmt(summary?.availableCredits ?? 0)} icon={CreditCard} variant="success" />
+                    <StatCard title="Tax Payments Made" value={fmt(summary?.taxPaymentsMade ?? 0)} icon={Receipt} />
                   </div>
                   <Card>
                     <CardHeader>
@@ -593,23 +686,54 @@ export default function GenericTaxManagementPage() {
                             <TableHead>Source</TableHead>
                             <TableHead>Credit Type</TableHead>
                             <TableHead>Authority</TableHead>
-                            <TableHead className="text-right">Original Credit</TableHead>
-                            <TableHead className="text-right">Available</TableHead>
-                            <TableHead>Description</TableHead>
+                            <TableHead className="text-right">Original</TableHead>
+                            <TableHead className="text-right">Utilized</TableHead>
+                            <TableHead className="text-right">Refunded</TableHead>
+                            <TableHead className="text-right">Remaining</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Action</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
-                            {creditRecords.map((r: any, i: number) => (
-                              <TableRow key={r.ledger_id ?? i}>
-                                <TableCell className="text-sm">{r.transaction_date?.toString().slice(0, 10)}</TableCell>
-                                <TableCell className="text-sm font-medium">{r.reference}</TableCell>
-                                <TableCell className="text-sm">{r.source_type}</TableCell>
-                                <TableCell className="text-sm"><Badge variant="outline">{r.credit_type}</Badge></TableCell>
-                                <TableCell className="text-sm">{r.authority_name ?? "—"}</TableCell>
-                                <TableCell className="text-sm text-right">{fmt(r.original_credit)}</TableCell>
-                                <TableCell className="text-sm text-right font-semibold text-emerald-600">{fmt(r.available)}</TableCell>
-                                <TableCell className="text-sm text-slate-500">{r.description}</TableCell>
-                              </TableRow>
-                            ))}
+                            {creditRecords.map((r: any, i: number) => {
+                              const remaining = r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))
+                              const recoveryStatus = r.recovery_status ?? (remaining <= 0.005 ? "Fully Recovered" : (r.utilized ?? 0) > 0 ? "Partially Utilized" : "Available")
+                              return (
+                                <TableRow key={r.ledger_id ?? i}>
+                                  <TableCell className="text-sm">{r.transaction_date?.toString().slice(0, 10)}</TableCell>
+                                  <TableCell className="text-sm font-medium">{r.reference}</TableCell>
+                                  <TableCell className="text-sm">{r.source_type}</TableCell>
+                                  <TableCell className="text-sm"><Badge variant="outline">{r.credit_type}</Badge></TableCell>
+                                  <TableCell className="text-sm">{r.authority_name ?? "—"}</TableCell>
+                                  <TableCell className="text-sm text-right">{fmt(r.original_credit)}</TableCell>
+                                  <TableCell className="text-sm text-right">{(r.utilized ?? 0) > 0 ? fmt(r.utilized) : "—"}</TableCell>
+                                  <TableCell className="text-sm text-right">{(r.refunded ?? 0) > 0 ? fmt(r.refunded) : "—"}</TableCell>
+                                  <TableCell className="text-sm text-right font-semibold text-emerald-600">{fmt(remaining)}</TableCell>
+                                  <TableCell>
+                                    <Badge variant={recoveryStatus === "Fully Recovered" ? "default" : recoveryStatus === "Available" ? "secondary" : "outline"}>
+                                      {recoveryStatus}
+                                    </Badge>
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    {remaining > 0.005 ? (
+                                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={async () => {
+                                        setCreditRecoverySource(r)
+                                        setCreditRecoveryAmount(remaining)
+                                        try {
+                                          const obs = await getCompatibleObligations(farmId, r.tax_authority_id ?? undefined)
+                                          setCompatibleObligations(obs ?? [])
+                                        } catch { setCompatibleObligations([]) }
+                                        setSelectedCreditTarget(null)
+                                        setCreditDialog(true)
+                                      }}>
+                                        <CreditCard className="h-3 w-3 mr-1" /> Recover
+                                      </Button>
+                                    ) : (
+                                      <span className="text-xs text-slate-400">Recovered</span>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              )
+                            })}
                           </TableBody>
                         </Table>
                       )}
@@ -618,7 +742,7 @@ export default function GenericTaxManagementPage() {
                 </div>
               </TabsContent>
 
-              {/* ============ TAX PAYMENTS ============ */}
+              {/* ============ TAX PAYMENTS (692 enhanced) ============ */}
               <TabsContent value="payments">
                 <Card>
                   <CardHeader>
@@ -638,18 +762,45 @@ export default function GenericTaxManagementPage() {
                         <TableHeader><TableRow>
                           <TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Amount</TableHead>
                           <TableHead>Method</TableHead><TableHead>Authority</TableHead><TableHead>Reference</TableHead>
-                          <TableHead>Status</TableHead>
+                          <TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
                           {payments.map((r, i) => (
-                            <TableRow key={i}>
+                            <TableRow key={r.payment_id ?? i} className={r.status === "Reversed" ? "opacity-50" : ""}>
                               <TableCell className="text-sm">{r.payment_date}</TableCell>
                               <TableCell><Badge variant={r.payment_type === "Refund" ? "default" : "secondary"}>{r.payment_type}</Badge></TableCell>
                               <TableCell className="text-sm text-right font-medium">{fmt(r.payment_amount)}</TableCell>
                               <TableCell className="text-sm">{r.payment_method || "—"}</TableCell>
                               <TableCell className="text-sm">{r.authority_name || "—"}</TableCell>
                               <TableCell className="text-sm">{r.government_reference || "—"}</TableCell>
-                              <TableCell><Badge variant="outline">{r.status}</Badge></TableCell>
+                              <TableCell><Badge variant={r.status === "Reversed" ? "destructive" : "outline"}>{r.status}</Badge></TableCell>
+                              <TableCell className="text-right">
+                                <div className="flex gap-1 justify-end">
+                                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={async () => {
+                                    try {
+                                      const details = await getPaymentDetails(farmId, r.payment_id ?? r.generictaxpaymentid)
+                                      setPaymentDetail(details)
+                                      setPaymentDetailDialog(true)
+                                    } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
+                                  }}>
+                                    <FileText className="h-3 w-3 mr-1" /> View
+                                  </Button>
+                                  {r.status !== "Reversed" && (
+                                    <Button size="sm" variant="ghost" className="h-7 text-xs text-red-600" onClick={async () => {
+                                      const reason = prompt("Reason for reversal:")
+                                      if (!reason) return
+                                      try {
+                                        await reversePayment(farmId, r.payment_id ?? r.generictaxpaymentid, reason)
+                                        toast({ title: "Payment reversed" })
+                                        setPayments(await getTaxPaymentsList(farmId).catch(() => []))
+                                        if (tab === "pending") getPendingPayments(farmId).then((res) => { setPendingItems(res.items ?? []); setPendingSummary(res.summary ?? null) }).catch(() => {})
+                                      } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
+                                    }}>
+                                      Reverse
+                                    </Button>
+                                  )}
+                                </div>
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -829,16 +980,50 @@ export default function GenericTaxManagementPage() {
             </DialogContent>
           </Dialog>
 
-          {/* ============ RECORD TAX PAYMENT / REFUND DIALOG ============ */}
+          {/* ============ RECORD TAX PAYMENT / REFUND DIALOG (692 enhanced) ============ */}
           <Dialog open={payDialog} onOpenChange={setPayDialog}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Record Tax {payType}</DialogTitle></DialogHeader>
               <div className="space-y-4">
+                {/* 692: Show selected obligations */}
+                {payAllocations.length > 0 && (
+                  <Card className="border-emerald-200 bg-emerald-50/50">
+                    <CardContent className="p-3">
+                      <p className="text-xs font-medium text-emerald-800 mb-2">Settlement Allocations ({payAllocations.length} obligation{payAllocations.length > 1 ? "s" : ""})</p>
+                      <div className="space-y-1">
+                        {payAllocations.map((a, i) => (
+                          <div key={a.ledgerId} className="flex items-center gap-2 text-sm">
+                            <span className="flex-1 text-slate-700">{a.reference}</span>
+                            <span className="text-xs text-slate-500">Remaining: {fmt(a.remaining)}</span>
+                            <Input type="number" step="0.01" min="0" max={a.remaining}
+                              className="w-28 h-7 text-sm text-right"
+                              value={a.amount}
+                              onChange={e => {
+                                const val = Math.min(Number(e.target.value), a.remaining)
+                                setPayAllocations(prev => {
+                                  const next = [...prev]; next[i] = { ...next[i], amount: val }; return next
+                                })
+                                // Update total payment amount
+                                const total = payAllocations.reduce((s, x, j) => s + (j === i ? val : x.amount), 0)
+                                setPayForm(f => ({ ...f, paymentAmount: total }))
+                              }}
+                            />
+                          </div>
+                        ))}
+                        <div className="flex justify-between pt-1 border-t border-emerald-200 font-medium text-sm">
+                          <span>Total allocation:</span>
+                          <span>{fmt(payAllocations.reduce((s, a) => s + a.amount, 0))}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label>{payType} Amount *</Label>
                     <Input type="number" step="0.01" min="0" value={payForm.paymentAmount ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentAmount: Number(e.target.value) }))} />
-                    {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (payForm.paymentAmount ?? 0) !== (summary?.outstandingPayable ?? 0) && (
+                    {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && payAllocations.length === 0 && (
                       <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5" onClick={() => setPayForm(f => ({ ...f, paymentAmount: summary?.outstandingPayable ?? 0 }))}>
                         Pay full outstanding ({fmt(summary?.outstandingPayable ?? 0)})
                       </button>
@@ -905,19 +1090,24 @@ export default function GenericTaxManagementPage() {
                 <div><Label>Notes</Label><Textarea value={payForm.notes ?? ""} onChange={e => setPayForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={generateVatInvoice} onChange={e => setGenerateVatInvoice(e.target.checked)} className="accent-emerald-600 h-4 w-4" />
-                  <span className="text-sm font-medium">Generate VAT Invoice for this {payType.toLowerCase()}</span>
+                  <span className="text-sm font-medium">Generate Tax Payment Voucher</span>
                 </label>
 
+                {/* Financial Impact Preview */}
                 {payForm.paymentAmount && payForm.paymentAmount > 0 && (
                   <Card className="bg-slate-50">
                     <CardContent className="p-3 text-sm space-y-1">
-                      <div className="flex justify-between"><span>This {payType.toLowerCase()}:</span><span className="font-bold">{fmt(payForm.paymentAmount)}</span></div>
-                      <div className="flex justify-between"><span>{payType === "Refund" ? "Money In:" : "Money Out:"}</span><span className="font-medium">{fmt(payForm.paymentAmount)}</span></div>
-                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
-                        <div className="flex justify-between"><span>Outstanding before:</span><span>{fmt(summary?.outstandingPayable ?? 0)}</span></div>
+                      <p className="text-xs font-medium text-slate-600 mb-1">Financial Impact Preview</p>
+                      {payAllocations.length > 0 && (
+                        <div className="flex justify-between"><span>Obligations being settled:</span><span>{payAllocations.filter(a => a.amount > 0).length}</span></div>
                       )}
-                      {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && (
-                        <div className="flex justify-between font-medium"><span>Remaining after:</span><span>{fmt(Math.max(0, (summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}</span></div>
+                      <div className="flex justify-between"><span>Actual cash {payType.toLowerCase()}:</span><span className="font-bold">{fmt(payForm.paymentAmount)}</span></div>
+                      <div className="flex justify-between"><span>{payType === "Refund" ? "Money In:" : "Money Out:"}</span><span className="font-medium">{fmt(payForm.paymentAmount)}</span></div>
+                      {payType === "Payment" && (
+                        <>
+                          <div className="flex justify-between"><span>Outstanding before:</span><span>{fmt(pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0)}</span></div>
+                          <div className="flex justify-between font-medium"><span>Remaining after:</span><span>{fmt(Math.max(0, (pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}</span></div>
+                        </>
                       )}
                       <div className="flex justify-between text-slate-500"><span>P&L effect:</span><span>None (settlement of existing {payType === "Refund" ? "credit" : "liability"})</span></div>
                     </CardContent>
@@ -927,6 +1117,184 @@ export default function GenericTaxManagementPage() {
               <DialogFooter>
                 <Button variant="outline" onClick={() => setPayDialog(false)}>Cancel</Button>
                 <Button onClick={handleRecordPayment} disabled={saving || !payForm.paymentAmount || payForm.paymentAmount <= 0}>{saving ? "Recording..." : `Record ${payType}`}</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* ============ CREDIT RECOVERY DIALOG (692) ============ */}
+          <Dialog open={creditDialog} onOpenChange={setCreditDialog}>
+            <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Recover Tax Credit</DialogTitle></DialogHeader>
+              {creditRecoverySource && (
+                <div className="space-y-4">
+                  <Card className="bg-blue-50 border-blue-200">
+                    <CardContent className="p-3 text-sm">
+                      <p className="font-medium text-blue-800 mb-1">Credit Source</p>
+                      <div className="flex justify-between"><span>Reference:</span><span className="font-medium">{creditRecoverySource.reference}</span></div>
+                      <div className="flex justify-between"><span>Original credit:</span><span>{fmt(creditRecoverySource.original_credit)}</span></div>
+                      <div className="flex justify-between"><span>Already utilized:</span><span>{fmt(creditRecoverySource.utilized ?? 0)}</span></div>
+                      <div className="flex justify-between"><span>Already refunded:</span><span>{fmt(creditRecoverySource.refunded ?? 0)}</span></div>
+                      <div className="flex justify-between font-medium text-emerald-700"><span>Available for recovery:</span><span>{fmt(creditRecoverySource.remaining ?? creditRecoverySource.available ?? 0)}</span></div>
+                    </CardContent>
+                  </Card>
+
+                  <div>
+                    <Label>Recovery Method</Label>
+                    <div className="grid grid-cols-2 gap-2 mt-1">
+                      <Button variant={selectedCreditTarget !== null ? "default" : "outline"} size="sm"
+                        onClick={() => setSelectedCreditTarget(compatibleObligations.length > 0 ? compatibleObligations[0] : {})}>
+                        Apply Against Tax Liability
+                      </Button>
+                      <Button variant={selectedCreditTarget === null ? "default" : "outline"} size="sm"
+                        onClick={() => { setSelectedCreditTarget(null) }}>
+                        Record as Refund
+                      </Button>
+                    </div>
+                  </div>
+
+                  {selectedCreditTarget !== null && (
+                    <>
+                      <div>
+                        <Label>Select Obligation to Offset</Label>
+                        {compatibleObligations.length === 0 ? (
+                          <p className="text-sm text-slate-500 mt-1">No compatible outstanding obligations found.</p>
+                        ) : (
+                          <div className="space-y-1 mt-1 max-h-40 overflow-y-auto border rounded p-2">
+                            {compatibleObligations.map((ob: any) => (
+                              <label key={ob.ledgerId} className="flex items-center gap-2 cursor-pointer p-1 rounded hover:bg-slate-50">
+                                <input type="radio" name="creditTarget" checked={selectedCreditTarget?.ledgerId === ob.ledgerId}
+                                  onChange={() => setSelectedCreditTarget(ob)} className="accent-emerald-600" />
+                                <span className="text-sm flex-1">{ob.reference} — Outstanding: {fmt(ob.remainingOutstanding)}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <Label>Recovery Amount</Label>
+                    <Input type="number" step="0.01" min="0"
+                      max={creditRecoverySource.remaining ?? creditRecoverySource.available ?? 0}
+                      value={creditRecoveryAmount}
+                      onChange={e => setCreditRecoveryAmount(Number(e.target.value))} />
+                    <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5"
+                      onClick={() => {
+                        const max = Math.min(
+                          creditRecoverySource.remaining ?? creditRecoverySource.available ?? 0,
+                          selectedCreditTarget?.remainingOutstanding ?? Infinity
+                        )
+                        setCreditRecoveryAmount(max)
+                      }}>
+                      Apply maximum
+                    </button>
+                  </div>
+
+                  {creditRecoveryAmount > 0 && (
+                    <Card className="bg-slate-50">
+                      <CardContent className="p-3 text-sm space-y-1">
+                        <p className="text-xs font-medium text-slate-600 mb-1">Recovery Preview</p>
+                        <div className="flex justify-between"><span>Credit being consumed:</span><span className="font-medium">{fmt(creditRecoveryAmount)}</span></div>
+                        {selectedCreditTarget !== null && selectedCreditTarget?.ledgerId && (
+                          <div className="flex justify-between"><span>Obligation offset:</span><span>{selectedCreditTarget.reference}</span></div>
+                        )}
+                        <div className="flex justify-between"><span>Cash movement:</span><span>{selectedCreditTarget !== null ? "None (non-cash)" : fmt(creditRecoveryAmount) + " (Money In)"}</span></div>
+                        <div className="flex justify-between font-medium"><span>Remaining credit after:</span><span>{fmt(Math.max(0, (creditRecoverySource.remaining ?? creditRecoverySource.available ?? 0) - creditRecoveryAmount))}</span></div>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setCreditDialog(false)}>Cancel</Button>
+                <Button disabled={saving || creditRecoveryAmount <= 0 || (selectedCreditTarget !== null && !selectedCreditTarget?.ledgerId)}
+                  onClick={async () => {
+                    setSaving(true)
+                    try {
+                      if (selectedCreditTarget !== null && selectedCreditTarget?.ledgerId) {
+                        // Apply against liability
+                        await utilizeCredit(farmId, {
+                          sourceType: creditRecoverySource.source_type,
+                          sourceId: creditRecoverySource.source_id,
+                          targetType: selectedCreditTarget.sourceType,
+                          targetId: selectedCreditTarget.sourceId,
+                          amount: creditRecoveryAmount,
+                        })
+                        toast({ title: "Credit applied against tax liability" })
+                      } else {
+                        // Record as refund
+                        await openPayDialog("Refund", creditRecoveryAmount)
+                        setCreditDialog(false)
+                        setSaving(false)
+                        return
+                      }
+                      setCreditDialog(false)
+                      // Refresh relevant data
+                      getTaxCredits(farmId).then((r) => setCreditRecords(r ?? [])).catch(() => {})
+                      if (tab === "pending") getPendingPayments(farmId).then((r) => { setPendingItems(r.items ?? []); setPendingSummary(r.summary ?? null) }).catch(() => {})
+                      load()
+                    } catch (e: any) {
+                      toast({ title: "Error", description: e.message, variant: "destructive" })
+                    }
+                    setSaving(false)
+                  }}>
+                  {saving ? "Processing..." : selectedCreditTarget !== null ? "Apply Credit" : "Record Refund"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* ============ PAYMENT DETAIL DIALOG (692) ============ */}
+          <Dialog open={paymentDetailDialog} onOpenChange={setPaymentDetailDialog}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader><DialogTitle>Payment Details</DialogTitle></DialogHeader>
+              {paymentDetail && (
+                <div className="space-y-3">
+                  {paymentDetail.payment && (
+                    <div className="text-sm space-y-1">
+                      <div className="flex justify-between"><span className="text-slate-500">Payment ID:</span><span>#{paymentDetail.payment.generictaxpaymentid}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Type:</span><span>{paymentDetail.payment.paymenttype}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Amount:</span><span className="font-bold">{fmt(paymentDetail.payment.paymentamount)}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Date:</span><span>{paymentDetail.payment.paymentdate}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Method:</span><span>{paymentDetail.payment.paymentmethod || "—"}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-500">Status:</span><span><Badge variant={paymentDetail.payment.status === "Reversed" ? "destructive" : "outline"}>{paymentDetail.payment.status}</Badge></span></div>
+                      {paymentDetail.payment.governmentreference && (
+                        <div className="flex justify-between"><span className="text-slate-500">Gov Reference:</span><span>{paymentDetail.payment.governmentreference}</span></div>
+                      )}
+                      {paymentDetail.authority?.name && (
+                        <div className="flex justify-between"><span className="text-slate-500">Authority:</span><span>{paymentDetail.authority.name}</span></div>
+                      )}
+                    </div>
+                  )}
+                  {paymentDetail.allocations && paymentDetail.allocations.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-slate-600 mb-1">Settlement Allocations</p>
+                      <Table>
+                        <TableHeader><TableRow>
+                          <TableHead>Obligation</TableHead>
+                          <TableHead className="text-right">Allocated</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow></TableHeader>
+                        <TableBody>
+                          {paymentDetail.allocations.map((a: any) => (
+                            <TableRow key={a.allocationId}>
+                              <TableCell className="text-sm">{a.reference}</TableCell>
+                              <TableCell className="text-sm text-right font-medium">{fmt(a.allocatedAmount)}</TableCell>
+                              <TableCell><Badge variant={a.status === "Reversed" ? "destructive" : "outline"}>{a.status}</Badge></TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                  {(!paymentDetail.allocations || paymentDetail.allocations.length === 0) && (
+                    <p className="text-sm text-slate-500">This payment was recorded without individual obligation allocations (legacy payment).</p>
+                  )}
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setPaymentDetailDialog(false)}>Close</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

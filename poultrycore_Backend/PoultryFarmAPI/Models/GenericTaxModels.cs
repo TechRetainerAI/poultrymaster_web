@@ -336,6 +336,24 @@ namespace PoultryFarmAPIWeb.Models
         public int? GenericCashAccountId { get; set; }
         public string? GovernmentReference { get; set; }
         public string? Notes { get; set; }
+        // 692: Per-obligation allocations (optional — if null, uses legacy unallocated mode)
+        public List<TaxPaymentAllocationItem>? Allocations { get; set; }
+        // 692: Credit amount applied (non-cash) in this settlement
+        public decimal CreditAmount { get; set; }
+    }
+
+    // 692: Individual allocation in a tax payment
+    public class TaxPaymentAllocationItem
+    {
+        [Required] public long LedgerId { get; set; }
+        [Required] [Range(0.01, double.MaxValue)]
+        public decimal Amount { get; set; }
+    }
+
+    // 692: Payment reversal request
+    public class TaxPaymentReversalRequest
+    {
+        public string? Reason { get; set; }
     }
 
     // =========================================================================
