@@ -6,6 +6,9 @@ namespace PoultryFarmAPIWeb.Business
     {
         Task<List<GenericSaleModel>> GetAllAsync(string farmId, string? status);
         Task<GenericSaleModel?> GetByIdAsync(int id, string farmId);
+        // 697: receipts / pictures on a sale (evidence only, any status)
+        Task<string> GetReceiptsAsync(int id, string farmId);
+        Task<string> SetReceiptsAsync(int id, string farmId, string receiptsJson, string? by);
         Task<int> InsertAsync(string farmId, GenericSaleCreateRequest req, string? createdBy);
 
         // 530: edit a Draft (lines replaced, project kept) and reopen a cancelled draft.

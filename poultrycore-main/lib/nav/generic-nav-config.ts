@@ -330,6 +330,21 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
+  // ---- Tailor: fashion studio (693), beside the 562 Tailoring group ----
+  if (industry === "Tailor") {
+    catalog.push({
+      key: "catalog-fashion",
+      label: "Fashion studio",
+      items: [
+        item("/generic-fashion",          "Workshop",               KanbanSquare),
+        item("/generic-fashion/new",      "New order",              ClipboardPlus),
+        item("/generic-fashion/fabrics",  "Fabrics",                Scissors),
+        item("/generic-fashion/clients",  "Clients & measurements", Ruler),
+        item("/generic-fashion/reports",  "Fashion reports",        BarChart3),
+        item("/generic-fashion/settings", "Fashion settings",       Settings),
+      ],
+    })
+  }
   // ---- Tailor (562) ----
   if (industry === "Tailor") {
     catalog.push({
@@ -414,8 +429,6 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   ]
   const catalogLogisticsItems: MegaMenuItem[] = [
     item("/generic-deliveries", "Deliveries", Truck),
-    item("/generic-vehicle-loadings", "Vehicle Loadings", PackagePlus),
-    item("/generic-driver-returns", "Driver Returns", ClipboardCheck),
     item("/generic-drivers", "Drivers", Users2),
     item("/generic-vehicles", "Vehicles", Car),
     item("/generic-routes", "Routes", MapPin),

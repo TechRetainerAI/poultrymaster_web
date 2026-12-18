@@ -29,9 +29,8 @@ import {
 // Office could never be a Gym, a School or a SaaS business — and a Generic one
 // arrived with none of its menus or starter categories.
 import { BUSINESS_TYPES, findBusinessType, needsTemplate, businessTypeForIndustry, groupedBusinessTypes } from "@/lib/companies/business-types"
-import { BusinessTypeSelector } from "@/components/business-office/business-type-selector"
+import { CreateCompanyDialog } from "@/components/business-office/create-company-dialog"
 import { getBusinessTemplateFor } from "@/lib/api/generic-subscriptions"
-import { SetupProjectsCheckbox } from "@/components/generic/projects/setup-projects-checkbox"
 
 // Derived from the business-type list rather than hardcoded, so a company type
 // added there shows up in the filter without a second edit here.
@@ -263,29 +262,9 @@ export function CompaniesPanel({ showHeading = true }: { showHeading?: boolean }
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Create new company</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div className="min-w-0"><Label>Business type *</Label>
-              <BusinessTypeSelector
-                value={form.businessTypeId}
-                onSelect={(id) => setForm({ ...form, businessTypeId: id })}
-              />
-              {needsTemplate(chosen) && (
-                <p className="text-xs text-slate-500 mt-1">
-                  We&apos;ll automatically set up the recommended features, menus and starter categories for this business. You can customise them anytime in Setup → Business Features.
-                </p>
-              )}
-              {needsTemplate(chosen) && <SetupProjectsCheckbox checked={withProjects} onChange={setWithProjects} />}
-            </div>
-            <div><Label>Company name *</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Great Favour Water Co." /></div>
-            <div><Label>Contact email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-            <div><Label>Phone</Label><Input value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} /></div>
-            <div className="flex justify-end gap-2 pt-1"><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={create} disabled={saving}>{saving ? "Creating…" : "Create"}</Button></div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateCompanyDialog open={open} onOpenChange={setOpen} form={form} setForm={setForm}
+        withProjects={withProjects} setWithProjects={setWithProjects} saving={saving} onCreate={create}
+        namePlaceholder="e.g. Great Favour Water Co." />
 
       {/* Doc 3 §8: edit company */}
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>

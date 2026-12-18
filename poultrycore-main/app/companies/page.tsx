@@ -18,14 +18,13 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { getMyCompanies, createCompany, sendCompanyWelcomeEmail, switchCompany, type Company, type CompanyType } from "@/lib/api/companies"
 import { BUSINESS_TYPES, findBusinessType, needsTemplate, businessTypeForIndustry, groupedBusinessTypes } from "@/lib/companies/business-types"
-import { BusinessTypeSelector } from "@/components/business-office/business-type-selector"
+import { CreateCompanyDialog } from "@/components/business-office/create-company-dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useRouter } from "next/navigation"
 import { useCanCreateCompany } from "@/hooks/use-setup-access"
 import { fmtInstant } from "@/lib/utils/company-datetime"
-import { SetupProjectsCheckbox } from "@/components/generic/projects/setup-projects-checkbox"
 
 /** The business's own mark — same icon and colour wherever a company is named. */
 function CompanyIcon({ type }: { type: CompanyType }) {
@@ -251,38 +250,9 @@ export default function CompaniesPage() {
         </main>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Create new company</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            {/* Label only in the trigger — see the note on the Business Office
-                copy of this dialog: the description made the nowrap trigger wider
-                than a phone and dragged the whole modal out with it. */}
-            <div className="min-w-0"><Label>Business type *</Label>
-              <BusinessTypeSelector
-                value={form.businessTypeId}
-                onSelect={(id) => setForm((f) => ({ ...f, businessTypeId: id }))}
-              />
-              {needsTemplate(chosen) && (
-                <p className="text-xs text-slate-500 mt-1">
-                  We&apos;ll set up the right menus and starter categories for this, and you can change any of it later.
-                </p>
-              )}
-              {needsTemplate(chosen) && <SetupProjectsCheckbox checked={withProjects} onChange={setWithProjects} />}
-            </div>
-            <div><Label>Company name *</Label>
-              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. Cool Spring Water Co." /></div>
-            <div><Label>Contact email</Label>
-              <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
-            <div><Label>Phone</Label>
-              <Input value={form.phoneNumber} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} /></div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button onClick={create} disabled={saving}>{saving ? "Creating…" : "Create"}</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateCompanyDialog open={open} onOpenChange={setOpen} form={form} setForm={setForm}
+        withProjects={withProjects} setWithProjects={setWithProjects} saving={saving} onCreate={create}
+        namePlaceholder="e.g. Cool Spring Water Co." />
     </div>
   )
 }

@@ -382,8 +382,8 @@ const GENERIC: PageDef[] = [
   pg("generic", "coupons", "Coupons", "Sales", "Billing & Subscriptions", ["/generic-coupons"], [S], { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "invoices", "Invoices", "Sales", "Sales", ["/generic-invoices", "/generic-invoice-documents"], [F, S, U], { actions: CRUD }),
   pg("generic", "pos", "Point of Sale", "Sales", "Sales", ["/generic-pos", "/generic-pharmacy-pos", "/generic-prescriptions", "/generic-clothing-pos", "/generic-cars/sell"], [S], { actions: ["create"], carry: "generic.sales.create" }),
-  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles", "/generic-cars", "/generic-garage", "/generic-cleaning"], "always", { actions: CRUD }),
-  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports", "/generic-cars/buy", "/generic-cars/reports", "/generic-garage/reports", "/generic-cleaning/reports", "/generic-electronics-reports"], "always", { actions: CRUD }),
+  pg("generic", "products", "Products & Services", "Operations", "Catalog & Stock", ["/generic-products", "/generic-production", "/generic-medicines", "/generic-clothing-styles", "/generic-cars", "/generic-garage", "/generic-cleaning", "/generic-fashion"], "always", { actions: CRUD }),
+  pg("generic", "inventory", "Inventory & Supply Purchases", "Operations", "Catalog & Stock", ["/generic-inventory", "/generic-purchases", "/generic-batches", "/generic-pharmacy-reports", "/generic-clothing-bales", "/generic-clothing-reports", "/generic-cars/buy", "/generic-cars/reports", "/generic-garage/reports", "/generic-cleaning/reports", "/generic-fashion/reports", "/generic-electronics-reports"], "always", { actions: CRUD }),
   pg("generic", "electronics", "Phone & Electronics", "Operations", "Catalog & Stock", ["/generic-electronics-devices", "/generic-electronics-repairs", "/generic-electronics-warranty", "/generic-electronics-trade-ins", "/generic-electronics-installments", "/generic-electronics-history"], "always", { actions: CRUD }),
   pg("generic", "wholesaler", "Wholesale & Distribution", "Operations", "Catalog & Stock", ["/generic-wholesaler-pricing", "/generic-wholesaler-returns", "/generic-wholesaler-reps", "/generic-wholesaler-loadouts", "/generic-wholesaler-reorder", "/generic-wholesaler-reports"], "always", { actions: CRUD }),
   pg("generic", "bakery", "Bakery Operations", "Operations", "Catalog & Stock", ["/generic-bakery-recipes", "/generic-bakery-production", "/generic-bakery-orders", "/generic-bakery-waste", "/generic-bakery-reports"], "always", { actions: CRUD }),
@@ -401,7 +401,8 @@ const GENERIC: PageDef[] = [
   pg("generic", "stock", "Stock Movements", "Operations", "Catalog & Stock", ["/generic-stock-movements", "/generic-stock-by-project"], "always", { actions: ["create", "edit", "reverse"], carry: "generic.inventory.view", description: "See every stock movement and the stock each project holds (view). Record manual movements: add, remove, physical count, opening inventory (create). Correct which project unassigned or wrongly entered stock belongs to (edit). Reverse a manual movement exactly (reverse)." }),
   pg("generic", "trackers", "Product Tracker", "Reports", "Analytics", ["/generic-product-tracker"], "always", { carry: "generic.inventory.view" }),
   pg("generic", "loss-records", "Loss & Damage", "Operations", "Catalog & Stock", ["/generic-loss-records"], "always", { actions: CRUD, carry: "generic.inventory.view" }),
-  pg("generic", "deliveries", "Deliveries", "Operations", "Logistics", ["/generic-deliveries"], "always", { actions: CRUD, carry: "generic.sales.view" }),
+  pg("generic", "deliveries", "Deliveries", "Operations", "Logistics", ["/generic-deliveries", "/generic-driver-report", "/generic-driver-returns", "/generic-vehicle-loadings"], "always", { actions: CRUD, carry: "generic.sales.view" }),
+  pg("generic", "customer-orders", "Customer Orders", "Sales", "Sales", ["/generic-customer-orders"], [S, U], { actions: [...CRUD, "approve"], carry: "generic.sales.view", description: "See customer orders (view). Take orders and deposits (create). Change open orders (edit). Cancel orders (delete). Confirm orders, which reserves their stock (approve)." }),
   pg("generic", "drivers", "Drivers & Routes", "Setup", "Delivery", ["/generic-drivers", "/generic-routes"], "always", { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "projects", "Projects & Contracts", "Operations", "Projects", ["/generic-projects", "/generic-projects/compare"], [F, R], { actions: CRUD }),
   pg("generic", "project-financials", "Project Details & Reporting", "Operations", "Projects", [], [F, R], { actions: ["export"], sensitive: true }),
@@ -464,7 +465,7 @@ const GENERIC: PageDef[] = [
     "reports-operations": ["/generic-reports/delivery-report"],
   }),
   pg("generic", "setup", "Business Profile, Features & Settings", "Setup", "Company",
-    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-financial-settings", "/generic-cars/settings", "/generic-garage/settings", "/generic-cleaning/settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
+    ["/generic-setup", "/generic-business-features", "/generic-settings", "/generic-financial-settings", "/generic-cars/settings", "/generic-garage/settings", "/generic-cleaning/settings", "/generic-fashion/settings"], "admin", { actions: ["edit"], sensitive: true, carry: "office.settings.view" }),
 ]
 
 // =============================================================================
