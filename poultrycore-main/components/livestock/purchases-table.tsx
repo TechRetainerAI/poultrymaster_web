@@ -1,7 +1,7 @@
 "use client"
 
 // The purchases list, shared by Purchases (/livestock-purchases) and the
-// Purchases tab on Feed & stock. Shows what each came to, what was paid and
+// Purchases tab on Inventory & Supply Purchases. Shows what each came to, what was paid and
 // what is still owed. A row opens the purchase.
 
 import { useRouter } from "next/navigation"

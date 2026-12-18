@@ -564,7 +564,7 @@ const LIVESTOCK: PageDef[] = [
   pg("livestock", "breeding", "Breeding & Births", "Operations", "Production", ["/livestock-breeding"], "always", { actions: CRUD }),
   pg("livestock", "weigh-ins", "Weigh-ins & Growth", "Operations", "Production", ["/livestock-weigh-ins"], "always", { actions: CRUDX }),
   pg("livestock", "feed-production", "Feed Mixing", "Operations", "Production", ["/livestock-feed-production"], "always", { actions: ["create", "edit", "delete", "approve"] }),
-  pg("livestock", "items", "Feed & Stock", "Operations", "Inventory & Health", ["/livestock-items"], "always", { actions: CRUD }),
+  pg("livestock", "items", "Inventory & Supply Purchases", "Operations", "Inventory & Health", ["/livestock-items"], "always", { actions: CRUD }),
   pg("livestock", "animal-stock", "Animal Stock", "Operations", "Inventory & Health", ["/livestock-animal-stock"], "always", { actions: ["edit", "export"] }),
   pg("livestock", "health", "Health Records", "Operations", "Inventory & Health", ["/livestock-health"], "always", { actions: CRUD }),
   pg("livestock", "vaccination", "Vaccinations & Deworming", "Operations", "Inventory & Health", ["/livestock-vaccinations"], "always", { actions: CRUD }),

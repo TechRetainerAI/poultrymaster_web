@@ -1,6 +1,6 @@
 "use client"
 
-// Buy stock from Feed & stock without leaving the page -- the livestock twin
+// Buy stock from Inventory & Supply Purchases without leaving the page -- the livestock twin
 // of poultry's "Record Purchase" / "Buy more" on /poultry-supply-purchases.
 //
 // Items only. It records the same purchase as /livestock-purchases/new
@@ -22,8 +22,24 @@ import { createPurchase, listCashAccounts, type CashAccount, type LivestockItem 
 import { SupplierSelect } from "@/components/livestock/supplier-select"
 import { AMBER_BUTTON, fmtMoney, todayIso } from "./livestock-page"
 
-type Line = { itemId: number | null; quantity: string; unitCost: string }
-const blankLine = (itemId: number | null = null): Line => ({ itemId, quantity: "", unitCost: "" })
+// Price can be typed per unit or as the total for the line; priceBy says
+// which one was typed, and the other box is worked out from it.
+type Line = { itemId: number | null; quantity: string; unitCost: string; lineTotal: string; priceBy: "each" | "total" }
+const blankLine = (itemId: number | null = null): Line => ({ itemId, quantity: "", unitCost: "", lineTotal: "", priceBy: "each" })
+
+const trimNum = (n: number, dp: number) => String(Number(n.toFixed(dp)))
+// The amount the line comes to, the way the database will total it.
+const lineAmount = (l: Line) => {
+  const q = Number(l.quantity) || 0
+  return l.priceBy === "total" ? (q > 0 ? Number(l.lineTotal) || 0 : 0) : Math.round(q * (Number(l.unitCost) || 0) * 100) / 100
+}
+// Price per unit sent to the database: kept to 4 decimals (its column), so a
+// typed total such as 1,000 for 3 bags still adds back to 1,000.00.
+const unitCostOf = (l: Line) => {
+  if (l.priceBy !== "total") return Number(l.unitCost) || 0
+  const q = Number(l.quantity) || 0
+  return q > 0 ? Math.round(((Number(l.lineTotal) || 0) / q) * 10000) / 10000 : 0
+}
 
 export function ItemPurchaseDialog({ open, onOpenChange, items, presetItemId, onSaved }: {
   open: boolean
@@ -58,12 +74,20 @@ export function ItemPurchaseDialog({ open, onOpenChange, items, presetItemId, on
   // No supplier: a cash purchase, paid in full there and then.
   useEffect(() => { if (!supplierId) setPayment("full") }, [supplierId])
 
-  const total = useMemo(() => lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0), [lines])
+  const total = useMemo(() => lines.reduce((s, l) => s + lineAmount(l), 0), [lines])
   const amountPaid = payment === "full" ? total : payment === "none" ? 0 : Number(paid) || 0
   const account = accounts.find((a) => a.accountId === accountId)
   const short = !!account && !account.allowNegative && amountPaid > account.balance
   const overpaid = payment === "part" && amountPaid > total
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
+  // Keep the price box that was not typed in step with the one that was.
+  const setPrice = (i: number, l: Line, patch: Partial<Line>) => {
+    const n = { ...l, ...patch }
+    const q = Number(n.quantity) || 0
+    if (n.priceBy === "each") n.lineTotal = n.unitCost === "" || q <= 0 ? "" : trimNum(q * (Number(n.unitCost) || 0), 2)
+    else n.unitCost = n.lineTotal === "" || q <= 0 ? "" : trimNum((Number(n.lineTotal) || 0) / q, 4)
+    setLine(i, n)
+  }
 
   const used = lines.filter((l) => Number(l.quantity) > 0)
   const linesOk = used.length > 0 && used.every((l) => l.itemId)
@@ -75,7 +99,7 @@ export function ItemPurchaseDialog({ open, onOpenChange, items, presetItemId, on
       await createPurchase({
         supplierId, date, reference: null,
         dueDate: payment !== "full" ? dueDate || null : null, notes: notes.trim() || null,
-        lines: used.map((l) => ({ lineType: "Item" as const, itemId: l.itemId as number, quantity: Number(l.quantity), unitCost: Number(l.unitCost) || 0 })),
+        lines: used.map((l) => ({ lineType: "Item" as const, itemId: l.itemId as number, quantity: Number(l.quantity), unitCost: unitCostOf(l) })),
         amountPaid, accountId: amountPaid > 0 ? accountId : null,
       })
       toast({ title: "Purchase recorded", description: "The items are in stock." })
@@ -100,14 +124,14 @@ export function ItemPurchaseDialog({ open, onOpenChange, items, presetItemId, on
           </div>
 
           <div className="rounded-md border">
-            <div className="hidden sm:grid grid-cols-[1fr_8rem_9rem_8rem_2.5rem] gap-2 px-3 py-2 bg-stone-50 text-xs font-medium text-stone-600">
-              <div>Item</div><div>Quantity</div><div>Price per unit</div><div className="text-right">Amount</div><div />
+            <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.5rem] gap-2 px-3 py-2 bg-stone-50 text-xs font-medium text-stone-600">
+              <div>Item</div><div>Quantity</div><div>Price per unit</div><div>Total price</div><div />
             </div>
             <div className="divide-y">
               {lines.map((l, i) => {
                 const it = items.find((x) => x.itemId === l.itemId)
                 return (
-                  <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_8rem_9rem_8rem_2.5rem] gap-2 px-3 py-2 items-center">
+                  <div key={i} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.5rem] gap-2 px-3 py-2 items-center">
                     <Select value={l.itemId ? String(l.itemId) : ""} onValueChange={(v) => setLine(i, { itemId: Number(v) })}>
                       <SelectTrigger><SelectValue placeholder={items.length ? "Choose an item" : "Add an item first"} /></SelectTrigger>
                       <SelectContent>
@@ -115,10 +139,11 @@ export function ItemPurchaseDialog({ open, onOpenChange, items, presetItemId, on
                       </SelectContent>
                     </Select>
                     <Input type="number" min={0} step="any" placeholder={it?.unit ?? "Qty"} aria-label="Quantity"
-                      value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                      value={l.quantity} onChange={(e) => setPrice(i, l, { quantity: e.target.value })} />
                     <Input type="number" min={0} step="0.01" placeholder={`Per ${it?.unit ?? "unit"}`} aria-label="Price per unit"
-                      value={l.unitCost} onChange={(e) => setLine(i, { unitCost: e.target.value })} />
-                    <div className="text-right text-sm">{fmtMoney((Number(l.quantity) || 0) * (Number(l.unitCost) || 0))}</div>
+                      value={l.unitCost} onChange={(e) => setPrice(i, l, { unitCost: e.target.value, priceBy: "each" })} />
+                    <Input type="number" min={0} step="0.01" placeholder="Total price" aria-label="Total price"
+                      value={l.lineTotal} onChange={(e) => setPrice(i, l, { lineTotal: e.target.value, priceBy: "total" })} />
                     <Button variant="ghost" size="icon" aria-label="Remove line" disabled={lines.length === 1}
                       onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
                   </div>

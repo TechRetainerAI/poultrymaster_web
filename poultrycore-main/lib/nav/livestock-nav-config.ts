@@ -94,7 +94,7 @@ function buildLivestockNavConfigUnfiltered({
         key: "inventory-health",
         label: "Inventory & Health",
         items: [
-          { id: "items",        title: "Feed & stock",             icon: Boxes,        href: "/livestock-items" },
+          { id: "items",        title: "Inventory & Supply Purchases", icon: Boxes,        href: "/livestock-items" },
           // Poultry's Stock movements: opening + in - out = closing per group.
           { id: "animalstock",  title: "Animal stock",             icon: LayersIcon,   href: "/livestock-animal-stock" },
           { id: "health",       title: "Health records",           icon: HeartPulse,   href: "/livestock-health" },
@@ -116,7 +116,7 @@ function buildLivestockNavConfigUnfiltered({
           // Poultry's "Flock Purchases (Batches)". Also in Setup > Farm, beside
           // the groups they are divided into.
           { id: "batches",         title: "Animal purchases", icon: Package,      href: "/livestock-batches" },
-          // Opens the Record purchase dialog on Feed & stock straight away
+          // Opens the Record purchase dialog on Inventory & Supply Purchases straight away
           // (?purchase=1, handled in app/livestock-items/page.tsx).
           { id: "record-purchase", title: "Record purchase",            icon: ShoppingCart, href: "/livestock-items?purchase=1" },
           // Every purchase on record (stock, animals, bills). Was in the money

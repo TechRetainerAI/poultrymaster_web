@@ -78,6 +78,14 @@ namespace PoultryFarmAPIWeb.Business
         Task<string> GetCreditsAndRefundsAsync(string farmId, string? from, string? to);
         Task<long> UtilizeCreditAsync(string farmId, TaxCreditUtilizationRequest req, string? by);
         Task ReverseUtilizationAsync(string farmId, long utilizationId, string? reason, string? by);
+
+        // 692: Payment Allocation & Credit Recovery
+        Task<int> RecordAllocatedPaymentAsync(string farmId, GenericTaxPaymentRequest req, string? createdBy);
+        Task ReversePaymentAsync(string farmId, int paymentId, string? reason, string? by);
+        Task<string> GetPaymentDetailsAsync(string farmId, int paymentId);
+        Task<string> GetObligationHistoryAsync(string farmId, long ledgerId);
+        Task<string> GetCreditHistoryAsync(string farmId, string sourceType, int sourceId);
+        Task<string> GetCompatibleObligationsAsync(string farmId, int? taxAuthorityId);
     }
 
     public class GenericTaxConfigService : IGenericTaxConfigService
@@ -905,6 +913,93 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@R", (object?)reason ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
+        }
+
+        // ====================================================================
+        // 692: Payment Allocation & Credit Recovery
+        // ====================================================================
+        public async Task<int> RecordAllocatedPaymentAsync(string farmId, GenericTaxPaymentRequest req, string? createdBy)
+        {
+            // Convert allocations to JSONB
+            string? allocJson = null;
+            if (req.Allocations != null && req.Allocations.Count > 0)
+            {
+                allocJson = System.Text.Json.JsonSerializer.Serialize(
+                    req.Allocations.Select(a => new { ledgerId = a.LedgerId, amount = a.Amount }));
+            }
+
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenerictaxpayment_record_allocated(" +
+                "p_farmid => @F::text, p_paymenttype => @PT::varchar, " +
+                "p_taxauthorityid => @Aid::int, p_taxregistrationid => @Rid::int, " +
+                "p_periodstart => @PS::date, p_periodend => @PE::date, p_paymentamount => @Amt::decimal, " +
+                "p_paymentdate => @PD::date, p_paymentmethod => @PM::varchar, p_genericcashaccountid => @CA::int, " +
+                "p_governmentreference => @Ref::varchar, p_notes => @N::varchar, p_createdby => @By::text, " +
+                "p_allocations => @Alloc::jsonb, p_creditamount => @CreditAmt::decimal)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@PT", req.PaymentType ?? "Payment");
+            cmd.Parameters.AddWithValue("@Aid", (object?)req.TaxAuthorityId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Rid", (object?)req.TaxRegistrationId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PS", (object?)req.ReportingPeriodStart ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PE", (object?)req.ReportingPeriodEnd ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Amt", req.PaymentAmount);
+            cmd.Parameters.AddWithValue("@PD", req.PaymentDate);
+            cmd.Parameters.AddWithValue("@PM", (object?)req.PaymentMethod ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CA", (object?)req.GenericCashAccountId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Ref", (object?)req.GovernmentReference ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@N", (object?)req.Notes ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)createdBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Alloc", (object?)allocJson ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@CreditAmt", req.CreditAmount);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        }
+
+        public async Task ReversePaymentAsync(string farmId, int paymentId, string? reason, string? by)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenerictaxpayment_reverse(p_farmid => @F::text, p_paymentid => @Id::int, " +
+                "p_reason => @R::text, p_reversedby => @By::text)", c);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@Id", paymentId);
+            cmd.Parameters.AddWithValue("@R", (object?)reason ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@By", (object?)by ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task<string> GetPaymentDetailsAsync(string farmId, int paymentId)
+            => await JsonbScalarAsync(
+                "SELECT spgenerictax_getpaymentdetails(p_farmid => @F::text, p_paymentid => @Id::int)",
+                ("@F", farmId), ("@Id", paymentId));
+
+        public async Task<string> GetObligationHistoryAsync(string farmId, long ledgerId)
+            => await JsonbScalarAsync(
+                "SELECT spgenerictax_obligationhistory(p_farmid => @F::text, p_ledger_id => @Id::bigint)",
+                ("@F", farmId), ("@Id", ledgerId));
+
+        public async Task<string> GetCreditHistoryAsync(string farmId, string sourceType, int sourceId)
+            => await JsonbScalarAsync(
+                "SELECT spgenerictax_credithistory(p_farmid => @F::text, p_source_type => @ST::text, p_source_id => @SI::int)",
+                ("@F", farmId), ("@ST", sourceType), ("@SI", sourceId));
+
+        public async Task<string> GetCompatibleObligationsAsync(string farmId, int? taxAuthorityId)
+            => await JsonbScalarAsync(
+                "SELECT spgenerictax_getcompatibleobligations(p_farmid => @F::text, p_taxauthorityid => @Aid::int)",
+                ("@F", farmId), ("@Aid", (object?)taxAuthorityId ?? DBNull.Value));
+
+        // Helper: execute a query that returns a single JSONB scalar value
+        private async Task<string> JsonbScalarAsync(string sql, params (string name, object? value)[] parms)
+        {
+            await using var c = new NpgsqlConnection(_cs);
+            await c.OpenAsync();
+            await using var cmd = new NpgsqlCommand(sql, c);
+            foreach (var (name, value) in parms)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            var result = await cmd.ExecuteScalarAsync();
+            return result?.ToString() ?? "{}";
         }
     }
 }

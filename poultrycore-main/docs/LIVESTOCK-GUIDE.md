@@ -122,7 +122,7 @@ one of these accounts, so each account's balance is always exactly what
 happened to it. Open an account to see every movement.
 
 ### Step 5. Add your feed, medicine and supplies
-**Where:** Operations → Feed & Stock → **Feed & stock** (`/livestock-items`)
+**Where:** Operations → Inventory & Health → **Inventory & Supply Purchases** (`/livestock-items`)
 
 Add each item — feed (e.g. "Layer mash", in kg), ingredients for mixing
 (maize, soya), medicine, vaccines, and supplies. Enter what you have now and
@@ -665,5 +665,5 @@ All reports in one place. Pick the dates at the top of each report.
 - Reports: Production, Deaths & culls, Profit & loss, Cash flow.
 
 **Once, at setup**
-Company settings → Animals kept → Pens → Cash accounts → Feed & stock → (Customers, Suppliers,
+Company settings → Animals kept → Pens → Cash accounts → Inventory & Supply Purchases → (Customers, Suppliers,
 Drivers, Staff) → Groups or Intake batches → Tag key animals.

@@ -2,7 +2,7 @@
 
 // Stock item form and the "correct the count" dialog. A new item starts
 // with no stock: stock comes in through a purchase (Record purchase), which
-// also takes the money out of a cash account. Shared by the Feed & Stock list and an item's own page.
+// also takes the money out of a cash account. Shared by the Inventory & Supply Purchases list and an item's own page.
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
