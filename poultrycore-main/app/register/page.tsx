@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { register, checkOrgCodeAvailable } from "@/lib/api/auth"
 import { BUSINESS_TYPES, findBusinessType, needsTemplate, groupedBusinessTypes, type CompanyType } from "@/lib/companies/business-types"
+import { selectableCountries, searchCountries, countryMeta, currencyForCountryValue } from "@/lib/regional/country-catalog"
 import Link from "next/link"
 
 // Build the organization-code seed: first 3 letters of the owner's first name +
@@ -153,6 +154,85 @@ function RegistrationBusinessTypeSelector({
   )
 }
 
+// ---------------------------------------------------------------------------
+// Country selector for registration. The owner's country is captured here (it
+// was previously hardcoded to Ghana and only editable later in Administration)
+// because it is the single input that drives the default billing currency —
+// currencyForCountryValue() maps the country to its main currency. Dark-styled
+// to match the rest of the registration form; stores the display name ("Ghana")
+// to stay compatible with what Administration and the backend already store.
+// ---------------------------------------------------------------------------
+function RegistrationCountrySelector({
+  value,
+  onSelect,
+  disabled,
+}: {
+  value: string
+  onSelect: (name: string) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const all = useMemo(() => selectableCountries(), [])
+  const shown = useMemo(() => searchCountries(query, all), [query, all])
+  const selected = countryMeta(value)
+
+  useEffect(() => { if (!open) setQuery("") }, [open])
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          disabled={disabled}
+          className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-sm h-10 ${
+            inputCls
+          } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
+        >
+          <span className={selected ? "text-white" : "text-slate-400"}>
+            {selected ? `${selected.name} (${selected.code})` : "Select your country..."}
+          </span>
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-slate-400" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="p-0 w-[var(--radix-popover-trigger-width)] bg-slate-800 border-slate-600"
+        align="start"
+        sideOffset={4}
+      >
+        <Command shouldFilter={false} className="bg-slate-800">
+          <CommandInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Search country or code (GH)..."
+            className="text-white placeholder:text-slate-400 border-slate-600"
+          />
+          <CommandList className="max-h-[280px]">
+            <CommandEmpty className="text-slate-400">No matching country found.</CommandEmpty>
+            <CommandGroup>
+              {shown.map((c) => (
+                <CommandItem
+                  key={c.code}
+                  value={c.code}
+                  onSelect={() => { onSelect(c.name); setOpen(false) }}
+                  className="text-slate-200 data-[selected=true]:bg-slate-700 data-[selected=true]:text-white aria-selected:bg-slate-700"
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">{c.name}</span> <span className="text-slate-400">({c.code})</span>
+                  </span>
+                  {selected?.code === c.code && <Check className="ml-auto h-4 w-4 shrink-0 text-orange-400" />}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 export default function RegisterPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
@@ -166,8 +246,15 @@ export default function RegisterPage() {
     firstName: "", lastName: "", username: "", email: "", phoneNumber: "",
     password: "", confirmPassword: "",
     businessTypeId: "", companyName: "",
+    country: "Ghana", // owner country — drives the default billing currency
   })
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }))
+
+  // The default billing currency is DERIVED from the owner's country, never typed
+  // or hardcoded — "Ghana" → "GHS", "Nigeria" → "NGN", etc. Falls back to GHS
+  // only if the country somehow has no mapped currency. The owner can still
+  // change the currency later in Administration (it is a separate field there).
+  const businessOfficeCurrency = currencyForCountryValue(f.country) || "GHS"
 
   // Derive CompanyType from the selected business type.
   const chosen = findBusinessType(f.businessTypeId)
@@ -197,6 +284,7 @@ export default function RegisterPage() {
     if (!USERNAME_RE.test(f.username.trim())) return "Username must be 3–30 characters: letters, numbers, dot, underscore, or hyphen (no spaces)."
     if (!f.email.trim()) return "Please enter your email address."
     if (!PHONE_RE.test(f.phoneNumber.replace(/[\s()-]/g, ""))) return "Please enter a valid phone number."
+    if (!f.country.trim()) return "Please select your country."
     if (f.password.length < 6) return "Password must be at least 6 characters."
     if (f.password !== f.confirmPassword) return "Passwords do not match."
     if (createCompany) {
@@ -228,8 +316,8 @@ export default function RegisterPage() {
       companyType: createCompany ? companyType : undefined,
       roles: ["Admin"], // the registrant is the Business Office owner/admin
       businessOfficeName,
-      businessOfficeCurrency: "GHS",
-      businessOfficeCountry: "Ghana",
+      businessOfficeCurrency,
+      businessOfficeCountry: f.country.trim() || "Ghana",
       organizationCode,
     })
 
@@ -311,6 +399,13 @@ export default function RegisterPage() {
             <Input placeholder="Username" value={f.username} onChange={(e) => set("username", e.target.value)} className={inputCls} disabled={isLoading} />
             <Input type="email" placeholder="Email address" value={f.email} onChange={(e) => set("email", e.target.value)} className={inputCls} disabled={isLoading} />
             <Input type="tel" placeholder="Phone number" value={f.phoneNumber} onChange={(e) => set("phoneNumber", e.target.value)} className={inputCls} disabled={isLoading} />
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1">Country *</label>
+              <RegistrationCountrySelector value={f.country} onSelect={(name) => set("country", name)} disabled={isLoading} />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Sets your default billing currency{businessOfficeCurrency ? ` (${businessOfficeCurrency})` : ""}.
+              </p>
+            </div>
             <div className="relative">
               <Input type={showPassword ? "text" : "password"} placeholder="Password" value={f.password} onChange={(e) => set("password", e.target.value)} className={`${inputCls} pr-12`} disabled={isLoading} />
               <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-300" aria-label="Toggle password">
