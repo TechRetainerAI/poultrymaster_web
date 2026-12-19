@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { findBusinessType, groupedBusinessTypes } from "@/lib/companies/business-types"
+import { cn } from "@/lib/utils"
 
 // ---------------------------------------------------------------------------
 // The one "business type" picker for every "Create new company" dialog
@@ -19,18 +20,20 @@ import { findBusinessType, groupedBusinessTypes } from "@/lib/companies/business
 // ---------------------------------------------------------------------------
 const groups = groupedBusinessTypes()
 
-export function BusinessTypeSelector({ value, onSelect }: { value: string; onSelect: (id: string) => void }) {
+// tone="dark": the trigger matches the dark list too (the dark Create new company card).
+export function BusinessTypeSelector({ value, onSelect, tone = "light" }: { value: string; onSelect: (id: string) => void; tone?: "light" | "dark" }) {
   const [open, setOpen] = useState(false)
   const selected = findBusinessType(value)
 
   return (
     <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal h-auto min-h-9 py-1.5">
-          <span className={`truncate text-left ${selected ? "" : "text-muted-foreground"}`}>
+        <Button variant="outline" role="combobox" aria-expanded={open} className={cn("w-full justify-between font-normal h-auto min-h-9 py-1.5",
+          tone === "dark" && "min-h-10 border-slate-600 bg-slate-800/80 text-white hover:bg-slate-800 hover:text-white hover:border-slate-500 focus-visible:border-orange-400 focus-visible:ring-orange-500/30 data-[state=open]:border-orange-400")}>
+          <span className={`truncate text-left ${selected ? "" : tone === "dark" ? "text-slate-500" : "text-muted-foreground"}`}>
             {selected?.label ?? "Select or search your business type..."}
           </span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          <ChevronsUpDown className={cn("ml-2 h-4 w-4 shrink-0", tone === "dark" ? "text-orange-400" : "opacity-50")} />
         </Button>
       </PopoverTrigger>
       <PopoverContent

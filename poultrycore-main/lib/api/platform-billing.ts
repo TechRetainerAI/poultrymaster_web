@@ -20,6 +20,17 @@ export interface BillingAccount {
   currentPeriodEnd?: string | null
   pendingMarketCode?: string | null
   pendingMarketEffective?: string | null
+  // Recurring billing (Option B)
+  autoRenew?: boolean
+  hasSavedCard?: boolean
+  cardBrand?: string | null
+  cardLast4?: string | null
+  cardExpMonth?: number | null
+  cardExpYear?: number | null
+  renewalAttempts?: number
+  nextRetryUtc?: string | null
+  graceEndsUtc?: string | null
+  lastRenewalError?: string | null
 }
 
 export interface CompanyBillingRow {
@@ -290,6 +301,11 @@ export async function cancelSubscription(reason?: string) {
 export async function reactivateSubscription() {
   const { userId } = getUserContext()
   return jpost(`/PlatformBilling/reactivate`, { userId })
+}
+
+export async function setAutoRenew(autoRenew: boolean) {
+  const { userId } = getUserContext()
+  return jpost(`/PlatformBilling/set-auto-renew`, { userId, autoRenew })
 }
 
 export interface Entitlement {

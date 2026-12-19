@@ -103,7 +103,14 @@ const CATEGORY_ICONS: Record<ReportCategory, MegaMenuItem["icon"]> = {
 }
 
 function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissions?: UserPermissions): GenericNavConfig {
-  const { showNew, showExisting, labels, isSubscriptionBusiness: isSub, industry } = modules
+  const { showNew, labels, isSubscriptionBusiness: isSub, industry } = modules
+  // A Cleaning service company sits on the subscription template, which switches the stock
+  // pages off when the company is created (migration 242). The cleaning jobs use them (service
+  // menu, supplies, internal use), and the user wants the same Generic menus every other type
+  // has (17 Dec), so for Cleaning service they always show.
+  const CLEANING_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
+  const showExisting: GenericModulesResult["showExisting"] = (key) =>
+    (industry === "CleaningService" && CLEANING_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
   const isSchool = industry === "School"
   const { featureAccess, isAdmin } = permissions ?? { featureAccess: {} as any, isAdmin: true }
   /** Gate a nav item on financial permissions. Admins always pass. No permissions = show all. */
@@ -293,6 +300,24 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
+  // ---- Cleaning service (678): bookings and jobs, schedule first ----
+  if (industry === "CleaningService") {
+    catalog.push({
+      key: "catalog-cleaning",
+      label: "Cleaning jobs",
+      items: [
+        item("/generic-cleaning",          "Schedule",          CalendarDays),
+        item("/generic-cleaning/new",      "New booking",       ClipboardPlus),
+        item("/generic-cleaning/sites",    "Clients' places",   MapPin),
+        // What a cleaning job draws on: the services it sells, the supplies it uses.
+        item("/generic-products",          "Service menu",      ShoppingBag),
+        item("/generic-inventory",         "Cleaning supplies", Boxes),
+        item("/generic-internal-use",      "Supplies used",     PackageMinus),
+        item("/generic-cleaning/reports",  "Cleaning reports",  BarChart3),
+        item("/generic-cleaning/settings", "Cleaning settings", Cog),
+      ],
+    })
+  }
   // ---- Auto repair (562) ----
   if (industry === "AutoRepair") {
     catalog.push({
@@ -302,6 +327,21 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-autorepair-jobs",     "Job Cards",           Wrench),
         item("/generic-autorepair-parts",    "Parts Tracker",       Cog),
         item("/generic-autorepair-reports",  "Repair reports",      BarChart3),
+      ],
+    })
+  }
+  // ---- Tailor: fashion studio (693), beside the 562 Tailoring group ----
+  if (industry === "Tailor") {
+    catalog.push({
+      key: "catalog-fashion",
+      label: "Fashion studio",
+      items: [
+        item("/generic-fashion",          "Workshop",               KanbanSquare),
+        item("/generic-fashion/new",      "New order",              ClipboardPlus),
+        item("/generic-fashion/fabrics",  "Fabrics",                Scissors),
+        item("/generic-fashion/clients",  "Clients & measurements", Ruler),
+        item("/generic-fashion/reports",  "Fashion reports",        BarChart3),
+        item("/generic-fashion/settings", "Fashion settings",       Settings),
       ],
     })
   }
@@ -389,8 +429,6 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   ]
   const catalogLogisticsItems: MegaMenuItem[] = [
     item("/generic-deliveries", "Deliveries", Truck),
-    item("/generic-vehicle-loadings", "Vehicle Loadings", PackagePlus),
-    item("/generic-driver-returns", "Driver Returns", ClipboardCheck),
     item("/generic-drivers", "Drivers", Users2),
     item("/generic-vehicles", "Vehicles", Car),
     item("/generic-routes", "Routes", MapPin),
@@ -583,6 +621,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 616: a garage's own setup form.
         ...(industry === "AutoRepair"
           ? [item("/generic-garage/settings", "Garage settings", Wrench, canSee("/generic-garage/settings"))] : []),
+        // 678: a cleaning company's own setup form.
+        ...(industry === "CleaningService"
+          ? [item("/generic-cleaning/settings", "Cleaning settings", Sparkles, canSee("/generic-cleaning/settings"))] : []),
       ]),
     },
     {

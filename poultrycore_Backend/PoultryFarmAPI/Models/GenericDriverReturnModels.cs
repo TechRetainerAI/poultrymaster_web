@@ -34,6 +34,11 @@ namespace PoultryFarmAPIWeb.Models
         public string? VehicleName { get; set; }
         public string? RouteName { get; set; }
         public DateTime? LoadDate { get; set; }
+        // 693
+        public int? PrimaryCustomerId { get; set; }
+        public int? GenericDriverId { get; set; }
+        public int? GenericVehicleId { get; set; }
+        public int? GenericRouteId { get; set; }
     }
 
     public class GenericDriverReturnItemModel
@@ -49,6 +54,14 @@ namespace PoultryFarmAPIWeb.Models
         public decimal UnitPrice { get; set; }
         public decimal ExpectedSales { get; set; }
         public string? Notes { get; set; }
+        // 694: per project; the customer-order part of the load is counted on the orders
+        public int? GenericProjectId { get; set; }
+        public string? ProjectName { get; set; }
+        public decimal OrderDelivered { get; set; }
+        public decimal OrderReturned { get; set; }
+        public decimal OrderDamaged { get; set; }
+        /// <summary>Loaded minus the customer-order part: what sold + returned + damaged must add up to.</summary>
+        public decimal DirectLoaded { get; set; }
     }
 
     public class GenericDriverReturnCustomerSaleModel
@@ -97,9 +110,19 @@ namespace PoultryFarmAPIWeb.Models
         public string SalesPostingMode { get; set; } = "Detailed";
         public int? PrimaryCustomerId { get; set; }
         public string? Notes { get; set; }
-        [MinLength(1)] public List<GenericDriverReturnItemInput> Items { get; set; } = new();
+        /// <summary>Direct-sale stock per product (and project). May be empty for a customer-orders-only run.</summary>
+        public List<GenericDriverReturnItemInput> Items { get; set; } = new();
+        /// <summary>694: what happened at each customer-order stop (optional if already recorded on the run).</summary>
+        public List<GenericReturnOrderOutcomeInput>? Orders { get; set; }
         public List<GenericDriverReturnCustomerSaleInput>? CustomerSales { get; set; }
         public List<GenericDeliveryExpenseInput>? Expenses { get; set; }
+        /// <summary>Editing a Draft return: the return this one replaces (693).</summary>
+        public int? ReplaceReturnId { get; set; }
+    }
+
+    public class GenericDriverReturnReverseRequest
+    {
+        public string? Reason { get; set; }
     }
 
     public class GenericDriverReturnItemInput
@@ -112,6 +135,12 @@ namespace PoultryFarmAPIWeb.Models
         public decimal QuantityDamaged { get; set; }
         public decimal UnitPrice { get; set; }
         public string? Notes { get; set; }
+        public int? GenericProjectId { get; set; }
+    }
+
+    public class GenericReturnOrderOutcomeInput : GenericFulfillAssignmentRequest
+    {
+        [Required] public int GenericDeliveryAssignmentId { get; set; }
     }
 
     public class GenericDriverReturnCustomerSaleInput
@@ -132,6 +161,7 @@ namespace PoultryFarmAPIWeb.Models
         public string ExpenseCategory { get; set; } = "Other";
         public decimal Amount { get; set; }
         public string? Description { get; set; }
+        public bool IsApproved { get; set; } = true;
         public string? Notes { get; set; }
     }
 

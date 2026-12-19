@@ -212,7 +212,7 @@ const PURPOSES: Record<ItemPurpose, { label: string; match: (p: GenericProduct) 
 type ViewProduct = GenericProduct & { companyStock: number; stockValue: number }
 
 // URL-reflected tabs
-const TABS = ["items", "purchases", "adjustments", "recognition"] as const
+const TABS = ["purchases", "items", "adjustments", "recognition"] as const
 type TabKey = (typeof TABS)[number]
 
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
@@ -295,9 +295,9 @@ function GenericInventoryPageInner() {
 
   // ---- Tab ----
   const tabParam = searchParams.get("tab")
-  const tab: TabKey = (TABS as readonly string[]).includes(tabParam ?? "") ? (tabParam as TabKey) : "items"
+  const tab: TabKey = (TABS as readonly string[]).includes(tabParam ?? "") ? (tabParam as TabKey) : "purchases"
   const selectTab = (v: string) => {
-    router.replace(v === "items" ? "/generic-inventory" : `/generic-inventory?tab=${v}`, { scroll: false })
+    router.replace(v === "purchases" ? "/generic-inventory" : `/generic-inventory?tab=${v}`, { scroll: false })
   }
 
   useEffect(() => {
@@ -631,13 +631,13 @@ function GenericInventoryPageInner() {
 
                 {/* Tabs */}
                 <TabsList className="h-auto w-full max-w-full justify-start gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-fit">
-                  <TabsTrigger value="items" className={cn("group", tabTriggerCls)}>
-                    <Box className="w-4 h-4" /> Items
-                    <span className={tabCountCls}>{products.length.toLocaleString()}</span>
-                  </TabsTrigger>
                   <TabsTrigger value="purchases" className={cn("group", tabTriggerCls)}>
                     <ShoppingCart className="w-4 h-4" /> Purchases
                     <span className={tabCountCls}>{purchases.length.toLocaleString()}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="items" className={cn("group", tabTriggerCls)}>
+                    <Box className="w-4 h-4" /> Items
+                    <span className={tabCountCls}>{products.length.toLocaleString()}</span>
                   </TabsTrigger>
                   <TabsTrigger value="adjustments" className={cn("group", tabTriggerCls)}>
                     <History className="w-4 h-4" /> Adjustments

@@ -15,7 +15,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { MobileCardList } from "@/components/ui/mobile-card-list"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { Check, Eye, ImageIcon, Loader2, Package, Pencil, Plus, ArrowLeft, RotateCcw } from "lucide-react"
+import { Check, Eye, ImageIcon, Loader2, Package, Pencil, Plus, ArrowLeft, RotateCcw, Undo2, Briefcase, ArrowRightLeft, Trash2 } from "lucide-react"
+import { ChangeCostRecognitionDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
+import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
+import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
+import { getSelectedCurrency } from "@/lib/utils/currency"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { getUserContext } from "@/lib/api/config"
 
@@ -35,7 +39,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
-import { approvePurchase, getPurchases, type GenericPurchase } from "@/lib/api/generic"
+import { approvePurchase, cancelPurchase, getPurchases, type GenericPurchase } from "@/lib/api/generic"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { usePagination } from "@/hooks/use-pagination"
 import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
@@ -117,6 +121,23 @@ function GenericPurchasesPageInner() {
   const pg = usePagination(sortedRows, 25)
 
   const unpaidCount = useMemo(() => rows.filter(isUnpaid).length, [rows])
+
+  // Same actions as the Purchases tab on Inventory: reverse, change project,
+  // change cost recognition, cancel a draft.
+  const [reverseTarget, setReverseTarget] = useState<GenericPurchase | null>(null)
+  const recAccess = useCostRecognitionAccess()
+  const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
+  const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
+
+  const onCancel = async (id: number) => {
+    try {
+      await cancelPurchase(id)
+      toast({ title: `Purchase #${id} cancelled` })
+      await load()
+    } catch (e: any) {
+      toast({ title: "Cancel failed", description: e?.message ?? String(e), variant: "destructive" })
+    }
+  }
 
   const onApprove = async (id: number) => {
     try {
@@ -235,6 +256,27 @@ function GenericPurchasesPageInner() {
                           </AlertDialogContent>
                         </AlertDialog>
                       )}
+                      {p.status === "Draft" && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10 text-red-600" onClick={() => onCancel(p.genericPurchaseId)}>
+                          <Trash2 className="h-4 w-4 mr-1" /> Cancel
+                        </Button>
+                      )}
+                      {projectLabels.enabled && p.status === "Approved" && !p.purchaseReversalId && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10"
+                          onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
+                          <Briefcase className="h-4 w-4 mr-1" /> Project
+                        </Button>
+                      )}
+                      {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => setRecognitionFor(p)}>
+                          <ArrowRightLeft className="h-4 w-4 mr-1" /> Recognition
+                        </Button>
+                      )}
+                      {p.status === "Approved" && !p.purchaseReversalId && (
+                        <Button size="sm" variant="outline" className="flex-1 h-10 text-red-600" onClick={() => setReverseTarget(p)}>
+                          <Undo2 className="h-4 w-4 mr-1" /> Reverse
+                        </Button>
+                      )}
                     </>
                   )}
                   desktopTable={
@@ -300,6 +342,27 @@ function GenericPurchasesPageInner() {
                                   </AlertDialogContent>
                                 </AlertDialog>
                               )}
+                              {p.status === "Draft" && (
+                                <Button size="icon" variant="ghost" className="h-8 w-8 ml-1.5" title="Cancel purchase" onClick={() => onCancel(p.genericPurchaseId)}>
+                                  <Trash2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              )}
+                              {projectLabels.enabled && p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="icon" variant="ghost" className="h-8 w-8 mr-1.5" title="Change project / contract (no reversal needed)"
+                                  onClick={() => setProjectFor({ kind: "Purchase", id: p.genericPurchaseId, label: `Purchase #${p.genericPurchaseId}` })}>
+                                  <Briefcase className="h-4 w-4 text-indigo-700" />
+                                </Button>
+                              )}
+                              {recAccess.view && p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="icon" variant="ghost" className="h-8 w-8 mr-1.5" title="Change cost recognition (no reversal needed)" onClick={() => setRecognitionFor(p)}>
+                                  <ArrowRightLeft className="h-4 w-4 text-teal-700" />
+                                </Button>
+                              )}
+                              {p.status === "Approved" && !p.purchaseReversalId && (
+                                <Button size="icon" variant="ghost" className="h-8 w-8 mr-1.5" title="Reverse purchase" onClick={() => setReverseTarget(p)}>
+                                  <Undo2 className="h-4 w-4 text-red-500" />
+                                </Button>
+                              )}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -314,6 +377,36 @@ function GenericPurchasesPageInner() {
           )}
         </main>
       </div>
+
+      <ChangeProjectDialog target={projectFor}
+        onOpenChange={(o) => { if (!o) { setProjectFor(null); void projectLabels.reload() } }} />
+      <ChangeCostRecognitionDialog
+        purchaseId={recognitionFor?.genericPurchaseId ?? null}
+        open={!!recognitionFor}
+        onOpenChange={(o) => { if (!o) { setRecognitionFor(null); void load() } }}
+      />
+      <ReversePurchaseDialog
+        open={!!reverseTarget}
+        module="generic"
+        purchaseId={reverseTarget?.genericPurchaseId ?? null}
+        purchaseLabel={reverseTarget ? `#${reverseTarget.genericPurchaseId}` : ""}
+        farmId={getUserContext().farmId ?? ""}
+        userId={getUserContext().userId ?? undefined}
+        currencyCode={getSelectedCurrency()}
+        onOpenChange={(o) => { if (!o) setReverseTarget(null) }}
+        onReversed={async ({ reversal }) => {
+          setReverseTarget(null)
+          toast({
+            title: `Purchase reversed${reversal?.reversalNumber ? ` (${reversal.reversalNumber})` : ""}`,
+            description: reversal
+              ? [reversal.refunded > 0 ? `${fmt(reversal.refunded)} refunded` : "",
+                 reversal.creditCreated > 0 ? `${fmt(reversal.creditCreated)} kept as supplier credit` : ""]
+                  .filter(Boolean).join(" · ") || "Stock taken back out; nothing was paid."
+              : undefined,
+          })
+          await load()
+        }}
+      />
     </div>
   )
 }

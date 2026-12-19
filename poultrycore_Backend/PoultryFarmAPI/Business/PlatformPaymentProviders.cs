@@ -16,7 +16,13 @@ namespace PoultryFarmAPIWeb.Business
 
     public sealed record ProviderCharge(
         bool Ok, string? ExternalPaymentId, string Reference, long AmountMinor,
-        string Currency, DateTime PaidAtUtc, string? MethodSummary, string? Message);
+        string Currency, DateTime PaidAtUtc, string? MethodSummary, string? Message,
+        // Saved-card details for recurring billing (Option B). Populated by Stripe
+        // on a completed checkout / off-session charge; null for providers or
+        // charges that do not expose a reusable card.
+        string? CustomerId = null, string? PaymentMethodId = null,
+        string? CardBrand = null, string? CardLast4 = null,
+        int? CardExpMonth = null, int? CardExpYear = null);
 
     public sealed record ProviderWebhookEvent(
         bool SignatureValid, string EventType, string? Reference, string? ExternalPaymentId,
@@ -31,6 +37,15 @@ namespace PoultryFarmAPIWeb.Business
         Task<ProviderCheckout> CreateCheckoutAsync(
             string email, long amountMinor, string currency, string reference,
             string successUrl, string cancelUrl, string invoiceNumber, long accountId);
+
+        /// <summary>
+        /// Charge a previously-saved card off-session (recurring renewal, Option B).
+        /// Returns Ok=false with a readable message when the provider does not
+        /// support it, no card is saved, or the bank declines / needs authentication.
+        /// </summary>
+        Task<ProviderCharge> ChargeSavedCardAsync(
+            string customerId, string paymentMethodId, long amountMinor, string currency,
+            string reference, string invoiceNumber, long accountId);
 
         /// <summary>Authoritative verification of one charge by our reference.</summary>
         Task<ProviderCharge> VerifyAsync(string reference);
@@ -88,6 +103,12 @@ namespace PoultryFarmAPIWeb.Business
                 ? new ProviderCheckout(false, null, "Paystack did not return a checkout URL.")
                 : new ProviderCheckout(true, url, null);
         }
+
+        public Task<ProviderCharge> ChargeSavedCardAsync(
+            string customerId, string paymentMethodId, long amountMinor, string currency,
+            string reference, string invoiceNumber, long accountId)
+            => Task.FromResult(new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                "Off-session recurring charges are not implemented for Paystack."));
 
         public async Task<ProviderCharge> VerifyAsync(string reference)
         {
@@ -221,6 +242,10 @@ namespace PoultryFarmAPIWeb.Business
                     Mode = "payment",
                     ClientReferenceId = reference,
                     CustomerEmail = string.IsNullOrWhiteSpace(email) ? null : email,
+                    // Recurring billing (Option B): create a Customer and keep the
+                    // card for off-session renewal charges. The card is captured on
+                    // verify and stored on the account.
+                    CustomerCreation = "always",
                     SuccessUrl = successUrl,
                     CancelUrl = cancelUrl,
                     Metadata = meta,
@@ -241,7 +266,11 @@ namespace PoultryFarmAPIWeb.Business
                             },
                         },
                     },
-                    PaymentIntentData = new SessionPaymentIntentDataOptions { Metadata = meta },
+                    PaymentIntentData = new SessionPaymentIntentDataOptions
+                    {
+                        Metadata = meta,
+                        SetupFutureUsage = "off_session",   // keep the card for renewals
+                    },
                 };
                 var session = await new SessionService().CreateAsync(options);
                 return string.IsNullOrWhiteSpace(session.Url)
@@ -270,13 +299,96 @@ namespace PoultryFarmAPIWeb.Business
                         $"Payment is not completed yet (status: {session.PaymentStatus}).");
 
                 var (minor, curr) = OrigFromMetadata(session.Metadata);
+                // Capture the saved card so renewals can charge it off-session.
+                var card = await ReadSavedCardAsync(session.CustomerId, session.PaymentIntentId);
                 return new ProviderCharge(true, session.PaymentIntentId, reference, minor, curr,
-                    DateTime.UtcNow, "card", null);
+                    DateTime.UtcNow, "card", null,
+                    card.CustomerId, card.PaymentMethodId, card.Brand, card.Last4, card.ExpMonth, card.ExpYear);
             }
             catch (StripeException ex)
             {
                 return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
                     $"Stripe verify failed: {ex.StripeError?.Message ?? ex.Message}");
+            }
+        }
+
+        /// <summary>Read the card saved by a completed checkout: customer id, the
+        /// payment-method id to reuse, and its display brand/last4/expiry. Best-effort
+        /// — any failure returns nulls (the payment still settles; renewal simply
+        /// has no card to reuse until the next successful checkout).</summary>
+        private static async Task<(string? CustomerId, string? PaymentMethodId, string? Brand, string? Last4, int? ExpMonth, int? ExpYear)>
+            ReadSavedCardAsync(string? customerId, string? paymentIntentId)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(paymentIntentId))
+                    return (customerId, null, null, null, null, null);
+                var pi = await new PaymentIntentService().GetAsync(
+                    paymentIntentId,
+                    new PaymentIntentGetOptions { Expand = new List<string> { "payment_method" } });
+                var pm = pi.PaymentMethod;
+                var cust = pi.CustomerId ?? customerId;
+                if (pm?.Card == null)
+                    return (cust, pi.PaymentMethodId, null, null, null, null);
+                return (cust, pm.Id, pm.Card.Brand, pm.Card.Last4, (int?)pm.Card.ExpMonth, (int?)pm.Card.ExpYear);
+            }
+            catch
+            {
+                return (customerId, null, null, null, null, null);
+            }
+        }
+
+        public async Task<ProviderCharge> ChargeSavedCardAsync(
+            string customerId, string paymentMethodId, long amountMinor, string currency,
+            string reference, string invoiceNumber, long accountId)
+        {
+            if (string.IsNullOrWhiteSpace(customerId) || string.IsNullOrWhiteSpace(paymentMethodId))
+                return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                    "No saved card on file for this account.");
+            try
+            {
+                var chargeMinor = await ToChargeMinorAsync(amountMinor, currency);
+                if (chargeMinor <= 0)
+                    return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null,
+                        "Converted charge amount is zero.");
+
+                var meta = new Dictionary<string, string>
+                {
+                    ["reference"] = reference,
+                    ["invoiceNumber"] = invoiceNumber,
+                    ["accountId"] = accountId.ToString(),
+                    ["origAmountMinor"] = amountMinor.ToString(),
+                    ["origCurrency"] = currency.ToUpperInvariant(),
+                    ["renewal"] = "true",
+                };
+                var pi = await new PaymentIntentService().CreateAsync(new PaymentIntentCreateOptions
+                {
+                    Amount = chargeMinor,
+                    Currency = _chargeCurrency,
+                    Customer = customerId,
+                    PaymentMethod = paymentMethodId,
+                    Confirm = true,
+                    OffSession = true,            // charging without the cardholder present
+                    Description = $"VisibilityCore subscription renewal — invoice {invoiceNumber}",
+                    Metadata = meta,
+                });
+                if (!string.Equals(pi.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                    return new ProviderCharge(false, pi.Id, reference, 0, "", DateTime.UtcNow, null,
+                        $"Renewal charge not completed (status: {pi.Status}).");
+
+                return new ProviderCharge(true, pi.Id, reference, amountMinor, currency.ToUpperInvariant(),
+                    DateTime.UtcNow, "card", null,
+                    customerId, paymentMethodId);
+            }
+            catch (StripeException ex)
+            {
+                // A declined / authentication-required card surfaces here; the caller
+                // treats it as a dunning failure (retry, then grace-then-block).
+                var code = ex.StripeError?.Code;
+                var msg = code == "authentication_required"
+                    ? "The saved card needs authentication — the owner must pay this invoice manually."
+                    : ex.StripeError?.Message ?? ex.Message;
+                return new ProviderCharge(false, null, reference, 0, "", DateTime.UtcNow, null, $"Renewal declined: {msg}");
             }
         }
 

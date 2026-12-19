@@ -28,6 +28,62 @@ namespace PoultryFarmAPIWeb.Controllers
             catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
         }
 
+        [HttpPost("assign-partial")]
+        public async Task<ActionResult> AssignPartial(string farmId, [FromBody] GenericAssignPartialRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try
+            {
+                var id = await _svc.AssignPartialAsync(farmId, req, GetUser());
+                return Ok(new { genericDeliveryAssignmentId = id });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        // 696: changes to a run that is already out
+        [HttpPost("add-to-loaded")]
+        public async Task<ActionResult> AddToLoaded(string farmId, [FromBody] GenericAddToLoadedRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try { return Ok(new { genericDeliveryAssignmentId = await _svc.AddToLoadedAsync(farmId, req, GetUser()) }); }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/unload")]
+        public async Task<ActionResult> Unload(string farmId, int id, [FromBody] GenericUnloadRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try { await _svc.UnloadAsync(farmId, id, req.Mode, GetUser()); return Ok(new { unloaded = true }); }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/reassign")]
+        public async Task<ActionResult> Reassign(string farmId, int id, [FromBody] GenericReassignRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try { return Ok(new { genericDeliveryAssignmentId = await _svc.ReassignAsync(farmId, id, req, GetUser()) }); }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("sequence")]
+        public async Task<ActionResult> SetSequence(string farmId, [FromBody] GenericSetSequenceRequest req)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            try { await _svc.SetSequenceAsync(farmId, req); return Ok(new { saved = true }); }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id:int}/cancel")]
+        public async Task<ActionResult> Cancel(string farmId, int id)
+        {
+            try
+            {
+                await _svc.CancelAsync(farmId, id, GetUser());
+                return Ok(new { cancelled = true });
+            }
+            catch (SaleRuleException ex) { return Conflict(new { message = ex.Message }); }
+        }
+
         [HttpGet("by-loading/{loadingId:int}")]
         public async Task<ActionResult> GetByLoading(string farmId, int loadingId)
             => Ok(await _svc.GetByLoadingAsync(farmId, loadingId));

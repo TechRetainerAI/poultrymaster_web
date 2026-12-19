@@ -202,6 +202,40 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _sales.GetAllAsync(farmId, status));
         }
 
+        // ---------------------------------------------------------- 697: receipts
+        [HttpGet("{id:int}/receipts")]
+        public async Task<IActionResult> Receipts(string farmId, int id)
+        {
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            return Content(await _sales.GetReceiptsAsync(id, farmId), "application/json");
+        }
+
+        // PUT {id}/receipts -- replaces the sale's receipts with this ordered list
+        // (the first is the main one). Allowed at any status: a receipt moves no money.
+        [HttpPut("{id:int}/receipts")]
+        public async Task<IActionResult> SetReceipts(string farmId, int id, [FromBody] GenericExpenseReceiptsRequest body)
+        {
+            var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
+            if (guard is not null) return guard;
+            var list = (body?.Receipts ?? new List<GenericExpenseReceiptItem>())
+                .Where(r => !string.IsNullOrWhiteSpace(r.Url))
+                .Select(r => new { url = r.Url!.Trim(), fileName = r.FileName })
+                .ToList();
+            if (list.Any(r => !(r.url.StartsWith("/receipt-uploads/") || r.url.StartsWith("https://") || r.url.StartsWith("http://"))))
+                return BadRequest(new { message = "A receipt must be a file uploaded through the app." });
+            var by = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User?.Identity?.Name;
+            try
+            {
+                var json = await _sales.SetReceiptsAsync(id, farmId, System.Text.Json.JsonSerializer.Serialize(list), by);
+                return Content(json, "application/json");
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "P0001")
+            {
+                return BadRequest(new { message = ex.MessageText });
+            }
+        }
+
         [HttpGet("{id:int}")]
         public async Task<ActionResult<GenericSaleModel>> GetById(string farmId, int id)
         {

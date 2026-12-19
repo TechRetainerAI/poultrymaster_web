@@ -27,6 +27,22 @@ namespace PoultryFarmAPIWeb.Models
         public DateTime? AssignedAt { get; set; }
         public long ItemCount { get; set; }
         public decimal TotalAssignedQuantity { get; set; }
+        // 694
+        public int? GenericCustomerId { get; set; }
+        public decimal CashPaid { get; set; }
+        public decimal MoMoPaid { get; set; }
+        public decimal BankPaid { get; set; }
+        public string? RecipientName { get; set; }
+        public string? RecipientContact { get; set; }
+        public string? DriverNotes { get; set; }
+        public DateTime? ActualDeliveryDate { get; set; }
+        public DateTime? OutcomeRecordedAt { get; set; }
+        public string? OutcomeRecordedBy { get; set; }
+        public DateTime? PostedAt { get; set; }
+        public int? GenericDriverReturnId { get; set; }
+        public decimal DepositAvailable { get; set; }
+        public string? SpecialInstructions { get; set; }
+        public DateTime? RequestedDeliveryDate { get; set; }
     }
 
     public class GenericDeliveryAssignmentItemModel
@@ -44,6 +60,16 @@ namespace PoultryFarmAPIWeb.Models
         public decimal UnitPrice { get; set; }
         public int? GenericProjectId { get; set; }
         public string? Notes { get; set; }
+        // 694
+        public int? GenericCustomerOrderItemId { get; set; }
+        public decimal UnitFactor { get; set; } = 1;
+        public string? SalesUnit { get; set; }
+        public decimal RefusedQuantity { get; set; }
+        public decimal OrderedQuantity { get; set; }
+        public decimal TaxRate { get; set; }
+        public string? ProjectName { get; set; }
+        public decimal DeliveredGross { get; set; }
+        public decimal AssignedGross { get; set; }
     }
 
     public class GenericAggregatedStockModel
@@ -71,6 +97,11 @@ namespace PoultryFarmAPIWeb.Models
         public long ItemCount { get; set; }
         public decimal RemainingQuantity { get; set; }
         public int? ExistingLoadingId { get; set; }
+        // 694
+        public int? GenericCustomerId { get; set; }
+        public decimal DepositAvailable { get; set; }
+        public decimal ReservedQuantity { get; set; }
+        public string? FulfillmentMethod { get; set; }
     }
 
     public class GenericAssignOrdersRequest
@@ -79,12 +110,60 @@ namespace PoultryFarmAPIWeb.Models
         [Required][MinLength(1)] public List<int> OrderIds { get; set; } = new();
     }
 
+    /// <summary>Part of an order put on a draft run (694). Items null = everything not yet on a run.</summary>
+    public class GenericAssignPartialRequest
+    {
+        [Required] public int GenericVehicleLoadingId { get; set; }
+        [Required] public int GenericCustomerOrderId { get; set; }
+        public List<GenericAssignLineInput>? Items { get; set; }
+    }
+
+    /// <summary>696: add an order to a run that is already out.</summary>
+    public class GenericAddToLoadedRequest : GenericAssignPartialRequest
+    {
+        /// <summary>Warehouse (stock leaves now) or Vehicle (from the direct-sale stock on the vehicle).</summary>
+        public string? Source { get; set; }
+    }
+
+    /// <summary>696: take an order off a run that is out.</summary>
+    public class GenericUnloadRequest
+    {
+        /// <summary>Return (back to the warehouse) or KeepForDirect (stays on the vehicle for direct sales).</summary>
+        [Required] public string Mode { get; set; } = "Return";
+    }
+
+    /// <summary>696: move one stop's stock to another order on the same run.</summary>
+    public class GenericReassignRequest
+    {
+        [Required] public int ToOrderId { get; set; }
+        public List<GenericAssignLineInput>? Items { get; set; }
+    }
+
+    /// <summary>696: the order the driver visits the stops in.</summary>
+    public class GenericSetSequenceRequest
+    {
+        [Required] public int GenericVehicleLoadingId { get; set; }
+        [Required] public List<int> AssignmentIds { get; set; } = new();
+    }
+
+    public class GenericAssignLineInput
+    {
+        [Required] public int GenericCustomerOrderItemId { get; set; }
+        public decimal Quantity { get; set; }
+    }
+
+    /// <summary>What happened at one customer's stop (694). No money is posted until the run is reconciled.</summary>
     public class GenericFulfillAssignmentRequest
     {
-        [Required] public string Outcome { get; set; } = "Full";
+        public string? Outcome { get; set; }
+        public string? FailureReason { get; set; }
         public string? RecipientName { get; set; }
         public string? RecipientContact { get; set; }
         public string? DriverNotes { get; set; }
+        public DateTime? DeliveryDate { get; set; }
+        public decimal CashPaid { get; set; }
+        public decimal MoMoPaid { get; set; }
+        public decimal BankPaid { get; set; }
         public List<GenericFulfillmentItemInput> Items { get; set; } = new();
     }
 
@@ -92,7 +171,9 @@ namespace PoultryFarmAPIWeb.Models
     {
         [Required] public int GenericDeliveryAssignmentItemId { get; set; }
         public decimal DeliveredQuantity { get; set; }
-        public decimal ReturnedQuantity { get; set; }
+        public decimal RefusedQuantity { get; set; }
         public decimal DamagedQuantity { get; set; }
+        /// <summary>Ignored: what came back is worked out as sent - delivered - damaged.</summary>
+        public decimal ReturnedQuantity { get; set; }
     }
 }

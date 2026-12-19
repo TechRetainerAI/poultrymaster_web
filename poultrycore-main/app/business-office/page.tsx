@@ -47,7 +47,7 @@ import {
 // create a Gym, a School or a SaaS business -- and a Generic one arrived with
 // none of its menus or starter categories.
 import { BUSINESS_TYPES, findBusinessType, needsTemplate, groupedBusinessTypes } from "@/lib/companies/business-types"
-import { BusinessTypeSelector } from "@/components/business-office/business-type-selector"
+import { CreateCompanyDialog } from "@/components/business-office/create-company-dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import {
@@ -61,7 +61,6 @@ import { useFmtShort, orgCurrencySymbol } from "@/lib/currency"
 import { fetchGenericRegional } from "@/lib/regional/generic-regional"
 import { formatMoneyIn } from "@/lib/regional/money-format"
 import { getOrganizationProfile } from "@/lib/api/admin"
-import { SetupProjectsCheckbox } from "@/components/generic/projects/setup-projects-checkbox"
 
 function typeIcon(type: string) {
   if (type === "Water") return Droplets
@@ -476,30 +475,10 @@ export default function BusinessOfficePage() {
       </main>
 
       {/* Create company dialog */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Create new company</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div className="min-w-0"><Label>Business type *</Label>
-              <BusinessTypeSelector
-                value={form.businessTypeId}
-                onSelect={(id) => setForm((f) => ({ ...f, businessTypeId: id }))}
-              />
-              {needsTemplate(chosen) && (
-                <p className="text-xs text-slate-500 mt-1">
-                  We&apos;ll set up the right menus and starter categories for this, and you can change any of it later.
-                </p>
-              )}
-              {needsTemplate(chosen) && <SetupProjectsCheckbox checked={withProjects} onChange={setWithProjects} />}
-            </div>
-            <div><Label>Company name *</Label><Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. Great Favour Water Co." /></div>
-            <div><Label>Contact email</Label><Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
-            <div><Label>Phone</Label><Input value={form.phoneNumber} onChange={(e) => setForm((f) => ({ ...f, phoneNumber: e.target.value }))} /></div>
-            <p className="text-xs text-slate-500">Created under <span className="font-medium">{officeName}</span>; appears here and in your switcher.</p>
-            <div className="flex justify-end gap-2 pt-1"><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={create} disabled={saving}>{saving ? "Creating…" : "Create"}</Button></div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateCompanyDialog open={open} onOpenChange={setOpen} form={form} setForm={setForm}
+        withProjects={withProjects} setWithProjects={setWithProjects} saving={saving} onCreate={create}
+        namePlaceholder="e.g. Great Favour Water Co."
+        footnote={<>Created under <span className="font-medium text-slate-300">{officeName}</span>; appears here and in your switcher.</>} />
 
       {/* Post announcement dialog */}
       <Dialog open={postOpen} onOpenChange={setPostOpen}>

@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   Calculator, Settings, TrendingUp, TrendingDown, Banknote, Receipt,
-  FileText, History, CreditCard, ArrowUpCircle, ArrowDownCircle,
+  FileText, History, CreditCard, ArrowUpCircle, ArrowDownCircle, Search, X,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -87,6 +87,81 @@ export default function GenericTaxManagementPage() {
   const [creditRecords, setCreditRecords] = useState<any[]>([])
   const [projects, setProjects] = useState<GenericProject[]>([])
   const { enabled: projectsEnabled } = useProjectsEnabled()
+
+  // --- Filters ---
+  const [filterSearch, setFilterSearch] = useState("")
+  const [filterRecoverability, setFilterRecoverability] = useState("all")
+  const [filterSource, setFilterSource] = useState("all")
+  const [filterStatus, setFilterStatus] = useState("all")
+  const [filterEntryType, setFilterEntryType] = useState("all")
+  const [filterPaymentType, setFilterPaymentType] = useState("all")
+  const [filterDateFrom, setFilterDateFrom] = useState("")
+  const [filterDateTo, setFilterDateTo] = useState("")
+
+  const clearFilters = () => {
+    setFilterSearch(""); setFilterRecoverability("all"); setFilterSource("all")
+    setFilterStatus("all"); setFilterEntryType("all"); setFilterPaymentType("all")
+    setFilterDateFrom(""); setFilterDateTo("")
+  }
+
+  const hasFilters = filterSearch || filterRecoverability !== "all" || filterSource !== "all" || filterStatus !== "all" || filterEntryType !== "all" || filterPaymentType !== "all" || filterDateFrom || filterDateTo
+
+  const matchDate = (dateStr: string | undefined) => {
+    if (!dateStr) return true
+    const d = dateStr.slice(0, 10)
+    if (filterDateFrom && d < filterDateFrom) return false
+    if (filterDateTo && d > filterDateTo) return false
+    return true
+  }
+
+  // Filtered data
+  const filteredSalesRegister = useMemo(() => salesRegister.filter(r => {
+    if (!matchDate(r.sale_date)) return false
+    if (filterSearch && !(r.receipt_number ?? "").toLowerCase().includes(filterSearch.toLowerCase()) && !(r.customer_name ?? "").toLowerCase().includes(filterSearch.toLowerCase()) && !(r.product_or_service ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterStatus !== "all" && r.payment_status !== filterStatus) return false
+    return true
+  }), [salesRegister, filterSearch, filterStatus, filterDateFrom, filterDateTo])
+
+  const filteredPurchaseRegister = useMemo(() => purchaseRegister.filter(r => {
+    if (!matchDate(r.transaction_date)) return false
+    if (filterSearch && !(r.reference ?? "").toLowerCase().includes(filterSearch.toLowerCase()) && !(r.supplier_name ?? "").toLowerCase().includes(filterSearch.toLowerCase()) && !(r.product_or_expense ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterRecoverability !== "all" && r.recoverability !== filterRecoverability) return false
+    if (filterSource !== "all" && r.source_type !== filterSource) return false
+    return true
+  }), [purchaseRegister, filterSearch, filterRecoverability, filterSource, filterDateFrom, filterDateTo])
+
+  const filteredPayments = useMemo(() => payments.filter(r => {
+    if (!matchDate(r.payment_date)) return false
+    if (filterSearch && !(r.government_reference ?? "").toLowerCase().includes(filterSearch.toLowerCase()) && !(r.authority_name ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterPaymentType !== "all" && r.payment_type !== filterPaymentType) return false
+    if (filterStatus !== "all" && r.status !== filterStatus) return false
+    return true
+  }), [payments, filterSearch, filterPaymentType, filterStatus, filterDateFrom, filterDateTo])
+
+  const filteredHistory = useMemo(() => history.filter(r => {
+    if (!matchDate(r.transaction_date)) return false
+    if (filterSearch && !(r.description ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterEntryType !== "all" && r.entry_type !== filterEntryType) return false
+    if (filterSource !== "all" && r.source_type !== filterSource) return false
+    return true
+  }), [history, filterSearch, filterEntryType, filterSource, filterDateFrom, filterDateTo])
+
+  const filteredCredits = useMemo(() => creditRecords.filter(r => {
+    if (!matchDate(r.transaction_date?.toString())) return false
+    if (filterSearch && !(r.reference ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterSource !== "all" && r.source_type !== filterSource) return false
+    const remaining = r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))
+    const st = r.recovery_status ?? (remaining <= 0.005 ? "Fully Recovered" : (r.utilized ?? 0) > 0 ? "Partially Utilized" : "Available")
+    if (filterStatus !== "all" && st !== filterStatus) return false
+    return true
+  }), [creditRecords, filterSearch, filterSource, filterStatus, filterDateFrom, filterDateTo])
+
+  const filteredPending = useMemo(() => pendingItems.filter(r => {
+    if (!matchDate(r.transactionDate)) return false
+    if (filterSearch && !(r.reference ?? "").toLowerCase().includes(filterSearch.toLowerCase())) return false
+    if (filterSource !== "all" && r.sourceType !== filterSource) return false
+    return true
+  }), [pendingItems, filterSearch, filterSource, filterDateFrom, filterDateTo])
 
   // 692: Bulk selection for pending payments
   const [selectedObligations, setSelectedObligations] = useState<Set<number>>(new Set())
@@ -340,7 +415,7 @@ export default function GenericTaxManagementPage() {
               </CardContent>
             </Card>
           ) : (
-            <Tabs value={tab} onValueChange={setTab}>
+            <Tabs value={tab} onValueChange={v => { setTab(v); clearFilters() }}>
               <TabsList className="flex flex-wrap">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="sales-taxes">Sales Taxes</TabsTrigger>
@@ -404,10 +479,32 @@ export default function GenericTaxManagementPage() {
               {/* ============ SALES TAXES ============ */}
               <TabsContent value="sales-taxes">
                 <Card>
-                  <CardHeader><CardTitle>Sales Tax Register</CardTitle></CardHeader>
+                  <CardHeader>
+                    <div className="flex flex-col gap-3">
+                      <CardTitle>Sales Tax Register</CardTitle>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                          <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <Input placeholder="Search receipt, customer, product..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                        </div>
+                        <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" placeholder="From" />
+                        <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" placeholder="To" />
+                        <Select value={filterStatus} onValueChange={setFilterStatus}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Statuses</SelectItem>
+                            <SelectItem value="Paid">Paid</SelectItem>
+                            <SelectItem value="Partial">Partial</SelectItem>
+                            <SelectItem value="Unpaid">Unpaid</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
+                      </div>
+                    </div>
+                  </CardHeader>
                   <CardContent className="p-0">
-                    {salesRegister.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-8">No taxable sales recorded yet.</p>
+                    {filteredSalesRegister.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center py-8">{salesRegister.length === 0 ? "No taxable sales recorded yet." : "No sales match the current filters."}</p>
                     ) : (
                       <Table>
                         <TableHeader><TableRow>
@@ -417,10 +514,10 @@ export default function GenericTaxManagementPage() {
                           <TableHead className="text-right">Total</TableHead><TableHead>Status</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
-                          {salesRegister.map((r, i) => (
+                          {filteredSalesRegister.map((r, i) => (
                             <TableRow key={i}>
                               <TableCell className="text-sm">{r.sale_date}</TableCell>
-                              <TableCell className="text-sm"><Link href={`/generic-sales/${r.sale_id}`} className="text-blue-600 underline">{r.receipt_number || `#${r.sale_id}`}</Link></TableCell>
+                              <TableCell className="text-sm"><Link href={`/generic-sales/${r.sale_id}`} className="text-blue-600 hover:underline font-medium">{r.receipt_number || `#${r.sale_id}`}</Link></TableCell>
                               <TableCell className="text-sm">{r.customer_name}</TableCell>
                               <TableCell className="text-sm">{r.product_or_service}</TableCell>
                               <TableCell><Badge variant={r.tax_calc_method === "Inclusive" ? "outline" : "secondary"}>{r.tax_calc_method || (r.tax_inclusive ? "Inclusive" : "Exclusive")}</Badge></TableCell>
@@ -441,10 +538,40 @@ export default function GenericTaxManagementPage() {
               {/* ============ PURCHASE & EXPENSE TAXES ============ */}
               <TabsContent value="purchase-taxes">
                 <Card>
-                  <CardHeader><CardTitle>Purchase & Expense Tax Register</CardTitle></CardHeader>
+                  <CardHeader>
+                    <div className="flex flex-col gap-3">
+                      <CardTitle>Purchase & Expense Tax Register</CardTitle>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                          <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <Input placeholder="Search reference, supplier, product..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                        </div>
+                        <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Select value={filterSource} onValueChange={setFilterSource}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Source" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Sources</SelectItem>
+                            <SelectItem value="Purchase">Purchase</SelectItem>
+                            <SelectItem value="Expense">Expense</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select value={filterRecoverability} onValueChange={setFilterRecoverability}>
+                          <SelectTrigger className="h-9 w-[170px] text-sm"><SelectValue placeholder="Recovery" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Recovery</SelectItem>
+                            <SelectItem value="FullyRecoverable">Fully Recoverable</SelectItem>
+                            <SelectItem value="NonRecoverable">Non-Recoverable</SelectItem>
+                            <SelectItem value="PartiallyRecoverable">Partially Recoverable</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
+                      </div>
+                    </div>
+                  </CardHeader>
                   <CardContent className="p-0">
-                    {purchaseRegister.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-8">No taxable purchases or expenses recorded yet.</p>
+                    {filteredPurchaseRegister.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center py-8">{purchaseRegister.length === 0 ? "No taxable purchases or expenses recorded yet." : "No records match the current filters."}</p>
                     ) : (
                       <Table>
                         <TableHeader><TableRow>
@@ -457,11 +584,19 @@ export default function GenericTaxManagementPage() {
                           <TableHead>Recovery</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
-                          {purchaseRegister.map((r, i) => (
+                          {filteredPurchaseRegister.map((r, i) => (
                             <TableRow key={i}>
                               <TableCell className="text-sm">{r.transaction_date}</TableCell>
                               <TableCell><Badge variant="outline">{r.source_type}</Badge></TableCell>
-                              <TableCell className="text-sm">{r.reference || `#${r.source_id}`}</TableCell>
+                              <TableCell className="text-sm">
+                                {r.source_type === "Purchase" ? (
+                                  <Link href={`/generic-purchases/${r.source_id}`} className="text-blue-600 hover:underline font-medium">{r.reference || `#${r.source_id}`}</Link>
+                                ) : r.source_type === "Expense" ? (
+                                  <Link href={`/generic-expenses`} className="text-blue-600 hover:underline font-medium">{r.reference || `#${r.source_id}`}</Link>
+                                ) : (
+                                  <span>{r.reference || `#${r.source_id}`}</span>
+                                )}
+                              </TableCell>
                               <TableCell className="text-sm">{r.supplier_name}</TableCell>
                               <TableCell className="text-sm">{r.product_or_expense}</TableCell>
                               <TableCell><Badge variant={r.tax_calc_method === "Inclusive" ? "outline" : "secondary"}>{r.tax_calc_method || (r.tax_inclusive ? "Inclusive" : "Exclusive")}</Badge></TableCell>
@@ -553,7 +688,25 @@ export default function GenericTaxManagementPage() {
                     </div>
                   )}
                   <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                          <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <Input placeholder="Search reference..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                        </div>
+                        <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Select value={filterSource} onValueChange={setFilterSource}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Source" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Sources</SelectItem>
+                            <SelectItem value="Sale">Sale</SelectItem>
+                            <SelectItem value="Purchase">Purchase</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
+                      </div>
+                      <div className="flex flex-row items-center justify-between">
                       <div>
                         <CardTitle>Individual Outstanding Tax Obligations</CardTitle>
                         {selectedObligations.size > 0 && (
@@ -565,30 +718,31 @@ export default function GenericTaxManagementPage() {
                       <div className="flex gap-2">
                         {selectedObligations.size > 0 && (
                           <Button size="sm" onClick={() => {
-                            const selected = pendingItems.filter(r => selectedObligations.has(r.ledgerId))
+                            const selected = filteredPending.filter(r => selectedObligations.has(r.ledgerId))
                             openPayDialog("Payment", undefined, selected)
                           }} className="bg-emerald-600 hover:bg-emerald-700">
                             <Banknote className="h-4 w-4 mr-1" /> Pay Selected ({selectedObligations.size})
                           </Button>
                         )}
-                        {pendingItems.length > 0 && selectedObligations.size === 0 && (
+                        {filteredPending.length > 0 && selectedObligations.size === 0 && (
                           <Button size="sm" onClick={() => openPayDialog("Payment", pendingSummary?.netOutstanding, pendingItems)} className="bg-emerald-600 hover:bg-emerald-700">
                             <Banknote className="h-4 w-4 mr-1" /> Pay All Outstanding ({fmt(pendingSummary?.netOutstanding ?? 0)})
                           </Button>
                         )}
                       </div>
+                      </div>
                     </CardHeader>
                     <CardContent className="p-0">
-                      {pendingItems.length === 0 ? (
-                        <p className="text-sm text-slate-500 text-center py-8">No outstanding tax obligations. All recognised taxes have been settled.</p>
+                      {filteredPending.length === 0 ? (
+                        <p className="text-sm text-slate-500 text-center py-8">{pendingItems.length === 0 ? "No outstanding tax obligations. All recognised taxes have been settled." : "No items match the current filters."}</p>
                       ) : (
                         <Table>
                           <TableHeader><TableRow>
                             <TableHead className="w-10">
                               <input type="checkbox"
-                                checked={pendingItems.length > 0 && selectedObligations.size === pendingItems.length}
+                                checked={filteredPending.length > 0 && selectedObligations.size === filteredPending.length}
                                 onChange={e => {
-                                  if (e.target.checked) setSelectedObligations(new Set(pendingItems.map(r => r.ledgerId)))
+                                  if (e.target.checked) setSelectedObligations(new Set(filteredPending.map(r => r.ledgerId)))
                                   else setSelectedObligations(new Set())
                                 }}
                                 className="accent-emerald-600 h-4 w-4"
@@ -606,7 +760,7 @@ export default function GenericTaxManagementPage() {
                             <TableHead className="text-right">Action</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
-                            {pendingItems.map((r, i) => {
+                            {filteredPending.map((r, i) => {
                               const remaining = r.remainingOutstanding ?? r.originalTax
                               const cashPaid = r.cashPaid ?? 0
                               const creditApplied = r.creditApplied ?? 0
@@ -668,16 +822,44 @@ export default function GenericTaxManagementPage() {
                   </div>
                   <Card>
                     <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <CardTitle>Individual Tax Credit Records</CardTitle>
-                        <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}>
-                          <ArrowDownCircle className="h-4 w-4 mr-1" /> Record Tax Refund
-                        </Button>
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                          <CardTitle>Individual Tax Credit Records</CardTitle>
+                          <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}>
+                            <ArrowDownCircle className="h-4 w-4 mr-1" /> Record Tax Refund
+                          </Button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="relative flex-1 min-w-[180px] max-w-xs">
+                            <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                            <Input placeholder="Search reference..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                          </div>
+                          <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" />
+                          <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" />
+                          <Select value={filterSource} onValueChange={setFilterSource}>
+                            <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Source" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Sources</SelectItem>
+                              <SelectItem value="Purchase">Purchase</SelectItem>
+                              <SelectItem value="Expense">Expense</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Select value={filterStatus} onValueChange={setFilterStatus}>
+                            <SelectTrigger className="h-9 w-[160px] text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Statuses</SelectItem>
+                              <SelectItem value="Available">Available</SelectItem>
+                              <SelectItem value="Partially Utilized">Partially Utilized</SelectItem>
+                              <SelectItem value="Fully Recovered">Fully Recovered</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="p-0">
-                      {creditRecords.length === 0 ? (
-                        <p className="text-sm text-slate-500 text-center py-8">No recoverable tax credits recorded yet. Credits are created from approved purchases with recoverable tax.</p>
+                      {filteredCredits.length === 0 ? (
+                        <p className="text-sm text-slate-500 text-center py-8">{creditRecords.length === 0 ? "No recoverable tax credits recorded yet. Credits are created from approved purchases with recoverable tax." : "No credits match the current filters."}</p>
                       ) : (
                         <Table>
                           <TableHeader><TableRow>
@@ -694,7 +876,7 @@ export default function GenericTaxManagementPage() {
                             <TableHead className="text-right">Action</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
-                            {creditRecords.map((r: any, i: number) => {
+                            {filteredCredits.map((r: any, i: number) => {
                               const remaining = r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))
                               const recoveryStatus = r.recovery_status ?? (remaining <= 0.005 ? "Fully Recovered" : (r.utilized ?? 0) > 0 ? "Partially Utilized" : "Available")
                               return (
@@ -746,17 +928,44 @@ export default function GenericTaxManagementPage() {
               <TabsContent value="payments">
                 <Card>
                   <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle>Tax Payments & Refunds</CardTitle>
-                      <div className="flex gap-2">
-                        <Button size="sm" onClick={() => openPayDialog("Payment")}><Banknote className="h-4 w-4 mr-1" /> Record Payment</Button>
-                        <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}><ArrowDownCircle className="h-4 w-4 mr-1" /> Record Refund</Button>
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <CardTitle>Tax Payments & Refunds</CardTitle>
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={() => openPayDialog("Payment")}><Banknote className="h-4 w-4 mr-1" /> Record Payment</Button>
+                          <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}><ArrowDownCircle className="h-4 w-4 mr-1" /> Record Refund</Button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                          <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <Input placeholder="Search reference, authority..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                        </div>
+                        <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Select value={filterPaymentType} onValueChange={setFilterPaymentType}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Type" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Types</SelectItem>
+                            <SelectItem value="Payment">Payment</SelectItem>
+                            <SelectItem value="Refund">Refund</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select value={filterStatus} onValueChange={setFilterStatus}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Statuses</SelectItem>
+                            <SelectItem value="Active">Active</SelectItem>
+                            <SelectItem value="Reversed">Reversed</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
                       </div>
                     </div>
                   </CardHeader>
                   <CardContent className="p-0">
-                    {payments.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-8">No tax payments or refunds recorded yet.</p>
+                    {filteredPayments.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center py-8">{payments.length === 0 ? "No tax payments or refunds recorded yet." : "No payments match the current filters."}</p>
                     ) : (
                       <Table>
                         <TableHeader><TableRow>
@@ -765,7 +974,7 @@ export default function GenericTaxManagementPage() {
                           <TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
-                          {payments.map((r, i) => (
+                          {filteredPayments.map((r, i) => (
                             <TableRow key={r.payment_id ?? i} className={r.status === "Reversed" ? "opacity-50" : ""}>
                               <TableCell className="text-sm">{r.payment_date}</TableCell>
                               <TableCell><Badge variant={r.payment_type === "Refund" ? "default" : "secondary"}>{r.payment_type}</Badge></TableCell>
@@ -887,10 +1096,44 @@ export default function GenericTaxManagementPage() {
               {/* ============ HISTORY ============ */}
               <TabsContent value="history">
                 <Card>
-                  <CardHeader><CardTitle>Tax History</CardTitle></CardHeader>
+                  <CardHeader>
+                    <div className="flex flex-col gap-3">
+                      <CardTitle>Tax History</CardTitle>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px] max-w-xs">
+                          <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                          <Input placeholder="Search description..." value={filterSearch} onChange={e => setFilterSearch(e.target.value)} className="pl-8 h-9 text-sm" />
+                        </div>
+                        <Input type="date" value={filterDateFrom} onChange={e => setFilterDateFrom(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Input type="date" value={filterDateTo} onChange={e => setFilterDateTo(e.target.value)} className="h-9 w-[140px] text-sm" />
+                        <Select value={filterEntryType} onValueChange={setFilterEntryType}>
+                          <SelectTrigger className="h-9 w-[160px] text-sm"><SelectValue placeholder="Entry Type" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Types</SelectItem>
+                            <SelectItem value="OutputTax">Output Tax</SelectItem>
+                            <SelectItem value="InputTax">Input Tax</SelectItem>
+                            <SelectItem value="InputTaxCredit">Input Tax Credit</SelectItem>
+                            <SelectItem value="TaxPayment">Tax Payment</SelectItem>
+                            <SelectItem value="TaxRefund">Tax Refund</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select value={filterSource} onValueChange={setFilterSource}>
+                          <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Source" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Sources</SelectItem>
+                            <SelectItem value="Sale">Sale</SelectItem>
+                            <SelectItem value="Purchase">Purchase</SelectItem>
+                            <SelectItem value="Expense">Expense</SelectItem>
+                            <SelectItem value="Payment">Payment</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
+                      </div>
+                    </div>
+                  </CardHeader>
                   <CardContent className="p-0">
-                    {history.length === 0 ? (
-                      <p className="text-sm text-slate-500 text-center py-8">No tax history yet.</p>
+                    {filteredHistory.length === 0 ? (
+                      <p className="text-sm text-slate-500 text-center py-8">{history.length === 0 ? "No tax history yet." : "No history records match the current filters."}</p>
                     ) : (
                       <Table>
                         <TableHeader><TableRow>
@@ -899,7 +1142,7 @@ export default function GenericTaxManagementPage() {
                           <TableHead>Description</TableHead><TableHead>By</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
-                          {history.map((r, i) => (
+                          {filteredHistory.map((r, i) => (
                             <TableRow key={i}>
                               <TableCell className="text-sm">{r.transaction_date}</TableCell>
                               <TableCell><Badge variant="outline">{r.entry_type}</Badge></TableCell>

@@ -42,6 +42,7 @@ import {
   setBillingCycle,
   cancelSubscription,
   reactivateSubscription,
+  setAutoRenew,
   type BillingSummary,
   type PlatformInvoice,
   type PlatformPayment,
@@ -59,6 +60,8 @@ import {
 import { PUBLIC_PLANS, plansFromApi, type PublicPlan } from "@/lib/billing/public-pricing"
 import { PlanCard } from "@/components/billing/plan-card"
 import { setBillingLock } from "@/components/auth/subscription-guard"
+import { getOrganizationProfile } from "@/lib/api/admin"
+import { getFxRate, type FxRate } from "@/lib/api/fx"
 
 const RETURN_PATH = "/business-office/billing"
 
@@ -83,6 +86,29 @@ function currencyLabel(code: string): string {
   } catch {
     return code
   }
+}
+
+/**
+ * Display-only "≈ local currency" estimate shown under a charged amount. The
+ * charge itself stays in the billed currency (USD on the Stripe market); this
+ * is a convenience so the owner sees roughly what it is in their own currency.
+ * Renders nothing when there is no rate (same currency, or the rate provider is
+ * unavailable) so the amount above it always stands on its own.
+ */
+function ConvertedEstimate({
+  amount, fx, localCcy, className,
+}: {
+  amount: number | null | undefined
+  fx: FxRate | null
+  localCcy: string
+  className?: string
+}) {
+  if (!fx || !localCcy || amount === null || amount === undefined) return null
+  return (
+    <span className={className ?? "mt-0.5 block text-xs font-medium tabular-nums text-slate-400"}>
+      ≈ {money(amount * fx.rate, localCcy)}
+    </span>
+  )
 }
 
 /** Tier badges carry the plan ladder's visual weight: higher tier, warmer colour. */
@@ -330,6 +356,12 @@ export function BillingPanel() {
   // Companies grouped by business type; each type row is a dropdown. All start
   // collapsed — click a type (Farm, Water, ...) and its companies unfold.
   const [openTypes, setOpenTypes] = useState<Set<string>>(new Set())
+  // The owner's local currency (from their country at signup / Administration →
+  // Default currency) and the live USD→local rate, for the display-only "≈ local"
+  // estimate shown beside the charged amounts. Null rate = fall back to the
+  // charged amount only (provider down, same currency, etc.).
+  const [localCcy, setLocalCcy] = useState("")
+  const [fx, setFx] = useState<FxRate | null>(null)
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -358,7 +390,24 @@ export function BillingPanel() {
   useEffect(() => {
     getPricingContexts().then(setContexts).catch(() => {})
     getCurrencies().then(setCurrencies).catch(() => {})
+    // The owner's local currency: the org Default currency (set from the country
+    // chosen at signup). This is what the charged amount is converted TO for the
+    // display-only estimate.
+    getOrganizationProfile()
+      .then((r) => { if (r.success && r.data?.businessOfficeCurrency) setLocalCcy(r.data.businessOfficeCurrency.toUpperCase()) })
+      .catch(() => {})
   }, [])
+
+  // Fetch the live USD→local (charged-currency → local-currency) rate once the
+  // bill's currency and the owner's local currency are known AND differ. Rates
+  // are cached server-side; a null result just hides the estimate.
+  const billCurrency = summary?.preview?.currencyCode || summary?.account?.currencyCode || ""
+  useEffect(() => {
+    if (!billCurrency || !localCcy || billCurrency.toUpperCase() === localCcy) { setFx(null); return }
+    let cancelled = false
+    getFxRate(billCurrency, localCcy).then((r) => { if (!cancelled) setFx(r) }).catch(() => { if (!cancelled) setFx(null) })
+    return () => { cancelled = true }
+  }, [billCurrency, localCcy])
 
   // Default the plan-tile currency to the organization's own currency (set from
   // its country at signup), so pricing shows in the org's local currency unless
@@ -513,6 +562,11 @@ export function BillingPanel() {
   const amountDue = preview.estimatedAmountDue ?? preview.total
   const paidThisPeriod = preview.amountPaid ?? 0
   const canPay = !preview.hasUnpricedCompanies && amountDue > 0
+  const subStatusCls =
+    acct.status === "Active" ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+      : acct.status === "PastDue" || acct.status === "Suspended" ? "bg-red-50 text-red-700 ring-red-600/20"
+        : acct.status === "GracePeriod" ? "bg-amber-50 text-amber-700 ring-amber-600/20"
+          : "bg-slate-100 text-slate-600 ring-slate-500/20"
 
   return (
     <div className="space-y-5">
@@ -557,6 +611,56 @@ export function BillingPanel() {
           <Button size="sm" variant="outline" onClick={() => void act(reactivateSubscription)}>
             Reactivate
           </Button>
+        </div>
+      )}
+
+      {/* Subscription status: is this account actually subscribed, does it renew,
+          and what card is on file. Auto-renew is a per-account toggle. */}
+      {!acct.billingExempt && acct.status !== "Trial" && (
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-slate-900">Subscription</span>
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${subStatusCls}`}>
+                  {acct.status}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {acct.currentPeriodEnd
+                  ? (acct.autoRenew && acct.hasSavedCard
+                      ? `Renews on ${new Date(acct.currentPeriodEnd).toLocaleDateString()}`
+                      : `Paid through ${new Date(acct.currentPeriodEnd).toLocaleDateString()}`)
+                  : "Not subscribed yet"}
+                {acct.hasSavedCard && acct.cardLast4 && (
+                  <> · {acct.cardBrand ?? "Card"} ••{acct.cardLast4}
+                    {acct.cardExpMonth ? ` (exp ${String(acct.cardExpMonth).padStart(2, "0")}/${String(acct.cardExpYear ?? "").slice(-2)})` : ""}
+                  </>
+                )}
+              </p>
+              {acct.lastRenewalError && (acct.status === "PastDue" || (acct.renewalAttempts ?? 0) > 0) && (
+                <p className="mt-0.5 text-xs text-amber-700">Last auto-renew didn't go through: {acct.lastRenewalError}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-xs text-slate-500">Auto-renew</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!acct.autoRenew}
+                aria-label="Toggle auto-renew"
+                onClick={() => void act(() => setAutoRenew(!acct.autoRenew))}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${acct.autoRenew ? "bg-emerald-500" : "bg-slate-300"}`}
+              >
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${acct.autoRenew ? "translate-x-4" : "translate-x-1"}`} />
+              </button>
+            </div>
+          </div>
+          {acct.autoRenew && !acct.hasSavedCard && (
+            <p className="mt-2 text-xs text-slate-500">
+              No card saved yet — your next payment saves a card, after which renewals run automatically.
+            </p>
+          )}
         </div>
       )}
 
@@ -606,6 +710,18 @@ export function BillingPanel() {
             <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-slate-900">
               {money(paidThisPeriod > 0 ? amountDue : preview.total, preview.currencyCode)}
             </p>
+            <ConvertedEstimate
+              amount={paidThisPeriod > 0 ? amountDue : preview.total}
+              fx={fx}
+              localCcy={localCcy}
+              className="mt-0.5 block text-sm font-semibold tabular-nums text-slate-500"
+            />
+            {fx && (
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Estimate at 1 {fx.from} = {fx.rate.toLocaleString(undefined, { maximumFractionDigits: 4 })} {fx.to}
+                {fx.asOf ? ` · ${fx.asOf}` : ""}. Billed in {preview.currencyCode}.
+              </p>
+            )}
             <p className="mt-0.5 text-xs text-slate-500">
               {new Date(preview.periodStart).toLocaleDateString()} –{" "}
               {new Date(preview.periodEnd).toLocaleDateString()}
@@ -701,8 +817,11 @@ export function BillingPanel() {
             )}
             <div className="flex items-baseline justify-between border-t border-slate-200 pt-3">
               <span className="font-medium text-slate-900">Total / month</span>
-              <span className="tabular-nums text-lg font-semibold tracking-[-0.02em] text-slate-900">
-                {money(preview.total, preview.currencyCode)}
+              <span className="text-right">
+                <span className="block tabular-nums text-lg font-semibold tracking-[-0.02em] text-slate-900">
+                  {money(preview.total, preview.currencyCode)}
+                </span>
+                <ConvertedEstimate amount={preview.total} fx={fx} localCcy={localCcy} className="block text-xs font-medium tabular-nums text-slate-400" />
               </span>
             </div>
             {((preview.estimatedCreditApplied ?? 0) > 0 || paidThisPeriod > 0) && (
@@ -721,8 +840,11 @@ export function BillingPanel() {
                 )}
                 <div className="flex items-baseline justify-between">
                   <span className="font-medium text-slate-900">Amount due</span>
-                  <span className="tabular-nums text-lg font-semibold tracking-[-0.02em] text-slate-900">
-                    {money(amountDue, preview.currencyCode)}
+                  <span className="text-right">
+                    <span className="block tabular-nums text-lg font-semibold tracking-[-0.02em] text-slate-900">
+                      {money(amountDue, preview.currencyCode)}
+                    </span>
+                    <ConvertedEstimate amount={amountDue} fx={fx} localCcy={localCcy} className="block text-xs font-medium tabular-nums text-slate-400" />
                   </span>
                 </div>
               </>

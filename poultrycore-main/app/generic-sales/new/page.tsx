@@ -57,6 +57,8 @@ import {
 import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { ExpenseReceiptsField, receiptItemsFromSaved, uploadPendingReceipts, type ReceiptItem } from "@/components/expense/expense-receipts-field"
+import { getSaleReceipts, setSaleReceipts } from "@/lib/api/generic"
 // The company's own currency and decimals (Generic regional settings, 587).
 import { fmtMoney as formatCompanyMoney } from "@/lib/currency"
 /** Find or create a walk-in customer record so walk-in sales are tracked. */
@@ -133,6 +135,8 @@ export default function NewGenericSalePage() {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // 697: receipts / pictures, uploaded when the sale is saved
+  const [receipts, setReceipts] = useState<ReceiptItem[]>([])
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
   const [services, setServices] = useState<GenericService[]>([])
@@ -263,6 +267,8 @@ export default function NewGenericSalePage() {
           }
           if (old) {
             if (isEdit) setEditing(old); else setCorrects(old)
+            // 697: the sale's receipts come along (edit keeps them, a repost copies them)
+            getSaleReceipts(correctsId).then((list) => { if (!cancelled) setReceipts(receiptItemsFromSaved(list)) }).catch(() => {})
             const lineDiscounts = (old.items ?? []).reduce((n, i) => n + (Number(i.discountAmount) || 0), 0)
             setHeader((h) => ({
               ...h,
@@ -687,6 +693,19 @@ export default function NewGenericSalePage() {
     }
 
     setSaving(true)
+    // 697: upload the picked receipts first, so a failed upload saves nothing.
+    let receiptList: { url: string; fileName?: string | null }[]
+    try { receiptList = await uploadPendingReceipts(receipts) }
+    catch (e: any) {
+      setSaving(false)
+      toast({ title: "Could not upload the receipts", description: e?.message, variant: "destructive" })
+      return
+    }
+    const saveReceipts = async (saleId: number) => {
+      if (receiptList.length === 0 && !editing) return
+      try { await setSaleReceipts(saleId, receiptList) }
+      catch (e: any) { toast({ title: "The sale was saved, but not its receipts", description: e?.message ?? "Open the sale and add them again.", variant: "destructive" }) }
+    }
     try {
       let resolvedCustomerId = header.genericCustomerId ? Number(header.genericCustomerId) : null
       if (!header.genericCustomerId && walkInName.trim()) {
@@ -720,12 +739,14 @@ export default function NewGenericSalePage() {
       }
       if (editing) {
         await updateSale(editing.genericSaleId, { ...input, correctsSaleId: null })
+        await saveReceipts(editing.genericSaleId)
         toast({ title: `Draft sale #${editing.genericSaleId} saved`, description: "Review and approve to commit it." })
         router.push(`/generic-sales/${editing.genericSaleId}`)
         return
       }
       const created = await createSale(input)
       if (created) {
+        await saveReceipts(created.genericSaleId)
         if (approve) {
           try {
             await approveSale(created.genericSaleId)
@@ -1144,6 +1165,9 @@ export default function NewGenericSalePage() {
                     <div className="col-span-2">
                       <Label>Notes</Label>
                       <Textarea rows={2} value={header.notes} onChange={(e) => setHeader((h) => ({ ...h, notes: e.target.value }))} />
+                    </div>
+                    <div className="col-span-2">
+                      <ExpenseReceiptsField value={receipts} onChange={setReceipts} disabled={saving} label="Receipts / pictures (optional)" />
                     </div>
                   </CardContent>
                 </Card>
