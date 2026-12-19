@@ -210,6 +210,15 @@ namespace PoultryFarmAPIWeb.Controllers
             return ok ? Ok(new { ok, message }) : BadRequest(new { ok, message });
         }
 
+        /// <summary>Turn auto-renew on/off for the owner's account (recurring saved-card charge).</summary>
+        [HttpPost("set-auto-renew")]
+        public async Task<IActionResult> SetAutoRenew([FromBody] AutoRenewBody req)
+        {
+            if (string.IsNullOrWhiteSpace(req?.UserId)) return BadRequest("userId is required.");
+            var (ok, message) = await _svc.SetAutoRenewAsync(req.UserId, req.AutoRenew);
+            return ok ? Ok(new { ok, message }) : BadRequest(new { ok, message });
+        }
+
         // -------- Company-level Plan & Usage + entitlements (23/17) ---------
 
         [HttpGet("plan-usage")]
@@ -237,6 +246,12 @@ namespace PoultryFarmAPIWeb.Controllers
         public string UserId { get; set; } = string.Empty;
         public string? MarketCode { get; set; }
         public string? Reason { get; set; }
+    }
+
+    public class AutoRenewBody
+    {
+        public string UserId { get; set; } = string.Empty;
+        public bool AutoRenew { get; set; }
     }
 
     public class BillingCycleBody

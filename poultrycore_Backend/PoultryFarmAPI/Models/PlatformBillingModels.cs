@@ -31,6 +31,26 @@ namespace PoultryFarmAPIWeb.Models
         /// <summary>Free access (admin-granted): never invoiced, never blocked for billing (553_James).</summary>
         public bool BillingExempt { get; set; }
         public string? BillingExemptReason { get; set; }
+
+        // --- Recurring billing (Option B, 697_James) ---
+        /// <summary>Auto-renew preference. True = charge the saved card each period.</summary>
+        public bool AutoRenew { get; set; } = true;
+        /// <summary>Provider customer id (Stripe cus_…), reused for off-session renewal.</summary>
+        public string? ExternalCustomerId { get; set; }
+        /// <summary>Saved default card to charge for renewals (Stripe pm_…).</summary>
+        public string? ExternalPaymentMethodId { get; set; }
+        public string? CardBrand { get; set; }
+        public string? CardLast4 { get; set; }
+        public int? CardExpMonth { get; set; }
+        public int? CardExpYear { get; set; }
+        /// <summary>True when a reusable card is on file (renewals can run).</summary>
+        public bool HasSavedCard => !string.IsNullOrWhiteSpace(ExternalCustomerId)
+                                     && !string.IsNullOrWhiteSpace(ExternalPaymentMethodId);
+        /// <summary>Failed-renewal dunning state (for admin visibility).</summary>
+        public int RenewalAttempts { get; set; }
+        public DateTime? NextRetryUtc { get; set; }
+        public DateTime? GraceEndsUtc { get; set; }
+        public string? LastRenewalError { get; set; }
     }
 
     /// <summary>

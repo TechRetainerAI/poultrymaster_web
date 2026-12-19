@@ -43,6 +43,8 @@ namespace PoultryFarmAPIWeb.Business
         Task<(bool Ok, string Message)> SetBillingCycleAsync(string userId, string cycle);
         Task<(bool Ok, string Message)> CancelAtPeriodEndAsync(string userId, string? reason);
         Task<(bool Ok, string Message)> ReactivateAsync(string userId);
+        /// <summary>Turn auto-renew (off-session recurring charge of the saved card) on or off.</summary>
+        Task<(bool Ok, string Message)> SetAutoRenewAsync(string userId, bool autoRenew);
         Task<PlanUsageModel?> GetPlanUsageAsync(string userId, string farmId);
         Task<CyclePreviewModel?> PreviewBillingCycleAsync(string userId, string cycle);
         Task<List<EntitlementModel>> GetEntitlementsAsync(string userId, string farmId);
@@ -229,7 +231,8 @@ namespace PoultryFarmAPIWeb.Business
                 if (await fc.ExecuteScalarAsync() is DateTime firstFarm) created = firstFarm;
             }
 
-            // Declared country → market; only an ACTIVE market is assignable,
+           
+           
             // never geolocation (spec 3.4).
             var market = "GH";
             var c = (officeCountry ?? "").Trim().ToUpperInvariant();
@@ -275,7 +278,10 @@ namespace PoultryFarmAPIWeb.Business
                 SELECT id, owneruserid, orgcode, billingmarketcode, currencycode, billingemail,
                        billingcontactname, status, billingcycle, trialstartutc, trialendutc,
                        verificationstatus, currentperiodstart, currentperiodend, cancelatperiodend, provider,
-                       pendingmarketcode, pendingmarketeffective, billingexempt, billingexemptreason
+                       pendingmarketcode, pendingmarketeffective, billingexempt, billingexemptreason,
+                       autorenew, externalcustomerid, externalpaymentmethodid,
+                       cardbrand, cardlast4, cardexpmonth, cardexpyear,
+                       renewalattempts, nextretryutc, graceendsutc, lastrenewalerror
                   FROM organizationbillingaccounts WHERE owneruserid = @U", conn);
             cmd.Parameters.AddWithValue("@U", userId);
             using var r = await cmd.ExecuteReaderAsync();
@@ -302,6 +308,17 @@ namespace PoultryFarmAPIWeb.Business
                 PendingMarketEffective = r.IsDBNull(17) ? null : r.GetDateTime(17),
                 BillingExempt = !r.IsDBNull(18) && r.GetBoolean(18),
                 BillingExemptReason = r.IsDBNull(19) ? null : r.GetString(19),
+                AutoRenew = r.IsDBNull(20) || r.GetBoolean(20),
+                ExternalCustomerId = r.IsDBNull(21) ? null : r.GetString(21),
+                ExternalPaymentMethodId = r.IsDBNull(22) ? null : r.GetString(22),
+                CardBrand = r.IsDBNull(23) ? null : r.GetString(23),
+                CardLast4 = r.IsDBNull(24) ? null : r.GetString(24),
+                CardExpMonth = r.IsDBNull(25) ? null : r.GetInt32(25),
+                CardExpYear = r.IsDBNull(26) ? null : r.GetInt32(26),
+                RenewalAttempts = r.IsDBNull(27) ? 0 : r.GetInt32(27),
+                NextRetryUtc = r.IsDBNull(28) ? null : r.GetDateTime(28),
+                GraceEndsUtc = r.IsDBNull(29) ? null : r.GetDateTime(29),
+                LastRenewalError = r.IsDBNull(30) ? null : r.GetString(30),
             };
             if (a.TrialEndUtc.HasValue)
                 a.TrialDaysLeft = Math.Max(0, (int)Math.Ceiling((a.TrialEndUtc.Value - DateTime.UtcNow).TotalDays));
@@ -1405,12 +1422,17 @@ namespace PoultryFarmAPIWeb.Business
             var charge = await _provider.VerifyAsync(reference);
             if (!charge.Ok) return (false, charge.Message ?? "Verification failed.");
             return await SettleAsync(charge.ExternalPaymentId, charge.Reference, charge.AmountMinor,
-                charge.Currency, charge.PaidAtUtc, charge.MethodSummary);
+                charge.Currency, charge.PaidAtUtc, charge.MethodSummary,
+                customerId: charge.CustomerId, paymentMethodId: charge.PaymentMethodId,
+                cardBrand: charge.CardBrand, cardLast4: charge.CardLast4,
+                cardExpMonth: charge.CardExpMonth, cardExpYear: charge.CardExpYear);
         }
 
         private async Task<(bool Ok, string Message)> SettleAsync(
             string? externalPaymentId, string reference, long amountMinor, string currency,
-            DateTime paidAtUtc, string? methodSummary, string? providerOverride = null)
+            DateTime paidAtUtc, string? methodSummary, string? providerOverride = null,
+            string? customerId = null, string? paymentMethodId = null,
+            string? cardBrand = null, string? cardLast4 = null, int? cardExpMonth = null, int? cardExpYear = null)
         {
             // providerOverride lets an admin post an OUT-OF-BAND payment (e.g. MoMo
             // received directly) as provider 'manual' while the account's own
@@ -1490,12 +1512,31 @@ namespace PoultryFarmAPIWeb.Business
                        currentperiodstart = (SELECT periodstart FROM platforminvoices WHERE id = @I),
                        currentperiodend   = (SELECT periodend   FROM platforminvoices WHERE id = @I),
                        mustsubscribenotifiedutc = NULL,
+                       -- Persist the saved card for renewals (only when the provider
+                       -- supplied it; COALESCE keeps any existing card otherwise).
+                       externalcustomerid      = COALESCE(@Cust, externalcustomerid),
+                       externalpaymentmethodid = COALESCE(@Pm,   externalpaymentmethodid),
+                       cardbrand    = COALESCE(@CB, cardbrand),
+                       cardlast4    = COALESCE(@C4, cardlast4),
+                       cardexpmonth = COALESCE(@CM, cardexpmonth),
+                       cardexpyear  = COALESCE(@CY, cardexpyear),
+                       -- A successful payment clears any dunning state.
+                       renewalattempts  = 0,
+                       nextretryutc     = NULL,
+                       graceendsutc     = NULL,
+                       lastrenewalerror = NULL,
                        updatedatutc = now() AT TIME ZONE 'utc'
                  WHERE id = @A", conn, (NpgsqlTransaction)tx))
             {
                 updAcct.Parameters.AddWithValue("@Prov", _provider.Name);
                 updAcct.Parameters.AddWithValue("@I", invoiceId);
                 updAcct.Parameters.AddWithValue("@A", accountId);
+                updAcct.Parameters.AddWithValue("@Cust", (object?)customerId ?? DBNull.Value);
+                updAcct.Parameters.AddWithValue("@Pm", (object?)paymentMethodId ?? DBNull.Value);
+                updAcct.Parameters.AddWithValue("@CB", (object?)cardBrand ?? DBNull.Value);
+                updAcct.Parameters.AddWithValue("@C4", (object?)cardLast4 ?? DBNull.Value);
+                updAcct.Parameters.AddWithValue("@CM", (object?)cardExpMonth ?? DBNull.Value);
+                updAcct.Parameters.AddWithValue("@CY", (object?)cardExpYear ?? DBNull.Value);
                 await updAcct.ExecuteNonQueryAsync();
             }
 
@@ -2035,6 +2076,10 @@ namespace PoultryFarmAPIWeb.Business
                         }
                     }
                 }
+
+                // 5. Recurring billing (Option B, 697): auto-charge the saved card for
+                //    due accounts. Self-contained dunning; master switch ships OFF.
+                await RunRenewalsAsync(conn, actor, report);
             }
             finally
             {
@@ -2045,6 +2090,176 @@ namespace PoultryFarmAPIWeb.Business
             var text = report.Count == 0 ? "Nothing to do." : string.Join("; ", report);
             _log.LogInformation("Billing maintenance: {Report}", text);
             return text;
+        }
+
+        // ------------------------------------------------------------------
+        // Recurring billing (Option B, 697): auto-renew preference + scheduler
+        // ------------------------------------------------------------------
+
+        public async Task<(bool Ok, string Message)> SetAutoRenewAsync(string userId, bool autoRenew)
+        {
+            using var conn = new NpgsqlConnection(_cs);
+            await conn.OpenAsync();
+            var acct = await EnsureAccountAsync(conn, userId);
+            using (var upd = new NpgsqlCommand(
+                "UPDATE organizationbillingaccounts SET autorenew = @R, updatedatutc = now() AT TIME ZONE 'utc' WHERE id = @A", conn))
+            {
+                upd.Parameters.AddWithValue("@R", autoRenew);
+                upd.Parameters.AddWithValue("@A", acct.Id);
+                await upd.ExecuteNonQueryAsync();
+            }
+            await LogEventAsync(conn, acct.Id, null, autoRenew ? "AutoRenewEnabled" : "AutoRenewDisabled", null, null, userId, null);
+            return (true, autoRenew ? "Auto-renew is on." : "Auto-renew is off.");
+        }
+
+        /// <summary>
+        /// Charge the saved card off-session for accounts whose period has lapsed and
+        /// that have auto-renew on. Self-contained dunning: on a decline it records
+        /// the attempt, schedules a retry, and once retries/grace are exhausted marks
+        /// the account PastDue so the existing enforcement locks it — then the owner
+        /// pays manually. Gated by platformbillingsettings.autorenewenabled (OFF by
+        /// default). Called from the daily maintenance pass, inside its advisory lock.
+        /// </summary>
+        private async Task RunRenewalsAsync(NpgsqlConnection conn, string actor, List<string> report)
+        {
+            // Settings (all with safe defaults).
+            bool enabled = false; int graceDays = 5, maxRetries = 3, backoffHours = 24;
+            using (var s = new NpgsqlCommand(
+                "SELECT key, value FROM platformbillingsettings WHERE key IN ('autorenewenabled','graceperioddays','maxrenewalretries','retrybackoffhours')", conn))
+            using (var r = await s.ExecuteReaderAsync())
+                while (await r.ReadAsync())
+                {
+                    var (k, v) = (r.GetString(0), r.GetString(1));
+                    if (k == "autorenewenabled") enabled = string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+                    else if (k == "graceperioddays") int.TryParse(v, out graceDays);
+                    else if (k == "maxrenewalretries") int.TryParse(v, out maxRetries);
+                    else if (k == "retrybackoffhours") int.TryParse(v, out backoffHours);
+                }
+            if (!enabled) { report.Add("auto-renew disabled"); return; }
+            if (!_provider.IsConfigured) { report.Add("auto-renew skipped: provider not configured"); return; }
+
+            // Due accounts: auto-renew on, a saved card, period lapsed, not cancelling,
+            // not exempt, and either never tried this cycle or past the retry time.
+            var due = new List<string>();
+            using (var q = new NpgsqlCommand(@"
+                SELECT a.owneruserid
+                  FROM organizationbillingaccounts a
+                 WHERE a.autorenew = TRUE
+                   AND NOT a.cancelatperiodend
+                   AND COALESCE(a.billingexempt, FALSE) = FALSE
+                   AND a.externalcustomerid IS NOT NULL
+                   AND a.externalpaymentmethodid IS NOT NULL
+                   AND a.status IN ('Active','PastDue','GracePeriod')
+                   AND a.currentperiodend IS NOT NULL
+                   AND a.currentperiodend < CURRENT_DATE
+                   AND a.renewalattempts < @MaxR
+                   AND (a.nextretryutc IS NULL OR a.nextretryutc <= now() AT TIME ZONE 'utc')", conn))
+            {
+                q.Parameters.AddWithValue("@MaxR", maxRetries);
+                using var r = await q.ExecuteReaderAsync();
+                while (await r.ReadAsync()) due.Add(r.GetString(0));
+            }
+            if (due.Count == 0) { report.Add("no renewals due"); return; }
+
+            foreach (var owner in due)
+            {
+                try
+                {
+                    var acct = await EnsureAccountAsync(conn, owner);
+                    if (!acct.HasSavedCard) continue;
+                    var cfg = await LoadConfigAsync(conn, acct.MarketCode);
+
+                    (long Id, string Number, decimal Balance, string Status) invoice;
+                    try { invoice = await EnsureCurrentInvoiceAsync(conn, acct, cfg); }
+                    catch (InvalidOperationException ex) { report.Add($"renewal skipped for {owner}: {ex.Message}"); continue; }
+
+                    if (invoice.Balance <= 0m || invoice.Status == "Paid") continue;
+
+                    var reference = $"{invoice.Number}-{Guid.NewGuid():N}"[..40];
+                    using (var upd = new NpgsqlCommand(
+                        "UPDATE platforminvoices SET externalreference = @R WHERE id = @I", conn))
+                    {
+                        upd.Parameters.AddWithValue("@R", reference);
+                        upd.Parameters.AddWithValue("@I", invoice.Id);
+                        await upd.ExecuteNonQueryAsync();
+                    }
+
+                    var charge = await _provider.ChargeSavedCardAsync(
+                        acct.ExternalCustomerId!, acct.ExternalPaymentMethodId!,
+                        PlatformBillingRules.ToMinorUnits(invoice.Balance, acct.CurrencyCode),
+                        acct.CurrencyCode, reference, invoice.Number, acct.Id);
+
+                    if (charge.Ok)
+                    {
+                        var (ok, msg) = await SettleAsync(charge.ExternalPaymentId, charge.Reference,
+                            charge.AmountMinor, charge.Currency, charge.PaidAtUtc, charge.MethodSummary);
+                        report.Add($"renewed account {acct.Id} ({invoice.Number}): {msg}");
+                        await SafeRenewalEmailAsync(acct, true, invoice.Balance, null);
+                    }
+                    else
+                    {
+                        var attempts = acct.RenewalAttempts + 1;
+                        var exhausted = attempts >= maxRetries
+                            || (acct.GraceEndsUtc.HasValue && acct.GraceEndsUtc.Value <= DateTime.UtcNow);
+                        using (var upd = new NpgsqlCommand(@"
+                            UPDATE organizationbillingaccounts
+                               SET renewalattempts     = @N,
+                                   lastrenewalattemptutc = now() AT TIME ZONE 'utc',
+                                   nextretryutc         = (now() AT TIME ZONE 'utc') + (@Hrs || ' hours')::interval,
+                                   graceendsutc         = COALESCE(graceendsutc, (now() AT TIME ZONE 'utc') + (@Grace || ' days')::interval),
+                                   lastrenewalerror     = @Err,
+                                   status               = CASE WHEN @Exhausted THEN 'PastDue' ELSE status END,
+                                   updatedatutc         = now() AT TIME ZONE 'utc'
+                             WHERE id = @A", conn))
+                        {
+                            upd.Parameters.AddWithValue("@N", attempts);
+                            upd.Parameters.AddWithValue("@Hrs", backoffHours.ToString());
+                            upd.Parameters.AddWithValue("@Grace", graceDays.ToString());
+                            upd.Parameters.AddWithValue("@Err", (object?)(charge.Message ?? "Renewal failed") ?? DBNull.Value);
+                            upd.Parameters.AddWithValue("@Exhausted", exhausted);
+                            upd.Parameters.AddWithValue("@A", acct.Id);
+                            await upd.ExecuteNonQueryAsync();
+                        }
+                        await LogEventAsync(conn, acct.Id, null, "RenewalFailed", null, charge.Message, actor,
+                            exhausted ? "grace/retries exhausted → PastDue" : $"attempt {attempts}");
+                        report.Add($"renewal failed for account {acct.Id} (attempt {attempts}{(exhausted ? ", exhausted" : "")}): {charge.Message}");
+                        await SafeRenewalEmailAsync(acct, false, invoice.Balance, charge.Message);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Renewal pass error for owner {Owner}", owner);
+                    report.Add($"renewal error for {owner}: {ex.Message}");
+                }
+            }
+        }
+
+        /// <summary>Best-effort renewal email (success receipt or failure notice). Never throws.</summary>
+        private async Task SafeRenewalEmailAsync(BillingAccountModel acct, bool ok, decimal amount, string? error)
+        {
+            try
+            {
+                var to = acct.BillingEmail;
+                if (string.IsNullOrWhiteSpace(to)) return;
+                string subject, body;
+                var amt = $"{acct.CurrencyCode} {amount:N2}";
+                if (ok)
+                {
+                    subject = "Your VisibilityCore subscription renewed";
+                    body = $"<p>Your subscription renewed automatically — {amt} was charged to your card on file" +
+                           (string.IsNullOrWhiteSpace(acct.CardLast4) ? "" : $" ({acct.CardBrand} ••{acct.CardLast4})") +
+                           ".</p><p>No action is needed.</p>";
+                }
+                else
+                {
+                    subject = "Action needed: your VisibilityCore renewal didn't go through";
+                    body = $"<p>We couldn't auto-renew your subscription ({amt}).</p>" +
+                           (string.IsNullOrWhiteSpace(error) ? "" : $"<p>Reason: {error}</p>") +
+                           "<p>We'll retry, but please sign in and pay this period's invoice (or update your card) to avoid interruption.</p>";
+                }
+                await _email.SendAsync(new[] { to }, subject, body, isHtml: true);
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "Renewal email failed for account {Id}", acct.Id); }
         }
 
         // ------------------------------------------------------------------

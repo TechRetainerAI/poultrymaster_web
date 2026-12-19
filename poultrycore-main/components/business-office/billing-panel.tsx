@@ -42,6 +42,7 @@ import {
   setBillingCycle,
   cancelSubscription,
   reactivateSubscription,
+  setAutoRenew,
   type BillingSummary,
   type PlatformInvoice,
   type PlatformPayment,
@@ -561,6 +562,11 @@ export function BillingPanel() {
   const amountDue = preview.estimatedAmountDue ?? preview.total
   const paidThisPeriod = preview.amountPaid ?? 0
   const canPay = !preview.hasUnpricedCompanies && amountDue > 0
+  const subStatusCls =
+    acct.status === "Active" ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+      : acct.status === "PastDue" || acct.status === "Suspended" ? "bg-red-50 text-red-700 ring-red-600/20"
+        : acct.status === "GracePeriod" ? "bg-amber-50 text-amber-700 ring-amber-600/20"
+          : "bg-slate-100 text-slate-600 ring-slate-500/20"
 
   return (
     <div className="space-y-5">
@@ -605,6 +611,56 @@ export function BillingPanel() {
           <Button size="sm" variant="outline" onClick={() => void act(reactivateSubscription)}>
             Reactivate
           </Button>
+        </div>
+      )}
+
+      {/* Subscription status: is this account actually subscribed, does it renew,
+          and what card is on file. Auto-renew is a per-account toggle. */}
+      {!acct.billingExempt && acct.status !== "Trial" && (
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-slate-900">Subscription</span>
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${subStatusCls}`}>
+                  {acct.status}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {acct.currentPeriodEnd
+                  ? (acct.autoRenew && acct.hasSavedCard
+                      ? `Renews on ${new Date(acct.currentPeriodEnd).toLocaleDateString()}`
+                      : `Paid through ${new Date(acct.currentPeriodEnd).toLocaleDateString()}`)
+                  : "Not subscribed yet"}
+                {acct.hasSavedCard && acct.cardLast4 && (
+                  <> · {acct.cardBrand ?? "Card"} ••{acct.cardLast4}
+                    {acct.cardExpMonth ? ` (exp ${String(acct.cardExpMonth).padStart(2, "0")}/${String(acct.cardExpYear ?? "").slice(-2)})` : ""}
+                  </>
+                )}
+              </p>
+              {acct.lastRenewalError && (acct.status === "PastDue" || (acct.renewalAttempts ?? 0) > 0) && (
+                <p className="mt-0.5 text-xs text-amber-700">Last auto-renew didn't go through: {acct.lastRenewalError}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-xs text-slate-500">Auto-renew</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!acct.autoRenew}
+                aria-label="Toggle auto-renew"
+                onClick={() => void act(() => setAutoRenew(!acct.autoRenew))}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${acct.autoRenew ? "bg-emerald-500" : "bg-slate-300"}`}
+              >
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${acct.autoRenew ? "translate-x-4" : "translate-x-1"}`} />
+              </button>
+            </div>
+          </div>
+          {acct.autoRenew && !acct.hasSavedCard && (
+            <p className="mt-2 text-xs text-slate-500">
+              No card saved yet — your next payment saves a card, after which renewals run automatically.
+            </p>
+          )}
         </div>
       )}
 
