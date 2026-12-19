@@ -268,8 +268,7 @@ export default function GenericTaxSettingsPage() {
                       </div>
                     </div>
 
-                    {settingsForm.taxEnabled && (
-                      <>
+                    <>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label>Tax Regime</Label>
@@ -399,8 +398,7 @@ export default function GenericTaxSettingsPage() {
                           <Label>Notes</Label>
                           <Textarea value={settingsForm.notes ?? ""} onChange={e => setSettingsForm(f => ({ ...f, notes: e.target.value || null }))} disabled={!canEdit} rows={2} />
                         </div>
-                      </>
-                    )}
+                    </>
 
                     {canEdit && (
                       <Button onClick={handleSaveSettings} disabled={saving}>{saving ? "Saving..." : "Save Tax Settings"}</Button>
@@ -419,35 +417,31 @@ export default function GenericTaxSettingsPage() {
                           {settingsForm.taxEnabled ? "Enabled" : "Disabled"}
                         </Badge>
                       </div>
-                      {settingsForm.taxEnabled && (
-                        <>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Regime</span>
-                            <span className="font-medium">{TAX_REGIMES.find(r => r.value === settingsForm.taxRegime)?.label ?? settingsForm.taxRegime}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Pricing</span>
-                            <span className="font-medium">{settingsForm.defaultPricingMethod === "TaxInclusive" ? "Tax Included" : "Tax Excluded"}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Registered</span>
-                            <span className="font-medium">{settingsForm.taxRegistered ? "Yes" : "No"}</span>
-                          </div>
-                          <hr />
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Sales profile</span>
-                            <span className="font-medium text-right">{salesProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultSalesTaxProfileId)?.profileName ?? "None"}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Purchase profile</span>
-                            <span className="font-medium text-right">{purchaseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultPurchaseTaxProfileId)?.profileName ?? "None"}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Expense profile</span>
-                            <span className="font-medium text-right">{expenseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultExpenseTaxProfileId)?.profileName ?? "None"}</span>
-                          </div>
-                        </>
-                      )}
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Regime</span>
+                        <span className="font-medium">{TAX_REGIMES.find(r => r.value === settingsForm.taxRegime)?.label ?? settingsForm.taxRegime}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Pricing</span>
+                        <span className="font-medium">{settingsForm.defaultPricingMethod === "TaxInclusive" ? "Tax Included" : "Tax Excluded"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Registered</span>
+                        <span className="font-medium">{settingsForm.taxRegistered ? "Yes" : "No"}</span>
+                      </div>
+                      <hr />
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Sales profile</span>
+                        <span className="font-medium text-right">{salesProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultSalesTaxProfileId)?.profileName ?? "None"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Purchase profile</span>
+                        <span className="font-medium text-right">{purchaseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultPurchaseTaxProfileId)?.profileName ?? "None"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Expense profile</span>
+                        <span className="font-medium text-right">{expenseProfiles.find(p => p.genericTaxProfileId === settingsForm.defaultExpenseTaxProfileId)?.profileName ?? "None"}</span>
+                      </div>
                     </CardContent>
                   </Card>
 
@@ -474,16 +468,20 @@ export default function GenericTaxSettingsPage() {
                     </CardContent>
                   </Card>
 
-                  {settingsForm.taxEnabled && (
-                    <Card>
-                      <CardHeader className="pb-2"><CardTitle className="text-sm">How It Works</CardTitle></CardHeader>
-                      <CardContent className="text-xs text-slate-500 space-y-2">
-                        <p>When you record a sale, purchase, or expense, the system automatically calculates tax using the default profile.</p>
-                        <p>You can override the tax on each transaction if needed. Product-level tax configs override the company default.</p>
-                        <p>Go to <strong>Tax Management</strong> to view liabilities, make payments, and file returns.</p>
-                      </CardContent>
-                    </Card>
-                  )}
+                  <Card>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm">How It Works</CardTitle></CardHeader>
+                    <CardContent className="text-xs text-slate-500 space-y-2">
+                      {settingsForm.taxEnabled ? (
+                        <>
+                          <p>When you record a sale, purchase, or expense, the system automatically calculates tax using the default profile.</p>
+                          <p>You can override the tax on each transaction if needed. Product-level tax configs override the company default.</p>
+                        </>
+                      ) : (
+                        <p>Automated tax calculations are disabled. You can still manually enter taxes on sales, purchases, and expenses. Enable automated calculations to have the system compute taxes for you.</p>
+                      )}
+                      <p>Go to <strong>Tax Management</strong> to view liabilities, make payments, and file returns.</p>
+                    </CardContent>
+                  </Card>
                 </div>
               </div>
             </TabsContent>

@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import {
   Calculator, Settings, TrendingUp, TrendingDown, Banknote, Receipt,
-  FileText, History, CreditCard, ArrowUpCircle, ArrowDownCircle, Search, X,
+  FileText, History, CreditCard, ArrowUpCircle, ArrowDownCircle, Search, X, ChevronRight,
 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
@@ -165,6 +165,8 @@ export default function GenericTaxManagementPage() {
 
   // 692: Bulk selection for pending payments
   const [selectedObligations, setSelectedObligations] = useState<Set<number>>(new Set())
+  // Bulk selection for credits
+  const [selectedCredits, setSelectedCredits] = useState<Set<number>>(new Set())
   // 692: Credit recovery dialog
   const [creditDialog, setCreditDialog] = useState(false)
   const [creditRecoverySource, setCreditRecoverySource] = useState<any>(null)
@@ -174,6 +176,12 @@ export default function GenericTaxManagementPage() {
   // 692: Payment detail dialog
   const [paymentDetailDialog, setPaymentDetailDialog] = useState(false)
   const [paymentDetail, setPaymentDetail] = useState<any>(null)
+  // Expanded payments (for inline allocation view)
+  const [expandedPayments, setExpandedPayments] = useState<Set<number>>(new Set())
+  // Reversal dialog (replaces prompt())
+  const [reversalDialog, setReversalDialog] = useState(false)
+  const [reversalTarget, setReversalTarget] = useState<any>(null)
+  const [reversalReason, setReversalReason] = useState("")
 
   // Return dialog
   const [returnDialog, setReturnDialog] = useState(false)
@@ -213,7 +221,7 @@ export default function GenericTaxManagementPage() {
 
   // Load tab data on tab change
   useEffect(() => {
-    if (!farmId || !settings?.taxEnabled) return
+    if (!farmId) return
     const f = async () => {
       try {
         if (tab === "overview" && projectsEnabled) {
@@ -231,7 +239,7 @@ export default function GenericTaxManagementPage() {
       } catch {}
     }
     f()
-  }, [tab, farmId, settings?.taxEnabled])
+  }, [tab, farmId])
 
   // 692: Track which obligations are being paid in this payment
   const [payAllocations, setPayAllocations] = useState<{ ledgerId: number; reference: string; originalTax: number; remaining: number; amount: number }[]>([])
@@ -405,27 +413,22 @@ export default function GenericTaxManagementPage() {
             </div>
           </div>
 
-          {!taxEnabled ? (
-            <Card className="max-w-2xl">
-              <CardContent className="p-8 text-center">
-                <Calculator className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-                <h2 className="text-lg font-medium text-slate-700 mb-2">Tax Management Not Enabled</h2>
-                <p className="text-sm text-slate-500 mb-4">Enable automated tax calculations in Tax Settings to start tracking.</p>
-                <Button asChild><Link href="/generic-tax-settings">Go to Tax Settings</Link></Button>
-              </CardContent>
-            </Card>
-          ) : (
+          {!taxEnabled && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between">
+              <p className="text-sm text-amber-800">Automated tax calculations are disabled. You can still manage taxes manually. <Link href="/generic-tax-settings" className="underline font-medium">Enable in Tax Settings</Link></p>
+            </div>
+          )}
             <Tabs value={tab} onValueChange={v => { setTab(v); clearFilters() }}>
-              <TabsList className="flex flex-wrap">
-                <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="sales-taxes">Sales Taxes</TabsTrigger>
-                <TabsTrigger value="purchase-taxes">Purchase & Expense Taxes</TabsTrigger>
-                <TabsTrigger value="liabilities">Tax Liabilities</TabsTrigger>
-                <TabsTrigger value="pending">Pending Payments</TabsTrigger>
-                <TabsTrigger value="credits">Tax Credits & Refunds</TabsTrigger>
-                <TabsTrigger value="payments">Tax Payments</TabsTrigger>
-                <TabsTrigger value="returns">Tax Returns</TabsTrigger>
-                <TabsTrigger value="history">History</TabsTrigger>
+              <TabsList className="flex flex-wrap gap-1 bg-white border border-slate-200 p-1 rounded-lg shadow-sm h-auto">
+                <TabsTrigger value="overview" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Overview</TabsTrigger>
+                <TabsTrigger value="sales-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Sales Taxes</TabsTrigger>
+                <TabsTrigger value="purchase-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Purchase & Expense Taxes</TabsTrigger>
+                <TabsTrigger value="liabilities" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Liabilities</TabsTrigger>
+                <TabsTrigger value="pending" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Pending Payments</TabsTrigger>
+                <TabsTrigger value="credits" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Credits & Refunds</TabsTrigger>
+                <TabsTrigger value="payments" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Payments</TabsTrigger>
+                <TabsTrigger value="returns" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Returns</TabsTrigger>
+                <TabsTrigger value="history" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">History</TabsTrigger>
               </TabsList>
 
               {/* ============ OVERVIEW ============ */}
@@ -618,25 +621,184 @@ export default function GenericTaxManagementPage() {
 
               {/* ============ TAX LIABILITIES ============ */}
               <TabsContent value="liabilities">
-                <div className="space-y-4">
-                  {/* Net liability summary */}
+                <div className="space-y-6">
+                  {/* 6 Summary Cards with tooltips */}
                   {(() => {
                     const outputTax = liabilities.filter((r) => r.entry_type === "OutputTax" || r.entry_type === "OpeningLiability").reduce((s, r) => s + (r.net_amount || 0), 0)
                     const inputCredits = liabilities.filter((r) => r.entry_type === "InputTaxCredit" || r.entry_type === "OpeningCredit").reduce((s, r) => s + (r.net_amount || 0), 0)
-                    const paymentsNet = liabilities.filter((r) => r.entry_type === "TaxPayment").reduce((s, r) => s + (r.net_amount || 0), 0)
-                    const netPayable = Math.max(outputTax - Math.abs(inputCredits) + paymentsNet, 0)
+                    const inputTaxTotal = liabilities.filter((r) => r.entry_type === "InputTax").reduce((s, r) => s + (r.net_amount || 0), 0)
+                    const grossPayments = liabilities.filter((r) => r.entry_type === "TaxPayment").reduce((s, r) => s + Math.abs(r.net_amount || 0), 0)
+                    const reversals = liabilities.filter((r) => r.entry_type === "TaxPaymentReversal").reduce((s, r) => s + (r.net_amount || 0), 0)
+                    const netPayments = Math.max(grossPayments - Math.abs(reversals), 0)
+                    const creditUtilizations = liabilities.filter((r) => r.entry_type === "CreditUtilization").reduce((s, r) => s + Math.abs(r.net_amount || 0), 0)
+                    const availableCredits = Math.max(Math.abs(inputCredits) - creditUtilizations, 0)
+                    const outstandingLiability = Math.max(outputTax - Math.abs(inputCredits) - grossPayments + Math.abs(reversals), 0)
+                    const netPayable = Math.max(outstandingLiability - availableCredits, 0)
+                    const refunds = liabilities.filter((r) => r.entry_type === "TaxRefund").reduce((s, r) => s + Math.abs(r.net_amount || 0), 0)
                     return liabilities.length > 0 ? (
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <StatCard title="Output Tax (owed)" value={fmt(outputTax)} icon={ArrowUpCircle} variant="danger" description="Tax collected from sales" />
-                        <StatCard title="Input Tax Credits" value={fmt(Math.abs(inputCredits))} icon={ArrowDownCircle} variant="success" description="Eligible credits from purchases" />
-                        <StatCard title="Payments Made" value={fmt(Math.abs(paymentsNet))} icon={Receipt} description="Already paid to government" />
-                        <StatCard title="Net Tax Payable" value={fmt(netPayable)} icon={Calculator} variant={netPayable > 0 ? "warning" : "success"} description="OutputTax − Credits − Payments" />
-                      </div>
+                      <>
+                        {/* Summary Cards */}
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                          <div className="group relative">
+                            <Card className="border-l-4 border-l-red-500">
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Output Tax Charged <ArrowUpCircle className="h-3.5 w-3.5 text-red-500" /></span>
+                                <p className="text-xl font-bold text-red-600 mt-1">{fmt(outputTax)}</p>
+                                <p className="text-xs text-slate-400 mt-1">Tax collected from sales</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 left-0 shadow-xl">
+                              Tax generated from approved sales transactions. This is the total amount owed to the government from sales activities.
+                            </div>
+                          </div>
+                          <div className="group relative">
+                            <Card className="border-l-4 border-l-blue-500">
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Total Input Tax <ArrowDownCircle className="h-3.5 w-3.5 text-blue-500" /></span>
+                                <p className="text-xl font-bold text-blue-600 mt-1">{fmt(Math.abs(inputTaxTotal) || Math.abs(inputCredits))}</p>
+                                <p className="text-xs text-slate-400 mt-1">Tax paid on purchases</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 left-0 shadow-xl">
+                              Tax incurred on purchases and expenses. Ordinary supplier-charged taxes are not additional direct government tax liabilities.
+                            </div>
+                          </div>
+                          <div className="group relative">
+                            <Card className="border-l-4 border-l-emerald-500">
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Available Tax Credits <CreditCard className="h-3.5 w-3.5 text-emerald-500" /></span>
+                                <p className="text-xl font-bold text-emerald-600 mt-1">{fmt(availableCredits)}</p>
+                                <p className="text-xs text-slate-400 mt-1">Eligible for offset or refund</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 left-0 shadow-xl">
+                              Recoverable input tax that has not already been applied, refunded, reserved, or otherwise made unavailable.
+                            </div>
+                          </div>
+                          <div className="group relative">
+                            <Card className="border-l-4 border-l-slate-400">
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Gross Tax Payments <Receipt className="h-3.5 w-3.5 text-slate-500" /></span>
+                                <p className="text-xl font-bold text-slate-700 mt-1">{fmt(grossPayments)}</p>
+                                <p className="text-xs text-slate-400 mt-1">Total recorded payments</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 left-0 shadow-xl">
+                              Total tax payments recorded to the government, before accounting for any payment reversals.
+                            </div>
+                          </div>
+                          <div className="group relative">
+                            <Card className="border-l-4 border-l-teal-500">
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Net Tax Payments <Banknote className="h-3.5 w-3.5 text-teal-500" /></span>
+                                <p className="text-xl font-bold text-teal-600 mt-1">{fmt(netPayments)}</p>
+                                <p className="text-xs text-slate-400 mt-1">Payments after reversals</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 left-0 shadow-xl">
+                              Effective government payments after accounting for applicable payment reversals. Gross payments minus reversed payments.
+                            </div>
+                          </div>
+                          <div className="group relative">
+                            <Card className={`border-l-4 ${netPayable > 0 ? "border-l-amber-500" : "border-l-emerald-500"}`}>
+                              <CardContent className="p-4">
+                                <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Estimated Net Payable <Calculator className={`h-3.5 w-3.5 ${netPayable > 0 ? "text-amber-500" : "text-emerald-500"}`} /></span>
+                                <p className={`text-xl font-bold mt-1 ${netPayable > 0 ? "text-amber-600" : "text-emerald-600"}`}>{fmt(netPayable)}</p>
+                                <p className="text-xs text-slate-400 mt-1">Outstanding after credits</p>
+                              </CardContent>
+                            </Card>
+                            <div className="absolute z-10 invisible group-hover:visible bg-slate-900 text-white text-xs rounded-lg p-3 w-64 top-full mt-1 right-0 shadow-xl">
+                              The estimated cash payment still required after considering eligible available tax credits. Outstanding liability minus available credits.
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tax Settlement Breakdown */}
+                        <Card>
+                          <CardHeader className="pb-3">
+                            <CardTitle className="text-base font-semibold text-slate-800">Tax Settlement Breakdown</CardTitle>
+                            <p className="text-xs text-slate-500">Transparent calculation of your current tax position</p>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                              <div className="space-y-3">
+                                <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">Tax Obligations</h4>
+                                <div className="space-y-2 text-sm">
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Original tax obligations (Output Tax)</span>
+                                    <span className="font-medium">{fmt(outputTax)}</span>
+                                  </div>
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Tax obligation reversals</span>
+                                    <span className="font-medium text-amber-600">−{fmt(0)}</span>
+                                  </div>
+                                  <div className="flex justify-between py-1.5 bg-slate-50 px-2 rounded font-semibold">
+                                    <span className="text-slate-800">Effective tax obligations</span>
+                                    <span>{fmt(outputTax)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="space-y-3">
+                                <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">Settlements & Offsets</h4>
+                                <div className="space-y-2 text-sm">
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Gross tax payments</span>
+                                    <span className="font-medium text-emerald-600">−{fmt(grossPayments)}</span>
+                                  </div>
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Tax payment reversals</span>
+                                    <span className="font-medium text-amber-600">+{fmt(Math.abs(reversals))}</span>
+                                  </div>
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Net allocated tax payments</span>
+                                    <span className="font-medium">−{fmt(netPayments)}</span>
+                                  </div>
+                                  <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                    <span className="text-slate-600">Tax credits applied</span>
+                                    <span className="font-medium text-emerald-600">−{fmt(creditUtilizations)}</span>
+                                  </div>
+                                  {refunds > 0 && (
+                                    <div className="flex justify-between py-1.5 border-b border-slate-100">
+                                      <span className="text-slate-600">Tax refunds received</span>
+                                      <span className="font-medium text-emerald-600">{fmt(refunds)}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="mt-4 pt-4 border-t-2 border-slate-200 space-y-2">
+                              <div className="flex justify-between text-sm py-1">
+                                <span className="font-semibold text-slate-700">Outstanding tax liability</span>
+                                <span className={`font-bold ${outstandingLiability > 0 ? "text-red-600" : "text-emerald-600"}`}>{fmt(outstandingLiability)}</span>
+                              </div>
+                              <div className="flex justify-between text-sm py-1">
+                                <span className="text-slate-600">Additional eligible credits available</span>
+                                <span className="font-medium text-emerald-600">−{fmt(availableCredits)}</span>
+                              </div>
+                              <div className="flex justify-between py-2 bg-slate-50 px-3 rounded-lg text-base">
+                                <span className="font-bold text-slate-900">Estimated Net Tax Payable</span>
+                                <span className={`font-bold text-lg ${netPayable > 0 ? "text-amber-600" : "text-emerald-600"}`}>{fmt(netPayable)}</span>
+                              </div>
+                              {availableCredits > netPayable && netPayable === 0 && (
+                                <div className="flex justify-between text-sm py-1">
+                                  <span className="text-slate-600">Remaining excess tax credits</span>
+                                  <span className="font-medium text-blue-600">{fmt(availableCredits - outstandingLiability)}</span>
+                                </div>
+                              )}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      </>
                     ) : null
                   })()}
+
+                  {/* Tax Activity Summary Table */}
                   <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
-                      <CardTitle>Tax Liabilities by Type</CardTitle>
+                      <div>
+                        <CardTitle className="text-base font-semibold">Tax Activity Summary</CardTitle>
+                        <p className="text-xs text-slate-500 mt-1">Breakdown of all tax activities by type</p>
+                      </div>
                       {(summary?.outstandingPayable ?? 0) > 0 && (
                         <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700">
                           <Banknote className="h-4 w-4 mr-1" /> Pay Tax ({fmt(summary?.outstandingPayable ?? 0)})
@@ -645,30 +807,57 @@ export default function GenericTaxManagementPage() {
                     </CardHeader>
                     <CardContent className="p-0">
                       {liabilities.length === 0 ? (
-                        <p className="text-sm text-slate-500 text-center py-8">No tax liabilities recorded yet.</p>
+                        <p className="text-sm text-slate-500 text-center py-8">No tax activities recorded yet.</p>
                       ) : (
                         <Table>
-                          <TableHeader><TableRow>
-                            <TableHead>Entry Type</TableHead><TableHead className="text-right">Debit</TableHead>
-                            <TableHead className="text-right">Credit</TableHead><TableHead className="text-right">Net</TableHead>
-                            <TableHead className="text-right">Records</TableHead>
+                          <TableHeader><TableRow className="bg-slate-50">
+                            <TableHead className="font-semibold">Tax Activity Type</TableHead>
+                            <TableHead className="text-right font-semibold">Amount</TableHead>
+                            <TableHead className="text-right font-semibold">Financial Impact</TableHead>
+                            <TableHead className="text-right font-semibold">Records</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
-                            {liabilities.map((r, i) => (
-                              <TableRow key={i}>
-                                <TableCell className="font-medium">{r.entry_type}</TableCell>
-                                <TableCell className="text-right">{fmt(r.total_debit)}</TableCell>
-                                <TableCell className="text-right">{fmt(r.total_credit)}</TableCell>
-                                <TableCell className="text-right font-bold">{fmt(r.net_amount)}</TableCell>
-                                <TableCell className="text-right">{r.record_count}</TableCell>
-                              </TableRow>
-                            ))}
+                            {liabilities.map((r, i) => {
+                              const label: Record<string, string> = {
+                                InputTax: "Purchase & Expense Taxes",
+                                InputTaxCredit: "Recoverable Input Tax",
+                                OutputTax: "Sales Taxes (Output Tax)",
+                                TaxPayment: "Government Tax Payments",
+                                TaxPaymentReversal: "Reversed Tax Payments",
+                                TaxRefund: "Tax Refunds Received",
+                                CreditUtilization: "Tax Credit Applications",
+                                OpeningLiability: "Opening Tax Liability",
+                                OpeningCredit: "Opening Tax Credit",
+                                RecoverableTax: "Recoverable Tax",
+                              }
+                              const colorMap: Record<string, string> = {
+                                OutputTax: "text-red-600",
+                                InputTaxCredit: "text-emerald-600",
+                                TaxPayment: "text-emerald-600",
+                                TaxPaymentReversal: "text-amber-600",
+                                TaxRefund: "text-emerald-600",
+                                CreditUtilization: "text-blue-600",
+                                InputTax: "text-slate-600",
+                                OpeningLiability: "text-red-600",
+                                OpeningCredit: "text-emerald-600",
+                              }
+                              const impactLabel = r.net_amount > 0 ? "Increases liability" : r.net_amount < 0 ? "Reduces liability" : "Neutral"
+                              const impactColor = r.net_amount > 0 ? "text-red-500" : r.net_amount < 0 ? "text-emerald-500" : "text-slate-400"
+                              return (
+                                <TableRow key={i} className="hover:bg-slate-50 cursor-pointer transition-colors">
+                                  <TableCell className="font-medium">{label[r.entry_type] ?? r.entry_type}</TableCell>
+                                  <TableCell className={`text-right font-semibold ${colorMap[r.entry_type] ?? ""}`}>{fmt(Math.abs(r.net_amount))}</TableCell>
+                                  <TableCell className={`text-right text-xs ${impactColor}`}>{impactLabel}</TableCell>
+                                  <TableCell className="text-right text-slate-500">{r.record_count}</TableCell>
+                                </TableRow>
+                              )
+                            })}
                           </TableBody>
                         </Table>
                       )}
-                      <div className="px-4 py-3 border-t bg-slate-50 text-xs text-slate-500">
-                        <strong>Note:</strong> InputTax is tax paid to suppliers on purchases — it is not a government liability.
-                        Only OutputTax (less eligible credits and payments made) is owed to the government.
+                      <div className="px-4 py-3 border-t bg-blue-50 text-xs text-blue-700 rounded-b-lg">
+                        <strong>Note:</strong> Purchase & Expense Taxes (Input Tax) are paid to suppliers — they are not additional government liabilities.
+                        Only Sales Taxes (Output Tax), less eligible credits and payments, determine what is owed to the government.
                       </div>
                     </CardContent>
                   </Card>
@@ -810,7 +999,7 @@ export default function GenericTaxManagementPage() {
                 </div>
               </TabsContent>
 
-              {/* ============ TAX CREDITS & REFUNDS (692 enhanced) ============ */}
+              {/* ============ TAX CREDITS & REFUNDS (enhanced) ============ */}
               <TabsContent value="credits">
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -824,10 +1013,35 @@ export default function GenericTaxManagementPage() {
                     <CardHeader>
                       <div className="flex flex-col gap-3">
                         <div className="flex items-center justify-between">
-                          <CardTitle>Individual Tax Credit Records</CardTitle>
-                          <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}>
-                            <ArrowDownCircle className="h-4 w-4 mr-1" /> Record Tax Refund
-                          </Button>
+                          <div>
+                            <CardTitle>Individual Tax Credit Records</CardTitle>
+                            {selectedCredits.size > 0 && (
+                              <p className="text-sm text-emerald-700 mt-1">
+                                {selectedCredits.size} selected — Available: {fmt(filteredCredits.filter((r: any) => selectedCredits.has(r.ledger_id)).reduce((s: number, r: any) => s + ((r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0)))), 0))}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex gap-2">
+                            {selectedCredits.size > 0 && (
+                              <Button size="sm" variant="outline" className="text-emerald-700 border-emerald-300" onClick={async () => {
+                                const selected = filteredCredits.filter((r: any) => selectedCredits.has(r.ledger_id) && (r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))) > 0.005)
+                                if (selected.length === 0) return
+                                setCreditRecoverySource(selected[0])
+                                setCreditRecoveryAmount(selected.reduce((s: number, r: any) => s + (r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))), 0))
+                                try {
+                                  const obs = await getCompatibleObligations(farmId, selected[0].tax_authority_id ?? undefined)
+                                  setCompatibleObligations(obs ?? [])
+                                } catch { setCompatibleObligations([]) }
+                                setSelectedCreditTarget(null)
+                                setCreditDialog(true)
+                              }}>
+                                <CreditCard className="h-4 w-4 mr-1" /> Apply Selected Credits
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}>
+                              <ArrowDownCircle className="h-4 w-4 mr-1" /> Record Tax Refund
+                            </Button>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <div className="relative flex-1 min-w-[180px] max-w-xs">
@@ -845,12 +1059,15 @@ export default function GenericTaxManagementPage() {
                             </SelectContent>
                           </Select>
                           <Select value={filterStatus} onValueChange={setFilterStatus}>
-                            <SelectTrigger className="h-9 w-[160px] text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
+                            <SelectTrigger className="h-9 w-[180px] text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="all">All Statuses</SelectItem>
                               <SelectItem value="Available">Available</SelectItem>
                               <SelectItem value="Partially Utilized">Partially Utilized</SelectItem>
                               <SelectItem value="Fully Recovered">Fully Recovered</SelectItem>
+                              <SelectItem value="Partially Refunded">Partially Refunded</SelectItem>
+                              <SelectItem value="Fully Refunded">Fully Refunded</SelectItem>
+                              <SelectItem value="Requires Review">Requires Review</SelectItem>
                             </SelectContent>
                           </Select>
                           {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9 text-xs"><X className="h-3.5 w-3.5 mr-1" />Clear</Button>}
@@ -862,7 +1079,17 @@ export default function GenericTaxManagementPage() {
                         <p className="text-sm text-slate-500 text-center py-8">{creditRecords.length === 0 ? "No recoverable tax credits recorded yet. Credits are created from approved purchases with recoverable tax." : "No credits match the current filters."}</p>
                       ) : (
                         <Table>
-                          <TableHeader><TableRow>
+                          <TableHeader><TableRow className="bg-slate-50">
+                            <TableHead className="w-10">
+                              <input type="checkbox"
+                                checked={filteredCredits.length > 0 && selectedCredits.size === filteredCredits.filter((r: any) => (r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))) > 0.005).length}
+                                onChange={e => {
+                                  if (e.target.checked) setSelectedCredits(new Set(filteredCredits.filter((r: any) => (r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))) > 0.005).map((r: any) => r.ledger_id)))
+                                  else setSelectedCredits(new Set())
+                                }}
+                                className="accent-emerald-600 h-4 w-4"
+                              />
+                            </TableHead>
                             <TableHead>Date</TableHead>
                             <TableHead>Reference</TableHead>
                             <TableHead>Source</TableHead>
@@ -871,46 +1098,63 @@ export default function GenericTaxManagementPage() {
                             <TableHead className="text-right">Original</TableHead>
                             <TableHead className="text-right">Utilized</TableHead>
                             <TableHead className="text-right">Refunded</TableHead>
-                            <TableHead className="text-right">Remaining</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead className="text-right">Action</TableHead>
+                            <TableHead className="text-right">Available</TableHead>
+                            <TableHead>Recovery Status</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
                           </TableRow></TableHeader>
                           <TableBody>
                             {filteredCredits.map((r: any, i: number) => {
                               const remaining = r.remaining ?? r.available ?? (r.original_credit - (r.utilized ?? 0) - (r.refunded ?? 0))
-                              const recoveryStatus = r.recovery_status ?? (remaining <= 0.005 ? "Fully Recovered" : (r.utilized ?? 0) > 0 ? "Partially Utilized" : "Available")
+                              const recoveryStatus = r.recovery_status ?? (remaining <= 0.005 ? "Fully Recovered" : (r.refunded ?? 0) > 0 && remaining > 0 ? "Partially Refunded" : (r.utilized ?? 0) > 0 ? "Partially Utilized" : "Available")
+                              const statusColor = recoveryStatus === "Available" ? "text-emerald-700 bg-emerald-50 border-emerald-200" : recoveryStatus === "Fully Recovered" || recoveryStatus === "Fully Refunded" ? "text-slate-500 bg-slate-50" : "text-amber-700 bg-amber-50 border-amber-200"
                               return (
-                                <TableRow key={r.ledger_id ?? i}>
+                                <TableRow key={r.ledger_id ?? i} className={selectedCredits.has(r.ledger_id) ? "bg-emerald-50" : ""}>
+                                  <TableCell>
+                                    {remaining > 0.005 && (
+                                      <input type="checkbox"
+                                        checked={selectedCredits.has(r.ledger_id)}
+                                        onChange={e => {
+                                          const next = new Set(selectedCredits)
+                                          if (e.target.checked) next.add(r.ledger_id); else next.delete(r.ledger_id)
+                                          setSelectedCredits(next)
+                                        }}
+                                        className="accent-emerald-600 h-4 w-4"
+                                      />
+                                    )}
+                                  </TableCell>
                                   <TableCell className="text-sm">{r.transaction_date?.toString().slice(0, 10)}</TableCell>
                                   <TableCell className="text-sm font-medium">{r.reference}</TableCell>
-                                  <TableCell className="text-sm">{r.source_type}</TableCell>
-                                  <TableCell className="text-sm"><Badge variant="outline">{r.credit_type}</Badge></TableCell>
+                                  <TableCell><Badge variant="outline" className="text-xs">{r.source_type}</Badge></TableCell>
+                                  <TableCell className="text-sm">{r.credit_type}</TableCell>
                                   <TableCell className="text-sm">{r.authority_name ?? "—"}</TableCell>
                                   <TableCell className="text-sm text-right">{fmt(r.original_credit)}</TableCell>
-                                  <TableCell className="text-sm text-right">{(r.utilized ?? 0) > 0 ? fmt(r.utilized) : "—"}</TableCell>
-                                  <TableCell className="text-sm text-right">{(r.refunded ?? 0) > 0 ? fmt(r.refunded) : "—"}</TableCell>
-                                  <TableCell className="text-sm text-right font-semibold text-emerald-600">{fmt(remaining)}</TableCell>
+                                  <TableCell className="text-sm text-right">{(r.utilized ?? 0) > 0 ? <span className="text-blue-600">{fmt(r.utilized)}</span> : "—"}</TableCell>
+                                  <TableCell className="text-sm text-right">{(r.refunded ?? 0) > 0 ? <span className="text-emerald-600">{fmt(r.refunded)}</span> : "—"}</TableCell>
+                                  <TableCell className="text-sm text-right font-semibold text-emerald-600">{remaining > 0.005 ? fmt(remaining) : <span className="text-slate-400">0.00</span>}</TableCell>
                                   <TableCell>
-                                    <Badge variant={recoveryStatus === "Fully Recovered" ? "default" : recoveryStatus === "Available" ? "secondary" : "outline"}>
-                                      {recoveryStatus}
-                                    </Badge>
+                                    <Badge className={`text-xs ${statusColor}`}>{recoveryStatus}</Badge>
                                   </TableCell>
                                   <TableCell className="text-right">
                                     {remaining > 0.005 ? (
-                                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={async () => {
-                                        setCreditRecoverySource(r)
-                                        setCreditRecoveryAmount(remaining)
-                                        try {
-                                          const obs = await getCompatibleObligations(farmId, r.tax_authority_id ?? undefined)
-                                          setCompatibleObligations(obs ?? [])
-                                        } catch { setCompatibleObligations([]) }
-                                        setSelectedCreditTarget(null)
-                                        setCreditDialog(true)
-                                      }}>
-                                        <CreditCard className="h-3 w-3 mr-1" /> Recover
-                                      </Button>
+                                      <div className="flex gap-1 justify-end">
+                                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={async () => {
+                                          setCreditRecoverySource(r)
+                                          setCreditRecoveryAmount(remaining)
+                                          try {
+                                            const obs = await getCompatibleObligations(farmId, r.tax_authority_id ?? undefined)
+                                            setCompatibleObligations(obs ?? [])
+                                          } catch { setCompatibleObligations([]) }
+                                          setSelectedCreditTarget(null)
+                                          setCreditDialog(true)
+                                        }}>
+                                          Apply
+                                        </Button>
+                                        <Button size="sm" variant="outline" className="h-7 text-xs text-emerald-700" onClick={() => openPayDialog("Refund", remaining)}>
+                                          Refund
+                                        </Button>
+                                      </div>
                                     ) : (
-                                      <span className="text-xs text-slate-400">Recovered</span>
+                                      <span className="text-xs text-slate-400">Fully recovered</span>
                                     )}
                                   </TableCell>
                                 </TableRow>
@@ -924,15 +1168,18 @@ export default function GenericTaxManagementPage() {
                 </div>
               </TabsContent>
 
-              {/* ============ TAX PAYMENTS (692 enhanced) ============ */}
+              {/* ============ TAX PAYMENTS (enhanced with expandable allocations & voucher) ============ */}
               <TabsContent value="payments">
                 <Card>
                   <CardHeader>
                     <div className="flex flex-col gap-3">
                       <div className="flex items-center justify-between">
-                        <CardTitle>Tax Payments & Refunds</CardTitle>
+                        <div>
+                          <CardTitle>Tax Payments & Refunds</CardTitle>
+                          <p className="text-xs text-slate-500 mt-1">{filteredPayments.length} record{filteredPayments.length !== 1 ? "s" : ""} — Total: {fmt(filteredPayments.filter(r => r.status !== "Reversed").reduce((s, r) => s + (r.payment_type === "Payment" ? r.payment_amount : 0), 0))} paid, {fmt(filteredPayments.filter(r => r.status !== "Reversed").reduce((s, r) => s + (r.payment_type === "Refund" ? r.payment_amount : 0), 0))} refunded</p>
+                        </div>
                         <div className="flex gap-2">
-                          <Button size="sm" onClick={() => openPayDialog("Payment")}><Banknote className="h-4 w-4 mr-1" /> Record Payment</Button>
+                          <Button size="sm" onClick={() => openPayDialog("Payment")} className="bg-emerald-600 hover:bg-emerald-700"><Banknote className="h-4 w-4 mr-1" /> Record Payment</Button>
                           <Button size="sm" variant="outline" onClick={() => openPayDialog("Refund")}><ArrowDownCircle className="h-4 w-4 mr-1" /> Record Refund</Button>
                         </div>
                       </div>
@@ -968,50 +1215,158 @@ export default function GenericTaxManagementPage() {
                       <p className="text-sm text-slate-500 text-center py-8">{payments.length === 0 ? "No tax payments or refunds recorded yet." : "No payments match the current filters."}</p>
                     ) : (
                       <Table>
-                        <TableHeader><TableRow>
+                        <TableHeader><TableRow className="bg-slate-50">
+                          <TableHead className="w-8"></TableHead>
                           <TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Amount</TableHead>
-                          <TableHead>Method</TableHead><TableHead>Authority</TableHead><TableHead>Reference</TableHead>
-                          <TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
+                          <TableHead>Method</TableHead><TableHead>Cash Account</TableHead><TableHead>Authority</TableHead><TableHead>Gov Reference</TableHead>
+                          <TableHead>Period</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
-                          {filteredPayments.map((r, i) => (
-                            <TableRow key={r.payment_id ?? i} className={r.status === "Reversed" ? "opacity-50" : ""}>
-                              <TableCell className="text-sm">{r.payment_date}</TableCell>
-                              <TableCell><Badge variant={r.payment_type === "Refund" ? "default" : "secondary"}>{r.payment_type}</Badge></TableCell>
-                              <TableCell className="text-sm text-right font-medium">{fmt(r.payment_amount)}</TableCell>
-                              <TableCell className="text-sm">{r.payment_method || "—"}</TableCell>
-                              <TableCell className="text-sm">{r.authority_name || "—"}</TableCell>
-                              <TableCell className="text-sm">{r.government_reference || "—"}</TableCell>
-                              <TableCell><Badge variant={r.status === "Reversed" ? "destructive" : "outline"}>{r.status}</Badge></TableCell>
-                              <TableCell className="text-right">
-                                <div className="flex gap-1 justify-end">
-                                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={async () => {
-                                    try {
-                                      const details = await getPaymentDetails(farmId, r.payment_id ?? r.generictaxpaymentid)
-                                      setPaymentDetail(details)
-                                      setPaymentDetailDialog(true)
-                                    } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
-                                  }}>
-                                    <FileText className="h-3 w-3 mr-1" /> View
-                                  </Button>
-                                  {r.status !== "Reversed" && (
-                                    <Button size="sm" variant="ghost" className="h-7 text-xs text-red-600" onClick={async () => {
-                                      const reason = prompt("Reason for reversal:")
-                                      if (!reason) return
-                                      try {
-                                        await reversePayment(farmId, r.payment_id ?? r.generictaxpaymentid, reason)
-                                        toast({ title: "Payment reversed" })
-                                        setPayments(await getTaxPaymentsList(farmId).catch(() => []))
-                                        if (tab === "pending") getPendingPayments(farmId).then((res) => { setPendingItems(res.items ?? []); setPendingSummary(res.summary ?? null) }).catch(() => {})
-                                      } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
-                                    }}>
-                                      Reverse
-                                    </Button>
-                                  )}
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          {filteredPayments.map((r, i) => {
+                            const pid = r.payment_id ?? r.generictaxpaymentid
+                            const isExpanded = expandedPayments.has(pid)
+                            return (
+                              <>
+                                <TableRow key={pid ?? i} className={`${r.status === "Reversed" ? "opacity-50 bg-red-50/30" : ""} ${isExpanded ? "border-b-0" : ""}`}>
+                                  <TableCell>
+                                    <button onClick={() => {
+                                      const next = new Set(expandedPayments)
+                                      if (isExpanded) next.delete(pid); else {
+                                        next.add(pid)
+                                        if (!paymentDetail || (paymentDetail.payment?.generictaxpaymentid !== pid)) {
+                                          getPaymentDetails(farmId, pid).then(setPaymentDetail).catch(() => {})
+                                        }
+                                      }
+                                      setExpandedPayments(next)
+                                    }} className="text-slate-400 hover:text-slate-700">
+                                      <ChevronRight className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                                    </button>
+                                  </TableCell>
+                                  <TableCell className="text-sm">{r.payment_date}</TableCell>
+                                  <TableCell><Badge variant={r.payment_type === "Refund" ? "default" : "secondary"} className="text-xs">{r.payment_type}</Badge></TableCell>
+                                  <TableCell className="text-sm text-right font-semibold">{fmt(r.payment_amount)}</TableCell>
+                                  <TableCell className="text-sm">{r.payment_method || "—"}</TableCell>
+                                  <TableCell className="text-sm">{r.cash_account_name || "—"}</TableCell>
+                                  <TableCell className="text-sm">{r.authority_name || "—"}</TableCell>
+                                  <TableCell className="text-sm font-mono text-xs">{r.government_reference || "—"}</TableCell>
+                                  <TableCell className="text-xs">{r.reporting_period_start ? `${r.reporting_period_start} — ${r.reporting_period_end || ""}` : "—"}</TableCell>
+                                  <TableCell><Badge variant={r.status === "Reversed" ? "destructive" : "outline"} className="text-xs">{r.status}</Badge></TableCell>
+                                  <TableCell className="text-right">
+                                    <div className="flex gap-1 justify-end">
+                                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={async () => {
+                                        try {
+                                          const details = await getPaymentDetails(farmId, pid)
+                                          setPaymentDetail(details)
+                                          setPaymentDetailDialog(true)
+                                        } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
+                                      }}>
+                                        <FileText className="h-3 w-3 mr-1" /> Details
+                                      </Button>
+                                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => {
+                                        // Generate/print voucher
+                                        const auth = r.authority_name || "Tax Authority"
+                                        const voucherNo = `TPV-${r.payment_date?.replace(/-/g, "")}-${String(pid).padStart(4, "0")}`
+                                        const w = window.open("", "_blank", "width=800,height=700")
+                                        if (w) {
+                                          w.document.write(`<!DOCTYPE html><html><head><title>Tax Payment Voucher ${voucherNo}</title><style>
+                                            body{font-family:Arial,sans-serif;padding:40px;color:#333;max-width:700px;margin:0 auto}
+                                            .header{text-align:center;border-bottom:3px solid #059669;padding-bottom:16px;margin-bottom:24px}
+                                            .header h1{margin:0;font-size:22px;color:#059669} .header h2{margin:4px 0;font-size:13px;color:#666}
+                                            .voucher-no{font-size:14px;font-weight:bold;color:#059669;margin-top:8px}
+                                            .details{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+                                            .detail-box{border:1px solid #e2e8f0;border-radius:6px;padding:14px}
+                                            .detail-box h3{margin:0 0 10px;font-size:11px;text-transform:uppercase;color:#64748b;letter-spacing:0.5px}
+                                            .detail-box p{margin:3px 0;font-size:12px}
+                                            .detail-box p strong{color:#334155}
+                                            .amount-box{background:#f0fdf4;border:2px solid #059669;border-radius:8px;padding:20px;text-align:center;margin:20px 0}
+                                            .amount-box .label{font-size:12px;color:#059669;text-transform:uppercase;letter-spacing:1px}
+                                            .amount-box .value{font-size:28px;font-weight:bold;color:#059669;margin-top:4px}
+                                            .footer{margin-top:40px;text-align:center;font-size:10px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:16px}
+                                            .stamp{display:inline-block;border:2px solid #059669;color:#059669;padding:4px 16px;border-radius:4px;font-size:11px;font-weight:bold;text-transform:uppercase;margin-top:12px}
+                                            @media print{body{padding:20px} .no-print{display:none}}
+                                          </style></head><body>
+                                            <div class="header">
+                                              <h1>TAX PAYMENT VOUCHER</h1>
+                                              <h2>Internal Settlement Record</h2>
+                                              <div class="voucher-no">Voucher No: ${voucherNo}</div>
+                                            </div>
+                                            <div class="details">
+                                              <div class="detail-box">
+                                                <h3>Payment Details</h3>
+                                                <p><strong>Date:</strong> ${r.payment_date}</p>
+                                                <p><strong>Type:</strong> Tax ${r.payment_type}</p>
+                                                <p><strong>Method:</strong> ${r.payment_method || "—"}</p>
+                                                ${r.government_reference ? `<p><strong>Gov Reference:</strong> ${r.government_reference}</p>` : ""}
+                                                ${r.cash_account_name ? `<p><strong>Cash Account:</strong> ${r.cash_account_name}</p>` : ""}
+                                              </div>
+                                              <div class="detail-box">
+                                                <h3>Tax Authority</h3>
+                                                <p><strong>Authority:</strong> ${auth}</p>
+                                                ${r.reporting_period_start ? `<p><strong>Period:</strong> ${r.reporting_period_start} to ${r.reporting_period_end || "—"}</p>` : ""}
+                                                <p><strong>Status:</strong> ${r.status}</p>
+                                              </div>
+                                            </div>
+                                            <div class="amount-box">
+                                              <div class="label">Total ${r.payment_type} Amount</div>
+                                              <div class="value">${fmt(r.payment_amount)}</div>
+                                            </div>
+                                            ${r.notes ? `<p style="font-size:12px;color:#64748b"><strong>Notes:</strong> ${r.notes}</p>` : ""}
+                                            <div class="footer">
+                                              <p>This is an internal tax payment voucher generated by VisibilityCore. It is NOT an official government receipt.</p>
+                                              <p>Generated on ${new Date().toLocaleString()}</p>
+                                              <div class="stamp">VisibilityCore Tax Record</div>
+                                            </div>
+                                            <div class="no-print" style="text-align:center;margin-top:20px;display:flex;gap:8px;justify-content:center">
+                                              <button onclick="window.print()" style="padding:8px 24px;background:#059669;color:white;border:none;border-radius:6px;cursor:pointer;font-size:13px">Print Voucher</button>
+                                            </div>
+                                          </body></html>`)
+                                          w.document.close()
+                                        }
+                                      }}>
+                                        <Receipt className="h-3 w-3 mr-1" /> Voucher
+                                      </Button>
+                                      {r.status !== "Reversed" && (
+                                        <Button size="sm" variant="ghost" className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => {
+                                          setReversalTarget(r)
+                                          setReversalReason("")
+                                          setReversalDialog(true)
+                                        }}>
+                                          Reverse
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                                {/* Expandable allocation details */}
+                                {isExpanded && (
+                                  <TableRow key={`${pid}-detail`} className="bg-slate-50/80">
+                                    <TableCell colSpan={11} className="p-0">
+                                      <div className="px-6 py-3 border-t border-slate-200">
+                                        {paymentDetail?.allocations && paymentDetail.allocations.length > 0 ? (
+                                          <div>
+                                            <p className="text-xs font-semibold text-slate-600 mb-2">Settlement Allocations</p>
+                                            <div className="grid grid-cols-3 gap-2 text-xs font-medium text-slate-500 mb-1 px-2">
+                                              <span>Obligation</span><span className="text-right">Allocated</span><span className="text-right">Status</span>
+                                            </div>
+                                            {paymentDetail.allocations.map((a: any) => (
+                                              <div key={a.allocationId} className="grid grid-cols-3 gap-2 text-sm bg-white rounded px-2 py-1.5 mb-1 border border-slate-100">
+                                                <span className="font-medium">{a.reference}</span>
+                                                <span className="text-right">{fmt(a.allocatedAmount)}</span>
+                                                <span className="text-right"><Badge variant={a.status === "Reversed" ? "destructive" : "outline"} className="text-xs">{a.status}</Badge></span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <p className="text-xs text-slate-500">This payment was recorded without individual obligation allocations (legacy payment).</p>
+                                        )}
+                                        {r.notes && <p className="text-xs text-slate-500 mt-2"><strong>Notes:</strong> {r.notes}</p>}
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                                )}
+                              </>
+                            )
+                          })}
                         </TableBody>
                       </Table>
                     )}
@@ -1160,7 +1515,6 @@ export default function GenericTaxManagementPage() {
                 </Card>
               </TabsContent>
             </Tabs>
-          )}
 
           {/* ============ PREPARE TAX RETURN DIALOG ============ */}
           <Dialog open={returnDialog} onOpenChange={setReturnDialog}>
@@ -1223,143 +1577,218 @@ export default function GenericTaxManagementPage() {
             </DialogContent>
           </Dialog>
 
-          {/* ============ RECORD TAX PAYMENT / REFUND DIALOG (692 enhanced) ============ */}
+          {/* ============ RECORD TAX PAYMENT / REFUND DIALOG (enhanced 6-section layout) ============ */}
           <Dialog open={payDialog} onOpenChange={setPayDialog}>
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Record Tax {payType}</DialogTitle></DialogHeader>
-              <div className="space-y-4">
-                {/* 692: Show selected obligations */}
+            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="text-lg">Record Tax {payType}</DialogTitle>
+                <p className="text-xs text-slate-500">Complete the sections below to record your tax {payType.toLowerCase()}</p>
+              </DialogHeader>
+              <div className="space-y-5">
+
+                {/* SECTION 1: Selected Tax Obligations */}
                 {payAllocations.length > 0 && (
-                  <Card className="border-emerald-200 bg-emerald-50/50">
-                    <CardContent className="p-3">
-                      <p className="text-xs font-medium text-emerald-800 mb-2">Settlement Allocations ({payAllocations.length} obligation{payAllocations.length > 1 ? "s" : ""})</p>
-                      <div className="space-y-1">
-                        {payAllocations.map((a, i) => (
-                          <div key={a.ledgerId} className="flex items-center gap-2 text-sm">
-                            <span className="flex-1 text-slate-700">{a.reference}</span>
-                            <span className="text-xs text-slate-500">Remaining: {fmt(a.remaining)}</span>
-                            <Input type="number" step="0.01" min="0" max={a.remaining}
-                              className="w-28 h-7 text-sm text-right"
-                              value={a.amount}
-                              onChange={e => {
-                                const val = Math.min(Number(e.target.value), a.remaining)
-                                setPayAllocations(prev => {
-                                  const next = [...prev]; next[i] = { ...next[i], amount: val }; return next
-                                })
-                                // Update total payment amount
-                                const total = payAllocations.reduce((s, x, j) => s + (j === i ? val : x.amount), 0)
-                                setPayForm(f => ({ ...f, paymentAmount: total }))
-                              }}
-                            />
-                          </div>
-                        ))}
-                        <div className="flex justify-between pt-1 border-t border-emerald-200 font-medium text-sm">
-                          <span>Total allocation:</span>
-                          <span>{fmt(payAllocations.reduce((s, a) => s + a.amount, 0))}</span>
+                  <div className="border border-emerald-200 rounded-lg overflow-hidden">
+                    <div className="bg-emerald-50 px-4 py-2 border-b border-emerald-200">
+                      <h3 className="text-sm font-semibold text-emerald-800">1. Selected Tax Obligations</h3>
+                      <p className="text-xs text-emerald-600">{payAllocations.length} obligation{payAllocations.length > 1 ? "s" : ""} selected for settlement</p>
+                    </div>
+                    <div className="p-3 space-y-1.5">
+                      {payAllocations.map((a, i) => (
+                        <div key={a.ledgerId} className="flex items-center gap-2 text-sm bg-white rounded px-2 py-1.5 border border-slate-100">
+                          <span className="flex-1 text-slate-700 font-medium">{a.reference}</span>
+                          <span className="text-xs text-slate-500">Original: {fmt(a.originalTax)}</span>
+                          <span className="text-xs text-slate-500">Remaining: {fmt(a.remaining)}</span>
+                          <Input type="number" step="0.01" min="0" max={a.remaining}
+                            className="w-28 h-7 text-sm text-right"
+                            value={a.amount}
+                            onChange={e => {
+                              const val = Math.min(Number(e.target.value), a.remaining)
+                              setPayAllocations(prev => {
+                                const next = [...prev]; next[i] = { ...next[i], amount: val }; return next
+                              })
+                              const total = payAllocations.reduce((s, x, j) => s + (j === i ? val : x.amount), 0)
+                              setPayForm(f => ({ ...f, paymentAmount: total }))
+                            }}
+                          />
                         </div>
+                      ))}
+                      <div className="flex justify-between pt-2 border-t border-emerald-200 font-semibold text-sm px-2">
+                        <span>Total allocation:</span>
+                        <span className="text-emerald-700">{fmt(payAllocations.reduce((s, a) => s + a.amount, 0))}</span>
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                  </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>{payType} Amount *</Label>
-                    <Input type="number" step="0.01" min="0" value={payForm.paymentAmount ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentAmount: Number(e.target.value) }))} />
-                    {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && payAllocations.length === 0 && (
-                      <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5" onClick={() => setPayForm(f => ({ ...f, paymentAmount: summary?.outstandingPayable ?? 0 }))}>
-                        Pay full outstanding ({fmt(summary?.outstandingPayable ?? 0)})
-                      </button>
-                    )}
-                  </div>
-                  <div>
-                    <Label>{payType} Date *</Label>
-                    <Input type="date" value={payForm.paymentDate ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentDate: e.target.value }))} />
-                  </div>
-                </div>
-                {authorities.length > 0 && (
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label>Tax Authority</Label>
-                      <Select value={payForm.taxAuthorityId ? String(payForm.taxAuthorityId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
-                        <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">None</SelectItem>
-                          {authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                {/* SECTION 2: Tax Credit Application (placeholder for future) */}
+                {payType === "Payment" && (summary?.availableCredits ?? 0) > 0 && (
+                  <div className="border border-blue-200 rounded-lg overflow-hidden">
+                    <div className="bg-blue-50 px-4 py-2 border-b border-blue-200">
+                      <h3 className="text-sm font-semibold text-blue-800">2. Tax Credit Application</h3>
+                      <p className="text-xs text-blue-600">Available credits: {fmt(summary?.availableCredits ?? 0)}</p>
                     </div>
-                    <div>
-                      <Label>Registration</Label>
-                      <Select value={payForm.taxRegistrationId ? String(payForm.taxRegistrationId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
-                        <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">None</SelectItem>
-                          {registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                    <div className="p-3 text-sm text-blue-700">
+                      <p className="text-xs">Tax credits can be applied against obligations from the Tax Credits & Refunds tab using the &quot;Recover&quot; action. Apply credits first, then pay the remaining balance here.</p>
                     </div>
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Payment Method</Label>
-                    <Select value={payForm.paymentMethod ?? ""} onValueChange={v => setPayForm(f => ({ ...f, paymentMethod: v }))}>
-                      <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Cash">Cash</SelectItem>
-                        <SelectItem value="Bank">Bank Transfer</SelectItem>
-                        <SelectItem value="MoMo">Mobile Money</SelectItem>
-                        <SelectItem value="Card">Card</SelectItem>
-                      </SelectContent>
-                    </Select>
+
+                {/* SECTION 3: Payment Information */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 px-4 py-2 border-b border-slate-200">
+                    <h3 className="text-sm font-semibold text-slate-800">{payAllocations.length > 0 ? "3" : "1"}. Payment Information</h3>
                   </div>
-                  <div>
-                    <Label>Cash Account</Label>
-                    <Select value={payForm.genericCashAccountId ? String(payForm.genericCashAccountId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v === "__none__" ? undefined : Number(v) }))}>
-                      <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None</SelectItem>
-                        {cashAccounts.filter(a => a.isActive).map(a => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                  <div className="p-3 space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label>{payType} Amount *</Label>
+                        <Input type="number" step="0.01" min="0" value={payForm.paymentAmount ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentAmount: Number(e.target.value) }))} />
+                        {payType === "Payment" && (summary?.outstandingPayable ?? 0) > 0 && payAllocations.length === 0 && (
+                          <button type="button" className="text-[11px] text-emerald-700 underline mt-0.5" onClick={() => setPayForm(f => ({ ...f, paymentAmount: summary?.outstandingPayable ?? 0 }))}>
+                            Pay full outstanding ({fmt(summary?.outstandingPayable ?? 0)})
+                          </button>
+                        )}
+                      </div>
+                      <div>
+                        <Label>{payType} Date *</Label>
+                        <Input type="date" value={payForm.paymentDate ?? ""} onChange={e => setPayForm(f => ({ ...f, paymentDate: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label>Payment Method</Label>
+                        <Select value={payForm.paymentMethod ?? ""} onValueChange={v => setPayForm(f => ({ ...f, paymentMethod: v }))}>
+                          <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Cash">Cash</SelectItem>
+                            <SelectItem value="Bank">Bank Transfer</SelectItem>
+                            <SelectItem value="MoMo">Mobile Money</SelectItem>
+                            <SelectItem value="Card">Card</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label>Cash Account</Label>
+                        <Select value={payForm.genericCashAccountId ? String(payForm.genericCashAccountId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, genericCashAccountId: v === "__none__" ? undefined : Number(v) }))}>
+                          <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">None</SelectItem>
+                            {cashAccounts.filter(a => a.isActive).map(a => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    {authorities.length > 0 && (
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label>Tax Authority</Label>
+                          <Select value={payForm.taxAuthorityId ? String(payForm.taxAuthorityId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxAuthorityId: v === "__none__" ? undefined : Number(v) }))}>
+                            <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">None</SelectItem>
+                              {authorities.map(a => <SelectItem key={a.genericTaxAuthorityId} value={String(a.genericTaxAuthorityId)}>{a.authorityName}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label>Registration</Label>
+                          <Select value={payForm.taxRegistrationId ? String(payForm.taxRegistrationId) : "__none__"} onValueChange={v => setPayForm(f => ({ ...f, taxRegistrationId: v === "__none__" ? undefined : Number(v) }))}>
+                            <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">None</SelectItem>
+                              {registrations.map(r => <SelectItem key={r.genericTaxRegistrationId} value={String(r.genericTaxRegistrationId)}>{r.registrationNumber}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div><Label>Reporting Period Start</Label><Input type="date" value={payForm.reportingPeriodStart ?? ""} onChange={e => setPayForm(f => ({ ...f, reportingPeriodStart: e.target.value }))} /></div>
+                      <div><Label>Reporting Period End</Label><Input type="date" value={payForm.reportingPeriodEnd ?? ""} onChange={e => setPayForm(f => ({ ...f, reportingPeriodEnd: e.target.value }))} /></div>
+                    </div>
+                    <div><Label>Government Reference</Label><Input value={payForm.governmentReference ?? ""} onChange={e => setPayForm(f => ({ ...f, governmentReference: e.target.value }))} placeholder="Payment reference number" /></div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div><Label>Reporting Period Start</Label><Input type="date" value={payForm.reportingPeriodStart ?? ""} onChange={e => setPayForm(f => ({ ...f, reportingPeriodStart: e.target.value }))} /></div>
-                  <div><Label>Reporting Period End</Label><Input type="date" value={payForm.reportingPeriodEnd ?? ""} onChange={e => setPayForm(f => ({ ...f, reportingPeriodEnd: e.target.value }))} /></div>
+
+                {/* SECTION 4: Proof of Tax Payment */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 px-4 py-2 border-b border-slate-200">
+                    <h3 className="text-sm font-semibold text-slate-800">{payAllocations.length > 0 ? "4" : "2"}. Proof of Tax Payment <span className="text-xs font-normal text-slate-500">(optional)</span></h3>
+                  </div>
+                  <div className="p-3">
+                    <div className="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:border-emerald-400 transition-colors">
+                      <Receipt className="h-6 w-6 text-slate-400 mx-auto mb-1" />
+                      <p className="text-xs text-slate-500">Upload proof of payment after recording. You can attach receipts from the Tax Payments tab.</p>
+                      <p className="text-[10px] text-slate-400 mt-1">Supported: PDF, JPG, PNG (max 10MB)</p>
+                    </div>
+                  </div>
                 </div>
-                <div><Label>Government Reference</Label><Input value={payForm.governmentReference ?? ""} onChange={e => setPayForm(f => ({ ...f, governmentReference: e.target.value }))} placeholder="Payment reference number" /></div>
-                <div><Label>Notes</Label><Textarea value={payForm.notes ?? ""} onChange={e => setPayForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>
+
+                {/* SECTION 5: Notes */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 px-4 py-2 border-b border-slate-200">
+                    <h3 className="text-sm font-semibold text-slate-800">{payAllocations.length > 0 ? "5" : "3"}. Notes</h3>
+                  </div>
+                  <div className="p-3">
+                    <Textarea value={payForm.notes ?? ""} onChange={e => setPayForm(f => ({ ...f, notes: e.target.value }))} rows={2} placeholder="Additional notes about this payment..." />
+                  </div>
+                </div>
+
+                {/* Generate voucher checkbox */}
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={generateVatInvoice} onChange={e => setGenerateVatInvoice(e.target.checked)} className="accent-emerald-600 h-4 w-4" />
                   <span className="text-sm font-medium">Generate Tax Payment Voucher</span>
                 </label>
 
-                {/* Financial Impact Preview */}
+                {/* SECTION 6: Financial Impact Preview */}
                 {payForm.paymentAmount && payForm.paymentAmount > 0 && (
-                  <Card className="bg-slate-50">
-                    <CardContent className="p-3 text-sm space-y-1">
-                      <p className="text-xs font-medium text-slate-600 mb-1">Financial Impact Preview</p>
-                      {payAllocations.length > 0 && (
-                        <div className="flex justify-between"><span>Obligations being settled:</span><span>{payAllocations.filter(a => a.amount > 0).length}</span></div>
-                      )}
-                      <div className="flex justify-between"><span>Actual cash {payType.toLowerCase()}:</span><span className="font-bold">{fmt(payForm.paymentAmount)}</span></div>
-                      <div className="flex justify-between"><span>{payType === "Refund" ? "Money In:" : "Money Out:"}</span><span className="font-medium">{fmt(payForm.paymentAmount)}</span></div>
+                  <div className="border border-amber-200 rounded-lg overflow-hidden">
+                    <div className="bg-amber-50 px-4 py-2 border-b border-amber-200">
+                      <h3 className="text-sm font-semibold text-amber-800">{payAllocations.length > 0 ? "6" : "4"}. Financial Impact Preview</h3>
+                    </div>
+                    <div className="p-3 text-sm space-y-1.5">
                       {payType === "Payment" && (
-                        <>
-                          <div className="flex justify-between"><span>Outstanding before:</span><span>{fmt(pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0)}</span></div>
-                          <div className="flex justify-between font-medium"><span>Remaining after:</span><span>{fmt(Math.max(0, (pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}</span></div>
-                        </>
+                        <div className="flex justify-between py-1 border-b border-amber-100">
+                          <span className="text-slate-600">Outstanding before settlement</span>
+                          <span>{fmt(pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0)}</span>
+                        </div>
                       )}
-                      <div className="flex justify-between text-slate-500"><span>P&L effect:</span><span>None (settlement of existing {payType === "Refund" ? "credit" : "liability"})</span></div>
-                    </CardContent>
-                  </Card>
+                      {payAllocations.length > 0 && (
+                        <div className="flex justify-between py-1 border-b border-amber-100">
+                          <span className="text-slate-600">Obligations being settled</span>
+                          <span className="font-medium">{payAllocations.filter(a => a.amount > 0).length} obligation{payAllocations.filter(a => a.amount > 0).length > 1 ? "s" : ""}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between py-1 border-b border-amber-100">
+                        <span className="text-slate-600">Actual cash {payType.toLowerCase()}</span>
+                        <span className="font-bold">{fmt(payForm.paymentAmount)}</span>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-amber-100">
+                        <span className="text-slate-600">{payType === "Refund" ? "Money In" : "Money Out"}</span>
+                        <span className={`font-semibold ${payType === "Refund" ? "text-emerald-600" : "text-red-600"}`}>{fmt(payForm.paymentAmount)}</span>
+                      </div>
+                      {payType === "Payment" && (
+                        <div className="flex justify-between py-1.5 bg-amber-50 px-2 rounded font-semibold">
+                          <span>Remaining after settlement</span>
+                          <span className={Math.max(0, (pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)) > 0 ? "text-amber-700" : "text-emerald-600"}>
+                            {fmt(Math.max(0, (pendingSummary?.netOutstanding ?? summary?.outstandingPayable ?? 0) - (payForm.paymentAmount ?? 0)))}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex justify-between py-1 text-xs text-slate-400">
+                        <span>P&L effect</span>
+                        <span>None (settlement of existing {payType === "Refund" ? "credit" : "liability"})</span>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
-              <DialogFooter>
+              <DialogFooter className="gap-2">
                 <Button variant="outline" onClick={() => setPayDialog(false)}>Cancel</Button>
-                <Button onClick={handleRecordPayment} disabled={saving || !payForm.paymentAmount || payForm.paymentAmount <= 0}>{saving ? "Recording..." : `Record ${payType}`}</Button>
+                <Button onClick={handleRecordPayment} disabled={saving || !payForm.paymentAmount || payForm.paymentAmount <= 0} className="bg-emerald-600 hover:bg-emerald-700">
+                  {saving ? "Recording..." : `Record ${payType}`}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -1538,6 +1967,51 @@ export default function GenericTaxManagementPage() {
               )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setPaymentDetailDialog(false)}>Close</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* ============ PAYMENT REVERSAL DIALOG ============ */}
+          <Dialog open={reversalDialog} onOpenChange={setReversalDialog}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="text-red-700">Reverse Tax Payment</DialogTitle>
+                <p className="text-xs text-slate-500">This will restore all affected obligation allocations back to outstanding status.</p>
+              </DialogHeader>
+              {reversalTarget && (
+                <div className="space-y-4">
+                  <Card className="bg-red-50/50 border-red-200">
+                    <CardContent className="p-3 text-sm space-y-1">
+                      <div className="flex justify-between"><span className="text-slate-600">Payment ID:</span><span>#{reversalTarget.payment_id ?? reversalTarget.generictaxpaymentid}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-600">Amount:</span><span className="font-bold">{fmt(reversalTarget.payment_amount)}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-600">Date:</span><span>{reversalTarget.payment_date}</span></div>
+                      <div className="flex justify-between"><span className="text-slate-600">Authority:</span><span>{reversalTarget.authority_name || "—"}</span></div>
+                    </CardContent>
+                  </Card>
+                  <div>
+                    <Label>Reason for Reversal *</Label>
+                    <Textarea value={reversalReason} onChange={e => setReversalReason(e.target.value)} rows={3} placeholder="Explain why this payment is being reversed..." />
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800">
+                    <strong>Warning:</strong> Reversing this payment will restore {fmt(reversalTarget.payment_amount)} to outstanding obligations. The original payment record will be preserved with &quot;Reversed&quot; status.
+                  </div>
+                </div>
+              )}
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setReversalDialog(false)}>Cancel</Button>
+                <Button variant="destructive" disabled={saving || !reversalReason.trim()} onClick={async () => {
+                  if (!reversalTarget || !reversalReason.trim()) return
+                  setSaving(true)
+                  try {
+                    await reversePayment(farmId, reversalTarget.payment_id ?? reversalTarget.generictaxpaymentid, reversalReason)
+                    toast({ title: "Payment reversed", description: `${fmt(reversalTarget.payment_amount)} restored to outstanding obligations.` })
+                    setReversalDialog(false)
+                    setPayments(await getTaxPaymentsList(farmId).catch(() => []))
+                    load()
+                    if (tab === "pending") getPendingPayments(farmId).then((res) => { setPendingItems(res.items ?? []); setPendingSummary(res.summary ?? null) }).catch(() => {})
+                  } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }) }
+                  setSaving(false)
+                }}>{saving ? "Reversing..." : "Confirm Reversal"}</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
