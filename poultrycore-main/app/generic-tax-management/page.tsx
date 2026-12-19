@@ -399,14 +399,14 @@ export default function GenericTaxManagementPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <DashboardHeader />
         <main className="flex-1 overflow-auto p-4 md:p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div className="min-w-0">
               <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
                 <Calculator className="h-6 w-6 text-emerald-600" /> Tax Management
               </h1>
               <p className="text-sm text-slate-500 mt-1">Track taxes charged, paid on purchases, recoverable credits, outstanding liabilities, government payments and tax returns.</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 shrink-0">
               <Button variant="outline" size="sm" onClick={() => openPayDialog("Payment")}><Banknote className="h-4 w-4 mr-1" /> Record Tax Payment</Button>
               <Button variant="outline" size="sm" onClick={() => openPayDialog("Refund")}><ArrowDownCircle className="h-4 w-4 mr-1" /> Record Tax Refund</Button>
               <Button variant="outline" size="sm" asChild><Link href="/generic-tax-settings"><Settings className="h-4 w-4 mr-1" /> Tax Settings</Link></Button>
@@ -419,16 +419,16 @@ export default function GenericTaxManagementPage() {
             </div>
           )}
             <Tabs value={tab} onValueChange={v => { setTab(v); clearFilters() }}>
-              <TabsList className="flex flex-wrap gap-1 bg-white border border-slate-200 p-1 rounded-lg shadow-sm h-auto">
-                <TabsTrigger value="overview" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Overview</TabsTrigger>
-                <TabsTrigger value="sales-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Sales Taxes</TabsTrigger>
-                <TabsTrigger value="purchase-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Purchase & Expense Taxes</TabsTrigger>
-                <TabsTrigger value="liabilities" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Liabilities</TabsTrigger>
-                <TabsTrigger value="pending" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Pending Payments</TabsTrigger>
-                <TabsTrigger value="credits" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Credits & Refunds</TabsTrigger>
-                <TabsTrigger value="payments" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Payments</TabsTrigger>
-                <TabsTrigger value="returns" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">Tax Returns</TabsTrigger>
-                <TabsTrigger value="history" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-4 py-2 text-sm font-medium rounded-md transition-all">History</TabsTrigger>
+              <TabsList className="flex gap-0.5 bg-white border border-slate-200 p-1 rounded-lg shadow-sm h-auto overflow-x-auto w-full">
+                <TabsTrigger value="overview" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Overview</TabsTrigger>
+                <TabsTrigger value="sales-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Sales Taxes</TabsTrigger>
+                <TabsTrigger value="purchase-taxes" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Purchase & Expense Taxes</TabsTrigger>
+                <TabsTrigger value="liabilities" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Tax Liabilities</TabsTrigger>
+                <TabsTrigger value="pending" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Pending Payments</TabsTrigger>
+                <TabsTrigger value="credits" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Credits & Refunds</TabsTrigger>
+                <TabsTrigger value="payments" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Tax Payments</TabsTrigger>
+                <TabsTrigger value="returns" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">Tax Returns</TabsTrigger>
+                <TabsTrigger value="history" className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap">History</TabsTrigger>
               </TabsList>
 
               {/* ============ OVERVIEW ============ */}
