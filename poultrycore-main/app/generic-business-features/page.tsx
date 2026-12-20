@@ -36,7 +36,7 @@ import {
 import { invalidateGenericModules } from "@/hooks/use-generic-modules"
 import { businessTypeForIndustry, GENERIC_BUSINESS_TYPES, type BusinessType } from "@/lib/companies/business-types"
 import {
-  getRecommendedModules, groupedFeatures,
+  getRecommendedModules, groupedFeatures, CORE_FEATURES,
   type ModuleKey, type FeatureKey, type RecommendedModules, PROJECTS_OFF_WARNING, PARTNERSHIPS_OFF_WARNING,
 } from "@/lib/generic/recommended-modules"
 import type { BusinessTemplate, IndustryTemplate } from "@/lib/generic/template-labels"
@@ -165,6 +165,8 @@ export default function GenericBusinessFeaturesPage() {
   const toggle = (key: FeatureKey) => {
     if (!modules || saving) return
     const newValue = !modules[key]
+    // Core features cannot be turned off
+    if (!newValue && CORE_FEATURES.has(key)) return
     // 482: switching Projects off keeps everything but stops new assignment. Say so first.
     if (key === "enableProjects" && !newValue && !window.confirm(`Turn off Projects & Contracts?
 
@@ -360,29 +362,32 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                               {features.map((f) => {
                                 const isEnabled = Boolean(modules[f.key])
+                                const isCore = CORE_FEATURES.has(f.key)
                                 const isRecommended = f.key === "enableProjects" || f.key === "enablePartnerships" || f.key === "enableTax" || f.key === "enableCropProduction" ? null : (recommended?.[f.key] ?? null)
                                 return (
                                   <div
                                     key={f.key}
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() => toggle(f.key)}
-                                    onKeyDown={(e) => {
+                                    role={isCore ? undefined : "button"}
+                                    tabIndex={isCore ? undefined : 0}
+                                    onClick={isCore ? undefined : () => toggle(f.key)}
+                                    onKeyDown={isCore ? undefined : (e) => {
                                       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(f.key) }
                                     }}
-                                    className={`flex h-full cursor-pointer flex-col rounded-lg border p-4 transition-colors ${
-                                      isEnabled
-                                        ? "border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50"
-                                        : "border-slate-200 bg-white hover:bg-slate-50"
+                                    className={`flex h-full flex-col rounded-lg border p-4 transition-colors ${
+                                      isCore
+                                        ? "border-indigo-200 bg-indigo-50/40 cursor-default"
+                                        : isEnabled
+                                          ? "border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 cursor-pointer"
+                                          : "border-slate-200 bg-white hover:bg-slate-50 cursor-pointer"
                                     } ${saving ? "pointer-events-none opacity-70" : ""}`}
                                   >
                                     <div className="flex items-start justify-between gap-3">
                                       <span className="text-sm font-medium text-slate-900">{f.label}</span>
                                       <Switch
                                         checked={isEnabled}
-                                        onCheckedChange={() => toggle(f.key)}
+                                        onCheckedChange={isCore ? undefined : () => toggle(f.key)}
                                         onClick={(e) => e.stopPropagation()}
-                                        disabled={saving}
+                                        disabled={saving || isCore}
                                         className="shrink-0"
                                       />
                                     </div>
@@ -391,7 +396,12 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                                       <span className={`text-xs font-medium ${isEnabled ? "text-emerald-600" : "text-slate-400"}`}>
                                         {isEnabled ? "Enabled" : "Disabled"}
                                       </span>
-                                      {isRecommended === true && (
+                                      {isCore && (
+                                        <Badge variant="secondary" className="text-xs bg-slate-100 text-slate-600 border-slate-300">
+                                          Core — always on
+                                        </Badge>
+                                      )}
+                                      {!isCore && isRecommended === true && (
                                         <Badge variant="secondary" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200">
                                           Recommended
                                         </Badge>

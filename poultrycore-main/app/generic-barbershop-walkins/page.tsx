@@ -1,21 +1,21 @@
 "use client"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ArrowRight, ShoppingCart } from "lucide-react"
+import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ArrowRight, ShoppingCart, CheckCircle2 } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import {
   type BarbershopWalkin, type BarbershopService, type BarbershopAppointment,
   getWalkins, createWalkin, updateWalkin, getServices, getAppointments, updateAppointment,
 } from "@/lib/api/generic-barbershop"
-import { getCustomers, type GenericCustomer } from "@/lib/api/generic"
+import { getCustomers, createSale, approveSale, type GenericCustomer } from "@/lib/api/generic"
 import { CustomerPicker } from "@/components/generic/customer-picker"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
@@ -43,6 +43,14 @@ function Content() {
   const [selectedApptId, setSelectedApptId] = useState("")
   const [form, setForm] = useState({ genericcustomerid: "", customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" })
   const [saving, setSaving] = useState(false)
+
+  // "Done & auto record sale" confirmation dialog
+  const [doneDialogOpen, setDoneDialogOpen] = useState(false)
+  const [doneTarget, setDoneTarget] = useState<{ type: "walkin"; item: BarbershopWalkin } | { type: "appointment"; item: BarbershopAppointment } | null>(null)
+  const [doneFinalAmount, setDoneFinalAmount] = useState("")
+  const [doneTip, setDoneTip] = useState("")
+  const [doneNotes, setDoneNotes] = useState("")
+  const [doneSaving, setDoneSaving] = useState(false)
 
   const today = companyToday()
 
@@ -123,35 +131,96 @@ function Content() {
     catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
   }
 
-  // Mark done AND navigate to New Sale pre-populated with customer + service
-  const doneAndRecordSale = async (w: BarbershopWalkin) => {
-    try {
-      await updateWalkin(w.id, { status: "Completed" } as any)
-      // Store pre-fill data in sessionStorage for New Sale page
-      sessionStorage.setItem("barbershop_sale_prefill", JSON.stringify({
-        customerId: w.genericcustomerid ?? null,
-        customerName: w.customerNameLinked ?? w.customername ?? "",
-        serviceName: w.servicename ?? "",
-        servicePrice: w.amountcharged ?? w.serviceprice ?? 0,
-        notes: `Barbershop service${w.chairnumber ? ` (Chair ${w.chairnumber})` : ""}`,
-      }))
-      router.push("/generic-sales/new?from=barbershop")
-    } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
+  // Open the "Done & auto record sale" confirmation popup
+  const openDonePopup = (target: typeof doneTarget) => {
+    if (!target) return
+    const item = target.item
+    const price = target.type === "walkin"
+      ? ((item as BarbershopWalkin).amountcharged ?? (item as BarbershopWalkin).serviceprice ?? 0)
+      : ((item as BarbershopAppointment).serviceprice ?? 0)
+    const tip = target.type === "walkin" ? (item as BarbershopWalkin).tip ?? 0 : 0
+    setDoneTarget(target)
+    setDoneFinalAmount(String(price))
+    setDoneTip(String(tip))
+    setDoneNotes("")
+    setDoneDialogOpen(true)
   }
 
-  // Same for appointments
-  const completeApptAndRecordSale = async (a: BarbershopAppointment) => {
+  // Execute "Done & auto record sale": mark done + create + approve sale
+  const executeDoneAndRecord = async () => {
+    if (!doneTarget) return
+    setDoneSaving(true)
     try {
-      await updateAppointment(a.id, { status: "Completed" } as any)
-      sessionStorage.setItem("barbershop_sale_prefill", JSON.stringify({
-        customerId: a.genericcustomerid ?? null,
-        customerName: a.customerNameLinked ?? a.customername ?? "",
-        serviceName: a.servicename ?? "",
-        servicePrice: a.serviceprice ?? 0,
-        notes: `Barbershop appointment${a.chairnumber ? ` (Chair ${a.chairnumber})` : ""}`,
-      }))
-      router.push("/generic-sales/new?from=barbershop")
-    } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
+      const amount = parseFloat(doneFinalAmount) || 0
+      const tip = parseFloat(doneTip) || 0
+      const item = doneTarget.item
+
+      // 1. Mark as completed
+      if (doneTarget.type === "walkin") {
+        await updateWalkin(item.id, { status: "Completed", amountcharged: amount, tip } as any)
+      } else {
+        await updateAppointment(item.id, { status: "Completed" } as any)
+      }
+
+      // 2. Auto-record the sale
+      const customerId = item.genericcustomerid ?? null
+      const customerName = ("customerNameLinked" in item ? item.customerNameLinked : null) ?? ("customername" in item ? item.customername : null) ?? ""
+      const serviceName = ("servicename" in item ? item.servicename : null) ?? "Barbershop service"
+      const chairNo = ("chairnumber" in item ? item.chairnumber : null)
+
+      const saleResult = await createSale({
+        saleDate: today,
+        genericCustomerId: customerId,
+        salesType: "Walk-in",
+        salesChannel: "Barbershop",
+        headerDiscountAmount: 0,
+        taxAmount: 0,
+        amountPaid: amount + tip,
+        paymentMethod: "Cash",
+        notes: doneNotes || `Barbershop: ${serviceName}${chairNo ? ` (Chair ${chairNo})` : ""}${tip > 0 ? ` · Tip: ${tip}` : ""}`,
+        items: [{
+          itemType: "Service" as const,
+          description: serviceName,
+          quantity: 1,
+          unitPrice: amount + tip,
+          discountAmount: 0,
+        }],
+      })
+
+      // 3. Auto-approve the sale
+      if (saleResult?.genericSaleId) {
+        await approveSale(saleResult.genericSaleId).catch(() => {})
+      }
+
+      toast({ title: "Done & sale recorded", description: `${customerName || "Customer"} — ${fmt(amount)}${tip > 0 ? ` + ${fmt(tip)} tip` : ""}` })
+      setDoneDialogOpen(false)
+      load()
+    } catch (e: any) {
+      toast({ title: "Error recording sale", description: e?.message, variant: "destructive" })
+    } finally { setDoneSaving(false) }
+  }
+
+  // Navigate to New Sale page pre-populated (full record sale for multiple services)
+  const fullRecordSale = (w: BarbershopWalkin) => {
+    sessionStorage.setItem("barbershop_sale_prefill", JSON.stringify({
+      customerId: w.genericcustomerid ?? null,
+      customerName: w.customerNameLinked ?? w.customername ?? "",
+      serviceName: w.servicename ?? "",
+      servicePrice: w.amountcharged ?? w.serviceprice ?? 0,
+      notes: `Barbershop service${w.chairnumber ? ` (Chair ${w.chairnumber})` : ""}`,
+    }))
+    router.push("/generic-sales/new?from=barbershop")
+  }
+
+  const fullRecordSaleAppt = (a: BarbershopAppointment) => {
+    sessionStorage.setItem("barbershop_sale_prefill", JSON.stringify({
+      customerId: a.genericcustomerid ?? null,
+      customerName: a.customerNameLinked ?? a.customername ?? "",
+      serviceName: a.servicename ?? "",
+      servicePrice: a.serviceprice ?? 0,
+      notes: `Barbershop appointment${a.chairnumber ? ` (Chair ${a.chairnumber})` : ""}`,
+    }))
+    router.push("/generic-sales/new?from=barbershop")
   }
 
   const markApptStatus = async (a: BarbershopAppointment, status: string) => {
@@ -220,14 +289,28 @@ function Content() {
               <p className="font-medium">{fmt(w.amountcharged)}</p>
               {w.tip > 0 && <p className="text-xs text-green-600">+{fmt(w.tip)} tip</p>}
             </div>
-            <div className="flex gap-1">
-              {w.status === "Waiting" && <Button size="sm" variant="outline" onClick={() => setWalkinStatus(w, "InChair")}>Start</Button>}
-              {w.status === "InChair" && <>
-                <Button size="sm" variant="outline" onClick={() => setWalkinStatus(w, "Completed")}>Done</Button>
-                <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => doneAndRecordSale(w)}>
-                  <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record Sale
-                </Button>
-              </>}
+            <div className="flex flex-wrap gap-1">
+              {w.status === "Waiting" && (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setWalkinStatus(w, "InChair")}>Start</Button>
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "walkin", item: w })}>
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => fullRecordSale(w)}>
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                  </Button>
+                </>
+              )}
+              {w.status === "InChair" && (
+                <>
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "walkin", item: w })}>
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => fullRecordSale(w)}>
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         ))}</div>
@@ -251,7 +334,7 @@ function Content() {
                 {a.chairnumber ? ` · Chair ${a.chairnumber}` : ""}
               </p>
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
               {a.status === "Scheduled" && (
                 <>
                   <Button size="sm" variant="outline" onClick={() => { setCustomerType("appointment"); setSelectedApptId(String(a.id)); onSelectAppointment(String(a.id)); setDialogOpen(true) }}>
@@ -260,12 +343,16 @@ function Content() {
                   <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={() => markApptStatus(a, "NoShow")}>No-Show</Button>
                 </>
               )}
-              {a.status === "InProgress" && (<>
-                <Button size="sm" variant="outline" onClick={() => markApptStatus(a, "Completed")}>Complete</Button>
-                <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => completeApptAndRecordSale(a)}>
-                  <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record Sale
-                </Button>
-              </>)}
+              {a.status === "InProgress" && (
+                <>
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "appointment", item: a })}>
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => fullRecordSaleAppt(a)}>
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         ))}</div>
@@ -340,6 +427,44 @@ function Content() {
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button className="bg-amber-700 hover:bg-amber-800" onClick={save} disabled={saving}>
               {saving ? "Checking in..." : "Check In"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* "Done & auto record sale" Confirmation Dialog */}
+      <Dialog open={doneDialogOpen} onOpenChange={setDoneDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Confirm final price</DialogTitle>
+            <DialogDescription>
+              The service price is pre-filled. Edit it if extra services were added (hair wash, waves, etc.). This will mark the customer as done and auto-record the sale.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Final amount</Label>
+              <Input type="number" step="0.01" value={doneFinalAmount} onChange={(e) => setDoneFinalAmount(e.target.value)} />
+            </div>
+            <div>
+              <Label>Tip (optional)</Label>
+              <Input type="number" step="0.01" value={doneTip} onChange={(e) => setDoneTip(e.target.value)} />
+            </div>
+            <div>
+              <Label>Notes (optional)</Label>
+              <Input value={doneNotes} onChange={(e) => setDoneNotes(e.target.value)} placeholder="Extra services, comments..." />
+            </div>
+            {(parseFloat(doneFinalAmount) || 0) > 0 && (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                Total: <strong>{fmt((parseFloat(doneFinalAmount) || 0) + (parseFloat(doneTip) || 0))}</strong>
+                {(parseFloat(doneTip) || 0) > 0 && <span className="text-emerald-600"> (includes {fmt(parseFloat(doneTip))} tip)</span>}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDoneDialogOpen(false)}>Cancel</Button>
+            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={executeDoneAndRecord} disabled={doneSaving}>
+              {doneSaving ? "Recording..." : "Confirm & record sale"}
             </Button>
           </DialogFooter>
         </DialogContent>
