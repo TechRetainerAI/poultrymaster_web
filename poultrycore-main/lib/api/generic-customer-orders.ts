@@ -274,6 +274,10 @@ export interface DeliveryAssignment {
   cashPaid?: number
   moMoPaid?: number
   bankPaid?: number
+  /** 699: account each payment goes into (null = default for the method) */
+  cashAccountId?: number | null
+  moMoAccountId?: number | null
+  bankAccountId?: number | null
   recipientName?: string | null
   recipientContact?: string | null
   driverNotes?: string | null
@@ -372,6 +376,7 @@ export const getEligibleOrders = (farmId: string) =>
 export const fulfillDeliveryAssignment = (farmId: string, assignmentId: number, body: {
   outcome?: string | null; failureReason?: string | null; recipientName?: string | null; recipientContact?: string | null;
   driverNotes?: string | null; deliveryDate?: string | null; cashPaid?: number; moMoPaid?: number; bankPaid?: number;
+  cashAccountId?: number | null; moMoAccountId?: number | null; bankAccountId?: number | null;
   items: FulfillmentItemInput[];
 }) => post<{ fulfilled: boolean }>(`${abase(farmId)}/${assignmentId}/fulfill`, body)
 

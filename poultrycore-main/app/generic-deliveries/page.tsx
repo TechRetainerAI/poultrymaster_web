@@ -970,6 +970,14 @@ export default function DriverReturnsPage() {
   const orderProblem = orderOutcomes.map(outcomeProblems).find(Boolean) ?? null
   const orderCashToDriver = orderOutcomes.reduce((s, r) => s + r.cashPaid, 0)
   const orderValueTotal = orderOutcomes.reduce((s, r) => s + outcomeValue(r), 0)
+  // A run with no extra stock for walk-in sales: only the orders matter, so the
+  // direct-sale steps (quantities, money collected, posting, breakdown) are hidden.
+  const hasDirectStock = returnItems.length > 0 || orderOutcomes.length === 0
+  const ordersOnly = orderOutcomes.length > 0 && !hasDirectStock
+  const orderDepositUsed = orderOutcomes.reduce((s, r) => s + Math.min(r.depositAvailable, outcomeValue(r)), 0)
+  const orderPaidNow = orderOutcomes.reduce((s, r) => s + r.cashPaid + r.moMoPaid + r.bankPaid, 0)
+  const orderOnAccount = orderOutcomes.reduce((s, r) =>
+    s + Math.max(outcomeValue(r) - Math.min(r.depositAvailable, outcomeValue(r)) - (r.cashPaid + r.moMoPaid + r.bankPaid), 0), 0)
   const needsPrimaryCustomer = postingMode === "OneCustomer" && !primaryCustomerId && returnItems.some(it => it.quantitySold > 0)
 
   const collected = returnPayments.cashCollected + returnPayments.moMoCollected
@@ -1902,7 +1910,9 @@ export default function DriverReturnsPage() {
               Record driver return — {returnDlg.loading?.driverName ?? "—"} / {returnDlg.loading?.vehicleName} / {returnDlg.loading?.routeName ?? "—"}
             </DialogTitle>
             <DialogDescription>
-              Reconcile sold / returned / damaged per product, then enter the payment summary. Optionally add the per-customer breakdown and delivery expenses.
+              {ordersOnly
+                ? "For each customer, enter what they received and what they paid. Anything not paid goes on their account. Then add the driver's expenses."
+                : "Reconcile sold / returned / damaged per product, then enter the payment summary. Optionally add the per-customer breakdown and delivery expenses."}
             </DialogDescription>
           </DialogHeader>
 
@@ -1918,7 +1928,30 @@ export default function DriverReturnsPage() {
                 <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} className="max-w-[200px]" />
               </div>
               {/* At-a-glance summary so the operator always sees the bag
-                  balance and money totals without scrolling. */}
+                  balance and money totals without scrolling. Orders-only runs
+                  show the order totals instead of the direct-sale ones. */}
+              {ordersOnly ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <div className="text-slate-500">Delivered value</div>
+                    <div className="text-base font-semibold tabular-nums text-slate-900">{gh(orderValueTotal)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Deposits used</div>
+                    <div className="text-base font-semibold tabular-nums text-slate-900">{gh(orderDepositUsed)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Paid on delivery</div>
+                    <div className="text-base font-semibold tabular-nums text-slate-900">{gh(orderPaidNow)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">Left on customers' accounts</div>
+                    <div className={`text-base font-semibold tabular-nums ${orderOnAccount > 0 ? "text-amber-700" : "text-slate-900"}`}>{gh(orderOnAccount)}</div>
+                  </div>
+                </div>
+              </div>
+              ) : (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                   <div>
@@ -1950,25 +1983,28 @@ export default function DriverReturnsPage() {
                   </div>
                 )}
               </div>
+              )}
 
               {/* 694: Customer orders on this run — what each customer received and paid.
                   Their sales are posted when the return is approved. */}
               {orderOutcomes.length > 0 && (
                 <div className="rounded-xl border border-slate-200 overflow-hidden">
                   <div className="bg-purple-600 px-4 py-2 text-sm font-semibold text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                    <span>Customer orders ({orderOutcomes.length})</span>
-                    <span className="text-xs font-normal text-purple-50">Each delivered order becomes its own sale; deposits are used first.</span>
+                    <span>Step 1 · Customer orders ({orderOutcomes.length}) — what each customer received and paid</span>
+                    <span className="text-xs font-normal text-purple-50">Didn't pay? Leave the payment at 0 — it goes on their account.</span>
                   </div>
-                  <div className="bg-white p-4 space-y-3">
-                    {orderOutcomes.map(r => <OrderOutcomeCard key={r.assignmentId} row={r} onChange={updateOrderOutcome} />)}
+                  <div className="bg-white p-4 space-y-5">
+                    {orderOutcomes.map((r, i) => <OrderOutcomeCard key={r.assignmentId} index={i} row={r} onChange={updateOrderOutcome} />)}
                     <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
                       <span>Delivered value: <strong className="tabular-nums">{gh(orderValueTotal)}</strong></span>
                       <span>Cash the driver took for orders: <strong className="tabular-nums">{gh(orderCashToDriver)}</strong></span>
+                      <span>Left on customers' accounts: <strong className="tabular-nums">{gh(orderOnAccount)}</strong></span>
                     </div>
                   </div>
                 </div>
               )}
 
+              {hasDirectStock && (<>
               {/* Per-product reconciliation — colored band matching the
                   surrounding FormSection look. Above xl (1280px) renders the
                   full 7-column table; below that, each product is a stacked
@@ -2094,6 +2130,7 @@ export default function DriverReturnsPage() {
                   })}
                 </div>
               </div>
+              </>)}
 
               {/* Payment summary — all amounts in GHC. James (2026-06-05) asked
                   for a label-on-left / input-on-right layout so the section
@@ -2103,7 +2140,8 @@ export default function DriverReturnsPage() {
                   dropdown / no "+ Add method" picker — operator fills the ones
                   they used and leaves the rest at 0). Cash returned sits below
                   a divider since it's a float reconciliation, not a sale. */}
-              <FormSection title={`Step 2 · Money collected${cur}`} color="green" columns={1}>
+              <FormSection title={ordersOnly ? `Step 2 · Driver's cash${cur}` : `Step 2 · Money collected${cur}`} color="green" columns={1}>
+                {hasDirectStock && (<>
                 {/* #14: two items per row; only "Cash returned by driver" (below)
                     keeps its own full-width row. */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
@@ -2146,6 +2184,7 @@ export default function DriverReturnsPage() {
                     {shortage > 0 ? gh(shortage) : overage > 0 ? `+${gh(overage)} over` : gh(0)}
                   </div>
                 </div>
+                </>)}
                 {!floatBalanced && (
                   <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
                     Cash returned ({gh(returnPayments.cashReturnedByDriver ?? 0)}) doesn't match the expected float of {gh(expectedFloatBack)}
@@ -2153,10 +2192,11 @@ export default function DriverReturnsPage() {
                     You can still save as Draft, but Approve &amp; Reconcile is blocked until it balances.
                   </div>
                 )}
-                {orderCashToDriver > 0 && (
+                {(orderCashToDriver > 0 || ordersOnly) && (
                   <div className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
                     The driver should hand over {gh(expectedFloatBack + returnPayments.cashCollected + orderCashToDriver)} in cash:
-                    float back {gh(expectedFloatBack)} + direct-sale cash {gh(returnPayments.cashCollected)} + customer-order cash {gh(orderCashToDriver)}.
+                    float back {gh(expectedFloatBack)}{hasDirectStock ? ` + direct-sale cash ${gh(returnPayments.cashCollected)}` : ""} + customer-order cash {gh(orderCashToDriver)}.
+                    {ordersOnly && " MoMo and bank payments go straight to the company, not the driver."}
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3 min-w-0 border-t border-slate-200 pt-3">
@@ -2183,6 +2223,7 @@ export default function DriverReturnsPage() {
                 </div>
               </FormSection>
 
+              {hasDirectStock && (<>
               {/* Migration 083 — Sales Posting Mode (moved above Step 3 per James
                   2026-06-02 so the operator decides posting strategy first; Step
                   3 (per-customer breakdown) only appears when "Detailed" is
@@ -2444,6 +2485,7 @@ export default function DriverReturnsPage() {
                 )}
               </div>
               )}
+              </>)}
 
               {/* Delivery expenses */}
               <div className="mt-3 border rounded-md">
@@ -2454,7 +2496,7 @@ export default function DriverReturnsPage() {
                 >
                   <div className="flex items-center gap-2">
                     {expensesOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    <span className="font-medium text-sm">Step 4 · Delivery expenses</span>
+                    <span className="font-medium text-sm">{ordersOnly ? "Step 3" : "Step 4"} · Delivery expenses</span>
                     <span className="text-xs text-slate-500">— fuel, toll, loading boys, etc.</span>
                   </div>
                   <span className="text-xs text-slate-500">{gh(expensesTotal)}</span>
@@ -2561,12 +2603,14 @@ export default function DriverReturnsPage() {
               </FormSection>
 
               {/* Live overall reconciliation */}
+              {hasDirectStock && (
               <div className={`rounded-xl border px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2 ${overallBalanced && perItemBalanced ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}>
                 <span className="min-w-0">
                   Sold {totalSold} + Returned {totalReturned} + Damaged {totalDamaged} = <strong className="tabular-nums">{totalSold + totalReturned + totalDamaged}</strong> of Loaded <strong className="tabular-nums">{totalLoaded}</strong>
                 </span>
                 <span className="font-semibold whitespace-nowrap">{overallBalanced && perItemBalanced ? "✓ Quantities balanced" : "✗ Quantities don't balance"}</span>
               </div>
+              )}
 
               {/* Warnings for credit-without-customer */}
               {creditWithoutCustomer && (
@@ -2587,6 +2631,7 @@ export default function DriverReturnsPage() {
               )}
 
               {/* Money balance strip */}
+              {hasDirectStock && (
               <div className={`rounded-xl border px-4 py-3 grid grid-cols-2 md:grid-cols-5 gap-2 text-sm ${shortage > 0 ? "border-rose-200 bg-rose-50" : overage > 0 ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
                 <div><div className="text-xs text-slate-500">Expected cash</div><div className="font-semibold tabular-nums">{gh(expectedCash)}</div></div>
                 <div><div className="text-xs text-slate-500">Collected</div><div className="font-semibold tabular-nums">{gh(collected)}</div></div>
@@ -2594,6 +2639,7 @@ export default function DriverReturnsPage() {
                 <div><div className="text-xs text-slate-500">Overage</div><div className={`font-semibold tabular-nums ${overage > 0 ? "text-green-700" : "text-slate-400"}`}>{gh(overage)}</div></div>
                 <div><div className="text-xs text-slate-500">Approved expenses</div><div className="font-semibold tabular-nums">{gh(expensesTotal)}</div></div>
               </div>
+              )}
 
               {/* Explain why Approve & Reconcile may be disabled so it's not a mystery. */}
               {(!overallBalanced || !perItemBalanced || needsPrimaryCustomer) && (

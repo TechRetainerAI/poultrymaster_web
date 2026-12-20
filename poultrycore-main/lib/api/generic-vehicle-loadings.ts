@@ -300,6 +300,10 @@ export interface OrderOutcomeInput {
   cashPaid: number
   moMoPaid: number
   bankPaid: number
+  /** 699: account each payment goes into (null = default for the method) */
+  cashAccountId?: number | null
+  moMoAccountId?: number | null
+  bankAccountId?: number | null
   items: { genericDeliveryAssignmentItemId: number; deliveredQuantity: number; refusedQuantity: number; damagedQuantity: number }[]
 }
 
