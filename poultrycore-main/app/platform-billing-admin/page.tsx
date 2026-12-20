@@ -24,6 +24,12 @@ import {
   adminPutDiscounts,
   adminRunMaintenance,
 } from "@/lib/api/platform-billing"
+import {
+  listPlatformAnnouncements,
+  createPlatformAnnouncement,
+  deletePlatformAnnouncement,
+  type Announcement,
+} from "@/lib/api/announcements"
 
 const inter = Inter({ subsets: ["latin"], display: "swap" })
 
@@ -122,7 +128,7 @@ export default function PlatformBillingAdminPage() {
 
         <Tabs defaultValue="overview">
           <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
-            {["overview","markets","profiles","tiers","prices","presentation","discounts","orgs","audit"].map((k) => (
+            {["overview","markets","profiles","tiers","prices","presentation","discounts","orgs","announcements","audit"].map((k) => (
               <TabsTrigger key={k} value={k} className="capitalize">{k === "orgs" ? "Organizations" : k === "tiers" ? "Tier rules" : k === "prices" ? "Price books" : k}</TabsTrigger>
             ))}
           </TabsList>
@@ -135,9 +141,143 @@ export default function PlatformBillingAdminPage() {
           <TabsContent value="presentation" className="pt-4"><Presentations act={act} /></TabsContent>
           <TabsContent value="discounts" className="pt-4"><Discounts cfg={cfg} act={act} /></TabsContent>
           <TabsContent value="orgs" className="pt-4"><Organizations act={act} /></TabsContent>
+          <TabsContent value="announcements" className="pt-4"><PlatformAnnouncements /></TabsContent>
           <TabsContent value="audit" className="pt-4"><AuditLog /></TabsContent>
         </Tabs>
       </main>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- announcements
+// Platform-wide broadcaster: posts an announcement with no org owner, so it
+// reaches EVERY user of EVERY organization. This is the platform admin console,
+// already gated, so no extra permission check is added here.
+const ANN_TYPES = ["Info", "Success", "Warning", "Critical", "Maintenance", "FeatureUpdate", "Payment", "Security"]
+
+function PlatformAnnouncements() {
+  const { toast } = useToast()
+  const [items, setItems] = useState<Announcement[]>([])
+  const [loading, setLoading] = useState(true)
+  const [posting, setPosting] = useState(false)
+  const [form, setForm] = useState({
+    title: "", message: "", type: "Info", audienceRole: "All",
+    isDismissible: true, requiresAck: false, actionLabel: "", actionUrl: "",
+  })
+  const set = (k: keyof typeof form, v: string | boolean) => setForm((p) => ({ ...p, [k]: v }))
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try { setItems(await listPlatformAnnouncements()) }
+    catch (e: any) { toast({ title: "Couldn't load announcements", description: e?.message, variant: "destructive" }) }
+    finally { setLoading(false) }
+  }, [toast])
+  useEffect(() => { void load() }, [load])
+
+  async function post() {
+    if (!form.title.trim()) return toast({ title: "Title is required", variant: "destructive" })
+    setPosting(true)
+    try {
+      await createPlatformAnnouncement({
+        title: form.title.trim(),
+        message: form.message.trim() || undefined,
+        type: form.type,
+        audienceRole: form.audienceRole,
+        isDismissible: form.isDismissible,
+        requiresAck: form.requiresAck,
+        actionLabel: form.actionLabel.trim() || null,
+        actionUrl: form.actionUrl.trim() || null,
+      })
+      toast({ title: "Broadcast posted to all users" })
+      setForm({ title: "", message: "", type: "Info", audienceRole: "All", isDismissible: true, requiresAck: false, actionLabel: "", actionUrl: "" })
+      await load()
+    } catch (e: any) { toast({ title: "Post failed", description: e?.message, variant: "destructive" }) }
+    finally { setPosting(false) }
+  }
+
+  async function remove(id: number) {
+    try { await deletePlatformAnnouncement(id); setItems((p) => p.filter((x) => x.announcementId !== id)) }
+    catch (e: any) { toast({ title: "Delete failed", description: e?.message, variant: "destructive" }) }
+  }
+
+  const selCls = "h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-5">
+      {/* Composer */}
+      <Card className="lg:col-span-2">
+        <CardHeader className="py-3">
+          <CardTitle className="text-sm">New platform-wide announcement</CardTitle>
+          <p className="text-xs text-slate-500">Shows to every user of every organization until dismissed or expired.</p>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Input placeholder="Title" value={form.title} onChange={(e) => set("title", e.target.value)} />
+          <textarea
+            placeholder="Message"
+            value={form.message}
+            onChange={(e) => set("message", e.target.value)}
+            rows={4}
+            className="w-full rounded-md border border-slate-300 bg-white p-2 text-sm"
+          />
+          <div className="flex flex-wrap gap-2">
+            <label className="flex flex-col gap-1 text-xs text-slate-500">Type
+              <select className={selCls} value={form.type} onChange={(e) => set("type", e.target.value)}>
+                {ANN_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-slate-500">Audience
+              <select className={selCls} value={form.audienceRole} onChange={(e) => set("audienceRole", e.target.value)}>
+                {["All", "Admin", "Staff"].map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input placeholder="Action label (optional)" value={form.actionLabel} onChange={(e) => set("actionLabel", e.target.value)} />
+            <Input placeholder="Action URL (optional)" value={form.actionUrl} onChange={(e) => set("actionUrl", e.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.isDismissible} onChange={(e) => set("isDismissible", e.target.checked)} /> Dismissible</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.requiresAck} onChange={(e) => set("requiresAck", e.target.checked)} /> Requires acknowledgement</label>
+          </div>
+          <Button onClick={() => void post()} disabled={posting} className="w-full">
+            {posting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            Broadcast to all users
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Live list */}
+      <Card className="lg:col-span-3">
+        <CardHeader className="flex flex-row items-center justify-between py-3">
+          <CardTitle className="text-sm">Platform-wide announcements</CardTitle>
+          <Button size="sm" variant="outline" onClick={() => void load()}><RefreshCw className="mr-1.5 h-3.5 w-3.5" />Refresh</Button>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+          ) : items.length === 0 ? (
+            <p className="py-6 text-sm text-slate-500">No platform-wide announcements yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {items.map((a) => (
+                <li key={a.announcementId} className="flex items-start justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{a.type}</span>
+                      <span className="truncate text-sm font-medium text-slate-900">{a.title}</span>
+                    </div>
+                    {a.message && <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{a.message}</p>}
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {a.audienceRole ?? "All"} · {a.isDismissible ? "dismissible" : "sticky"}{a.requiresAck ? " · requires ack" : ""} · {new Date(a.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="ghost" className="shrink-0 text-red-600 hover:text-red-700" onClick={() => void remove(a.announcementId)}>Delete</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
