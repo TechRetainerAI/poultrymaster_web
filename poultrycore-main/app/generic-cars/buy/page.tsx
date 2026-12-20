@@ -50,7 +50,8 @@ export default function BuyCarPage() {
   const [method, setMethod] = useState("Bank")
   const [accountId, setAccountId] = useState("")
   const [invoice, setInvoice] = useState("")
-  const [date, setDate] = useState(companyToday())
+  const [dateBought, setDateBought] = useState(companyToday())
+  const [dateReceived, setDateReceived] = useState("")
 
   // 554: only the ways in and kinds of car the dealer chose in Dealership settings.
   const settings = useCarSettings()
@@ -117,10 +118,10 @@ export default function BuyCarPage() {
     if (problems.length) { toast({ title: "Not yet", description: problems[0], variant: "destructive" }); return }
     setSaving(true)
     try {
-      const res = await receiveCar({ ...v, purchaseDate: date }, isConsign ? null : {
+      const res = await receiveCar({ ...v, purchaseDate: dateBought, dateReceived: dateReceived || null }, isConsign ? null : {
         supplierName: supplierName.trim(), supplierPhone: v.acquisition === "LocalPurchase" ? v.ownerPhone : null,
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
-        cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date,
+        cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date: dateBought,
       })
       if (res.todo.length > 0) {
         // Saved, but a later step did not go through: say so in green, with what is left to do.
@@ -180,7 +181,8 @@ export default function BuyCarPage() {
               </SelectContent>
             </Select>
           </F>
-          <F label="Date bought / received"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+          <F label="Date bought"><Input type="date" value={dateBought} onChange={(e) => setDateBought(e.target.value)} /></F>
+          <F label="Date received" hint="Leave empty if same as date bought"><Input type="date" value={dateReceived} onChange={(e) => setDateReceived(e.target.value)} /></F>
         </div>
       </Section>
 

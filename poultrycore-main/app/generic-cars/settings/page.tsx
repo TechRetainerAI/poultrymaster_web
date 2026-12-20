@@ -24,7 +24,7 @@ import { CarShell, F } from "@/components/generic/cars/car-shell"
 import { Section } from "@/components/generic/cars/vehicle-fields"
 import { DEFAULT_CAR_SETTINGS, reloadCarSettings } from "@/components/generic/cars/use-car-settings"
 import { getCarSettings, getCarSetup, saveCarSettings, type CarSettings } from "@/lib/api/generic-cars"
-import { ACQUISITIONS, CONDITIONS, CURRENCIES } from "@/lib/generic/cars"
+import { ACQUISITIONS, CONDITIONS, CURRENCIES, CURRENCY_CODES } from "@/lib/generic/cars"
 
 type Form = Omit<CarSettings, "saved" | "commissionPct" | "instalmentCount" | "minDepositPct" | "slowDays"> & {
   commissionPct: string; instalmentCount: string; minDepositPct: string; slowDays: string
@@ -120,7 +120,7 @@ export default function CarSettingsPage() {
             <F label="Imports are usually priced in" hint="The exchange rate is entered on each car">
               <Select value={f.importCurrency} onValueChange={(v) => set({ importCurrency: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c.code} value={c.code}>{c.symbol} {c.code} — {c.name}</SelectItem>)}</SelectContent>
               </Select>
             </F>
           </div>

@@ -319,9 +319,9 @@ function CostDialog({ car, categories, accounts, onClose, run, fmt }: {
           {inForeign && (<>
             <F label="Currency">
               <Select value={currency} onValueChange={setCurrency}><SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select>
+                <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c.code} value={c.code}>{c.symbol} {c.code} — {c.name}</SelectItem>)}</SelectContent></Select>
             </F>
-            <F label={`Exchange rate (${companyCurrency().symbol} per 1)`}><Input type="number" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} /></F>
+            <F label="Exchange rate"><Input type="number" step="0.0001" value={rate} onChange={(e) => setRate(e.target.value)} /></F>
           </>)}
           <F label={inForeign ? `Amount (${currency})` : `Amount (${companyCurrency().symbol})`} hint={inForeign && total > 0 ? `= ${fmt(total)}` : undefined}>
             <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />

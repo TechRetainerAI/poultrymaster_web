@@ -171,11 +171,11 @@ export default function GenericSettingsPage() {
                         <Toggle label="Purchases" hint="Buying stock from suppliers"
                                 checked={modules.enablePurchases} onChange={(v) => mod("enablePurchases", v)} />
                         <Toggle label="Supplier balances" hint="What you owe vendors — from expenses as well as purchases"
-                                checked={modules.enableSupplierBalances} onChange={(v) => mod("enableSupplierBalances", v)} />
+                                checked={modules.enableSupplierBalances} onChange={(v) => mod("enableSupplierBalances", v)} disabled lockedHint="Core feature — always on" />
                         <Toggle label="Recurring expenses" hint="Templates that raise a bill when it falls due"
                                 checked={modules.enableRecurringExpenses} onChange={(v) => mod("enableRecurringExpenses", v)} />
                         <Toggle label="Staff payments" hint="Paying a contractor without a full payroll run"
-                                checked={modules.enableStaffPayments} onChange={(v) => mod("enableStaffPayments", v)} />
+                                checked={modules.enableStaffPayments} onChange={(v) => mod("enableStaffPayments", v)} disabled lockedHint="Core feature — always on" />
                       </Group>
 
                       <Group title="Stock">
@@ -191,7 +191,7 @@ export default function GenericSettingsPage() {
 
                       <Group title="Money">
                         <Toggle label="Cash accounts" hint="Tills, bank accounts and mobile money"
-                                checked={modules.enableCashAccounts} onChange={(v) => mod("enableCashAccounts", v)} />
+                                checked={modules.enableCashAccounts} onChange={(v) => mod("enableCashAccounts", v)} disabled lockedHint="Core feature — always on" />
                       </Group>
 
                       <Group title="Projects &amp; Contracts">
@@ -412,20 +412,23 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 function Toggle({
-  label, hint, checked, onChange,
+  label, hint, checked, onChange, disabled, lockedHint,
 }: {
   label: string
   hint?: string
   checked: boolean
   onChange: (v: boolean) => void
+  disabled?: boolean
+  lockedHint?: string
 }) {
   return (
     <div className="flex items-start justify-between gap-3 py-1.5">
       <div className="min-w-0">
         <div className="text-sm text-slate-900">{label}</div>
         {hint && <div className="text-xs text-slate-500">{hint}</div>}
+        {disabled && lockedHint && <div className="text-xs text-slate-400 italic">{lockedHint}</div>}
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} className="mt-0.5 shrink-0" />
+      <Switch checked={checked} onCheckedChange={disabled ? undefined : onChange} disabled={disabled} className="mt-0.5 shrink-0" />
     </div>
   )
 }
