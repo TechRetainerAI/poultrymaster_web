@@ -207,6 +207,11 @@ namespace PoultryFarmAPIWeb.Business
 
             await using var c = new NpgsqlConnection(_cs);
             await c.OpenAsync();
+            // 699: each order's chosen payment accounts are stored first, in the same
+            // transaction, so a failed return leaves nothing behind.
+            await using var tx = await c.BeginTransactionAsync();
+            foreach (var o in req.Orders ?? new())
+                await GenericDeliveryAssignmentService.SetPaymentAccountsAsync(c, tx, farmId, o.GenericDeliveryAssignmentId, o);
             await using var cmd = new NpgsqlCommand(
                 "SELECT spgenericdriverreturn_create(p_farmid => @F::text, p_loadingid => @L::int, p_returndate => @D::timestamp, " +
                 "p_cashcollected => @Cash::decimal, p_momocollected => @MoMo::decimal, p_bankcollected => @Bank::decimal, " +
@@ -214,7 +219,7 @@ namespace PoultryFarmAPIWeb.Business
                 "p_salespostingmode => @Mode::varchar, p_primarycustomerid => @PrimCust::int, " +
                 "p_notes => @N::varchar, p_createdby => @By::text, " +
                 "p_items => @Items::jsonb, p_customersales => @CS::jsonb, p_expenses => @Exp::jsonb, " +
-                "p_replacereturnid => @Replace::int, p_orders => @Orders::jsonb)", c);
+                "p_replacereturnid => @Replace::int, p_orders => @Orders::jsonb)", c, tx);
             cmd.Parameters.AddWithValue("@F", farmId);
             cmd.Parameters.AddWithValue("@L", req.GenericVehicleLoadingId);
             cmd.Parameters.AddWithValue("@D", (object?)req.ReturnDate ?? DBNull.Value);
@@ -232,7 +237,12 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.Add(new NpgsqlParameter("@Exp", NpgsqlDbType.Jsonb) { Value = expJson });
             cmd.Parameters.AddWithValue("@Replace", (object?)req.ReplaceReturnId ?? DBNull.Value);
             cmd.Parameters.Add(new NpgsqlParameter("@Orders", NpgsqlDbType.Jsonb) { Value = (object?)ordersJson ?? DBNull.Value });
-            try { return Convert.ToInt32(await cmd.ExecuteScalarAsync()); }
+            try
+            {
+                var id = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                await tx.CommitAsync();
+                return id;
+            }
             catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
         }
 

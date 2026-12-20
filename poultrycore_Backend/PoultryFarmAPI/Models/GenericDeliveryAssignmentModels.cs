@@ -43,6 +43,10 @@ namespace PoultryFarmAPIWeb.Models
         public decimal DepositAvailable { get; set; }
         public string? SpecialInstructions { get; set; }
         public DateTime? RequestedDeliveryDate { get; set; }
+        // 699: accounts chosen for what the customer paid (null = default for the method)
+        public int? CashAccountId { get; set; }
+        public int? MoMoAccountId { get; set; }
+        public int? BankAccountId { get; set; }
     }
 
     public class GenericDeliveryAssignmentItemModel
@@ -164,6 +168,10 @@ namespace PoultryFarmAPIWeb.Models
         public decimal CashPaid { get; set; }
         public decimal MoMoPaid { get; set; }
         public decimal BankPaid { get; set; }
+        // 699: which account each payment goes into (null = default for the method)
+        public int? CashAccountId { get; set; }
+        public int? MoMoAccountId { get; set; }
+        public int? BankAccountId { get; set; }
         public List<GenericFulfillmentItemInput> Items { get; set; } = new();
     }
 

@@ -89,6 +89,9 @@ namespace PoultryFarmAPIWeb.Business
                 DepositAvailable = ODec(r, "depositavailable"),
                 SpecialInstructions = OStr(r, "specialinstructions"),
                 RequestedDeliveryDate = ODate(r, "requesteddeliverydate"),
+                CashAccountId = OInt(r, "cashaccountid"),
+                MoMoAccountId = OInt(r, "momoaccountid"),
+                BankAccountId = OInt(r, "bankaccountid"),
             });
             return list;
         }
@@ -194,13 +197,16 @@ namespace PoultryFarmAPIWeb.Business
 
             await using var c = new NpgsqlConnection(_cs);
             await c.OpenAsync();
+            // 699: the chosen accounts and the outcome are saved together or not at all
+            await using var tx = await c.BeginTransactionAsync();
+            await SetPaymentAccountsAsync(c, tx, farmId, assignmentId, req);
             await using var cmd = new NpgsqlCommand(
                 "SELECT spgenericdeliveryassignment_fulfill(" +
                 "p_farmid => @F::text, p_assignmentid => @A::int, p_outcome => @O::varchar, " +
                 "p_recipientname => @RN::varchar, p_recipientcontact => @RC::varchar, " +
                 "p_drivernotes => @DN::varchar, p_fulfilledby => @By::text, p_items => @Items::jsonb, " +
                 "p_failurereason => @FR::varchar, p_deliverydate => @DD::timestamp, " +
-                "p_cashpaid => @Cash::numeric, p_momopaid => @MoMo::numeric, p_bankpaid => @Bank::numeric)", c);
+                "p_cashpaid => @Cash::numeric, p_momopaid => @MoMo::numeric, p_bankpaid => @Bank::numeric)", c, tx);
             cmd.Parameters.AddWithValue("@F", farmId);
             cmd.Parameters.AddWithValue("@A", assignmentId);
             cmd.Parameters.AddWithValue("@O", (object?)req.Outcome ?? DBNull.Value);
@@ -214,6 +220,23 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@DN", (object?)req.DriverNotes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@By", (object?)fulfilledBy ?? DBNull.Value);
             cmd.Parameters.Add(new NpgsqlParameter("@Items", NpgsqlDbType.Jsonb) { Value = itemsJson });
+            try { await cmd.ExecuteNonQueryAsync(); await tx.CommitAsync(); }
+            catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
+        }
+
+        /// <summary>699: store which account each payment method goes into. An account
+        /// is only kept for a method that was actually paid.</summary>
+        public static async Task SetPaymentAccountsAsync(NpgsqlConnection c, NpgsqlTransaction tx, string farmId, int assignmentId,
+            GenericFulfillAssignmentRequest req)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT spgenericdeliveryassignment_setpaymentaccounts(p_farmid => @F::text, p_assignmentid => @A::int, " +
+                "p_cashaccountid => @C::int, p_momoaccountid => @M::int, p_bankaccountid => @B::int)", c, tx);
+            cmd.Parameters.AddWithValue("@F", farmId);
+            cmd.Parameters.AddWithValue("@A", assignmentId);
+            cmd.Parameters.Add(new NpgsqlParameter("@C", NpgsqlDbType.Integer) { Value = req.CashPaid > 0 && req.CashAccountId.HasValue ? req.CashAccountId.Value : DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("@M", NpgsqlDbType.Integer) { Value = req.MoMoPaid > 0 && req.MoMoAccountId.HasValue ? req.MoMoAccountId.Value : DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("@B", NpgsqlDbType.Integer) { Value = req.BankPaid > 0 && req.BankAccountId.HasValue ? req.BankAccountId.Value : DBNull.Value });
             try { await cmd.ExecuteNonQueryAsync(); }
             catch (PostgresException ex) when (ex.SqlState == "P0001") { throw new SaleRuleException(ex.MessageText, ex); }
         }

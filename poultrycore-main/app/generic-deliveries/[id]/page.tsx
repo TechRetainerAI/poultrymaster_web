@@ -304,12 +304,12 @@ export default function GenericDeliveryRunDetailsPage() {
                   vehicle is out; the sales are posted when the return is approved. */}
               {orders.length > 0 && (
                 <Section title={`Customer orders (${orders.length})`} icon={<Users className="h-4 w-4 text-slate-500" />}>
-                  <div className="space-y-3">
-                    {orders.map(r => {
+                  <div className="space-y-5">
+                    {orders.map((r, i) => {
                       const editable = canRecordOutcomes && !r.posted
                       return (
                         <div key={r.assignmentId} className="space-y-2">
-                          <OrderOutcomeCard row={r} readOnly={!editable}
+                          <OrderOutcomeCard row={r} index={i} readOnly={!editable}
                             onChange={(next) => setOrders(rows => rows.map(x => x.assignmentId === next.assignmentId ? next : x))} />
                           <div className="flex justify-end gap-2">
                             {loading.status === "Draft" && (
