@@ -125,6 +125,8 @@ namespace PoultryFarmAPIWeb.Business
                 taxrate          = i.TaxRate,
                 taxamount        = i.TaxAmount,
                 taxinclusive     = i.TaxInclusive,
+                // 693: the insert/update functions use the user's pick when given.
+                recoverability   = i.Recoverability,
             }));
 
         // Draft only (migration 472): rewrites the header and replaces every line.
