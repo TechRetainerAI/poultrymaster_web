@@ -518,6 +518,13 @@ namespace PoultryFarmAPIWeb.Models
         public decimal TaxRate { get; set; }
         public decimal TaxAmount { get; set; }
         public bool TaxInclusive { get; set; }
+
+        /// <summary>705: which batches ([{batchId, quantity}]) or items ([{unitId}]) the line sells. Passed through as JSON.</summary>
+        public System.Text.Json.JsonElement? Tracking { get; set; }
+        /// <summary>705: the item's tracking method (read only).</summary>
+        public string? TrackingMethod { get; set; }
+        /// <summary>713: batch/expiry or identifiers that left on this line (never cost)</summary>
+        public System.Text.Json.JsonElement? TrackingLabels { get; set; }
     }
 
     public class GenericSaleModel

@@ -47,7 +47,7 @@ import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { filterByDateAndSearch } from "@/components/ui/list-filters"
 import { GenericServicesTab } from "@/components/generic/services-tab"
 import { useGenericModules } from "@/hooks/use-generic-modules"
-import { addBatch, getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
+import { getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
 import { ProductTaxSettings } from "@/components/generic/product-tax-settings"
 import {
   EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
@@ -58,6 +58,11 @@ import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
 import { CAR_PART_CATEGORIES, CAR_PART_UNITS, CarAddGuide } from "@/components/generic/cars/add-guide"
 import { getCars } from "@/lib/api/generic-cars"
 import { usePermissions } from "@/hooks/use-permissions"
+import { TrackingMethodSection } from "@/components/generic/tracking/tracking-method-section"
+import {
+  DEFAULT_TRACKING_SETTINGS, convertTracking, getProductTracking, saveProductTracking,
+  type TrackingMethod, type TrackingSettings,
+} from "@/lib/api/generic-inventory-tracking"
 import { InventoryCostingSection, CostLayersDialog, CostingDefaultsDialog } from "@/components/generic/inventory-costing"
 import {
   getCostingSettings, getProductCostingMethods, setProductCostingMethod, setProductRecognition,
@@ -228,6 +233,10 @@ export default function GenericProductsPage() {
   const [companyRecognition, setCompanyRecognition] = useState<RecognitionPolicy>("EXPENSE_AT_PURCHASE")
   const [productRecognitions, setProductRecognitions] = useState<Record<number, RecognitionPolicy | null>>({})
   const [formRecognition, setFormRecognition] = useState<RecognitionPolicy | "">("")
+  // 701: inventory tracking method (Quantity / Batch / Serial) and its settings
+  const [trkMethod, setTrkMethod] = useState<TrackingMethod>("Quantity")
+  const [trkSettings, setTrkSettings] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS)
+  const [trkSaved, setTrkSaved] = useState<{ method: TrackingMethod; settings: TrackingSettings; hasStock: boolean; hasUnits: boolean } | null>(null)
   const [costingOpen, setCostingOpen] = useState(false)
   const [layersFor, setLayersFor] = useState<GenericProduct | null>(null)
   const loadCosting = useCallback(async () => {
@@ -329,6 +338,10 @@ export default function GenericProductsPage() {
     setFormTab("details")
     setFormCostMethod("")
     setFormRecognition("")
+    // 701: medicines are tracked by batch with an expiry; everything else starts as quantity
+    setTrkMethod(isPharmacy ? "Batch" : "Quantity")
+    setTrkSettings(isPharmacy ? { ...DEFAULT_TRACKING_SETTINGS, requireExpiry: true } : DEFAULT_TRACKING_SETTINGS)
+    setTrkSaved(null)
     setOpen(true)
   }
 
@@ -371,6 +384,18 @@ export default function GenericProductsPage() {
     })
     setFormCostMethod(productCostMethods[p.genericProductId] ?? "")
     setFormRecognition(productRecognitions[p.genericProductId] ?? "")
+    // 701: the item's tracking (a copy takes the method and settings, never the stock or items)
+    setTrkMethod(p.trackingMethod ?? "Quantity")
+    setTrkSettings(DEFAULT_TRACKING_SETTINGS)
+    setTrkSaved(null)
+    if (p.trackInventory) {
+      getProductTracking(p.genericProductId).then((t) => {
+        const { productId: _p, method, hasStock, hasUnits, ...settings } = t
+        setTrkMethod(method)
+        setTrkSettings({ ...DEFAULT_TRACKING_SETTINGS, ...settings })
+        if (!copy) setTrkSaved({ method, settings: { ...DEFAULT_TRACKING_SETTINGS, ...settings }, hasStock, hasUnits })
+      }).catch(() => { /* the form still saves; tracking keeps its stored value */ })
+    }
     setShowAdvanced(false)
     setFormTab("details")
     if (copy) setConversions([])
@@ -555,6 +580,19 @@ export default function GenericProductsPage() {
       }
     }
 
+    // 701: batch / serialized stock is recorded with its batches or identifiers, not as a bare number
+    const tracked = form.trackInventory && trkMethod !== "Quantity"
+    if (tracked && editingId == null && Number(form.openingStock) > 0 && !(isMedicine && trkMethod === "Batch")) {
+      return toast({
+        title: "Leave opening stock at 0",
+        description: "For batch or serialized items, record opening stock on Stock Movements after saving, with its batches or identifiers.",
+        variant: "destructive",
+      })
+    }
+    if (trkMethod === "Serial" && !trkSettings.identifierLabel.trim()) {
+      return toast({ title: "Name the identifier", description: "For example Serial number, VIN or IMEI.", variant: "destructive" })
+    }
+
     // Determine itemType from purposes for backward compatibility
     const itemType: "Product" | "SupplyItem" = form.canSell ? "Product" : "SupplyItem"
 
@@ -602,12 +640,11 @@ export default function GenericProductsPage() {
         try {
           await saveMedicine(productId, medicineInputFrom(medForm))
           const qty = Number(form.openingStock) || 0
-          if (editingId == null && qty > 0 && (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate)) {
-            await addBatch({
-              genericProductId: productId, quantity: qty, unitCost: cost || null,
-              batchNumber: medForm.openingBatchNumber.trim() || null, expiryDate: medForm.openingExpiryDate || null,
-              notes: "Opening stock",
-            })
+          // 701: the opening stock was posted as a plain quantity; giving it its batch converts the item
+          if (editingId == null && qty > 0 && trkMethod === "Batch") {
+            await convertTracking(productId, "Batch", (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate) ? [{
+              lotNumber: medForm.openingBatchNumber.trim() || null, expiryDate: medForm.openingExpiryDate || null, quantity: qty,
+            }] : [], "Opening stock batch")
           }
         } catch (e: any) {
           toast({ title: "Item saved, but its medicine details were not", description: `${e?.message ?? e}. Open it again, or use Pharmacy → Medicines.`, variant: "destructive" })
@@ -619,6 +656,17 @@ export default function GenericProductsPage() {
           await saveClothingDetails(productId, clothingDetailsFrom(clothForm))
         } catch (e: any) {
           toast({ title: "Item saved, but its clothing details were not", description: `${e?.message ?? e}. Open it again to retry.`, variant: "destructive" })
+        }
+      }
+      // 701: tracking method + settings (the method only changes while the item holds no stock)
+      if (productId != null && form.trackInventory) {
+        const changed = !trkSaved || trkSaved.method !== trkMethod || JSON.stringify(trkSaved.settings) !== JSON.stringify(trkSettings)
+        if (changed && (trkMethod !== "Quantity" || (trkSaved && trkSaved.method !== "Quantity"))) {
+          try {
+            await saveProductTracking(productId, trkMethod, trkSettings)
+          } catch (e: any) {
+            toast({ title: "Item saved, but its tracking method was not", description: e?.message ?? String(e), variant: "destructive" })
+          }
         }
       }
       // 555: the item's own costing method (only when it changed).
@@ -1270,6 +1318,21 @@ export default function GenericProductsPage() {
                 onRecognitionChange={setFormRecognition}
                 companyRecognition={companyRecognition}
                 purposes={{ canSell: form.canSell, canUseInternally: form.canUseInternally, canUseInProduction: form.canUseInProduction }}
+              />
+            )}
+
+            {/* 701: how this item's stock is identified (stocked items only) */}
+            {form.trackInventory && (
+              <TrackingMethodSection
+                method={trkMethod}
+                onMethodChange={setTrkMethod}
+                settings={trkSettings}
+                onSettingsChange={(patch) => setTrkSettings((t) => ({ ...t, ...patch }))}
+                lockedReason={trkSaved?.hasStock
+                  ? "This item holds stock, so its tracking method cannot simply be switched. Convert it to give the stock on hand its batches or identifiers."
+                  : null}
+                identifierLocked={!!trkSaved?.hasUnits}
+                onConvert={editingId != null ? () => router.push(`/generic-inventory-units/convert?productId=${editingId}`) : undefined}
               />
             )}
 

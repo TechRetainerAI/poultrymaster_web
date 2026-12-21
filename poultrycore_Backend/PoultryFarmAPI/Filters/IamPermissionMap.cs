@@ -755,6 +755,9 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/costing"] = "generic.inventory-costing",   // 555: cost layers + costing method
             ["generic-company/costing/recognition-adjustments"] = "generic.cost-recognition",   // 565
             ["generic-company/stock-movements"] = "generic.stock",   // 574: manual movements, preview, reverse
+            ["generic-company/inventory-tracking"] = "~generic.inventory",   // 701: batches / serialized items (reads: members)
+            ["generic-company/inventory-tracking/costs"] = "generic.inventory-costing",   // 701: acquisition cost + profit per batch / item
+            ["generic-company/inventory-tracking/identifiers"] = "member",   // 704: duplicate-identifier check (a read sent as POST for long lists)
             ["generic-company/deliveries"] = "generic.deliveries",
             ["generic-company/drivers"] = "~generic.drivers",
             ["generic-company/routes"] = "~generic.drivers",

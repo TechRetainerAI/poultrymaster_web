@@ -31,6 +31,9 @@ import { baseUnitOf, sameUnit, unitOptionsFor } from "@/lib/generic/unit-options
 import { getBatches, getPurchaseBatches, setPurchaseBatches, type ProductBatch } from "@/lib/api/generic-pharmacy"
 import { batchKey, purchaseBatchProblem, shelfBatches } from "@/lib/generic/pharmacy"
 import { SizeRunDialog } from "@/components/generic/clothing/size-run-dialog"
+import { TrackingLineCell } from "@/components/generic/tracking/tracking-line-cell"
+import { getAllProductTracking, type ProductTracking } from "@/lib/api/generic-inventory-tracking"
+import { trackingProgress, type TrackingEntry } from "@/lib/generic/tracking"
 import { usePermissions } from "@/hooks/use-permissions"
 import { ExpenseReceiptField } from "@/components/expense/expense-receipt-field"
 import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
@@ -65,6 +68,8 @@ type Row = {
   expiryDate: string
   /** 538: which batch this line adds to: a shelfBatches key, "__new__" (typed), or unset (not chosen yet). */
   batchPick?: string
+  /** 704: a Batch / Serial item's breakdown (batches with quantities, or one entry per item). */
+  tracking?: TrackingEntry[] | null
   /** 557: this line's own cost recognition. undefined = not touched (keep what is saved), "" = the item's setting. */
   recognition?: RecognitionPolicy | ""
   // Line-level tax (629)
@@ -100,6 +105,8 @@ export default function NewGenericPurchasePage() {
   const [products, setProducts] = useState<GenericProduct[]>([])
   // 538: batches already on the shelf, so a medicine line can add to one of them.
   const [shelfRows, setShelfRows] = useState<ProductBatch[]>([])
+  // 704: tracking settings of Batch / Serial items (labels, required fields)
+  const [trackingOf, setTrackingOf] = useState<Record<number, ProductTracking>>({})
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
   const [conversions, setConversions] = useState<GenericUomConversion[]>([])
   /** The company's saved units of measure (names). */
@@ -187,6 +194,11 @@ export default function NewGenericPurchasePage() {
         if (farmId) getCompanyTaxSettings(farmId).then((ts) => {
           if (!cancelled && ts?.taxEnabled) setTaxInclusive(ts.defaultPricingMethod === "TaxInclusive")
         }).catch(() => {})
+        if (ps.some((p) => p.trackingMethod && p.trackingMethod !== "Quantity")) {
+          getAllProductTracking()
+            .then((ts) => { if (!cancelled) setTrackingOf(Object.fromEntries(ts.filter((t) => t.settings).map((t) => [t.productId, t.settings!]))) })
+            .catch(() => {})
+        }
         if (ps.some((p) => p.trackExpiry)) {
           getBatches().then((bs) => { if (!cancelled) setShelfRows(bs ?? []) }).catch(() => {})
         }
@@ -239,6 +251,7 @@ export default function NewGenericPurchasePage() {
             taxAmount: Number((i as any).taxAmount) || 0,
             taxRecoverability: (i as any).recoverability || undefined,
             taxOverride: (i as any).taxMode === "OverrideAmount",
+            tracking: Array.isArray((i as any).tracking) ? (i as any).tracking : null,
           })))
           // 515: batch details saved on the Draft's lines (same order).
           getPurchaseBatches(loadId)
@@ -408,7 +421,7 @@ export default function NewGenericPurchasePage() {
       purchaseUnit: pick.unit === opts[0].unit ? "" : pick.unit,
       unitFactor: factor,
       unitCost: cost,
-      ...(rows[idx].genericProductId !== p.genericProductId ? { batchPick: undefined, batchNumber: "", expiryDate: "" } : {}),
+      ...(rows[idx].genericProductId !== p.genericProductId ? { batchPick: undefined, batchNumber: "", expiryDate: "", tracking: null } : {}),
     })
     resolveLineTax(idx, p.genericProductId, qty * cost - disc)
   }
@@ -502,6 +515,21 @@ export default function NewGenericPurchasePage() {
   }
 
   /** "10 bag x GHS 100 per bag -> 500 kg into stock" under a line. */
+  // 704: Batch / Serial items. A pharmacy keeps its one-batch-per-line picker (it fills the same breakdown).
+  const methodOf = (r: Row) => productOf(r)?.trackingMethod ?? "Quantity"
+  const usesTrackingCell = (r: Row) => !!r.genericProductId && methodOf(r) !== "Quantity" && !(isPharmacy && methodOf(r) === "Batch")
+  const trackingCell = (r: Row, idx: number) => {
+    if (!usesTrackingCell(r)) return null
+    const p = productOf(r)!
+    const factor = r.unitFactor > 0 ? r.unitFactor : 1
+    return (
+      <TrackingLineCell method={methodOf(r)} productId={p.genericProductId} productName={p.productName}
+        unit={baseUnitOf(p)} required={r.quantity * factor} unitCost={r.unitCost / factor}
+        value={r.tracking} settings={trackingOf[p.genericProductId]} today={companyToday()}
+        onChange={(rows, avg) => updateRow(idx, { tracking: rows, ...(avg != null ? { unitCost: round2(avg * factor) } : {}) })} />
+    )
+  }
+
   const lineHint = (r: Row) => {
     const p = productOf(r)
     if (!p) return null
@@ -556,7 +584,7 @@ export default function NewGenericPurchasePage() {
 
   const batchCell = (r: Row, idx: number) => {
     const p = productOf(r)
-    if (!p || !p.trackExpiry) return null
+    if (!p || !p.trackExpiry || usesTrackingCell(r)) return null
     const bs = batchesOf(r.genericProductId)
     const pick = batchPickOf(r)
     const chosen = bs.find((b) => b.key === pick)
@@ -618,6 +646,8 @@ export default function NewGenericPurchasePage() {
         taxAmount: r.taxAmount || 0,
         taxInclusive,
         recoverability: r.taxRecoverability || null,
+        // 704: only Batch / Serial items carry a breakdown (the pharmacy picker fills its own)
+        tracking: usesTrackingCell(r) ? (r.tracking ?? []) : null,
       }))
     if (items.length === 0) {
       toast({ title: "Add at least one product line", variant: "destructive" })
@@ -633,6 +663,19 @@ export default function NewGenericPurchasePage() {
     if (badBatch) {
       toast({ title: "Check the batch", description: `${badBatch.description || "A line"}: ${batchLineProblem(badBatch)}`, variant: "destructive" })
       return
+    }
+    // 704: approving needs every batch / item entered; a draft may be unfinished
+    if (approve) {
+      const short = keptRows.find((r) => usesTrackingCell(r) && !trackingProgress(methodOf(r) as "Batch" | "Serial", r.tracking, r.quantity * (r.unitFactor || 1)).done)
+      if (short) {
+        const pr = trackingProgress(methodOf(short) as "Batch" | "Serial", short.tracking, short.quantity * (short.unitFactor || 1))
+        toast({
+          title: methodOf(short) === "Serial" ? "Enter every item" : "Put every unit in a batch",
+          description: `${short.description || "A line"}: ${fmtQty(pr.entered)} of ${fmtQty(pr.required)} entered. Save as Draft to finish later.`,
+          variant: "destructive",
+        })
+        return
+      }
     }
     if (totals.balance > 0 && !header.genericSupplierId) {
       toast({ title: "Credit purchase requires a supplier", variant: "destructive" })
@@ -876,6 +919,7 @@ export default function NewGenericPurchasePage() {
                                 </Select>
                                 {lineHint(r)}
                                 {batchCell(r, idx)}
+                                {trackingCell(r, idx)}
                                 {recognitionCell(r, idx)}
                                 <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                   headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}
@@ -927,6 +971,7 @@ export default function NewGenericPurchasePage() {
                               </Select>
                               {lineHint(r)}
                               {batchCell(r, idx)}
+                              {trackingCell(r, idx)}
                               {recognitionCell(r, idx)}
                               <LineProjectButton splits={r.projects} onChange={(p) => updateRow(idx, { projects: p })}
                                 headerProjectId={projectId} description={r.description || productOf(r)?.productName || ""}

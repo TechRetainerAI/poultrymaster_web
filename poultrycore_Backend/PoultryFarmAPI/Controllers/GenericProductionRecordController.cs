@@ -49,6 +49,7 @@ namespace PoultryFarmAPIWeb.Controllers
                 MaterialsUsed = input.MaterialsUsed,
                 Notes = input.Notes,
                 CreatedBy = userId,
+                Tracking = input.Tracking,   // 715
             };
 
             var id = await _service.InsertAsync(model);

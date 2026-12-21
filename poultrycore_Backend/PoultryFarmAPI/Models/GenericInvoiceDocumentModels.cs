@@ -95,6 +95,8 @@ namespace PoultryFarmAPIWeb.Models
         public decimal TaxAmount { get; set; }
         public decimal LineTotal { get; set; }
         public int? GenericProjectId { get; set; }
+        // 715: batches (with expiry) or identifiers of what the line sold; [{kind,label,quantity,expiryDate}]
+        public System.Text.Json.JsonElement? TrackingLabels { get; set; }
     }
 
     public class InvoiceHistoryRow

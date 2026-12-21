@@ -210,6 +210,8 @@ namespace PoultryFarmAPIWeb.Business
                 taxrate          = i.TaxRate,
                 taxamount        = i.TaxAmount,
                 taxinclusive     = i.TaxInclusive,
+                // 705: the batches / items this line sells (null for quantity items)
+                tracking         = i.Tracking is { ValueKind: System.Text.Json.JsonValueKind.Array } t ? (object)t : null,
             }));
 
         // ====================================================================
@@ -392,6 +394,21 @@ namespace PoultryFarmAPIWeb.Business
             TaxRate           = OptionalDecimal(r, "TaxRate"),
             TaxAmount         = OptionalDecimal(r, "TaxAmount"),
             TaxInclusive      = OptionalBool(r, "TaxInclusive"),
+            Tracking          = OptionalJson(r, "TrackingDraft"),
+            TrackingMethod    = OptionalString(r, "TrackingMethod"),
+            TrackingLabels    = OptionalJson(r, "TrackingLabels"),   // 713
         };
+
+        private static System.Text.Json.JsonElement? OptionalJson(NpgsqlDataReader r, string name)
+        {
+            try
+            {
+                var o = r.GetOrdinal(name);
+                if (r.IsDBNull(o)) return null;
+                using var doc = System.Text.Json.JsonDocument.Parse(r.GetString(o));
+                return doc.RootElement.Clone();
+            }
+            catch { return null; }
+        }
     }
 }

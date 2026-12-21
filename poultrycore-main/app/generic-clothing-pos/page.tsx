@@ -31,9 +31,11 @@ import { getClothingItems, getClothingSettings, type ClothingItem, type Clothing
 import { DEPARTMENTS, GRADES, labelOf, priceFloor, priceProblem } from "@/lib/generic/clothing"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { SaleTrackingPicker, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { tillPickProblem, useTrackingMethods } from "@/components/generic/tracking/use-tracking-methods"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
-type Line = { key: number; item: ClothingItem; qty: number; price: number }
+type Line = { key: number; item: ClothingItem; qty: number; price: number; tracking?: SalePick[] | null }
 type Group = { key: string; name: string; items: ClothingItem[] }
 
 type Receipt = {
@@ -59,6 +61,8 @@ export default function ClothingPosPage() {
   const [search, setSearch] = useState("")
   const [dep, setDep] = useState("all")
   const [lines, setLines] = useState<Line[]>([])
+  // 715: batch / serial picks for tracked items
+  const trackingOf = useTrackingMethods()
   const [bundle, setBundle] = useState("")
   const [customerId, setCustomerId] = useState("walk-in")
   const [walkInName, setWalkInName] = useState("")
@@ -162,6 +166,10 @@ export default function ClothingPosPage() {
     if (credit && customerId === "walk-in") { toast({ title: "Choose the customer", description: "A credit sale must be on a customer's account.", variant: "destructive" }); return }
     if (!credit && !cashAccountId) { toast({ title: "Choose where the money goes", description: "Pick a cash account.", variant: "destructive" }); return }
     if (payMethod === "Cash" && received && receivedNum < total) { toast({ title: "Amount received is less than the total", variant: "destructive" }); return }
+    const unpicked = lines.find((l) => tillPickProblem(trackingOf[l.item.genericProductId], l.qty, l.tracking))
+    if (unpicked) {
+      toast({ title: "Check the batches / items", description: `${unpicked.item.productName}: ${tillPickProblem(trackingOf[unpicked.item.genericProductId], unpicked.qty, unpicked.tracking)}.`, variant: "destructive" }); return
+    }
 
     setCompleting(true)
     const now = new Date()
@@ -180,6 +188,7 @@ export default function ClothingPosPage() {
         saleUnit: l.item.baseUnit,
         unitFactor: 1,
         notes: null,
+        tracking: trackingOf[l.item.genericProductId] && trackingOf[l.item.genericProductId] !== "Quantity" && (l.tracking?.length ?? 0) > 0 ? l.tracking : null,
       }))
       const sale = await createSale({
         saleDate: companyToday(now),
@@ -293,6 +302,11 @@ export default function ClothingPosPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-medium leading-tight">{l.item.productName}</div>
+                          {trackingOf[l.item.genericProductId] && trackingOf[l.item.genericProductId] !== "Quantity" && (
+                            <SaleTrackingPicker method={trackingOf[l.item.genericProductId]} productId={l.item.genericProductId} productName={l.item.productName}
+                              unit={l.item.baseUnit ?? ""} required={l.qty} value={l.tracking}
+                              onChange={(rows) => setLine(l.key, { tracking: rows })} />
+                          )}
                           {over && <div className="flex items-center gap-1 text-xs text-rose-600"><AlertTriangle className="h-3 w-3" /> Only {l.item.currentStock} in stock</div>}
                           {low && <div className="flex items-center gap-1 text-xs text-rose-600"><AlertTriangle className="h-3 w-3" /> {low}</div>}
                         </div>

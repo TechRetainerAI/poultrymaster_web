@@ -89,6 +89,8 @@ export interface GenericProduct {
   currentStock: number
   minimumStockAlert: number
   trackInventory: boolean
+  /** 701: how stock is identified — Quantity (default), Batch or Serial. Changed via inventory-tracking, not the product save. */
+  trackingMethod?: "Quantity" | "Batch" | "Serial"
   supplierId?: number | null
   isActive: boolean
   notes?: string | null
@@ -203,7 +205,22 @@ export interface GenericSaleItem {
   taxRate?: number
   taxAmount?: number
   taxInclusive?: boolean
+  /** 705: which batches ([{batchId, quantity}]) or items ([{unitId}]) leave. Null for quantity items. */
+  tracking?: import("@/components/generic/tracking/sale-tracking-picker").SalePick[] | null
+  /** 705: the item's tracking method (read only). */
+  trackingMethod?: "Quantity" | "Batch" | "Serial" | null
+  /** 713: which batch (with expiry) or item left on this line. Never cost. */
+  trackingLabels?: SaleLineTrackingLabel[] | null
 }
+
+/** 713: one batch or item on a sale line */
+export interface SaleLineTrackingLabel { kind: "batch" | "unit"; label: string; quantity: number; expiryDate?: string | null }
+
+/** 713: "Batch B001 ×10 (exp 2027-01-31)" or the item's identifier, for documents and lists */
+export const trackingLabelText = (t: SaleLineTrackingLabel) =>
+  t.kind === "batch"
+    ? `Batch ${t.label} ×${Number(t.quantity)}${t.expiryDate ? ` (exp ${String(t.expiryDate).slice(0, 10)})` : ""}`
+    : t.label
 
 export interface GenericSale {
   genericSaleId: number
@@ -1303,6 +1320,10 @@ export interface GenericPurchaseItem {
   recoveryPercent?: number
   recoverableAmount?: number
   nonRecoverableAmount?: number
+  /** 704: a Batch / Serial item's breakdown while the purchase is a draft. Null for quantity items. */
+  tracking?: import("@/lib/generic/tracking").TrackingEntry[] | null
+  /** 704: the item's tracking method (read only). */
+  trackingMethod?: "Quantity" | "Batch" | "Serial" | null
 }
 
 export interface GenericPurchaseCreateInput {

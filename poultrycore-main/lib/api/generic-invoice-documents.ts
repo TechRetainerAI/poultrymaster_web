@@ -97,6 +97,8 @@ export interface InvoiceSaleLineRow {
   taxAmount: number
   lineTotal: number
   genericProjectId: number | null
+  /** 715: batches (with expiry) or identifiers of what the line sold */
+  trackingLabels?: import("@/lib/api/generic").SaleLineTrackingLabel[] | null
 }
 
 export interface InvoiceHistoryRow {

@@ -324,6 +324,7 @@ builder.Services.AddScoped<IWaterEmployeeCreditService>(sp => new WaterEmployeeC
 builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new GenericDeferredInventoryCostService(connectionString));   // 452
 builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
 builder.Services.AddScoped<IGenericStockMovementService>(sp => new GenericStockMovementService(connectionString));   // 574 stock movements
+builder.Services.AddScoped<IGenericInventoryTrackingService>(sp => new GenericInventoryTrackingService(connectionString));   // 701 batch / serial tracking
 builder.Services.AddScoped<IGenericProjectSalesService>(sp => new GenericProjectSalesService(connectionString));   // 608-611 project sales, returns, payment splits
 builder.Services.AddScoped<IGenericInventoryVisibilityService>(sp => new GenericInventoryVisibilityService(connectionString));   // 613 inventory details, purchase project change
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
