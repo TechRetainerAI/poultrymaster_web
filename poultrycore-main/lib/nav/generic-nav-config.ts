@@ -79,6 +79,7 @@ const REPORT_ICONS: Record<string, MegaMenuItem["icon"]> = {
   "/generic-reports/project-cash-flow": Wallet,
   "/generic-reports/purchases-by-supplier": Truck,
   "/generic-reports/purchases-by-product": ShoppingCart,
+  "/generic-reports/additional-inventory-costs": Package,
   "/generic-reports/stock-ledger": History,
   "/generic-reports/stock-adjustments": PackageMinus,
   "/generic-reports/payroll-summary": Banknote,

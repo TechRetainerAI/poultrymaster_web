@@ -56,8 +56,11 @@ import { PaymentHistoryDialog } from "@/components/balances/payment-history-dial
 import type { OpenDocumentRow } from "@/lib/api/balances"
 import {
   Banknote, Calendar, Check, ChevronDown, ChevronUp, DollarSign, Download, Eye, FileText as FileTextIcon, Filter,
-  Briefcase, History, Loader2, Pencil, Plus, RotateCcw, Search, Trash2, Truck, Undo2, X,
+  Briefcase, History, Link2, Loader2, Package, Pencil, Plus, RotateCcw, Search, Trash2, Truck, Undo2, X,
 } from "lucide-react"
+import { AddInventoryCostDialog, type SourceExpense } from "@/components/generic/inventory-costs/add-inventory-cost-dialog"
+import { useInventoryCostAccess } from "@/components/generic/inventory-costs/additional-costs-panel"
+import { ExpenseStockLinkDialog } from "@/components/generic/inventory-costs/expense-stock-link-dialog"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { getSelectedCurrency } from "@/lib/utils/currency"
@@ -178,6 +181,12 @@ function GenericExpensesPageInner() {
   const { enabled: projectsEnabled } = useProjectsEnabled()
   const [pendingDelete, setPendingDelete] = useState<Row | null>(null)
   const [reverseFor, setReverseFor] = useState<Row | null>(null)
+  // 717: an inventory cost from here — a new invoice, or an expense already
+  // recorded that was really a cost of getting stock ready (moved into stock).
+  const costAccess = useInventoryCostAccess()
+  const [invCostOpen, setInvCostOpen] = useState(false)
+  const [invCostFrom, setInvCostFrom] = useState<SourceExpense | null>(null)
+  const [stockLinkFor, setStockLinkFor] = useState<{ expenseId: number; amount: number; description?: string | null } | null>(null)
   const [rejectFor, setRejectFor] = useState<Row | null>(null)
   const [rejectReason, setRejectReason] = useState("")
   const [payFor, setPayFor] = useState<Row | null>(null)
@@ -525,6 +534,20 @@ function GenericExpensesPageInner() {
             <Briefcase className="w-4 h-4" />{mobile && <span className="ml-2">Project</span>}
           </Button>
         )}
+        {costAccess.create && own && e.status === "Approved" && !e.expenseReversalId && (
+          <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-sky-700 hover:bg-sky-50")}
+            title="Move into stock: this was a cost of getting stock ready to sell (shipping, duty…)"
+            onClick={() => { setInvCostFrom({ expenseId: e.genericExpenseId, amount: Number(e.amount) || 0, date: e.expenseDate, description: e.description, supplierName: e.supplierName }); setInvCostOpen(true) }}>
+            <Package className="w-4 h-4" />{mobile && <span className="ml-2">Move into stock</span>}
+          </Button>
+        )}
+        {canEdit && own && e.status === "Approved" && !e.expenseReversalId && (
+          <Button variant={mobile ? "outline" : "ghost"} size="sm" className={btn}
+            title="Link to stock: which item or batch this was for (profitability only, the P&L does not change)"
+            onClick={() => setStockLinkFor({ expenseId: e.genericExpenseId, amount: Number(e.amount) || 0, description: e.description })}>
+            <Link2 className="w-4 h-4" />{mobile && <span className="ml-2">Link to stock</span>}
+          </Button>
+        )}
         {canReverse && own && e.status === "Approved" && (
           <Button variant={mobile ? "outline" : "ghost"} size="sm" className={cn(btn, "text-red-600 hover:text-red-700 hover:bg-red-50")}
             title="Reverse: undo this approved expense (with a reason)" onClick={() => setReverseFor(e)}>
@@ -610,6 +633,13 @@ function GenericExpensesPageInner() {
                 {canCreate && (
                   <Button className="gap-2 flex-1 sm:flex-none h-11 sm:h-10 bg-blue-600 hover:bg-blue-700" onClick={openCreateDialog}>
                     <Plus className="w-4 h-4" /> Add Expense
+                  </Button>
+                )}
+                {costAccess.create && (
+                  <Button variant="outline" className="gap-2 flex-1 sm:flex-none h-11 sm:h-10"
+                    title="Shipping, duty, clearing… for stock you bought: added to that stock's cost"
+                    onClick={() => { setInvCostFrom(null); setInvCostOpen(true) }}>
+                    <Package className="w-4 h-4" /> Add inventory cost
                   </Button>
                 )}
                 {canCreate && (
@@ -1052,6 +1082,9 @@ function GenericExpensesPageInner() {
       <ChangeProjectDialog target={projectFor}
         onOpenChange={(o) => { if (!o) { setProjectFor(null); void projectLabels.reload() } }} />
 
+      <ExpenseStockLinkDialog expense={stockLinkFor} onOpenChange={(o) => { if (!o) setStockLinkFor(null) }} />
+      <AddInventoryCostDialog open={invCostOpen} onOpenChange={setInvCostOpen} sourceExpense={invCostFrom}
+        onDone={() => loadExpenses()} />
       <ReversePurchaseDialog
         open={!!reverseFor}
         module="generic-expense"

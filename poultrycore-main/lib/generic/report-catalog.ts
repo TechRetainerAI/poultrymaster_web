@@ -120,6 +120,7 @@ export function reportCatalog(l: TemplateLabels): ReportEntry[] {
     r("/generic-reports/supplier-balance", "Supplier balance", "What is owed to suppliers, advances paid, and the net position.", "purchases", { keywords: "creditors payables vendors" }),
     r("/generic-reports/purchases-by-supplier", "Purchases by supplier", "What you bought from each supplier, how often, what is paid and what is owed.", "purchases", { keywords: "suppliers vendors buying spend" }),
     r("/generic-reports/purchases-by-product", "Purchases by product", "Quantity of each stock product bought and how its price moved.", "purchases", { gate: products, keywords: "buying price cost increase" }),
+    r("/generic-reports/additional-inventory-costs", "Additional inventory costs", "Shipping, duty, clearing and other costs added to stock: by kind, supplier or item, what is still deferred and what is owed.", "purchases", { gate: products, keywords: "landed cost freight customs duty clearing shipping" }),
     r("/generic-reports/supplier-payments", "Supplier payments", "Every payment to suppliers, paid at purchase or later, by supplier and account.", "purchases", { keywords: "vendors paid creditors cash out refunds" }),
 
     // ---- Stock
