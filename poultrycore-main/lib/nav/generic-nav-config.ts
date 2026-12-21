@@ -20,6 +20,7 @@ import {
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
   KanbanSquare, ClipboardPlus, Calculator,
   ScanSearch,
+  Layers,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
@@ -80,6 +81,7 @@ const REPORT_ICONS: Record<string, MegaMenuItem["icon"]> = {
   "/generic-reports/purchases-by-supplier": Truck,
   "/generic-reports/purchases-by-product": ShoppingCart,
   "/generic-reports/additional-inventory-costs": Package,
+  "/generic-reports/product-variants": Layers,
   "/generic-reports/stock-ledger": History,
   "/generic-reports/stock-adjustments": PackageMinus,
   "/generic-reports/payroll-summary": Banknote,

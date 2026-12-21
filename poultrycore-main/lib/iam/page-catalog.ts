@@ -460,7 +460,7 @@ const GENERIC: PageDef[] = [
     "reports-payroll": ["/generic-reports/staff-cost", "/generic-reports/payroll-summary", "/generic-reports/employee-loans"],
     "reports-sales": ["/generic-reports/sales-by-product", "/generic-reports/sales-by-customer", "/generic-reports/subscription-revenue", "/generic-reports/mrr",
       "/generic-reports/sale-returns", "/generic-reports/discounts"],
-    "reports-inventory": ["/generic-reports/inventory-value", "/generic-reports/inventory-balance", "/generic-reports/internal-consumption",
+    "reports-inventory": ["/generic-reports/inventory-value", "/generic-reports/product-variants", "/generic-reports/inventory-balance", "/generic-reports/internal-consumption",
       "/generic-reports/restock-forecast", "/generic-reports/inventory-reconciliation", "/generic-reports/stock-ledger", "/generic-reports/stock-adjustments"],
     "reports-operations": ["/generic-reports/delivery-report"],
   }),

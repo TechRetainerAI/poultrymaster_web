@@ -56,6 +56,10 @@ steps:
   - name: gcr.io/cloud-builders/docker
     args: ["push", "$_REGION-docker.pkg.dev/$PROJECT_ID/$_AR_REPO_PATH/$_SERVICE_NAME:latest"]
 
+  # Receipt/picture uploads: the service mounts bucket gs://visibilitycore-receipts-dev
+  # at /mnt/receipts (gen2, volume "receipts", uid/gid 1001) with RECEIPT_UPLOADS_ROOT=/mnt/receipts.
+  # `run deploy --image` keeps that volume + env; never deploy without them or uploads go
+  # to the container's temporary disk and vanish on the next revision (2026-12-21 incident).
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: gcloud
     args:

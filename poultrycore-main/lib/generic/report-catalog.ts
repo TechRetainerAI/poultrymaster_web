@@ -106,6 +106,7 @@ export function reportCatalog(l: TemplateLabels): ReportEntry[] {
 
     // ---- Sales & customers
     r("/generic-reports/sales-by-product", "Sales by product", "Revenue, cost and profit per product.", "sales", { gate: products, keywords: "items best sellers margin" }),
+    r("/generic-reports/product-variants", "Product variants", "Sizes, colours and other variants: family totals, which variant sells and earns most, stock, low stock and stock age.", "sales", { gate: products, keywords: "variants family size colour attribute low stock aging deferred" }),
     r("/generic-reports/sales-by-customer", "Sales by customer", "Top customers by revenue, with what they still owe.", "sales", { gate: products, keywords: "clients" }),
     r("/generic-reports/sale-returns", "Sales returns", "Goods brought back and sales reversed, with the reason, refund and credit.", "sales", { gate: products, keywords: "refunds reversals returned goods" }),
     r("/generic-reports/discounts", "Discounts & coupons", "What discounts and coupons gave away, by product, staff member and coupon.", "sales", { keywords: "discount coupon promotion markdown" }),

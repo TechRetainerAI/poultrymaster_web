@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
-import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen, Layers, PackageOpen } from "lucide-react"
+import { ArrowLeft, Check, Loader2, Trash2, Printer, Mail, Undo2, RotateCcw, FileText, ExternalLink, Pencil, FolderOpen, Layers, PackageOpen, ArrowRightLeft } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -28,6 +28,8 @@ import { TransactionEffectsDialog } from "@/components/generic/inventory-costing
 import { usePermissions } from "@/hooks/use-permissions"
 // 609: return some items against the sale's own lines (partial returns)
 import { ReturnSaleItemsDialog } from "@/components/generic/sales/return-sale-items-dialog"
+import { ExchangeSaleItemsDialog } from "@/components/generic/sales/exchange-sale-items-dialog"
+import { genericVariantsApi, type Exchange } from "@/lib/api/generic-variants"
 import { getSaleReturnable, splitRuleMessage, type SaleReturn } from "@/lib/api/generic-project-sales"
 import { getGenericSaleReversal } from "@/lib/api/generic-sale-reversal"
 import type { SaleReversalRecord } from "@/lib/api/sale"
@@ -80,6 +82,9 @@ export default function GenericSaleDetailPage() {
   const [reverseOpen, setReverseOpen] = useState(false)
   const [returnOpen, setReturnOpen] = useState(false)
   const [returns, setReturns] = useState<SaleReturn[]>([])
+  // 722: exchanges this sale is part of (as the original or as the replacement)
+  const [exchangeOpen, setExchangeOpen] = useState(false)
+  const [exchanges, setExchanges] = useState<Exchange[]>([])
   // 558: Transaction effects (stock cost and what this sale put on the P&L)
   const [effectsOpen, setEffectsOpen] = useState(false)
   const permissions = usePermissions()
@@ -110,6 +115,7 @@ export default function GenericSaleDetailPage() {
       setReversal(r?.success && r.data ? r.data : null)
       setInvoiceLookup(inv)
       setReturns(s?.status === "Approved" ? (await getSaleReturnable(id).catch(() => null))?.returns ?? [] : [])
+      setExchanges(s ? await genericVariantsApi.exchanges(id).catch(() => []) : [])
     } catch (e: any) {
       toast({ title: "Could not load sale", description: e?.message ?? String(e), variant: "destructive" })
     } finally {
@@ -303,6 +309,9 @@ export default function GenericSaleDetailPage() {
                       <Button variant="outline" disabled={acting} onClick={() => setReturnOpen(true)}>
                         <PackageOpen className="h-4 w-4 mr-1" /> Return items
                       </Button>
+                      <Button variant="outline" disabled={acting} onClick={() => setExchangeOpen(true)} title="Take items back and sell others instead, in one step">
+                        <ArrowRightLeft className="h-4 w-4 mr-1" /> Exchange
+                      </Button>
                       <Button variant="outline" disabled={acting} onClick={() => { setReverseMode("reverse"); setReverseOpen(true) }}>
                         <Undo2 className="h-4 w-4 mr-1" /> Reverse
                       </Button>
@@ -426,6 +435,35 @@ export default function GenericSaleDetailPage() {
                   {/* 697: receipts / pictures (any status; they move no money) */}
                   <SaleReceiptsCard saleId={sale.genericSaleId} />
 
+                  {/* 722: exchanges linked to this sale */}
+                  {exchanges.length > 0 && (
+                    <Card>
+                      <CardHeader className="pb-1"><CardTitle className="text-xs uppercase tracking-wide text-slate-500">Exchanges</CardTitle></CardHeader>
+                      <CardContent className="text-sm space-y-2">
+                        {exchanges.map((x) => {
+                          const isNew = x.newSaleId === sale.genericSaleId
+                          const otherId = isNew ? x.originalSaleId : x.newSaleId
+                          return (
+                            <div key={x.exchangeId ?? 0} className="border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                              <div className="flex justify-between gap-2">
+                                <span>{isNew ? "Replacement for" : "Exchanged for"}{" "}
+                                  <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={() => router.push(`/generic-sales/${otherId}`)}>
+                                    {isNew ? x.originalReceipt : x.newReceipt}
+                                  </button>
+                                </span>
+                                <span>{fmt(x.returnedValue)} back · {fmt(x.newSaleTotal)} new</span>
+                              </div>
+                              <div className="text-xs text-slate-500">
+                                {fmtBusinessDate(x.date)} · {x.returnReference ?? ""}{x.amountPaid ? ` · ${fmt(x.amountPaid)} extra paid` : ""}{x.refunded ? ` · ${fmt(x.refunded)} refunded` : ""}{x.stillOwed ? ` · ${fmt(x.stillOwed)} still owed` : ""}
+                              </div>
+                              {x.reason && <div className="text-xs text-slate-500">{x.reason}</div>}
+                            </div>
+                          )
+                        })}
+                      </CardContent>
+                    </Card>
+                  )}
+
                   {/* 609: returns recorded against this sale */}
                   {returns.length > 0 && (
                     <Card>
@@ -508,6 +546,10 @@ export default function GenericSaleDetailPage() {
 
           {sale && (
             <ReturnSaleItemsDialog open={returnOpen} onOpenChange={setReturnOpen} saleId={sale.genericSaleId}
+              onPosted={() => { void load() }} />
+          )}
+          {sale && (
+            <ExchangeSaleItemsDialog open={exchangeOpen} onOpenChange={setExchangeOpen} saleId={sale.genericSaleId}
               onPosted={() => { void load() }} />
           )}
 
