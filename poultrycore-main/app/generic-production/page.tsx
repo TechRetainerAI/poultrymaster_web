@@ -87,6 +87,8 @@ export default function GenericProductionPage() {
     productId: "", quantity: "0", unitCost: "0",
     productionDate: today(), batchNumber: "", materialsUsed: "", notes: "",
   })
+  // 715: identifiers of individually tracked output, one per line
+  const [identifiers, setIdentifiers] = useState("")
 
   // Reverse dialog
   const [reversing, setReversing] = useState<GenericProductionRecord | null>(null)
@@ -143,6 +145,14 @@ export default function GenericProductionPage() {
     if (!form.productId) { toast({ title: "Select a product", variant: "destructive" }); return }
     const qty = Number(form.quantity)
     if (qty <= 0) { toast({ title: "Quantity must be greater than zero", variant: "destructive" }); return }
+    const serial = products.find((p) => String(p.genericProductId) === form.productId)?.trackingMethod === "Serial"
+    const ids = identifiers.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean)
+    if (serial && ids.length !== qty) {
+      toast({ title: "Enter one identifier per item", description: `${qty} produced, ${ids.length} entered.`, variant: "destructive" }); return
+    }
+    if (serial && new Set(ids.map((x) => x.toLowerCase())).size !== ids.length) {
+      toast({ title: "The same identifier is entered twice", variant: "destructive" }); return
+    }
     setSaving(true)
     try {
       await createProductionRecord({
@@ -153,10 +163,12 @@ export default function GenericProductionPage() {
         batchNumber: form.batchNumber.trim() || null,
         materialsUsed: form.materialsUsed.trim() || null,
         notes: form.notes.trim() || null,
+        tracking: serial ? ids.map((identifier) => ({ identifier })) : null,
       })
       toast({ title: "Production recorded", description: `+${qty} units added to stock.` })
       setRecordOpen(false)
       setForm({ productId: "", quantity: "0", unitCost: "0", productionDate: today(), batchNumber: "", materialsUsed: "", notes: "" })
+      setIdentifiers("")
       await load()
     } catch (e: any) {
       toast({ title: "Could not record production", description: e?.message ?? String(e), variant: "destructive" })
@@ -399,6 +411,18 @@ export default function GenericProductionPage() {
                 </div>
               </FormField>
             </FormSection>
+
+            {products.find((p) => String(p.genericProductId) === form.productId)?.trackingMethod === "Serial" && (
+              <FormSection title="Items produced" color="slate">
+                <FormField label="Identifiers" full hint="This item is tracked one by one. Enter one identifier (serial, IMEI, chassis...) per line, one per item produced.">
+                  <Textarea rows={4} value={identifiers} placeholder={"SN-0001\nSN-0002"}
+                    onChange={(e) => setIdentifiers(e.target.value)} />
+                  <div className="mt-1 text-xs text-slate-500">
+                    {identifiers.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean).length} of {Number(form.quantity) || 0} entered
+                  </div>
+                </FormField>
+              </FormSection>
+            )}
 
             <FormSection title="Details" color="slate">
               <FormField label="Batch number" hint="Auto-generated. Edit if needed.">

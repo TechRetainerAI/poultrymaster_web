@@ -32,6 +32,7 @@ import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
+import { SaleTrackingPicker, pickCount, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
 import { cn } from "@/lib/utils"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import {
@@ -119,6 +120,8 @@ interface CartItem {
   product: GenericProduct
   quantity: number
   unitPrice: number
+  /** 705: the exact items of a serialized product (batches are suggested on approval) */
+  tracking?: SalePick[] | null
 }
 
 // KPI card matching inventory page style
@@ -373,6 +376,12 @@ function GenericPosPageInner() {
       toast({ title: "Amount received is less than total", variant: "destructive" }); return
     }
 
+    // 705: a serialized item leaves only once the exact items are chosen
+    const unpicked = cart.find((c) => c.product.trackingMethod === "Serial" && pickCount("Serial", c.tracking) !== c.quantity)
+    if (unpicked) {
+      toast({ title: "Choose the items sold", description: `${unpicked.product.productName}: ${pickCount("Serial", unpicked.tracking)} of ${unpicked.quantity} chosen.`, variant: "destructive" }); return
+    }
+
     setCompleting(true)
     try {
       const items: GenericSaleItem[] = cart.map((c) => ({
@@ -383,6 +392,7 @@ function GenericPosPageInner() {
         quantity: c.quantity,
         unitPrice: c.unitPrice,
         discountAmount: 0,
+        tracking: c.product.trackingMethod === "Serial" ? (c.tracking ?? []) : null,
       }))
 
       const now = new Date()
@@ -640,6 +650,11 @@ function GenericPosPageInner() {
                                   <p className="text-xs text-slate-500">
                                     {fmt(item.unitPrice)} x {item.quantity} = {fmt(item.unitPrice * item.quantity)}
                                   </p>
+                                  {item.product.trackingMethod === "Serial" && (
+                                    <SaleTrackingPicker method="Serial" productId={item.product.genericProductId} productName={item.product.productName}
+                                      unit={item.product.unitOfMeasure ?? ""} required={item.quantity} value={item.tracking}
+                                      onChange={(rows) => setCart((prev) => prev.map((c) => c.product.genericProductId === item.product.genericProductId ? { ...c, tracking: rows } : c))} />
+                                  )}
                                 </div>
                                 <div className="flex items-center gap-1">
                                   <button type="button" onClick={() => updateQuantity(item.product.genericProductId, -1)}

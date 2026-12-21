@@ -127,6 +127,8 @@ namespace PoultryFarmAPIWeb.Business
                 taxinclusive     = i.TaxInclusive,
                 // 693: the insert/update functions use the user's pick when given.
                 recoverability   = i.Recoverability,
+                // 704: the line's batch / item breakdown (null for quantity items)
+                tracking         = i.Tracking is { ValueKind: System.Text.Json.JsonValueKind.Array } t ? (object)t : null,
             }));
 
         // Draft only (migration 472): rewrites the header and replaces every line.
@@ -329,7 +331,21 @@ namespace PoultryFarmAPIWeb.Business
             RecoveryPercent       = OptDec(r, "RecoveryPercent"),
             RecoverableAmount     = OptDec(r, "RecoverableAmount"),
             NonRecoverableAmount  = OptDec(r, "NonRecoverableAmount"),
+            Tracking              = OptJson(r, "TrackingDraft"),
+            TrackingMethod        = OptStr(r, "TrackingMethod"),
         };
+
+        private static System.Text.Json.JsonElement? OptJson(NpgsqlDataReader r, string n)
+        {
+            try
+            {
+                var o = r.GetOrdinal(n);
+                if (r.IsDBNull(o)) return null;
+                using var doc = System.Text.Json.JsonDocument.Parse(r.GetString(o));
+                return doc.RootElement.Clone();
+            }
+            catch { return null; }
+        }
 
         private static int? OptInt(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetInt32(o); } catch { return null; } }
         private static string? OptStr(NpgsqlDataReader r, string n) { try { var o = r.GetOrdinal(n); return r.IsDBNull(o) ? null : r.GetString(o); } catch { return null; } }

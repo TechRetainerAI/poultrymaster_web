@@ -74,9 +74,25 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@FarmId", farmId);
 
             await conn.OpenAsync();
-            using var reader = await cmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync()) list.Add(ReadProduct(reader));
+            using (var reader = await cmd.ExecuteReaderAsync())
+                while (await reader.ReadAsync()) list.Add(ReadProduct(reader));
+            await AttachTrackingAsync(conn, farmId, list);
             return list;
+        }
+
+        // 701: the tracking method lives on genericproducts.trackingmethod; the
+        // getall/getbyid functions predate it, so it is read alongside.
+        private static async Task AttachTrackingAsync(NpgsqlConnection conn, string farmId, List<GenericProductModel> list)
+        {
+            if (list.Count == 0) return;
+            using var cmd = new NpgsqlCommand(
+                "SELECT genericproductid, trackingmethod FROM genericproducts WHERE farmid = @F AND trackingmethod <> 'Quantity'", conn);
+            cmd.Parameters.AddWithValue("F", farmId);
+            var map = new Dictionary<int, string>();
+            using (var r = await cmd.ExecuteReaderAsync())
+                while (await r.ReadAsync()) map[r.GetInt32(0)] = r.GetString(1);
+            foreach (var p in list)
+                if (map.TryGetValue(p.GenericProductId, out var m)) p.TrackingMethod = m;
         }
 
         public async Task<GenericProductModel?> GetByIdAsync(int id, string farmId)
@@ -87,8 +103,11 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@FarmId", farmId);
 
             await conn.OpenAsync();
-            using var reader = await cmd.ExecuteReaderAsync();
-            return await reader.ReadAsync() ? ReadProduct(reader) : null;
+            GenericProductModel? m;
+            using (var reader = await cmd.ExecuteReaderAsync())
+                m = await reader.ReadAsync() ? ReadProduct(reader) : null;
+            if (m is not null) await AttachTrackingAsync(conn, farmId, new List<GenericProductModel> { m });
+            return m;
         }
 
         public async Task<int> InsertAsync(GenericProductModel m)

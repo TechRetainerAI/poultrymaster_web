@@ -57,6 +57,8 @@ import {
 import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { SaleTrackingPicker, pickCount, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { getAllProductTracking, type ProductTracking } from "@/lib/api/generic-inventory-tracking"
 import { ExpenseReceiptsField, receiptItemsFromSaved, uploadPendingReceipts, type ReceiptItem } from "@/components/expense/expense-receipts-field"
 import { getSaleReceipts, setSaleReceipts } from "@/lib/api/generic"
 // The company's own currency and decimals (Generic regional settings, 587).
@@ -108,6 +110,8 @@ type Row = {
   // Line-level tax (629)
   taxRate: number
   taxAmount: number
+  /** 705: the batches / items this line sells (Batch / Serial items only). */
+  tracking?: SalePick[] | null
 }
 
 const blankRow = (): Row => ({
@@ -139,6 +143,8 @@ export default function NewGenericSalePage() {
   const [receipts, setReceipts] = useState<ReceiptItem[]>([])
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
+  // 705: tracking settings of Batch / Serial items
+  const [trackingOf, setTrackingOf] = useState<Record<number, ProductTracking>>({})
   const [services, setServices] = useState<GenericService[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
 
@@ -209,6 +215,19 @@ export default function NewGenericSalePage() {
   const isStockLine = (r: Row) => r.itemType === "Product" && !!r.genericProductId
     && products.find((p) => p.genericProductId === r.genericProductId)?.trackInventory !== false
   const holdingsOf = useCallback((productId: number) => scopeStock.find((x) => x.productId === productId)?.scopes, [scopeStock])
+  // 705: Batch / Serial items
+  const methodOf = (r: Row) => (r.itemType === "Product" ? products.find((p) => p.genericProductId === r.genericProductId)?.trackingMethod : undefined) ?? "Quantity"
+  const trackingCell = (r: Row, idx: number) => {
+    if (r.itemType !== "Product" || !r.genericProductId || methodOf(r) === "Quantity") return null
+    const p = products.find((x) => x.genericProductId === r.genericProductId)!
+    const proj = r.projects?.length === 1 ? r.projects[0].projectId : (r.projects?.length ? null : projectId)
+    return (
+      <SaleTrackingPicker method={methodOf(r)} productId={p.genericProductId} productName={p.productName}
+        unit={p.unitOfMeasure ?? ""} required={r.quantity * (r.unitFactor || 1)} value={r.tracking}
+        settings={trackingOf[p.genericProductId]} onChange={(rows) => updateRow(idx, { tracking: rows })}
+        scope={projectsEnabled ? (proj ? { kind: "Project", projectId: proj } : { kind: "General" }) : null} />
+    )
+  }
   const unitOf = (productId?: number) => scopeStock.find((x) => x.productId === productId)?.unit
     ?? products.find((p) => p.genericProductId === productId)?.unitOfMeasure ?? "units"
   const scopeShortages = useMemo<Shortage[]>(() => {
@@ -246,6 +265,11 @@ export default function NewGenericSalePage() {
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter((p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
+        if (ps.some((p) => p.trackingMethod && p.trackingMethod !== "Quantity")) {
+          getAllProductTracking()
+            .then((ts) => setTrackingOf(Object.fromEntries(ts.filter((t) => t.settings).map((t) => [t.productId, t.settings!]))))
+            .catch(() => {})
+        }
         setServices(ss.filter((s) => s.isActive))
         setCashAccounts(as_)
         const defaultId = modules.businessSettings?.defaultCashAccountForPayments
@@ -308,6 +332,7 @@ export default function NewGenericSalePage() {
                 unitFactor: Number(i.unitFactor) || 1,
                 taxRate: Number(i.taxRate) || 0,
                 taxAmount: Number(i.taxAmount) || 0,
+                tracking: Array.isArray(i.tracking) ? i.tracking : null,
               })))
               // The sale's project / contract, line by line (a reversed sale keeps
               // its tags), so neither a repost nor an edit is left General.
@@ -499,7 +524,7 @@ export default function NewGenericSalePage() {
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
     if (!p) {
-      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 })
+      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0, tracking: null })
       return
     }
     const price = p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice
@@ -511,6 +536,7 @@ export default function NewGenericSalePage() {
       unitPrice: price,
       saleUnit: p.salesUnit || p.unitOfMeasure || "",
       unitFactor: unitOptionsFor(p, conversions, companyUnits).find((o) => sameUnit(o.unit, p.salesUnit || p.unitOfMeasure))?.factor ?? 1,
+      ...(rows[idx].genericProductId !== p.genericProductId ? { tracking: null } : {}),
     })
     resolveLineTax(idx, "Product", p.genericProductId, qty * price - disc)
   }
@@ -663,6 +689,25 @@ export default function NewGenericSalePage() {
     }
 
     const keptRows = rows.filter((r) => r.quantity > 0 && (r.itemType === "Service" ? r.genericServiceId : r.genericProductId))
+    // 705: approval needs the items chosen (and the batches, for items picked by hand); a draft may wait
+    if (approve) {
+      const short = keptRows.find((r) => {
+        const m = methodOf(r)
+        if (r.itemType !== "Product" || m === "Quantity") return false
+        const need = r.quantity * (r.unitFactor || 1)
+        const n = pickCount(m, r.tracking)
+        if (m === "Serial") return Math.abs(n - need) > 0.0005
+        return (n > 0 || trackingOf[r.genericProductId!]?.pickMethod === "Manual") && Math.abs(n - need) > 0.0005
+      })
+      if (short) {
+        toast({
+          title: methodOf(short) === "Serial" ? "Choose the items sold" : "Choose the batches",
+          description: `${short.description || "A line"}: ${pickCount(methodOf(short), short.tracking)} of ${short.quantity * (short.unitFactor || 1)} chosen. Save as Draft to finish later.`,
+          variant: "destructive",
+        })
+        return
+      }
+    }
     const items: GenericSaleItem[] = keptRows
       .map((r) => ({
         itemType: r.itemType,
@@ -677,6 +722,7 @@ export default function NewGenericSalePage() {
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
         taxInclusive,
+        tracking: r.itemType === "Product" && methodOf(r) !== "Quantity" ? (r.tracking ?? []) : null,
       }))
 
     if (items.length === 0) {
@@ -918,6 +964,7 @@ export default function NewGenericSalePage() {
                                     </SelectContent>
                                   </Select>
                                 )}
+                                {trackingCell(r, idx)}
                                 {isStockLine(r) ? (
                                   <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
                                     holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />
@@ -1003,6 +1050,7 @@ export default function NewGenericSalePage() {
                               ) : (
                                 <Input className="h-9" value={r.description} onChange={(e) => updateRow(idx, { description: e.target.value })} placeholder="Service description" />
                               )}
+                              {trackingCell(r, idx)}
                               {isStockLine(r) ? (
                                 <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
                                   holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />

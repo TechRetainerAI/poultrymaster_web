@@ -462,7 +462,15 @@ export default function GenericStockMovementsPage() {
                                 {fmtDateTime(r.movementDate, r)}
                                 {r.reference && <div className="text-xs text-slate-500">{r.reference}</div>}
                               </TableCell>
-                              <TableCell className="font-medium">{r.productName ?? `#${r.genericProductId}`}</TableCell>
+                              <TableCell className="font-medium">
+                                {r.productName ?? `#${r.genericProductId}`}
+                                {r.tracking && r.tracking.count > 0 && (
+                                  <div className="text-[11px] font-normal text-slate-500">
+                                    {r.tracking.rows.map((t) => t.unitId ? t.label : `${t.label} × ${Math.abs(t.quantity)}`).join(", ")}
+                                    {r.tracking.count > r.tracking.rows.length && ` +${r.tracking.count - r.tracking.rows.length} more`}
+                                  </div>
+                                )}
+                              </TableCell>
                               <TableCell className="max-w-[14rem]">
                                 <Badge className={MOVE_COLORS[r.movementType] ?? MOVE_COLOR_FALLBACK}>{typeLabel(r)}</Badge>
                                 {r.isCorrection && <span className="ml-1 text-[11px] text-slate-500">correction</span>}

@@ -105,6 +105,8 @@ export interface StockMovementRow {
   transferQuantity?: number | null
   /** 587: per-scope change (a movement touching three projects is one row with three parts). */
   scopes?: { scopeKind: ScopeKind; projectId: number | null; scope: string; quantity: number; value: number; recognized: number }[]
+  /** 709: which batches / individual items moved (first five; count = all) */
+  tracking?: { count: number; rows: { batchId: number | null; unitId: number | null; quantity: number; label: string }[] } | null
 }
 
 export interface ImpactLayer {
@@ -287,6 +289,8 @@ export interface ManualMovementInput {
   scope?: StockScope | null
   /** 587: an addition split between General and projects (must add up to quantity) */
   splits?: StockSplitPart[] | null
+  /** 706: a Batch / Serial item's batches / items (additions create them; removals name them) */
+  tracking?: unknown[] | null
 }
 
 // 587: stock held per project / General / Unassigned
@@ -407,6 +411,8 @@ export interface StockTransferInput {
   moveExpensedCost?: boolean
   requestKey?: string | null
   expectedFingerprint?: string | null
+  /** 706: the batches / items moved (required for serialized items) */
+  tracking?: unknown[] | null
 }
 export interface StockTransferLine {
   sourceLayerId: number

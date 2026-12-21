@@ -40,6 +40,10 @@ import { ScopeFields, scopeFromValue, splitsToParts, type ScopeValue, type Split
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { TrackingLineCell } from "@/components/generic/tracking/tracking-line-cell"
+import { SaleTrackingPicker, pickCount, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { getProductTracking, type ProductTracking } from "@/lib/api/generic-inventory-tracking"
+import { trackingProgress, type TrackingEntry } from "@/lib/generic/tracking"
 const OPS: { value: ManualOperation; label: string; blurb: string }[] = [
   { value: "Add", label: "Add inventory", blurb: "Stock goes up" },
   { value: "Remove", label: "Remove inventory", blurb: "Stock goes down, not a sale" },
@@ -87,13 +91,20 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
   const [error, setError] = useState<string | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
   const requestKey = useRef(newKey())
+  // 706: Batch / Serial items name their batches / items
+  const [trkIn, setTrkIn] = useState<TrackingEntry[]>([])
+  const [trkOut, setTrkOut] = useState<SalePick[]>([])
+  const [trkSettings, setTrkSettings] = useState<ProductTracking | null>(null)
 
   const product = useMemo(() => products.find((p) => String(p.genericProductId) === productId) ?? null, [products, productId])
   const stock = Number(product?.currentStock ?? 0)
   const unit = product?.unitOfMeasure || "units"
   const countDiff = counted === "" ? null : Number(counted) - stock
   const direction: 1 | -1 | 0 = op === "Remove" ? -1 : op === "Count" ? (countDiff == null ? 0 : (Math.sign(countDiff) as 1 | -1 | 0)) : 1
-  const isCorrection = op === "Remove" && (reasonCode === "IncorrectOpening" || reasonCode === "RecordingError")
+  const method = product?.trackingMethod ?? "Quantity"
+  const tracked = method !== "Quantity"
+  // a tracked correction names the batches / items instead of choosing a stock source
+  const isCorrection = op === "Remove" && !tracked && (reasonCode === "IncorrectOpening" || reasonCode === "RecordingError")
   const needsValuation = op === "Add" || op === "Opening" || (op === "Count" && direction > 0)
   const needsExplanation = reasonCode === "OtherCorrection" || reasonCode === "OtherAddition"
   // a count shortage is a loss; correcting a wrong entry is done with Remove inventory.
@@ -108,16 +119,25 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
     setNotes(""); setDate(today()); setCostChoice("ProductDefault"); setUnitCost(""); setRecognition("NotRecognized")
     setSources(null); setSourceQty({}); setImpact(null); setError(null); setErrorCode(null); requestKey.current = newKey()
     setScope("all"); setSplit(false); setSplitRows([])
+    setTrkIn([]); setTrkOut([])
   }, [open])
+
+  useEffect(() => {
+    setTrkIn([]); setTrkOut([]); setTrkSettings(null)
+    if (product && product.trackingMethod && product.trackingMethod !== "Quantity") {
+      if (op === "Count") setOp("Add")
+      getProductTracking(product.genericProductId).then(setTrkSettings).catch(() => {})
+    }
+  }, [product]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // any change invalidates the preview
   useEffect(() => { setImpact(null); setError(null); setErrorCode(null) },
-    [op, productId, quantity, counted, reasonCode, explanation, date, costChoice, unitCost, recognition, sourceQty, scope, split, splitRows])
+    [op, productId, quantity, counted, reasonCode, explanation, date, costChoice, unitCost, recognition, sourceQty, scope, split, splitRows, trkIn, trkOut])
 
   // 587: a removal defaults to "All projects"; an addition has no default (the owner is a real choice)
   const removal = direction < 0
   const showScope = projectsOn && !isCorrection && direction !== 0
-  const allowSplit = showScope && !removal && op !== "Count"
+  const allowSplit = showScope && !removal && op !== "Count" && !tracked
   useEffect(() => {
     if (removal) { if (scope === "") setScope("all") }
     else if (scope === "all" || scope === "unassigned") setScope("")
@@ -169,7 +189,17 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
         return "Choose who this stock belongs to: General company inventory or a project."
       }
     }
-    if (needsValuation && (costChoice === "Actual" || costChoice === "Estimated") && !(Number(unitCost) > 0)) {
+    if (tracked) {
+      const need = Number(quantity) || 0
+      if (direction > 0 && !trackingProgress(method as "Batch" | "Serial", trkIn, need).done) {
+        return method === "Serial" ? "Enter every item added." : "Put the whole quantity into batches."
+      }
+      if (direction < 0 && Math.abs(pickCount(method, trkOut) - need) > 0.0005) {
+        return method === "Serial" ? "Choose the items removed." : "Choose the batches the quantity is removed from."
+      }
+    }
+    const ownCosts = tracked && direction > 0 && trkIn.some((r) => (r as any).cost != null || (r as any).unitCost != null)
+    if (needsValuation && !ownCosts && (costChoice === "Actual" || costChoice === "Estimated") && !(Number(unitCost) > 0)) {
       return "Enter the unit cost, or choose another way to value the stock."
     }
     const input: ManualMovementInput = {
@@ -189,6 +219,7 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
       input.unitCost = costChoice === "Actual" || costChoice === "Estimated" ? Number(unitCost) : null
     }
     if (op === "Opening") input.recognitionStatus = recognition
+    if (tracked) input.tracking = direction > 0 ? trkIn : trkOut
     if (showScope) {
       if (split && allowSplit) input.splits = splitsToParts(splitRows)
       else input.scope = scopeFromValue(scope || "all")
@@ -246,8 +277,10 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
         <div className="min-w-0 space-y-4">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {OPS.map((o) => (
-              <button key={o.value} type="button" onClick={() => { setOp(o.value); setReasonCode("") }}
-                      className={cn("rounded-md border px-2.5 py-2 text-left transition",
+              <button key={o.value} type="button" onClick={() => { setOp(o.value); setReasonCode(""); setTrkIn([]); setTrkOut([]) }}
+                      disabled={tracked && o.value === "Count"}
+                      title={tracked && o.value === "Count" ? "Batch and serialized items are counted batch by batch / item by item: record differences with Add and Remove." : undefined}
+                      className={cn("rounded-md border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-40",
                         op === o.value ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "border-slate-200 hover:bg-slate-50")}>
                 <div className="text-sm font-semibold text-slate-900">{o.label}</div>
                 <div className="text-[11px] text-slate-500">{o.blurb}</div>
@@ -280,6 +313,19 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
             <FormField label="Date">
               <Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
             </FormField>
+            {/* 706: which batches / items */}
+            {tracked && product && op !== "Count" && (
+              <div className="col-span-full">
+                {direction > 0 ? (
+                  <TrackingLineCell method={method} productId={product.genericProductId} productName={product.productName} unit={unit}
+                    required={Number(quantity) || 0} unitCost={Number(unitCost) || Number(product.costPrice) || 0} value={trkIn}
+                    settings={trkSettings} today={today()} onChange={(rows) => setTrkIn(rows)} />
+                ) : (
+                  <SaleTrackingPicker purpose="removal" method={method} productId={product.genericProductId} productName={product.productName}
+                    unit={unit} required={Number(quantity) || 0} value={trkOut} settings={trkSettings} onChange={setTrkOut} />
+                )}
+              </div>
+            )}
             {op === "Count" && product && countDiff != null && (
               <div className={cn("col-span-full rounded-md border p-2 text-sm",
                 countDiff === 0 ? "border-slate-200 bg-slate-50 text-slate-600"

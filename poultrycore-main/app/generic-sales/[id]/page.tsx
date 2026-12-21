@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
-import { approveSale, cancelSale, getSale, reopenSale, type GenericSale } from "@/lib/api/generic"
+import { approveSale, cancelSale, getSale, reopenSale, trackingLabelText, type GenericSale } from "@/lib/api/generic"
 // 483: a sale is reversed (Poultry / Water model), no longer refunded in one click.
 import { ReverseSaleDialog } from "@/components/sales/reverse-sale-dialog"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
@@ -351,7 +351,7 @@ export default function GenericSaleDetailPage() {
                       `Paid: ${fmt(sale.amountPaid)}\n` +
                       `Balance: ${fmt(sale.balance)}\n\n` +
                       `Items:\n` +
-                      sale.items.map((it) => `  - ${it.description ?? "Item"} x${it.quantity} @ ${fmt(it.unitPrice)} = ${fmt(it.lineTotal ?? it.quantity * it.unitPrice)}`).join("\n") +
+                      sale.items.map((it) => `  - ${it.description ?? "Item"} x${it.quantity} @ ${fmt(it.unitPrice)} = ${fmt(it.lineTotal ?? it.quantity * it.unitPrice)}` + (it.trackingLabels?.length ? `\n      ${it.trackingLabels.map(trackingLabelText).join(", ")}` : "")).join("\n") +
                       `\n\nThank you for your business!`
                     )
                     window.open(`mailto:?subject=${subject}&body=${body}`, "_blank")
@@ -380,7 +380,12 @@ export default function GenericSaleDetailPage() {
                         {sale.items.map((i) => (
                           <TableRow key={i.genericSaleItemId}>
                             <TableCell className="text-xs text-slate-500">{i.itemType}</TableCell>
-                            <TableCell>{i.description ?? (i.genericProductId ? `Product #${i.genericProductId}` : `Service #${i.genericServiceId}`)}</TableCell>
+                            <TableCell>
+                              {i.description ?? (i.genericProductId ? `Product #${i.genericProductId}` : `Service #${i.genericServiceId}`)}
+                              {i.trackingLabels && i.trackingLabels.length > 0 && (
+                                <div className="mt-0.5 text-xs text-slate-500">{i.trackingLabels.map(trackingLabelText).join(", ")}</div>
+                              )}
+                            </TableCell>
                             <TableCell className="text-right">{i.quantity}</TableCell>
                             <TableCell className="text-right">{fmt(i.unitPrice)}</TableCell>
                             <TableCell className="text-right">{fmt(i.discountAmount)}</TableCell>

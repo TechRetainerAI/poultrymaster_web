@@ -732,6 +732,13 @@ function GenericInventoryPageInner() {
                                 {p.categoryName ?? "Uncategorized"}
                                 {p.sku && <> · <span className="text-slate-400">{p.sku}</span></>}
                               </div>
+                              {/* 709: batch / individually tracked items */}
+                              {(p.trackingMethod === "Batch" || p.trackingMethod === "Serial") && (
+                                <Link href={`/generic-inventory-units?productId=${p.genericProductId}&tab=${p.trackingMethod === "Batch" ? "batches" : "items"}`}
+                                  className="mt-0.5 inline-block text-xs text-indigo-600 hover:underline">
+                                  {p.trackingMethod === "Batch" ? "Tracked by batch · View batches" : "Tracked item by item · View items"}
+                                </Link>
+                              )}
                             </TableCell>
                             <TableCell>
                               <Badge variant="outline" className={p.recognitionPolicy === "DEFERRED" ? "border-amber-300 text-amber-700 bg-amber-50" : p.recognitionPolicy === "EXPENSE_AT_PURCHASE" ? "border-blue-200 text-blue-700 bg-blue-50" : "border-slate-200 text-slate-500"}>

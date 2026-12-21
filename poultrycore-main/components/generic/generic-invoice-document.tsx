@@ -9,6 +9,7 @@
 // print stylesheet that the print handler injects.
 
 import type { InvoiceDocumentDetail, InvoiceSaleLineRow } from "@/lib/api/generic-invoice-documents"
+import { trackingLabelText } from "@/lib/api/generic"
 
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 export type InvoiceCompanyInfo = {
@@ -283,6 +284,11 @@ export function GenericInvoiceDocument({ invoice, lines, company, formatMoney }:
                         <span style={{ fontSize: "0.75rem", color: "var(--inv-muted)", marginLeft: 6 }}>
                           ({ln.itemType})
                         </span>
+                      )}
+                      {ln.trackingLabels && ln.trackingLabels.length > 0 && (
+                        <div style={{ fontSize: "0.75rem", color: "var(--inv-muted)" }}>
+                          {ln.trackingLabels.map(trackingLabelText).join(", ")}
+                        </div>
                       )}
                     </td>
                     <td className="num" data-label="Qty">{ln.quantity}</td>

@@ -417,6 +417,8 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ? [item("/generic-inventory?tab=adjustments", "Stock adjustments", Boxes)] : []),
     ...(showExisting("enableInventory")
       ? [item("/generic-stock-movements", "Stock Movements", ArrowUpDown)] : []),
+    ...(showExisting("enableInventory")
+      ? [item("/generic-inventory-units", "Batches & Individual Items", Boxes)] : []),
     ...(showExisting("enableProducts")
       ? [item("/generic-product-tracker", "Product Tracker", History)] : []),
     // Purchases sit with the stock they buy (Report 40, Part 3: they left the

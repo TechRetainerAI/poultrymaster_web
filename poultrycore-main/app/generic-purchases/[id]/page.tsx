@@ -12,7 +12,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
-  ArrowLeft, ArrowRightLeft, Briefcase, Check, Layers, Loader2, Package, Pencil, Printer, RotateCcw, Trash2, Undo2,
+  ArrowLeft, ArrowRightLeft, Briefcase, Check, Layers, Loader2, Package, PackageMinus, Pencil, Printer, RotateCcw, Trash2, Undo2,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ import { RecognitionBadge, RECOGNITION_LABEL } from "@/components/generic/purcha
 import { PurchaseUsageSection } from "@/components/generic/stock-movements/purchase-usage-section"
 import { ChangeCostRecognitionDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
+import { SupplierReturnDialog, SupplierReturnsCard } from "@/components/generic/tracking/supplier-return"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
 import { useFmt } from "@/lib/currency"
 import {
@@ -93,6 +94,9 @@ export default function GenericPurchaseDetailPage() {
   const [acting, setActing] = useState(false)
   const [effectsOpen, setEffectsOpen] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
+  // 714: return chosen goods to the supplier
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returnsRev, setReturnsRev] = useState(0)
   const [recognitionOpen, setRecognitionOpen] = useState(false)
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
   // Bumped when the project dialog closes, so the Project card below re-reads.
@@ -241,6 +245,11 @@ export default function GenericPurchaseDetailPage() {
                       {recAccess.view && (
                         <Button variant="outline" onClick={() => setRecognitionOpen(true)}>
                           <ArrowRightLeft className="h-4 w-4 mr-1" /> Cost recognition
+                        </Button>
+                      )}
+                      {canApprove && (
+                        <Button variant="outline" onClick={() => setReturnOpen(true)}>
+                          <PackageMinus className="h-4 w-4 mr-1" /> Return to supplier
                         </Button>
                       )}
                       <Button variant="outline" onClick={() => setReverseOpen(true)}>
@@ -410,7 +419,10 @@ export default function GenericPurchaseDetailPage() {
 
                 {/* ---- 574: what happened to the stock ---- */}
                 {(d.status === "Approved" || reversed) && (
+                  <>
                   <Card><CardContent className="p-4"><PurchaseUsageSection purchaseId={id} /></CardContent></Card>
+                  <SupplierReturnsCard purchaseId={id} refreshKey={returnsRev} canApprove={canApprove} onChanged={() => void load()} />
+                  </>
                 )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -484,6 +496,8 @@ export default function GenericPurchaseDetailPage() {
             onOpenChange={(o) => { if (!o) { setProjectFor(null); setProjectRev((n) => n + 1); void load() } }} />
           <ChangeCostRecognitionDialog purchaseId={recognitionOpen ? id : null} open={recognitionOpen}
             onOpenChange={(o) => { if (!o) { setRecognitionOpen(false); void load() } }} />
+          <SupplierReturnDialog purchaseId={id} open={returnOpen} onOpenChange={setReturnOpen}
+            onDone={() => { setReturnsRev((n) => n + 1); void load() }} />
           <ReversePurchaseDialog
             open={reverseOpen}
             module="generic"

@@ -59,7 +59,8 @@ namespace PoultryFarmAPIWeb.Business
                     p_batchnumber => @BatchNumber::text,
                     p_materialsused => @MaterialsUsed::text,
                     p_notes => @Notes::text,
-                    p_createdby => @CreatedBy::text
+                    p_createdby => @CreatedBy::text,
+                    p_tracking => @Tracking::jsonb
                 )", conn);
             cmd.Parameters.AddWithValue("@FarmId", m.FarmId);
             cmd.Parameters.AddWithValue("@GenericProductId", m.GenericProductId);
@@ -70,6 +71,7 @@ namespace PoultryFarmAPIWeb.Business
             cmd.Parameters.AddWithValue("@MaterialsUsed", (object?)m.MaterialsUsed ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Notes", (object?)m.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@CreatedBy", (object?)m.CreatedBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Tracking", m.Tracking is { ValueKind: System.Text.Json.JsonValueKind.Array } t ? t.GetRawText() : DBNull.Value);
 
             await conn.OpenAsync();
             var result = await cmd.ExecuteScalarAsync();
