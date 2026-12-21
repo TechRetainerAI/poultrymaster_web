@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { AdditionalCostsFor } from "@/components/generic/inventory-costs/additional-costs-panel"
 import {
   correctIdentifier, getBatchDetail, getTrackedCosts, getUnitDetail, setBatchStatus,
   type BatchDetail, type TrackedCosts, type TrackedMovement, type UnitDetail,
@@ -202,6 +203,8 @@ export function BatchDetailDialog({ batchId, onOpenChange, onChanged }: {
             </Section>
 
             {costs && <CostsSection costs={costs} />}
+            {d && <AdditionalCostsFor productId={d.productId} target={{ type: "Batch", batchId: d.batchId, label: `${d.productName} · Batch ${d.lotNumber ?? d.internalRef}` }}
+              onChanged={() => getTrackedCosts("batch", d.batchId).then(setCosts).catch(() => {})} />}
 
             <Section title="Movements"><MovementsTable rows={d.movements} unit={d.unit} /></Section>
 
@@ -281,6 +284,8 @@ export function UnitDetailDialog({ unitId, onOpenChange }: { unitId: number | nu
             )}
 
             {costs && <CostsSection costs={costs} />}
+            {d && <AdditionalCostsFor productId={d.productId} target={{ type: "Unit", unitId: d.unitId, label: `${d.productName} · ${d.identifier}` }}
+              onChanged={() => getTrackedCosts("unit", d.unitId).then(setCosts).catch(() => {})} />}
 
             <Section title="Movements"><MovementsTable rows={d.movements} /></Section>
 

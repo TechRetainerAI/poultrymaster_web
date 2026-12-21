@@ -46,6 +46,8 @@ import {
   type GenericDeferredRecognition, type GenericDeferredCostScope,
 } from "@/lib/api/generic-deferred-costs"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { AdditionalCostsPanel, useInventoryCostAccess } from "@/components/generic/inventory-costs/additional-costs-panel"
+import { AddInventoryCostDialog } from "@/components/generic/inventory-costs/add-inventory-cost-dialog"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
 import { useProjectLabels } from "@/hooks/use-project-labels"
@@ -98,6 +100,12 @@ function GenericDeferredCostsInner() {
   const { toast } = useToast()
   const recAccess = useCostRecognitionAccess()
   const [recHistoryOpen, setRecHistoryOpen] = useState(false)
+  // 717: purchases (the deferred cost of what was bought) or the additional
+  // costs (shipping, duty…) added to that stock afterwards.
+  const [view, setView] = useState<"purchases" | "additional">(params.get("view") === "additional" ? "additional" : "purchases")
+  const [addCostOpen, setAddCostOpen] = useState(false)
+  const [costsReload, setCostsReload] = useState(0)
+  const costAccess = useInventoryCostAccess()
   const gh = useFmt()
   const { featureAccess, isAdmin } = usePermissions()
 
@@ -277,6 +285,11 @@ function GenericDeferredCostsInner() {
               </p>
             </div>
             <div className="sm:ml-auto flex gap-2">
+              {costAccess.create && (
+                <Button size="sm" onClick={() => setAddCostOpen(true)}>
+                  Add inventory cost
+                </Button>
+              )}
               {recAccess.view && (
                 <Button variant="outline" size="sm" onClick={() => setRecHistoryOpen(true)}>
                   Recognition adjustments
@@ -295,6 +308,18 @@ function GenericDeferredCostsInner() {
           </div>
 
           {/* 565: how the deferred total moved, including recognition changes */}
+          <div className="inline-flex rounded-md border bg-white p-1 text-sm">
+            {([["purchases", "Purchases"], ["additional", "Additional costs"]] as const).map(([v, label]) => (
+              <button key={v} type="button" onClick={() => setView(v)}
+                className={cn("rounded px-3 py-1.5", view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <AddInventoryCostDialog open={addCostOpen} onOpenChange={setAddCostOpen}
+            onDone={() => { setCostsReload((n) => n + 1); setView("additional"); void load() }} />
+
+          {view === "additional" ? <AdditionalCostsPanel reloadKey={costsReload} /> : (<>
           <DeferredReconciliationCard />
           <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
 
@@ -636,6 +661,8 @@ function GenericDeferredCostsInner() {
               </CardContent></Card>
             </>
           )}
+
+          </>)}
 
           <PurchaseDetailDialog
             purchase={detail}

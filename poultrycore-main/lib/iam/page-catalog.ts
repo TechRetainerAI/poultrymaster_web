@@ -456,7 +456,7 @@ const GENERIC: PageDef[] = [
     "reports-expenses": ["/generic-reports/expenses-by-category"],
     "reports-customers": ["/generic-reports/customer-balance", "/generic-reports/unpaid-customers", "/generic-reports/customer-payments",
       "/generic-reports/invoice-aging", "/generic-reports/collections"],
-    "reports-suppliers": ["/generic-reports/supplier-balance", "/generic-reports/purchases-by-supplier", "/generic-reports/purchases-by-product", "/generic-reports/supplier-payments"],
+    "reports-suppliers": ["/generic-reports/supplier-balance", "/generic-reports/purchases-by-supplier", "/generic-reports/purchases-by-product", "/generic-reports/supplier-payments", "/generic-reports/additional-inventory-costs"],
     "reports-payroll": ["/generic-reports/staff-cost", "/generic-reports/payroll-summary", "/generic-reports/employee-loans"],
     "reports-sales": ["/generic-reports/sales-by-product", "/generic-reports/sales-by-customer", "/generic-reports/subscription-revenue", "/generic-reports/mrr",
       "/generic-reports/sale-returns", "/generic-reports/discounts"],

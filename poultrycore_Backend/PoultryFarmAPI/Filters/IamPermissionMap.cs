@@ -752,6 +752,10 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/supplier-credits"] = "generic.supplier-credits",
             ["generic-company/supplier-payments"] = "generic.supplier-payments",
             ["generic-company/deferred-costs"] = "generic.deferred-costs",
+            ["generic-company/inventory-costs"] = "generic.deferred-costs",   // 717: additional inventory costs (post = create, reverse)
+            ["generic-company/inventory-costs/settings"] = "~generic.inventory-costing",   // 719: defer extra costs on expensed stock
+            ["generic-company/inventory-costs/expense-links"] = "~generic.expenses",   // 720: link an expense to stock (profitability only; change = expenses edit)
+            ["generic-company/books-lock"] = "~generic.setup",   // 717: lock date (reads: members; change = setup edit)
             ["generic-company/costing"] = "generic.inventory-costing",   // 555: cost layers + costing method
             ["generic-company/costing/recognition-adjustments"] = "generic.cost-recognition",   // 565
             ["generic-company/stock-movements"] = "generic.stock",   // 574: manual movements, preview, reverse
