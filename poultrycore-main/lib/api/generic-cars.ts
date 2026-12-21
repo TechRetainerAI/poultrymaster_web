@@ -35,6 +35,7 @@ export interface CarVehicleInput {
   mileage?: number | null
   mileageUnit?: "km" | "miles"
   plateNo?: string | null
+  plateCountry?: string | null
   keyCount?: number | null
   condition: CarCondition
   acquisition: CarAcquisition
@@ -74,6 +75,7 @@ export interface CarVehicleInput {
   consignCommissionPct?: number | null
   photoUrl?: string | null
   notes?: string | null
+  dateReceived?: string | null
 }
 
 export interface CarInstalment { dueNo: number; dueDate: string; amount: number }

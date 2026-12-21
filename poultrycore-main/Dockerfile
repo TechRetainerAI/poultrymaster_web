@@ -42,7 +42,8 @@ RUN if [ -n "$NEXT_PUBLIC_API_BASE_URL"   ]; then printf 'NEXT_PUBLIC_API_BASE_U
     echo "--- .env.production used for this build ---" && \
     cat .env.production 2>/dev/null || echo "(none — using DEFAULT_*_HOST fallbacks; OK only for production)"
 
-# Build the application
+# Build the application (increase heap for large codebases)
+ENV NODE_OPTIONS="--max-old-space-size=4096"
 RUN npm run build
 
 # Stage 3: Runner

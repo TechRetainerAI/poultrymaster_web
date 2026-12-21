@@ -79,3 +79,26 @@ export const createAnnouncement = (input: {
 
 export const deleteAnnouncement = (id: number, orgOwnerUserId: string) =>
   jsend<{ success: boolean }>(`/Announcements/${id}?orgOwnerUserId=${encodeURIComponent(orgOwnerUserId)}`, "DELETE")
+
+// ---- Platform-wide broadcaster (platform admin only) ----------------------
+// A platform-wide announcement has orgOwnerUserId = null, so it reaches EVERY
+// user of EVERY organization (spannouncement_listforuser returns null-org rows
+// to everyone). These wrap the create/list/delete for that case.
+
+export const listPlatformAnnouncements = () =>
+  jget<Announcement[]>(`/Announcements/manage-platform`)
+
+export const createPlatformAnnouncement = (input: {
+  title: string
+  message?: string
+  type?: string
+  priority?: number
+  audienceRole?: string | null
+  isDismissible?: boolean
+  requiresAck?: boolean
+  actionLabel?: string | null
+  actionUrl?: string | null
+}) => jsend<{ announcementId: number }>(`/Announcements`, "POST", { ...input, orgOwnerUserId: null, createdBy: currentUserId() })
+
+export const deletePlatformAnnouncement = (id: number) =>
+  jsend<{ success: boolean }>(`/Announcements/${id}/platform`, "DELETE")

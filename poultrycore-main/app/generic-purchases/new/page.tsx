@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -71,6 +71,9 @@ type Row = {
   taxRate: number
   taxAmount: number
   taxRecoverability?: "FullyRecoverable" | "NonRecoverable" | "PartiallyRecoverable"
+  /** The tax was typed (split from the Payment box): saved as OverrideAmount so the
+   *  server keeps it instead of recalculating from the product's tax setting. */
+  taxOverride?: boolean
 }
 
 const blankRow = (): Row => ({ genericProductId: undefined, description: "", quantity: 1, unitCost: 0, discountAmount: 0, purchaseUnit: "", unitFactor: 1, batchNumber: "", expiryDate: "", taxRate: 0, taxAmount: 0 })
@@ -116,6 +119,11 @@ export default function NewGenericPurchasePage() {
   const [taxInclusive, setTaxInclusive] = useState(false)
   // Track whether user has manually edited the Tax field
   const [taxTouched, setTaxTouched] = useState(false)
+  /** A tax total typed in the Payment box. While set, it stays split across every line
+   *  (re-split when lines are added, removed or changed). null = each product's own tax. */
+  const [typedTax, setTypedTax] = useState<number | null>(null)
+  const typedTaxRef = useRef<number | null>(null)
+  typedTaxRef.current = typedTax
 
   const [header, setHeader] = useState(() => {
     const now = new Date()
@@ -212,6 +220,8 @@ export default function NewGenericPurchasePage() {
           setSavedReceipt(existing.receiptUrl ?? null)
           // A saved part-payment is the user's own figure; a full payment keeps following the total.
           setPaidTouched(round2(existing.amountPaid ?? 0) !== round2(existing.totalAmount ?? 0))
+          // A draft saved with a typed tax keeps it as the typed total.
+          if ((existing.items ?? []).some((i: any) => i.taxMode === "OverrideAmount")) setTypedTax(round2(Number(existing.taxAmount) || 0))
           // Restore tax-inclusive toggle from saved items
           if ((existing.items ?? []).some((i: any) => i.taxInclusive)) setTaxInclusive(true)
           else if ((existing.items ?? []).some((i: any) => i.taxInclusive === false && (Number(i.taxRate) || 0) > 0)) setTaxInclusive(false)
@@ -227,6 +237,8 @@ export default function NewGenericPurchasePage() {
             expiryDate: "",
             taxRate: Number((i as any).taxRate) || 0,
             taxAmount: Number((i as any).taxAmount) || 0,
+            taxRecoverability: (i as any).recoverability || undefined,
+            taxOverride: (i as any).taxMode === "OverrideAmount",
           })))
           // 515: batch details saved on the Draft's lines (same order).
           getPurchaseBatches(loadId)
@@ -273,7 +285,7 @@ export default function NewGenericPurchasePage() {
   // Auto-sync header Tax field from line taxes (unless user manually changed it)
   useEffect(() => {
     if (!taxTouched && totals.lineTaxTotal > 0) {
-      setHeader((h) => ({ ...h, taxAmount: String(totals.lineTaxTotal) }))
+      setHeader((h) => ({ ...h, taxAmount: String(round2(totals.lineTaxTotal)) }))
     }
   }, [totals.lineTaxTotal, taxTouched])
 
@@ -293,7 +305,7 @@ export default function NewGenericPurchasePage() {
 
   // Recalculate line taxes when qty/price/discount changes (debounced)
   useEffect(() => {
-    if (!farmId) return
+    if (!farmId || typedTax !== null) return // a typed total is re-split instead (below)
     const timer = setTimeout(() => {
       rows.forEach((r, idx) => {
         if (!r.genericProductId) return
@@ -317,10 +329,44 @@ export default function NewGenericPurchasePage() {
     }, 300)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows.map((r) => `${r.quantity}|${r.unitCost}|${r.discountAmount}|${r.taxRate}`).join(","), taxInclusive, farmId])
+  }, [rows.map((r) => `${r.quantity}|${r.unitCost}|${r.discountAmount}|${r.taxRate}`).join(","), taxInclusive, farmId, typedTax])
+
+  // A tax typed in the Payment box is split across the product lines by line amount,
+  // so each line shows its tax and recoverability and is saved with them. The rate
+  // is derived from the share, so changing qty/price later keeps the same rate.
+  const spreadHeaderTax = (value: number) => {
+    setRows((rs) => {
+      const amt = (r: Row) => (r.genericProductId ? r.quantity * r.unitCost - r.discountAmount : 0)
+      const taxable = rs.filter((r) => amt(r) > 0)
+      const base = taxable.reduce((s, r) => s + amt(r), 0)
+      if (base <= 0) return rs
+      const tax = Math.max(0, round2(value || 0))
+      let left = tax
+      let seen = 0
+      return rs.map((r) => {
+        const a = amt(r)
+        if (a <= 0) return r
+        seen++
+        if (tax <= 0) return { ...r, taxRate: 0, taxAmount: 0, taxRecoverability: undefined, taxOverride: true }
+        const share = seen === taxable.length ? round2(left) : round2(tax * a / base)
+        left -= share
+        const rate = taxInclusive ? (a - share > 0 ? share / (a - share) * 100 : 0) : share / a * 100
+        return { ...r, taxRate: rate, taxAmount: share, taxRecoverability: r.taxRecoverability ?? "FullyRecoverable", taxOverride: true }
+      })
+    })
+  }
+
+  // Keep a typed tax total split across the current lines: re-split whenever a line is
+  // added, removed, or its product/qty/price/discount changes, or the pricing toggles.
+  const splitKey = rows.map((r) => `${r.genericProductId ?? ""}|${r.quantity}|${r.unitCost}|${r.discountAmount}`).join(",")
+  useEffect(() => {
+    if (typedTax !== null) spreadHeaderTax(typedTax)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [splitKey, typedTax, taxInclusive])
 
   // Auto-resolve tax for a purchase line
   const resolveLineTax = useCallback(async (idx: number, productId: number | undefined, taxableAmount: number) => {
+    if (typedTaxRef.current !== null) return // the typed total covers this line
     if (!farmId || !productId || taxableAmount <= 0) {
       updateRow(idx, { taxRate: 0, taxAmount: 0 })
       return
@@ -328,7 +374,7 @@ export default function NewGenericPurchasePage() {
     try {
       const res = await resolveTax(farmId, { transactionType: "Purchase", itemType: "Product", itemId: productId })
       if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) {
-        updateRow(idx, { taxRate: 0, taxAmount: 0, taxRecoverability: undefined })
+        updateRow(idx, { taxRate: 0, taxAmount: 0, taxRecoverability: undefined, taxOverride: false })
         return
       }
       const rate = res.resolvedRate
@@ -343,7 +389,7 @@ export default function NewGenericPurchasePage() {
       const recov = res.recoverability === "NonRecoverable" ? "NonRecoverable"
         : res.recoverability === "PartiallyRecoverable" ? "PartiallyRecoverable"
         : "FullyRecoverable"
-      updateRow(idx, { taxRate: rate, taxAmount: tax, taxRecoverability: recov as Row["taxRecoverability"] })
+      updateRow(idx, { taxRate: rate, taxAmount: tax, taxRecoverability: recov as Row["taxRecoverability"], taxOverride: false })
     } catch {}
   }, [farmId, taxInclusive])
 
@@ -567,6 +613,7 @@ export default function NewGenericPurchasePage() {
         discountAmount: r.discountAmount,
         purchaseUnit: r.purchaseUnit || null,
         unitFactor: r.unitFactor > 0 ? r.unitFactor : 1,
+        taxMode: r.taxOverride ? "OverrideAmount" : null,
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
         taxInclusive,
@@ -840,7 +887,7 @@ export default function NewGenericPurchasePage() {
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.unitCost} onChange={(e) => updateRow(idx, { unitCost: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top"><NumberInput className="h-8 text-right"  step="0.01" min="0" value={r.discountAmount} onChange={(e) => updateRow(idx, { discountAmount: Number(e.target.value) || 0 })} /></TableCell>
                               <TableCell className="align-top text-right font-semibold leading-8">{fmt(line)}</TableCell>
-                              <TableCell className="align-top text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${r.taxRate}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
+                              <TableCell className="align-top text-right text-xs leading-8 text-slate-500">{r.taxAmount > 0 ? <span title={`${round2(r.taxRate)}%`}>{fmt(r.taxAmount)}</span> : "—"}</TableCell>
                               <TableCell className="align-top">
                                 {r.taxRate > 0 ? (
                                   <Select value={r.taxRecoverability ?? "FullyRecoverable"} onValueChange={(v) => updateRow(idx, { taxRecoverability: v as Row["taxRecoverability"] })}>
@@ -925,9 +972,27 @@ export default function NewGenericPurchasePage() {
                   <CardContent className="grid grid-cols-2 gap-3">
                     <div><Label>Discount (header)</Label><NumberInput step="0.01" min="0" value={header.headerDiscountAmount} onChange={(e) => setHeader((h) => ({ ...h, headerDiscountAmount: e.target.value }))} /></div>
                     <div>
-                      <Label>Tax {totals.lineTaxTotal > 0 && !taxTouched ? "(auto)" : ""}</Label>
+                      <Label>Tax {typedTax !== null ? "(typed — split across lines)" : totals.lineTaxTotal > 0 && !taxTouched ? "(auto)" : ""}</Label>
                       <NumberInput step="0.01" min="0" value={header.taxAmount}
-                        onChange={(e) => { setTaxTouched(true); setHeader((h) => ({ ...h, taxAmount: e.target.value })) }} />
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setTaxTouched(true)
+                          setHeader((h) => ({ ...h, taxAmount: v }))
+                          if (v.trim() === "") {
+                            // Cleared: go back to each product's own tax setting.
+                            typedTaxRef.current = null
+                            setTypedTax(null)
+                            rows.forEach((r, idx) => resolveLineTax(idx, r.genericProductId, r.quantity * r.unitCost - r.discountAmount))
+                          } else {
+                            setTypedTax(Math.max(0, Number(v) || 0))
+                          }
+                        }}
+                        onBlur={() => setTaxTouched(false)} />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {typedTax !== null
+                          ? "Split across all product lines by amount. Clear the box to use each product's own tax."
+                          : "Type the invoice's tax to split it across the product lines by amount."}
+                      </p>
                     </div>
                     <div className="col-span-2 flex items-center gap-4">
                       <Label className="text-sm whitespace-nowrap">Pricing:</Label>

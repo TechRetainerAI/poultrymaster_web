@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { F, Warnings } from "./car-shell"
 import type { CarVehicleInput } from "@/lib/api/generic-cars"
 import {
-  ACQUISITIONS, BODY_TYPES, CONDITIONS, CURRENCIES, DRIVETRAINS, FUEL_TYPES, SOURCE_COUNTRIES, TRANSMISSIONS,
+  ACQUISITIONS, BODY_TYPES, CONDITIONS, CURRENCIES, DRIVETRAINS, FUEL_TYPES, PLATE_COUNTRIES, SOURCE_COUNTRIES, TRANSMISSIONS,
   ghanaCardProblem, importWarnings, localBuyWarnings, toCedis, vinProblem,
 } from "@/lib/generic/cars"
 
@@ -111,8 +111,11 @@ export function VehicleFields({ v, set, hideAcquisition, showPrices = true, canS
               <div className="w-24"><Pick value={v.mileageUnit} onChange={(x) => set({ mileageUnit: x as "km" | "miles" })} options={["km", "miles"]} /></div>
             </div>
           </F>
-          <F label="Ghana plate number" hint={v.condition === "GhanaUsed" ? undefined : "Leave empty until registered"}>
-            <Input value={v.plateNo ?? ""} onChange={(e) => set({ plateNo: e.target.value.toUpperCase() })} placeholder="GR 1234-24" maxLength={20} />
+          <F label="Plate number" hint={v.condition === "GhanaUsed" ? undefined : "Leave empty until registered"}>
+            <Input value={v.plateNo ?? ""} onChange={(e) => set({ plateNo: e.target.value.toUpperCase() })} placeholder="e.g. GR 1234-24" maxLength={20} />
+          </F>
+          <F label="Plate country">
+            <Pick value={v.plateCountry} onChange={(x) => set({ plateCountry: x })} options={PLATE_COUNTRIES} placeholder="Choose country" />
           </F>
           <F label="Keys"><Input type="number" value={v.keyCount ?? ""} onChange={(e) => set({ keyCount: num(e.target.value) })} /></F>
         </div>
@@ -133,8 +136,8 @@ export function VehicleFields({ v, set, hideAcquisition, showPrices = true, canS
             <F label="Bought from (auction / dealer)"><Input value={v.sourceName ?? ""} onChange={(e) => set({ sourceName: e.target.value })} placeholder="Copart, IAAI, Manheim…" maxLength={150} /></F>
             <F label="Country"><Pick value={v.sourceCountry} onChange={(x) => set({ sourceCountry: x })} options={SOURCE_COUNTRIES} /></F>
             {canSeeCost !== false && (<>
-              <F label="Currency"><Pick value={v.currency} onChange={(x) => set({ currency: x })} options={CURRENCIES} /></F>
-              <F label={`Exchange rate (${companyCurrency().symbol} per 1)`}><Input type="number" step="0.0001" value={v.exchangeRate ?? ""} onChange={(e) => set({ exchangeRate: num(e.target.value) })} /></F>
+              <F label="Currency"><Pick value={v.currency} onChange={(x) => set({ currency: x })} options={CURRENCIES.map((c) => ({ value: c.code, label: `${c.symbol} ${c.code} — ${c.name}` }))} /></F>
+              <F label="Exchange rate"><Input type="number" step="0.0001" value={v.exchangeRate ?? ""} onChange={(e) => set({ exchangeRate: num(e.target.value) })} /></F>
               <F label={`Price paid abroad (${v.currency ?? "foreign"})`} hint={v.foreignPrice && v.exchangeRate ? `= ${companyCurrency().symbol} ${toCedis(v.foreignPrice, v.exchangeRate).toLocaleString()}` : undefined}>
                 <Input type="number" value={v.foreignPrice ?? ""} onChange={(e) => set({ foreignPrice: num(e.target.value) })} />
               </F>

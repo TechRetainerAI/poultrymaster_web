@@ -7,10 +7,12 @@ namespace PoultryFarmAPIWeb.Business
     public interface IAnnouncementService
     {
         Task<List<AnnouncementModel>> ListForUserAsync(string userId, string? orgOwnerUserId, bool isAdmin, string? farmId);
-        Task<List<AnnouncementModel>> ListManageAsync(string orgOwnerUserId);
+        /// <summary>Management list for one org, or — when orgOwnerUserId is null — the platform-wide announcements.</summary>
+        Task<List<AnnouncementModel>> ListManageAsync(string? orgOwnerUserId);
         Task<int> CreateAsync(CreateAnnouncementRequest r);
         Task SetReceiptAsync(int announcementId, string userId, string action);
-        Task DeleteAsync(int announcementId, string orgOwnerUserId);
+        /// <summary>Delete an org announcement, or — when orgOwnerUserId is null — a platform-wide one.</summary>
+        Task DeleteAsync(int announcementId, string? orgOwnerUserId);
     }
 
     public class AnnouncementService : IAnnouncementService
@@ -29,7 +31,7 @@ namespace PoultryFarmAPIWeb.Business
             return await ReadList(cmd, conn);
         }
 
-        public async Task<List<AnnouncementModel>> ListManageAsync(string orgOwnerUserId)
+        public async Task<List<AnnouncementModel>> ListManageAsync(string? orgOwnerUserId)
         {
             using var conn = new NpgsqlConnection(_cs);
             using var cmd = new NpgsqlCommand("SELECT * FROM spannouncement_listmanage(p_orgowneruserid => @OrgOwnerUserId::text)", conn);
@@ -70,7 +72,7 @@ namespace PoultryFarmAPIWeb.Business
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public async Task DeleteAsync(int announcementId, string orgOwnerUserId)
+        public async Task DeleteAsync(int announcementId, string? orgOwnerUserId)
         {
             using var conn = new NpgsqlConnection(_cs);
             using var cmd = new NpgsqlCommand("SELECT * FROM spannouncement_delete(p_announcementid => @AnnouncementId::int, p_orgowneruserid => @OrgOwnerUserId::text)", conn);

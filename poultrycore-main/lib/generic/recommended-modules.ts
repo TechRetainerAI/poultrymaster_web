@@ -78,6 +78,16 @@ export function getRecommendedModules(
   return DEFAULTS_BY_TEMPLATE[template as BusinessTemplate] ?? null
 }
 
+/**
+ * Core features that cannot be turned off. These are fundamental to the system
+ * and disabling them would break dependent functionality. Visible but locked on.
+ */
+export const CORE_FEATURES: ReadonlySet<FeatureKey> = new Set([
+  "enableSupplierBalances",
+  "enableStaffPayments",
+  "enableCashAccounts",
+])
+
 /** All module keys in display order. */
 export const ALL_MODULE_KEYS: ModuleKey[] = [
   "enableSubscriptions",

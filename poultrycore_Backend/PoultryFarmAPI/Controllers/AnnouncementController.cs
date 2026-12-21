@@ -33,6 +33,14 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(await _svc.ListManageAsync(orgOwnerUserId));
         }
 
+        // GET /api/Announcements/manage-platform
+        // Platform-wide (orgowneruserid IS NULL) announcements, for the platform
+        // admin broadcaster. Frontend-gated to platform admins (the farm API is
+        // anonymous by design, like every other route here).
+        [HttpGet("manage-platform")]
+        public async Task<IActionResult> ListManagePlatform()
+            => Ok(await _svc.ListManageAsync(null));
+
         // POST /api/Announcements
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateAnnouncementRequest req)
@@ -40,6 +48,14 @@ namespace PoultryFarmAPIWeb.Controllers
             if (req == null || string.IsNullOrWhiteSpace(req.Title)) return BadRequest("Title is required.");
             var id = await _svc.CreateAsync(req);
             return Ok(new { announcementId = id });
+        }
+
+        // DELETE /api/Announcements/{id}/platform — remove a platform-wide announcement.
+        [HttpDelete("{id:int}/platform")]
+        public async Task<IActionResult> DeletePlatform(int id)
+        {
+            await _svc.DeleteAsync(id, null);
+            return Ok(new { success = true });
         }
 
         // POST /api/Announcements/{id}/receipt?userId=&action=Read|Dismiss|Ack
