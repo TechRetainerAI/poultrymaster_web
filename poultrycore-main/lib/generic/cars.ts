@@ -15,8 +15,8 @@ import type {
 import { companyToday } from "@/lib/regional/business-time"
 export const CONDITIONS: { value: CarCondition; label: string; hint: string }[] = [
   { value: "BrandNew",    label: "Brand new",                  hint: "Never registered or used" },
-  { value: "ForeignUsed", label: "Foreign used (home used)",   hint: "Used abroad, shipped in, not yet on Ghana plates" },
-  { value: "GhanaUsed",   label: "Ghana used (locally used)",  hint: "Already registered in Ghana" },
+  { value: "ForeignUsed", label: "Foreign used",   hint: "Used abroad, shipped in" },
+  { value: "GhanaUsed",   label: "Local used",  hint: "Already registered locally" },
 ]
 
 export const ACQUISITIONS: { value: CarAcquisition; label: string; hint: string }[] = [
@@ -73,8 +73,76 @@ export const FUEL_TYPES = ["Petrol", "Diesel", "Hybrid", "Electric", "LPG / CNG"
 export const TRANSMISSIONS = ["Automatic", "Manual", "CVT"]
 export const DRIVETRAINS = ["FWD", "RWD", "AWD", "4WD"]
 export const BODY_TYPES = ["Saloon", "Hatchback", "SUV", "Pickup", "Bus / Van", "Coupe", "Truck", "Other"]
-export const CURRENCIES = ["USD", "EUR", "GBP", "CNY", "KRW", "JPY", "AED", "CAD"]
-export const SOURCE_COUNTRIES = ["USA", "Canada", "Germany", "Belgium", "Netherlands", "UK", "South Korea", "China", "Japan", "UAE"]
+export const CURRENCIES: { code: string; symbol: string; name: string }[] = [
+  { code: "USD", symbol: "$", name: "US Dollar" },
+  { code: "EUR", symbol: "€", name: "Euro" },
+  { code: "GBP", symbol: "£", name: "British Pound" },
+  { code: "GHS", symbol: "GH₵", name: "Ghanaian Cedi" },
+  { code: "NGN", symbol: "₦", name: "Nigerian Naira" },
+  { code: "KES", symbol: "KSh", name: "Kenyan Shilling" },
+  { code: "ZAR", symbol: "R", name: "South African Rand" },
+  { code: "TZS", symbol: "TSh", name: "Tanzanian Shilling" },
+  { code: "UGX", symbol: "USh", name: "Ugandan Shilling" },
+  { code: "XOF", symbol: "CFA", name: "West African CFA Franc" },
+  { code: "XAF", symbol: "FCFA", name: "Central African CFA Franc" },
+  { code: "ETB", symbol: "Br", name: "Ethiopian Birr" },
+  { code: "EGP", symbol: "E£", name: "Egyptian Pound" },
+  { code: "MAD", symbol: "MAD", name: "Moroccan Dirham" },
+  { code: "CNY", symbol: "¥", name: "Chinese Yuan" },
+  { code: "JPY", symbol: "¥", name: "Japanese Yen" },
+  { code: "KRW", symbol: "₩", name: "South Korean Won" },
+  { code: "INR", symbol: "₹", name: "Indian Rupee" },
+  { code: "AED", symbol: "د.إ", name: "UAE Dirham" },
+  { code: "SAR", symbol: "﷼", name: "Saudi Riyal" },
+  { code: "CAD", symbol: "CA$", name: "Canadian Dollar" },
+  { code: "AUD", symbol: "A$", name: "Australian Dollar" },
+  { code: "NZD", symbol: "NZ$", name: "New Zealand Dollar" },
+  { code: "CHF", symbol: "CHF", name: "Swiss Franc" },
+  { code: "SEK", symbol: "kr", name: "Swedish Krona" },
+  { code: "NOK", symbol: "kr", name: "Norwegian Krone" },
+  { code: "DKK", symbol: "kr", name: "Danish Krone" },
+  { code: "PLN", symbol: "zł", name: "Polish Zloty" },
+  { code: "CZK", symbol: "Kč", name: "Czech Koruna" },
+  { code: "HUF", symbol: "Ft", name: "Hungarian Forint" },
+  { code: "TRY", symbol: "₺", name: "Turkish Lira" },
+  { code: "BRL", symbol: "R$", name: "Brazilian Real" },
+  { code: "MXN", symbol: "MX$", name: "Mexican Peso" },
+  { code: "ARS", symbol: "AR$", name: "Argentine Peso" },
+  { code: "CLP", symbol: "CL$", name: "Chilean Peso" },
+  { code: "COP", symbol: "CO$", name: "Colombian Peso" },
+  { code: "THB", symbol: "฿", name: "Thai Baht" },
+  { code: "MYR", symbol: "RM", name: "Malaysian Ringgit" },
+  { code: "SGD", symbol: "S$", name: "Singapore Dollar" },
+  { code: "PHP", symbol: "₱", name: "Philippine Peso" },
+  { code: "IDR", symbol: "Rp", name: "Indonesian Rupiah" },
+  { code: "VND", symbol: "₫", name: "Vietnamese Dong" },
+  { code: "TWD", symbol: "NT$", name: "New Taiwan Dollar" },
+  { code: "HKD", symbol: "HK$", name: "Hong Kong Dollar" },
+  { code: "ILS", symbol: "₪", name: "Israeli Shekel" },
+  { code: "QAR", symbol: "QR", name: "Qatari Riyal" },
+  { code: "KWD", symbol: "KD", name: "Kuwaiti Dinar" },
+  { code: "BHD", symbol: "BD", name: "Bahraini Dinar" },
+  { code: "OMR", symbol: "OMR", name: "Omani Rial" },
+  { code: "RWF", symbol: "RF", name: "Rwandan Franc" },
+  { code: "BWP", symbol: "P", name: "Botswana Pula" },
+  { code: "MWK", symbol: "MK", name: "Malawian Kwacha" },
+  { code: "ZMW", symbol: "ZK", name: "Zambian Kwacha" },
+]
+/** Flat currency code list for backward compat (e.g. car settings). */
+export const CURRENCY_CODES = CURRENCIES.map((c) => c.code)
+
+export const SOURCE_COUNTRIES = [
+  "USA", "Canada", "Germany", "Belgium", "Netherlands", "UK", "France", "Italy", "Spain",
+  "South Korea", "China", "Japan", "UAE", "India", "Australia",
+  "Ghana", "Nigeria", "Kenya", "South Africa", "Tanzania", "Uganda", "Cameroon",
+  "Côte d'Ivoire", "Senegal", "Ethiopia", "Egypt", "Morocco", "Rwanda", "Botswana",
+  "Brazil", "Mexico", "Argentina", "Chile", "Colombia",
+  "Thailand", "Malaysia", "Singapore", "Philippines", "Indonesia", "Vietnam",
+  "Turkey", "Saudi Arabia", "Qatar", "Kuwait", "Bahrain", "Oman",
+  "Sweden", "Norway", "Denmark", "Poland", "Czech Republic", "Hungary", "Switzerland",
+  "New Zealand", "Israel", "Taiwan", "Hong Kong",
+]
+export const PLATE_COUNTRIES = SOURCE_COUNTRIES
 export const PAY_METHODS = ["Cash", "Bank", "MoMo", "Cheque"] as const
 export const DOC_TYPES = [
   "Bill of Lading", "Customs entry / ICUMS", "CCVR", "Purchase invoice (abroad)", "Vehicle Registration Certificate (VRC)",
