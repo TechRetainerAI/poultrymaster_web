@@ -12,8 +12,10 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
+import { VariantBulkAddDialog, type BulkLine } from "@/components/generic/variant-bulk-add-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowLeft, CheckCircle2, Loader2, Package, Plus, RotateCcw, X } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Package, Plus, Layers, RotateCcw, X } from "lucide-react"
 import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { buildAssignment, projectIdFromQuery } from "@/lib/generic/project-math"
@@ -314,6 +316,16 @@ export default function NewGenericPurchasePage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
+  // 721: "Add several variants" — new lines get their product once they exist, so each
+  // takes the product's price, unit and tax exactly as if picked one by one.
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [pendingPicks, setPendingPicks] = useState<{ idx: number; productId: number }[]>([])
+  const addBulk = (lines: BulkLine[]) => {
+    const keep = rows.filter((r) => r.genericProductId != null)
+    setRows([...keep, ...lines.map((l) => ({ ...blankRow(), quantity: l.quantity }))])
+    setPendingPicks(lines.map((l, i) => ({ idx: keep.length + i, productId: l.productId })))
+  }
+
   const productOf = (r: Row) => products.find((x) => x.genericProductId === r.genericProductId)
 
   // Recalculate line taxes when qty/price/discount changes (debounced)
@@ -425,6 +437,14 @@ export default function NewGenericPurchasePage() {
     })
     resolveLineTax(idx, p.genericProductId, qty * cost - disc)
   }
+  useEffect(() => {
+    if (pendingPicks.length === 0 || rows.length <= Math.max(...pendingPicks.map((x) => x.idx))) return
+    const picks = pendingPicks
+    setPendingPicks([])
+    for (const x of picks) onPickProduct(x.idx, String(x.productId))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPicks, rows.length])
+
 
   /** Switch a line's unit; the cost follows the product's base cost when it has one. */
   const onPickUnit = (idx: number, unit: string) => {
@@ -871,11 +891,15 @@ export default function NewGenericPurchasePage() {
                         <Plus className="h-4 w-4 mr-1" /> Add by size
                       </Button>
                     )}
+                    <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+                      <Layers className="h-4 w-4 mr-1" /> Add several variants
+                    </Button>
                     <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
                       <Plus className="h-4 w-4 mr-1" /> Add row
                     </Button>
                   </div>
                 </CardHeader>
+                <VariantBulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} products={products} purpose="Purchase" onAdd={addBulk} money={fmt} />
                 {isClothing && (
                   <SizeRunDialog open={sizeRunOpen} onOpenChange={setSizeRunOpen}
                     onAdd={(ls) => setRows((rs) => [
@@ -907,16 +931,7 @@ export default function NewGenericPurchasePage() {
                           return (
                             <TableRow key={idx}>
                               <TableCell className="align-top">
-                                <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                  <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
-                                  <SelectContent>
-                                    {products.map((p) => (
-                                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                        {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Purchase" className="h-8" money={fmt} />
                                 {lineHint(r)}
                                 {batchCell(r, idx)}
                                 {trackingCell(r, idx)}
@@ -959,16 +974,7 @@ export default function NewGenericPurchasePage() {
                         <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 space-y-3">
                           <div className="flex items-center gap-2">
                             <div className="flex-1 min-w-0">
-                              <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                <SelectTrigger className="h-9"><SelectValue placeholder="— select product —" /></SelectTrigger>
-                                <SelectContent>
-                                  {products.map((p) => (
-                                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                      {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Purchase" className="h-9" money={fmt} />
                               {lineHint(r)}
                               {batchCell(r, idx)}
                               {trackingCell(r, idx)}

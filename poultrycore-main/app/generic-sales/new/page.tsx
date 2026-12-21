@@ -12,6 +12,8 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
+import { VariantBulkAddDialog, type BulkLine } from "@/components/generic/variant-bulk-add-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -24,7 +26,7 @@ import { TransferStockDialog, type TransferPrefill } from "@/components/generic/
 import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
 import { heldElsewhere, lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
 import { splitRuleMessage } from "@/lib/api/generic-project-sales"
-import { ArrowLeft, CheckCircle2, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Plus, Layers, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
@@ -494,6 +496,16 @@ export default function NewGenericSalePage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
+  // 721: "Add several variants" — new lines get their product once they exist, so each
+  // takes the product's price, unit and tax exactly as if picked one by one.
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [pendingPicks, setPendingPicks] = useState<{ idx: number; productId: number }[]>([])
+  const addBulk = (lines: BulkLine[]) => {
+    const keep = rows.filter((r) => r.genericProductId != null || r.genericServiceId != null || !!r.description?.trim())
+    setRows([...keep, ...lines.map((l) => ({ ...blankRow(), quantity: l.quantity }))])
+    setPendingPicks(lines.map((l, i) => ({ idx: keep.length + i, productId: l.productId })))
+  }
+
   // Auto-resolve tax for a sale line
   const resolveLineTax = useCallback(async (idx: number, itemType: string, itemId: number | undefined, taxableAmount: number) => {
     if (!farmId || !itemId || taxableAmount <= 0) {
@@ -540,6 +552,14 @@ export default function NewGenericSalePage() {
     })
     resolveLineTax(idx, "Product", p.genericProductId, qty * price - disc)
   }
+  useEffect(() => {
+    if (pendingPicks.length === 0 || rows.length <= Math.max(...pendingPicks.map((x) => x.idx))) return
+    const picks = pendingPicks
+    setPendingPicks([])
+    for (const x of picks) onPickProduct(x.idx, String(x.productId))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPicks, rows.length])
+
 
   const onPickService = (idx: number, serviceId: string) => {
     if (serviceId === "__new__") {
@@ -893,10 +913,16 @@ export default function NewGenericSalePage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-base">Items</CardTitle>
-                  <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
-                    <Plus className="h-4 w-4 mr-1" /> Add row
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+                      <Layers className="h-4 w-4 mr-1" /> Add several variants
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
+                      <Plus className="h-4 w-4 mr-1" /> Add row
+                    </Button>
+                  </div>
                 </CardHeader>
+                <VariantBulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} products={products} purpose="Sale" onAdd={addBulk} money={fmt} />
                 <CardContent className="p-0">
                   {/* Desktop table */}
                   <div className="hidden lg:block">
@@ -941,16 +967,7 @@ export default function NewGenericSalePage() {
                               </TableCell>
                               <TableCell>
                                 {r.itemType === "Product" ? (
-                                  <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                    <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
-                                    <SelectContent>
-                                      {products.map((p) => (
-                                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                          {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                  <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Sale" className="h-8" showStock money={fmt} />
                                 ) : (
                                   <Select value={r.genericServiceId ? String(r.genericServiceId) : ""} onValueChange={(v) => onPickService(idx, v)}>
                                     <SelectTrigger className="h-8"><SelectValue placeholder="— select service —" /></SelectTrigger>
@@ -1037,16 +1054,7 @@ export default function NewGenericSalePage() {
                             </Select>
                             <div className="flex-1 min-w-0">
                               {r.itemType === "Product" ? (
-                                <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                  <SelectTrigger className="h-9"><SelectValue placeholder="— select product —" /></SelectTrigger>
-                                  <SelectContent>
-                                    {products.map((p) => (
-                                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                        {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Sale" className="h-9" showStock money={fmt} />
                               ) : (
                                 <Input className="h-9" value={r.description} onChange={(e) => updateRow(idx, { description: e.target.value })} placeholder="Service description" />
                               )}

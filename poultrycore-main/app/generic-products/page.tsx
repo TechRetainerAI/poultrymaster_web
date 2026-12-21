@@ -58,6 +58,8 @@ import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
 import { CAR_PART_CATEGORIES, CAR_PART_UNITS, CarAddGuide } from "@/components/generic/cars/add-guide"
 import { getCars } from "@/lib/api/generic-cars"
 import { usePermissions } from "@/hooks/use-permissions"
+import { ProductVariantsTab } from "@/components/generic/variants/product-variants-tab"
+import { useVariantMap } from "@/components/generic/variant-product-picker"
 import { TrackingMethodSection } from "@/components/generic/tracking/tracking-method-section"
 import {
   DEFAULT_TRACKING_SETTINGS, convertTracking, getProductTracking, saveProductTracking,
@@ -198,7 +200,11 @@ export default function GenericProductsPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const { toast } = useToast()
-  const [topTab, setTopTab] = useState<"physical" | "services">("physical")
+  const [topTab, setTopTab] = useState<"physical" | "services" | "variants">("physical")
+  // 721: product families (variants)
+  const variantMap = useVariantMap()
+  const [convertRequest, setConvertRequest] = useState<number | null>(null)
+  const [familyRequest, setFamilyRequest] = useState(0)
   /** Bumped by "New service": the Services tab opens its form (switching to it first if needed). */
   const [serviceRequest, setServiceRequest] = useState(0)
   const [rows, setRows] = useState<GenericProduct[]>([])
@@ -226,6 +232,9 @@ export default function GenericProductsPage() {
   const permissions = usePermissions()
   const canViewCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.view")
   const canEditCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.edit")
+  const canCreateProducts = permissions.isAdmin || permissions.can("generic.products.create")
+  const canEditProducts = permissions.isAdmin || permissions.can("generic.products.edit")
+  const canDeleteProducts = permissions.isAdmin || permissions.can("generic.products.delete")
   const [companyCostMethod, setCompanyCostMethod] = useState<CostingMethod>("FIFO")
   const [productCostMethods, setProductCostMethods] = useState<Record<number, CostingMethod | null>>({})
   const [formCostMethod, setFormCostMethod] = useState<CostingMethod | "">("")
@@ -734,6 +743,12 @@ export default function GenericProductsPage() {
                   <Plus className="h-4 w-4 mr-1" /> New style (sizes × colours)
                 </Button>
               )}
+              {!isCar && (
+                <Button variant="outline" onClick={() => { setTopTab("variants"); setFamilyRequest((n) => n + 1) }}
+                  className="flex-1 sm:flex-none h-11 sm:h-10">
+                  <Layers className="h-4 w-4 mr-1" /> New with variants
+                </Button>
+              )}
               {/* A car dealership sells cars, not services: no Services here. */}
               {!isCar && (
                 <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
@@ -786,10 +801,27 @@ export default function GenericProductsPage() {
             >
               <Wrench className="h-4 w-4" /> Services
             </button>
+            <button
+              onClick={() => setTopTab("variants")}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                topTab === "variants"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+              }`}
+            >
+              <Layers className="h-4 w-4" /> With variants
+            </button>
           </div>}
 
           {topTab === "services" && !isCar ? (
             <GenericServicesTab hideNewButton newRequest={serviceRequest} onNewHandled={() => setServiceRequest(0)} />
+          ) : topTab === "variants" && !isCar ? (
+            <ProductVariantsTab products={rows} categories={categories} units={units}
+              canCreate={canCreateProducts} canEdit={canEditProducts} canDelete={canDeleteProducts}
+              onProductsChanged={load}
+              onEditProduct={(id) => { const p = rows.find((x) => x.genericProductId === id); if (p) openEdit(p) }}
+              convertRequest={convertRequest} onConvertHandled={() => setConvertRequest(null)}
+              newRequest={familyRequest} onNewHandled={() => setFamilyRequest(0)} />
           ) : (
           <>
           {/* Physical Item filter, search and category: one strip, one background.
@@ -958,6 +990,9 @@ export default function GenericProductsPage() {
                               <TableCell>
                                 <div className="font-medium">{p.productName}</div>
                                 {p.sku && <div className="text-xs text-slate-500 font-mono">{p.sku}</div>}
+                                {variantMap.get(p.genericProductId) ? (
+                                  <div className="text-[11px] text-blue-700">Variant of {variantMap.get(p.genericProductId)!.familyName} · {variantMap.get(p.genericProductId)!.label}</div>
+                                ) : null}
                               </TableCell>
                               <TableCell className="text-sm">{p.categoryName ?? "—"}</TableCell>
                               <TableCell>
@@ -979,6 +1014,9 @@ export default function GenericProductsPage() {
                               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p, true)} title="Copy: a new item filled in from this one (no stock)"><Copy className="h-4 w-4" /></Button>
+                                {!isCar && canEditProducts && !variantMap.has(p.genericProductId) ? (
+                                  <Button size="sm" variant="ghost" onClick={() => { setTopTab("variants"); setConvertRequest(p.genericProductId) }} title="Give this product variants (sizes, colours…): it becomes the first variant, keeping its stock and history"><Layers className="h-4 w-4" /></Button>
+                                ) : null}
                                 <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} title="Delete"><Trash2 className="h-4 w-4 text-red-500" /></Button>
                               </TableCell>
                             </TableRow>

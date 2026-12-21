@@ -6,6 +6,8 @@ import { ViewImpactButton } from "@/components/transaction-impact/view-impact-ac
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
+import { InventoryFamilyView } from "@/components/generic/variants/inventory-family-view"
+import { useVariantMap } from "@/components/generic/variant-product-picker"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
@@ -224,6 +226,9 @@ function GenericInventoryPageInner() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const gh = useFmt()
+  // 721: optional view with variants under their product family
+  const variantMap = useVariantMap()
+  const [groupFamilies, setGroupFamilies] = useState(false)
 
   // ---- Data ----
   const [products, setProducts] = useState<GenericProduct[]>([])
@@ -695,6 +700,12 @@ function GenericInventoryPageInner() {
                         </SelectContent>
                       </Select>
                       <ProjectFilter value={projectFilter} onChange={setProjectFilter} />
+                      {variantMap.size > 0 && (
+                        <label className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700">
+                          <input type="checkbox" checked={groupFamilies} onChange={(e) => setGroupFamilies(e.target.checked)} />
+                          Group by product family
+                        </label>
+                      )}
                     </>} />
 
                     {scoped && (
@@ -704,6 +715,10 @@ function GenericInventoryPageInner() {
                       </p>
                     )}
 
+                    {groupFamilies && variantMap.size > 0 ? (
+                      <InventoryFamilyView items={filteredItems} map={variantMap} money={(n) => gh(n ?? 0)}
+                        onDetails={(id) => setDetailsFor(id)} actions={(p) => itemActions(p)} />
+                    ) : (<>
                     {/* Desktop table */}
                     <div className="hidden md:block overflow-x-auto"><Table>
                       <TableHeader><TableRow>
@@ -793,6 +808,7 @@ function GenericInventoryPageInner() {
                         ))}
                     </div>
                     <DataPagination {...pgItems.paginationProps} />
+                    </>)}
                   </CardContent></Card>
                 </TabsContent>
 
