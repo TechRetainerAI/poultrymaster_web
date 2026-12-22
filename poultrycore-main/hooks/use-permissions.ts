@@ -8,6 +8,7 @@ import type { PermissionKey } from "@/lib/iam/keys"
 import { canOpenPath } from "@/lib/iam/page-registry"
 import { featureAccessFromKeys } from "@/lib/iam/feature-shim"
 import { getUserContext } from "@/lib/api/config"
+import { publishReadOnly, withReadOnly } from "@/lib/iam/read-only"
 
 /**
  * The company whose grants apply RIGHT NOW. The zustand store's activeFarmId is
@@ -177,6 +178,13 @@ export interface UserPermissions {
   canOpen: (href: string) => boolean
   /** False until the active company's grants have been read at least once. */
   accessLoaded: boolean
+  /**
+   * 734_Enock: read-only in the ACTIVE company. When true, `can` answers false
+   * for every create / edit / delete / approve / reverse / export key and
+   * canCreate / canEdit / canDelete are false; pages are still as ticked. The
+   * server refuses those requests anyway; this only stops offering them.
+   */
+  readOnly: boolean
 }
 
 const DEFAULT_FEATURE_ACCESS: FeatureAccessPermissions = {
@@ -354,11 +362,12 @@ function hasAnyWaterFlag(raw: Record<string, unknown>): boolean {
 }
 
 /** The legacy half, before IAM is layered on. Kept separate so state stays plain data. */
-type BasePermissions = Omit<UserPermissions, "can" | "permissionKeys" | "isSuperuser" | "pageAccess" | "isOwner" | "canOpen" | "accessLoaded">
+type BasePermissions = Omit<UserPermissions, "can" | "permissionKeys" | "isSuperuser" | "pageAccess" | "isOwner" | "canOpen" | "accessLoaded" | "readOnly">
 
 export function usePermissions(): UserPermissions {
   const [iamGrants, setIamGrants] = useState<string[]>([])
   const [iamOwner, setIamOwner] = useState(false)
+  const [readOnly, setReadOnly] = useState(false)
   const [pageAccess, setPageAccess] = useState(false)
   const [accessLoaded, setAccessLoaded] = useState(false)
   const [companyType, setCompanyType] = useState<string | null>(null)
@@ -532,6 +541,9 @@ export function usePermissions(): UserPermissions {
         setIamGrants(nextGrants)
       }
       setIamOwner(res?.grants?.some((g) => g.source === "owner" || g.source === "superuser") ?? false)
+      // A failed read keeps the last answer (see above); a server without 734
+      // has no readOnly field, which means not read-only.
+      if (!failed) setReadOnly(res?.readOnly === true)
       setAccessLoaded(true)
       if (!failed) loadedOnce = true
     }
@@ -549,6 +561,7 @@ export function usePermissions(): UserPermissions {
       firstLoadFailures = 0
       setIamGrants([])
       setIamOwner(false)
+      setReadOnly(false)
       setAccessLoaded(false)
       void loadIam(true)
     }
@@ -585,17 +598,32 @@ export function usePermissions(): UserPermissions {
 
   // Per-company page access: the server's grants for the active company are the
   // only source. Owners hold everything; everyone else exactly what is ticked.
+  // 734_Enock: an owner is never read-only, whatever a stale read said.
+  const isReadOnly = readOnly && !iamOwner
+  // Share it with the light useReadOnly() readers (form footer, header badge,
+  // page guard). Only a loaded answer is published, so one instance still
+  // starting up cannot flip it back to false for everyone.
+  useEffect(() => { if (accessLoaded) publishReadOnly(isReadOnly) }, [accessLoaded, isReadOnly])
+
   const pageModel = useMemo(() => {
     if (!pageAccess) return null
     const keys = new Set<PermissionKey>(iamGrants)
-    const can = (key: PermissionKey) => iamOwner || keys.has(key)
+    const can = withReadOnly((key: PermissionKey) => iamOwner || keys.has(key), isReadOnly)
     return {
       keys,
       can,
+      // Page flags are view keys (canManageFeedProduction, a create key, goes
+      // off with read-only, as it should). A "new"/"edit" route is asked of
+      // the same `can`, so read-only cannot open those either.
       featureAccess: featureAccessFromKeys(can, companyType),
       canOpen: (href: string) => canOpenPath(href, { companyType, isOwner: iamOwner, can }),
     }
-  }, [pageAccess, iamGrants, iamOwner, companyType])
+  }, [pageAccess, iamGrants, iamOwner, companyType, isReadOnly])
+
+  const legacyCan = useMemo(() => withReadOnly(resolved.can, isReadOnly), [resolved.can, isReadOnly])
+
+  // Read-only also turns off the three old switches many pages still read.
+  const writes = isReadOnly ? { canCreate: false, canEdit: false, canDelete: false } : {}
 
   if (pageModel) {
     return {
@@ -603,6 +631,7 @@ export function usePermissions(): UserPermissions {
       featureAccess: pageModel.featureAccess,
       isAdmin: permissions.isAdmin || iamOwner,
       canDelete: permissions.canDelete || iamOwner,
+      ...writes,
       can: pageModel.can,
       permissionKeys: pageModel.keys,
       isSuperuser: iamOwner,
@@ -611,18 +640,21 @@ export function usePermissions(): UserPermissions {
       canOpen: pageModel.canOpen,
       accessLoaded,
       isLoading: permissions.isLoading || !accessLoaded,
+      readOnly: isReadOnly,
     }
   }
 
   return {
     ...permissions,
-    can: resolved.can,
+    ...writes,
+    can: legacyCan,
     permissionKeys: resolved.keys,
-    isSuperuser: resolved.isSuperuser,
+    isSuperuser: resolved.isSuperuser && !isReadOnly,
     pageAccess: false,
     isOwner: !permissions.isStaff,
     canOpen: () => true,
     accessLoaded,
+    readOnly: isReadOnly,
   }
 }
 

@@ -10,6 +10,9 @@
 //  - Terminate (one company, effective now or on a date; history kept).
 //  - Rehire (a new employment period; NO earlier permissions come back).
 //  - Account & Access: periods, open items, security history.
+//  - Read-only access (734_Enock): per company, the person can still open
+//    the pages their Staff Page Access allows but cannot change or export
+//    anything there. Their ticks are kept, so switching it off restores them.
 //
 // Every rule (no self, no owner, only the org owner may act on an admin, the
 // company must be the caller's) is enforced on the server. This file shows
@@ -17,9 +20,12 @@
 
 import { useEffect, useMemo, useState } from "react"
 import {
-  AlertTriangle, Ban, CalendarClock, CheckCircle2, Clock, Copy, History, KeyRound, Loader2, LogOut,
+  AlertTriangle, Ban, CalendarClock, CheckCircle2, Clock, Copy, Eye, History, KeyRound, Loader2, LogOut,
   MoreHorizontal, PauseCircle, PlayCircle, RotateCcw, ShieldCheck, Trash2, UserX,
 } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
+import { ReasonSelect } from "@/components/ui/reason-select"
+import { READ_ONLY_OFF_REASONS, READ_ONLY_ON_REASONS } from "@/lib/reversal-reasons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -34,12 +40,12 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import {
   getEmployeeAccount, getRecoveryEligibility, issueRecoveryCode, reactivateEmployee, rehireEmployee,
-  revokeEmployeeSessions, suspendEmployee, terminateEmployee, reasonLabel,
+  revokeEmployeeSessions, setEmployeeReadOnly, suspendEmployee, terminateEmployee, reasonLabel,
   STATUS_BADGE, STATUS_LABEL, TERMINATION_REASONS,
-  type EmployeeAccount, type EmployeeStatusRow, type EmploymentStatus, type RecoveryCode, type TerminationReason,
+  type EmployeeAccount, type EmployeeStatusRow, type EmploymentStatus, type ReadOnlyState, type RecoveryCode, type TerminationReason,
 } from "@/lib/api/employee-access"
 
-export type LifecycleAction = "recover" | "revoke" | "suspend" | "reactivate" | "terminate" | "rehire" | "account" | "delete"
+export type LifecycleAction = "recover" | "revoke" | "suspend" | "reactivate" | "terminate" | "rehire" | "account" | "readonly" | "delete"
 
 export interface LifecyclePerson {
   id: string
@@ -105,18 +111,35 @@ export function StatusBadge({ rows }: { rows: EmployeeStatusRow[] }) {
   )
 }
 
+/** "Read only" next to the status, naming the companies on hover. Nothing when off everywhere. */
+export function ReadOnlyBadge({ states }: { states: ReadOnlyState[] }) {
+  const on = states.filter((s) => s.readOnly)
+  if (on.length === 0) return null
+  const all = on.length === states.length
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200"
+      title={`Read only at: ${on.map((s) => s.farmName).join(", ")}`}
+    >
+      <Eye className="h-3 w-3" aria-hidden /> Read only{all || states.length <= 1 ? "" : ` (${on.length} of ${states.length})`}
+    </span>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // The "⋯" menu
 // ---------------------------------------------------------------------------
 
 export function EmployeeActionsMenu({
-  rows, canDelete, onAction, compact,
+  rows, canDelete, onAction, compact, readOnly,
 }: {
   rows: EmployeeStatusRow[]
   /** Delete is only for people who never signed in; the server checks again. */
   canDelete: boolean
   onAction: (a: LifecycleAction) => void
   compact?: boolean
+  /** 734: this person's Read only switch per company; omit when the server has no 734. */
+  readOnly?: ReadOnlyState[]
 }) {
   const hasActive = rows.length === 0 || rows.some((r) => r.status === "active")
   const hasSuspended = rows.some((r) => r.status === "suspended")
@@ -141,6 +164,12 @@ export function EmployeeActionsMenu({
         <DropdownMenuItem onSelect={() => onAction("revoke")}>
           <LogOut className="mr-2 h-4 w-4" /> Sign out everywhere…
         </DropdownMenuItem>
+        {readOnly && readOnly.length > 0 && (
+          <DropdownMenuItem onSelect={() => onAction("readonly")}>
+            <Eye className="mr-2 h-4 w-4" /> Read-only access…
+            {readOnly.some((s) => s.readOnly) && <span className="ml-auto text-[11px] font-medium text-sky-700">On</span>}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Employment</DropdownMenuLabel>
         {hasActive && (
@@ -228,12 +257,14 @@ function useFarmChoice(rows: EmployeeStatusRow[], open: boolean) {
 // ---------------------------------------------------------------------------
 
 export function EmployeeLifecycleDialogs({
-  person, action, rows, onClose, onChanged, onRehired,
+  person, action, rows, readOnly = [], onClose, onChanged, onRehired,
 }: {
   person: LifecyclePerson | null
   action: LifecycleAction | null
   /** This person's status at each company the caller can see. */
   rows: EmployeeStatusRow[]
+  /** 734: this person's Read only switch at each company the caller can see. */
+  readOnly?: ReadOnlyState[]
   onClose: () => void
   /** Reload statuses after a change. */
   onChanged: () => void
@@ -257,6 +288,14 @@ export function EmployeeLifecycleDialogs({
       <TerminateDialog open={open("terminate")} person={person} rows={rows.filter((r) => r.status !== "terminated")} allRows={rows} onClose={onClose} onChanged={onChanged} />
       <RehireDialog open={open("rehire")} person={person} rows={rows.filter((r) => r.status === "terminated")} onClose={onClose} onChanged={onChanged} onRehired={onRehired} />
       <AccountSheet open={open("account")} person={person} rows={rows} onClose={onClose} />
+      <ReadOnlyDialog
+        open={open("readonly")}
+        person={person}
+        // A terminated company has nothing left to restrict.
+        states={readOnly.filter((s) => rows.find((r) => r.farmId === s.farmId)?.status !== "terminated")}
+        onClose={onClose}
+        onChanged={onChanged}
+      />
     </>
   )
 }
@@ -763,6 +802,156 @@ function RehireDialog({
   )
 }
 
+// --- Read-only access (734_Enock) ---------------------------------------------------
+// One switch per company. The switches are a form: nothing changes until Save,
+// so an administrator can set several companies and give one reason. The
+// server decides who may (owner, or Staff Page Access edit) and refuses the
+// owner, yourself and a terminated company; its words are shown as they are.
+
+function ReadOnlyDialog({
+  open, person, states, onClose, onChanged,
+}: {
+  open: boolean
+  person: LifecyclePerson | null
+  states: ReadOnlyState[]
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const { toast } = useToast()
+  const [want, setWant] = useState<Record<string, boolean>>({})
+  const [reason, setReason] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [errors, setErrors] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    setWant(Object.fromEntries(states.map((s) => [s.farmId, s.readOnly])))
+    setReason("")
+    setErrors([])
+    // Seed once per opening; a reload behind the dialog must not undo the admin's choices.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const changes = states.filter((s) => (want[s.farmId] ?? s.readOnly) !== s.readOnly)
+  const turningOn = changes.some((s) => !s.readOnly)
+  const allOn = states.length > 0 && states.every((s) => want[s.farmId])
+  const allOff = states.every((s) => !want[s.farmId])
+
+  const setAll = (v: boolean) => setWant(Object.fromEntries(states.map((s) => [s.farmId, v])))
+
+  const save = async () => {
+    if (!person || changes.length === 0) return
+    setBusy(true); setErrors([])
+    const failed: string[] = []
+    let done = 0
+    // One company at a time: each is its own decision on the server, and a
+    // refusal at one company must not hide that the others went through.
+    for (const s of changes) {
+      const on = !s.readOnly
+      const r = await setEmployeeReadOnly(person.id, { farmId: s.farmId, readOnly: on, reason: reason.trim() || null })
+      if (r.ok) done += 1
+      else failed.push(`${s.farmName}: ${r.message}`)
+    }
+    setBusy(false)
+    if (done > 0) {
+      onChanged()
+      toast({
+        title: "Read-only access updated",
+        description: `${person.name}: ${done} ${done === 1 ? "company" : "companies"} changed. It applies to their next action; no sign-out needed.`,
+      })
+    }
+    if (failed.length > 0) { setErrors(failed); return }
+    onClose()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Eye className="h-5 w-5 text-sky-600" /> Read-only access: {person?.name}</DialogTitle>
+          <DialogDescription>
+            While it is on for a company, {person?.name ?? "they"} can open the pages ticked in their Staff Page Access there,
+            but cannot add, edit, delete, approve, reverse or export anything. Their ticks are kept, so switching it
+            off gives them their usual access back.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {states.length === 0 ? (
+            <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+              This person has no company here where read-only can be set.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Companies</Label>
+                {states.length > 1 && (
+                  <div className="flex gap-1.5">
+                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={busy || allOn} onClick={() => setAll(true)}>All read-only</Button>
+                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={busy || allOff} onClick={() => setAll(false)}>None</Button>
+                  </div>
+                )}
+              </div>
+              <div className="divide-y rounded-lg border">
+                {states.map((s) => {
+                  const on = want[s.farmId] ?? s.readOnly
+                  const id = `ro-${s.farmId}`
+                  return (
+                    <div key={s.farmId} className={`flex items-center gap-3 px-3 py-2.5 ${on ? "bg-sky-50/60" : ""}`}>
+                      <div className="min-w-0 flex-1">
+                        <Label htmlFor={id} className="block truncate font-medium">{s.farmName}</Label>
+                        <p className="text-xs text-muted-foreground">
+                          {on ? "Read only: can look, cannot change" : "Usual access"}
+                          {s.readOnly && s.changedAt ? ` · on since ${fmtDate(s.changedAt)}` : ""}
+                          {on !== s.readOnly ? " · not saved yet" : ""}
+                        </p>
+                      </div>
+                      <Switch
+                        id={id}
+                        checked={on}
+                        disabled={busy}
+                        onCheckedChange={(v) => setWant((w) => ({ ...w, [s.farmId]: v === true }))}
+                        aria-label={`Read only at ${s.farmName}`}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {changes.length > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="ro-reason">Reason <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <ReasonSelect
+                id="ro-reason"
+                options={turningOn ? READ_ONLY_ON_REASONS : READ_ONLY_OFF_REASONS}
+                value={reason}
+                onChange={setReason}
+                disabled={busy}
+              />
+              <p className="text-xs text-muted-foreground">Kept in their employment &amp; security history.</p>
+            </div>
+          )}
+
+          {errors.length > 0 && (
+            <div role="alert" className="space-y-1 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {errors.map((e) => <p key={e}>{e}</p>)}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={save} disabled={busy || changes.length === 0}>
+            {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</> : changes.length === 0 ? "No changes" : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // --- Account & Access panel --------------------------------------------------------
 
 const EVENT_LABEL: Record<string, string> = {
@@ -781,6 +970,8 @@ const EVENT_LABEL: Record<string, string> = {
   "Employment/Reactivate": "Reactivated",
   "Employment/Terminate": "Employment ended",
   "Employment/Rehire": "Rehired",
+  "Employment/ReadOnly": "Read-only access switched on",
+  "Employment/ReadWrite": "Read-only access switched off",
 }
 
 function eventLabel(e: { entity: string; operation: string }) {

@@ -21,7 +21,8 @@ import { usePermissions, PERMISSIONS_STALE_EVENT } from "@/hooks/use-permissions
 import { useAuthStore } from "@/lib/store/auth-store"
 import { resolvePathAccess } from "@/lib/iam/page-registry"
 import { AccessRestricted } from "@/components/auth/access-restricted"
-import { announceRefusal } from "@/lib/iam/announce-refusal"
+import { announceRefusal, shouldAnnounceRefusal } from "@/lib/iam/announce-refusal"
+import { isWriteRoute, READ_ONLY_MESSAGE } from "@/lib/iam/read-only"
 
 const DASHBOARD_BY_TYPE: Record<string, string> = {
   Poultry: "/dashboard",
@@ -53,7 +54,7 @@ function useForbiddenSignal() {
         if (url.includes("/api/proxy/") && !url.includes("/Iam/")) {
           window.dispatchEvent(new Event(PERMISSIONS_STALE_EVENT))
           const method = (args[1]?.method ?? (args[0] instanceof Request ? args[0].method : "GET")).toUpperCase()
-          if (method !== "GET" && method !== "HEAD") res.clone().json().then(announceRefusal, () => {})
+          res.clone().json().then((body) => { if (shouldAnnounceRefusal(method, body)) announceRefusal(body) }, () => {})
         }
       }
       return res
@@ -84,6 +85,20 @@ export function PageAccessGuard({ children }: { children: React.ReactNode }) {
   if (!mounted) return null
   const signedIn = !!localStorage.getItem("auth_token")
   if (signedIn && !permissions.accessLoaded) return shownFor.current === here ? <>{children}</> : null
+
+  // 734_Enock: a read-only employee may open the pages they are given, but
+  // not the forms for adding or changing a record (…/new, …/edit, …/create):
+  // the Save would be refused. Say why instead of offering a form.
+  if (permissions.readOnly && isWriteRoute(pathname)) {
+    shownFor.current = null
+    return (
+      <AccessRestricted
+        homeHref={DASHBOARD_BY_TYPE[activeFarmType ?? ""] ?? "/dashboard"}
+        title="Read-only access"
+        message={READ_ONLY_MESSAGE}
+      />
+    )
+  }
 
   // Not the page-access era: leave everything as it was.
   if (!permissions.pageAccess) { shownFor.current = here; return <>{children}</> }

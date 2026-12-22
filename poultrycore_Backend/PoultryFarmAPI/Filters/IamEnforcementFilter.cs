@@ -32,14 +32,16 @@ namespace PoultryFarmAPIWeb.Filters
     public class IamEnforcementFilter : IAsyncAuthorizationFilter
     {
         private readonly IIamService _iam;
+        private readonly IReadOnlyAccessService _readOnly;
         private readonly ILogger<IamEnforcementFilter> _logger;
         private readonly bool _enforced;
         private readonly bool _denyUnmapped;
         private readonly bool _enforceWrites;
 
-        public IamEnforcementFilter(IIamService iam, ILogger<IamEnforcementFilter> logger, IConfiguration config)
+        public IamEnforcementFilter(IIamService iam, IReadOnlyAccessService readOnly, ILogger<IamEnforcementFilter> logger, IConfiguration config)
         {
             _iam = iam;
+            _readOnly = readOnly;
             _logger = logger;
             _enforced = config.GetValue("Iam:Enforced", false);
             // An unmapped route is a hole in IamPermissionMap, not necessarily an
@@ -57,16 +59,23 @@ namespace PoultryFarmAPIWeb.Filters
 
         public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
         {
+            var route = IamPermissionMap.Normalize(ResolveTemplate(context));
+            var method = context.HttpContext.Request.Method;
+            var user = context.HttpContext.User;
+            var userId = user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            // Read-only employees (734_Enock). Runs before every other rule, the
+            // exempt list and RequirePermission included, and ALWAYS enforces:
+            // it is an administrator's explicit instruction, not something to
+            // shadow-test. It only ever takes a change away.
+            if (!string.IsNullOrWhiteSpace(userId) && await DenyIfReadOnly(context, route, method, userId))
+                return;
+
             // Explicitly annotated endpoints police themselves.
             if (context.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().Any())
                 return;
 
-            var route = IamPermissionMap.Normalize(ResolveTemplate(context));
             if (IamPermissionMap.IsExempt(route)) return;
-
-            var method = context.HttpContext.Request.Method;
-            var user = context.HttpContext.User;
-            var userId = user?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
             if (string.IsNullOrWhiteSpace(userId))
             {
@@ -169,6 +178,106 @@ namespace PoultryFarmAPIWeb.Filters
                     Report(context, route, method, userId, $"export without {view}", deny: _enforced,
                         result: Forbidden("You do not have permission to do this.", view));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Refuse a change by a read-only employee at the company the request is
+        /// for. True when it refused.
+        ///
+        /// The company comes from the query or route, else the JSON or form body
+        /// (most poultry routes carry it there). The token's FarmId is NOT used:
+        /// switching company issues no new token, so it can name a different
+        /// company from the one being changed. When no company can be found the
+        /// request is refused if the person is read-only anywhere -- the safe
+        /// side for a restriction. The body is only read for the rare person who
+        /// is read-only somewhere and is attempting a change.
+        /// </summary>
+        private async Task<bool> DenyIfReadOnly(AuthorizationFilterContext context, string route, string method, string userId)
+        {
+            if (!IamPermissionMap.IsReadOnlyChange(route, method)) return false;
+
+            IReadOnlySet<string> farms;
+            try
+            {
+                farms = await _readOnly.GetReadOnlyFarmsAsync(userId);
+            }
+            catch (Exception ex)
+            {
+                // A database outage must not lock every employee out of writing;
+                // the request will fail on its own if the database is really gone.
+                _logger.LogWarning(ex, "IAM: could not read read-only companies for {User}.", userId);
+                return false;
+            }
+            if (farms.Count == 0) return false;
+
+            var request = context.HttpContext.Request;
+            var farmId = request.Query["farmId"].FirstOrDefault()
+                         ?? context.RouteData.Values["farmId"]?.ToString()
+                         ?? await FarmIdFromBody(request);
+
+            var deny = string.IsNullOrWhiteSpace(farmId) || farms.Contains(farmId.Trim());
+            if (!deny) return false;
+
+            _logger.LogWarning("IAM DENIED {Method} /{Route} for {User}: read-only at {Farm}", method, route, userId, farmId ?? "(company not named)");
+            context.Result = new ObjectResult(new
+            {
+                code = "read_only",
+                message = string.IsNullOrWhiteSpace(farmId)
+                    ? "You have read-only access. Ask your administrator if you need to make changes."
+                    : "You have read-only access in this company. Ask your administrator if you need to make changes.",
+                requiredPermission = (string?)null,
+            })
+            { StatusCode = StatusCodes.Status403Forbidden };
+            return true;
+        }
+
+        private const int MaxBodyBytesToInspect = 1024 * 1024;
+
+        /// <summary>
+        /// A top-level farmId / FarmId in a JSON body, or a farmId form field.
+        /// The body is buffered and rewound, so model binding still reads it.
+        /// </summary>
+        private static async Task<string?> FarmIdFromBody(HttpRequest request)
+        {
+            try
+            {
+                if (request.HasFormContentType)
+                {
+                    var form = await request.ReadFormAsync();
+                    var value = form.FirstOrDefault(kv => string.Equals(kv.Key, "farmId", StringComparison.OrdinalIgnoreCase)).Value.FirstOrDefault();
+                    return string.IsNullOrWhiteSpace(value) ? null : value;
+                }
+
+                if (request.ContentType is null || !request.ContentType.Contains("json", StringComparison.OrdinalIgnoreCase)) return null;
+                if (request.ContentLength is > MaxBodyBytesToInspect) return null;
+
+                request.EnableBuffering();
+                request.Body.Position = 0;
+                using var doc = await System.Text.Json.JsonDocument.ParseAsync(request.Body);
+                request.Body.Position = 0;
+
+                var root = doc.RootElement;
+                // A batch save posts a list; its rows name the company.
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Array && root.GetArrayLength() > 0) root = root[0];
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+                foreach (var p in root.EnumerateObject())
+                {
+                    if (!string.Equals(p.Name, "farmId", StringComparison.OrdinalIgnoreCase)) continue;
+                    return p.Value.ValueKind switch
+                    {
+                        System.Text.Json.JsonValueKind.String => p.Value.GetString(),
+                        System.Text.Json.JsonValueKind.Number => p.Value.GetRawText(),
+                        _ => null,
+                    };
+                }
+                return null;
+            }
+            catch (Exception)
+            {
+                // Unreadable body: no company found, which refuses (see caller).
+                if (request.Body.CanSeek) request.Body.Position = 0;
+                return null;
             }
         }
 

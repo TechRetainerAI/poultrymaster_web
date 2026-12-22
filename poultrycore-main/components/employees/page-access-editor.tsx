@@ -17,7 +17,7 @@
 // =============================================================================
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ChevronDown, Eye, History, Lock, Loader2, RotateCcw, Save, Search, ShieldAlert, UserX } from "lucide-react"
+import { ChevronDown, Eye, History, Lock, Loader2, RotateCcw, Save, Search, ShieldAlert, ShieldCheck, UserX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -34,7 +34,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { pagesForCompanyType, sectionLabel, viewKey, type PageAction, type PageDef } from "@/lib/iam/page-catalog"
 import {
-  actionKey, defaultProfile, describeKey, diffDrafts, groupForDisplay, sectionTotal,
+  actionKey, assignAll, defaultProfile, describeKey, diffDrafts, groupForDisplay, sectionTotal,
   sensitiveTurnedOnBy, setPageAction, setPageView, setSection, type ShowFilter,
 } from "@/lib/iam/page-access-editor"
 import {
@@ -52,7 +52,7 @@ const ACTION_LABEL: Record<PageAction, string> = {
 // ---------------------------------------------------------------------------
 
 export function PageAccessChecklist({
-  pages, draft, onDraftChange, sources, disabled = false,
+  pages, draft, onDraftChange, sources, disabled = false, readOnly = false,
 }: {
   pages: PageDef[]
   draft: ReadonlySet<string>
@@ -60,6 +60,12 @@ export function PageAccessChecklist({
   /** Where each currently held key comes from ("role:Organization Admin", "override"…), for the badges. */
   sources?: ReadonlyMap<string, string>
   disabled?: boolean
+  /**
+   * 734_Enock: the person is read-only at this company. Pages (View) can
+   * still be ticked; every other action is locked, and the ones they hold are
+   * shown struck through because the server refuses them while it is on.
+   */
+  readOnly?: boolean
 }) {
   const [query, setQuery] = useState("")
   const [show, setShow] = useState<ShowFilter>("all")
@@ -164,17 +170,20 @@ export function PageAccessChecklist({
                                 {page.actions!.map((a) => {
                                   const k = actionKey(page, a)
                                   const held = draft.has(k)
+                                  const locked = readOnly && a !== "view"
                                   return (
                                     <button
                                       key={a}
                                       type="button"
-                                      disabled={disabled || !on}
+                                      disabled={disabled || !on || locked}
                                       aria-pressed={held}
+                                      title={locked ? "Read-only at this company: refused while read-only is on" : undefined}
                                       onClick={() => onDraftChange(setPageAction(draft, page, a, !held))}
                                       className={cn(
                                         "rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-40",
                                         held ? "border-slate-700 bg-slate-700 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
                                         (a === "approve" || a === "reverse" || a === "delete") && held && "border-amber-700 bg-amber-700",
+                                        locked && held && "line-through",
                                       )}
                                     >
                                       {ACTION_LABEL[a]}
@@ -253,6 +262,7 @@ export function PageAccessEditor({
   const [sources, setSources] = useState<Map<string, string>>(new Map())
   const [isOwner, setIsOwner] = useState(false)
   const [status, setStatus] = useState<MembershipStatus>("active")
+  const [readOnly, setReadOnly] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reason, setReason] = useState("")
@@ -260,6 +270,7 @@ export function PageAccessEditor({
   const [historyOpen, setHistoryOpen] = useState(false)
   const [history, setHistory] = useState<IamAccessAuditEntry[] | null>(null)
   const [pendingFarm, setPendingFarm] = useState<string | null>(null)
+  const [confirmAssignAll, setConfirmAssignAll] = useState(false)
 
   useEffect(() => {
     if (companiesProp) { setCompanies(companiesProp); return }
@@ -282,6 +293,7 @@ export function PageAccessEditor({
     setSources(new Map(grants.map((g) => [g.permissionKey, g.source])))
     const owner = grants.some((g) => g.source === "owner")
     setIsOwner(owner)
+    setReadOnly(!owner && eff?.readOnly === true)
     setInitial(keys)
     // 513: When a company is first assigned and the employee has zero grants,
     // pre-populate the draft with the default profile (all non-sensitive pages
@@ -354,6 +366,7 @@ export function PageAccessEditor({
   }
 
   const enabledPages = pages.filter((p) => draft.has(viewKey(p)))
+  const sensitivePages = pages.filter((p) => p.sensitive)
 
   return (
     <div className="space-y-3">
@@ -405,18 +418,32 @@ export function PageAccessEditor({
             </div>
           )}
 
+          {status === "active" && readOnly && (
+            <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+              <Eye className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>
+                Read-only at this company: they can open the pages ticked below but cannot add, edit, delete, approve,
+                reverse or export anything. Those actions are locked here and kept as they are, so they come back when
+                read-only is switched off (Users &amp; Permissions, then the ⋯ menu, then Read-only access).
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setPreviewOpen(true)}><Eye className="mr-1.5 h-4 w-4" />Effective access</Button>
             <Button type="button" variant="outline" size="sm" onClick={() => void openHistory()}><History className="mr-1.5 h-4 w-4" />Permission history</Button>
             <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setDraft(defaultProfile(pages, draft))}>
               <RotateCcw className="mr-1.5 h-4 w-4" />Reset to default profile
             </Button>
+            <Button type="button" variant="outline" size="sm" disabled={disabled} className="text-emerald-700 border-emerald-200 hover:bg-emerald-50" onClick={() => setConfirmAssignAll(true)}>
+              <ShieldCheck className="mr-1.5 h-4 w-4" />Assign all
+            </Button>
             <Button type="button" variant="outline" size="sm" disabled={disabled} className="text-rose-600 border-rose-200 hover:bg-rose-50" onClick={() => setDraft(new Set())}>
               <ShieldAlert className="mr-1.5 h-4 w-4" />Unassign all
             </Button>
           </div>
 
-          <PageAccessChecklist pages={pages} draft={draft} onDraftChange={setDraft} sources={sources} disabled={disabled || saving} />
+          <PageAccessChecklist pages={pages} draft={draft} onDraftChange={setDraft} sources={sources} disabled={disabled || saving} readOnly={readOnly} />
 
           <div className="sticky bottom-0 z-10 space-y-2 rounded-lg border border-slate-200 bg-white/95 p-3 backdrop-blur">
             {dirty && (
@@ -493,6 +520,47 @@ export function PageAccessEditor({
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Assign all ticks every page AND every action (delete, approve,
+          reverse, export included), so it always asks first. Sensitive pages
+          (usually owners and managers only) are a separate choice, as in a
+          section's Select all. Nothing is saved until Save Permissions. */}
+      <AlertDialog open={confirmAssignAll} onOpenChange={setConfirmAssignAll}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Assign everything?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  This ticks every page for {company?.name ?? "this company"} and everything each page lets them do,
+                  including delete, approve, reverse and export. It is not saved until you press Save Permissions.
+                </p>
+                {sensitivePages.length > 0 && (
+                  <p>
+                    Sensitive pages, usually kept to owners and managers:{" "}
+                    <strong>{sensitivePages.map((p) => p.label).join(", ")}</strong>.
+                  </p>
+                )}
+                {readOnly && <p>They are read-only here, so the actions stay locked until read-only is switched off.</p>}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            {sensitivePages.length > 0 && (
+              <AlertDialogAction
+                className="bg-white text-slate-800 border border-slate-300 hover:bg-slate-50"
+                onClick={() => setDraft(assignAll(draft, pages, false))}
+              >
+                All except sensitive
+              </AlertDialogAction>
+            )}
+            <AlertDialogAction onClick={() => setDraft(assignAll(draft, pages, true))}>
+              {sensitivePages.length > 0 ? "Include sensitive pages" : "Assign all"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!pendingFarm} onOpenChange={(o) => !o && setPendingFarm(null)}>
         <AlertDialogContent>

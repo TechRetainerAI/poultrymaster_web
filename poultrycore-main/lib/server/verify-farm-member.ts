@@ -15,7 +15,8 @@ export type FarmMemberCheck =
 
 /**
  * Checks that `authorization` is a valid sign-in token AND that its user is an
- * owner or active member of `farmId`.
+ * owner or active member of `farmId` who is not read-only there (it guards
+ * writes: the receipt upload).
  *
  * The web app does not hold the JWT key, so it asks the Farm API
  * (GET /api/Iam/my-membership), which verifies the token and applies the same
@@ -44,7 +45,11 @@ export async function verifyFarmMember(authorization: string, farmId: string): P
     return { ok: false, status: 503, message: "Could not check your sign-in. Please try again." }
   }
 
-  const data = (await res.json().catch(() => null)) as { status?: string | null } | null
+  const data = (await res.json().catch(() => null)) as { status?: string | null; readOnly?: boolean | null } | null
+  // 734_Enock: a read-only employee may look but not file anything.
+  if (data?.status === "active" && data.readOnly === true) {
+    return { ok: false, status: 403, message: "You have read-only access in this company. Ask your administrator if you need to make changes." }
+  }
   if (data?.status === "owner" || data?.status === "active") return { ok: true }
 
   return { ok: false, status: 403, message: "You do not have access to this company." }
