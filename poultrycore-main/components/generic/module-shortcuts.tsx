@@ -39,14 +39,16 @@ const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
     { href: "/generic-daily-closings" },
     { href: "/generic-reports", label: "Reports" },
   ],
+  // Phase 4 (Part 21): "Sales & Financial Shortcuts" to the authoritative Generic pages.
   cars: [
     { href: "/generic-sales" },
     { href: "/generic-customer-payments" },
-    { href: "/generic-customer-balances" },
+    { href: "/generic-customer-balances", label: "Buyer balances" },
     { href: "/generic-inventory?tab=purchases", label: "Purchases" },
+    { href: "/generic-supplier-payments" },
     { href: "/generic-expenses" },
+    { href: "/generic-deferred-costs", label: "Deferred inventory costing" },
     { href: "/generic-profit-loss" },
-    { href: "/generic-reports", label: "Reports" },
   ],
   // 616: the walk-in parts counter is the normal Generic till.
   garage: [

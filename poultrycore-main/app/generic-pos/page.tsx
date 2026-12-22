@@ -3,6 +3,7 @@
 // Quick Sale / POS + Sales History — combines the fast checkout screen with the
 // sales history list, mirroring how generic-inventory combines Items/Purchases/Adjustments.
 
+import { VariantProductPicker, useVariantMap } from "@/components/generic/variant-product-picker"
 import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
@@ -310,16 +311,20 @@ function GenericPosPageInner() {
   )
 
   // ---- POS logic ----
+  // Phase 3: variants stopped for sale are left out, and a search also matches the family,
+  // the variant label and each value ("polo large", "black").
+  const variantMap = useVariantMap()
   const filtered = useMemo(() => {
-    if (!search.trim()) return products.slice(0, 20)
-    const q = search.trim().toLowerCase()
-    return products.filter(
-      (p) =>
-        p.productName.toLowerCase().includes(q) ||
-        (p.sku && p.sku.toLowerCase().includes(q)) ||
-        (p.barcode && p.barcode.toLowerCase().includes(q))
-    )
-  }, [products, search])
+    const sellable = products.filter((p) => !variantMap.get(p.genericProductId)?.salesBlocked)
+    if (!search.trim()) return sellable.slice(0, 20)
+    const words = search.trim().toLowerCase().split(/\s+/)
+    return sellable.filter((p) => {
+      const v = variantMap.get(p.genericProductId)
+      const hay = [p.productName, p.sku, p.barcode, v?.familyName, v?.label, ...(v?.values ?? []).map((x) => x.label)]
+        .filter(Boolean).join(" ").toLowerCase()
+      return words.every((w) => hay.includes(w))
+    })
+  }, [products, search, variantMap])
 
   const subtotal = cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
   const total = subtotal
@@ -877,10 +882,7 @@ function GenericPosPageInner() {
                                   </TableCell>
                                   <TableCell>
                                     {r.itemType === "Product" ? (
-                                      <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickInvoiceProduct(idx, v)}>
-                                        <SelectTrigger className="h-8"><SelectValue placeholder="-- select --" /></SelectTrigger>
-                                        <SelectContent>{products.map((p) => <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}{p.sku ? ` (${p.sku})` : ""}</SelectItem>)}</SelectContent>
-                                      </Select>
+                                      <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickInvoiceProduct(idx, String(id))} purpose="Sale" className="h-8" showStock />
                                     ) : (
                                       <Input className="h-8" value={r.description} onChange={(e) => updateInvoiceRow(idx, { description: e.target.value })} placeholder="Service description" />
                                     )}
@@ -909,10 +911,7 @@ function GenericPosPageInner() {
                                 </Select>
                                 <div className="flex-1 min-w-0">
                                   {r.itemType === "Product" ? (
-                                    <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickInvoiceProduct(idx, v)}>
-                                      <SelectTrigger className="h-9"><SelectValue placeholder="-- select --" /></SelectTrigger>
-                                      <SelectContent>{products.map((p) => <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>)}</SelectContent>
-                                    </Select>
+                                    <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickInvoiceProduct(idx, String(id))} purpose="Sale" className="h-9" showStock />
                                   ) : (
                                     <Input className="h-9" value={r.description} onChange={(e) => updateInvoiceRow(idx, { description: e.target.value })} placeholder="Service description" />
                                   )}

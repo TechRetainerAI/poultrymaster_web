@@ -359,6 +359,10 @@ export interface Exchange {
   duplicate?: boolean
 }
 
+/** 723: what one tracked sale line took out and has not had back yet. */
+export interface SoldTrackingRow { unitId?: number; batchId?: number; quantity: number; identifier?: string; label?: string; expiry?: string | null }
+export interface SoldTrackingLine { saleItemId: number; productId: number; method: "Batch" | "Serial"; unitFactor: number; rows: SoldTrackingRow[] }
+
 export interface ExchangeInput {
   date?: string
   reason: string
@@ -414,6 +418,7 @@ export const genericVariantsApi = {
     call<PerformanceRow[]>("GET", `variant-report${qs({ from, to, projectId: projectId ?? undefined })}`),
 
   exchanges: (saleId: number) => call<Exchange[]>("GET", `sales/${saleId}/exchanges`),
+  soldTracking: (saleId: number) => call<SoldTrackingLine[]>("GET", `sales/${saleId}/sold-tracking`),
   exchange: (saleId: number, input: ExchangeInput, preview: boolean) =>
     call<Exchange>("POST", `sales/${saleId}/exchange${qs({ preview })}`, input),
 }

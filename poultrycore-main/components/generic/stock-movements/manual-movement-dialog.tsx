@@ -14,6 +14,7 @@
  * preview is refused instead of posted.
  */
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowUpDown, Loader2, Info } from "lucide-react"
@@ -290,16 +291,8 @@ export function ManualMovementDialog({ open, onOpenChange, products, onPosted, o
 
           <FormSection title="Item & quantity" color="purple" tinted>
             <FormField label="Item *" full>
-              <Select value={productId} onValueChange={setProductId}>
-                <SelectTrigger><SelectValue placeholder="Select item" /></SelectTrigger>
-                <SelectContent>
-                  {products.filter((p) => p.isActive !== false && p.trackInventory !== false).map((p) => (
-                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                      {p.productName} ({fmtQty(p.currentStock)} {p.unitOfMeasure || "units"} in stock)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <VariantProductPicker products={products.filter((p) => p.isActive !== false && p.trackInventory !== false)}
+                value={productId ? Number(productId) : null} onChange={(id) => setProductId(String(id))} purpose="Stock" placeholder="Select item" />
             </FormField>
             {op === "Count" ? (
               <FormField label="Counted quantity *" hint={product ? `Recorded: ${fmtQty(stock)} ${unit}` : undefined}>

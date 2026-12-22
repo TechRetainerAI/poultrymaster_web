@@ -3,9 +3,10 @@
 // Car dealership -> Buy / receive a car (migration 553).
 // Four ways a car comes in: imported by us, brand new from a distributor, bought from a person in
 // Ghana, or left with us on consignment. (A trade-in is taken on the sale desk.)
-// Saving records the car, its stock item and - except for consignment - a normal Generic
-// purchase, approved, so the supplier, cash and P&L are right; the price becomes the first line
-// of the car's cost ledger. Shipping, duty, clearing and repairs are added on the car's page.
+// Phase 4: saving a bought car is one approved Generic purchase in one database transaction: the car
+// becomes a serial unit (VIN) of its model product, owned from the purchase even while it is still on
+// the way. A consignment car is recorded for its owner and is never our stock. Shipping, duty,
+// clearing and repairs are vehicle costs on the car's page.
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -21,6 +22,8 @@ import { useCarSettings } from "@/components/generic/cars/use-car-settings"
 import { getCashAccounts, getSuppliers, type GenericCashAccount, type GenericSupplier } from "@/lib/api/generic"
 import { getCarSetup, type CarAcquisition, type CarCondition } from "@/lib/api/generic-cars"
 import { receiveCar } from "@/lib/generic/car-actions"
+import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { ACQUISITIONS, CONDITIONS, toCedis, vinProblem } from "@/lib/generic/cars"
 import { cn } from "@/lib/utils"
 
@@ -52,6 +55,11 @@ export default function BuyCarPage() {
   const [invoice, setInvoice] = useState("")
   const [dateBought, setDateBought] = useState(companyToday())
   const [dateReceived, setDateReceived] = useState("")
+  // Phase 4: the purchase (and so the car's cost) may belong to a project or contract
+  const { enabled: projectsOn } = useProjectsEnabled()
+  const [projects, setProjects] = useState<ProjectOption[]>([])
+  const [projectId, setProjectId] = useState("general")
+  useEffect(() => { if (projectsOn) getProjectOptions().then(setProjects).catch(() => {}) }, [projectsOn])
 
   // 554: only the ways in and kinds of car the dealer chose in Dealership settings.
   const settings = useCarSettings()
@@ -61,7 +69,10 @@ export default function BuyCarPage() {
   useEffect(() => {
     if (!settings || applied) return
     setApplied(true)
-    const first = MODES.find((m) => settings.acquisitions.includes(m.value)) ?? MODES[0]
+    // Phase 4: /generic-cars/buy?mode=Consignment opens on that way in
+    const asked = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mode") : null
+    const first = MODES.find((m) => m.value === asked && settings.acquisitions.includes(m.value))
+      ?? MODES.find((m) => settings.acquisitions.includes(m.value)) ?? MODES[0]
     const cond = settings.dealsIn.includes(first.condition) ? first.condition : (settings.dealsIn[0] ?? first.condition)
     setV((x) => ({ ...x, acquisition: first.value, condition: cond, currency: settings.importCurrency || x.currency }))
   }, [settings, applied])
@@ -122,7 +133,7 @@ export default function BuyCarPage() {
         supplierName: supplierName.trim(), supplierPhone: v.acquisition === "LocalPurchase" ? v.ownerPhone : null,
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
         cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date: dateBought,
-      })
+      }, { projects: projectId !== "general" ? { projectId: Number(projectId) } : null })
       if (res.todo.length > 0) {
         // Saved, but a later step did not go through: say so in green, with what is left to do.
         toast({
@@ -203,6 +214,17 @@ export default function BuyCarPage() {
               <Input type="number" value={paidNow} placeholder={price || "0"} onChange={(e) => setPaidNow(e.target.value)} />
             </F>
             <F label="Invoice / receipt no."><Input value={invoice} onChange={(e) => setInvoice(e.target.value)} maxLength={60} /></F>
+            {projectsOn && (
+              <F label="Project / contract">
+                <Select value={projectId} onValueChange={setProjectId}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">General (no project)</SelectItem>
+                    {projects.map((p) => <SelectItem key={p.projectId} value={String(p.projectId)}>{p.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </F>
+            )}
             {paidNum > 0 && (<>
               <F label="Paid by">
                 <Select value={method} onValueChange={setMethod}>

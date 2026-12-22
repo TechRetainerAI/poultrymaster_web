@@ -17,7 +17,10 @@ namespace PoultryFarmAPIWeb.Business
     public class GenericInventoryTrackingService : IGenericInventoryTrackingService
     {
         private readonly string _cs;
-        public GenericInventoryTrackingService(string connectionString) => _cs = connectionString;
+        // A preview returns its result in the error DETAIL (SQLSTATE GPRVW). Npgsql hides DETAIL unless the
+        // connection asks for it, so these calls ask for it; only the GPRVW detail is ever passed on.
+        public GenericInventoryTrackingService(string connectionString) =>
+            _cs = new NpgsqlConnectionStringBuilder(connectionString) { IncludeErrorDetail = true }.ConnectionString;
 
         public async Task<string> CallAsync(string sql, Action<NpgsqlParameterCollection> bind)
         {

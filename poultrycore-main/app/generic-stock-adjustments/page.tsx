@@ -2,6 +2,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { REJECT_REASONS, STOCK_ADJUSTMENT_REASONS } from "@/lib/reversal-reasons"
 import { ReasonSelect } from "@/components/ui/reason-select"
@@ -175,16 +176,8 @@ function GenericStockAdjustmentsPageInner() {
                 <div className="space-y-4">
                   <FormSection title="Product" color="indigo" columns={1}>
                     <FormField label="Product *">
-                      <Select value={form.genericProductId} onValueChange={(v) => setForm((f) => ({ ...f, genericProductId: v }))}>
-                        <SelectTrigger><SelectValue placeholder="Pick product..." /></SelectTrigger>
-                        <SelectContent>
-                          {products.filter((p) => p.trackInventory).map((p) => (
-                            <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                              {p.productName} – current: {p.currentStock}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <VariantProductPicker products={products.filter((p) => p.trackInventory)} value={form.genericProductId ? Number(form.genericProductId) : null}
+                        onChange={(id) => setForm((f) => ({ ...f, genericProductId: String(id) }))} purpose="Stock" placeholder="Pick product..." />
                     </FormField>
                   </FormSection>
 

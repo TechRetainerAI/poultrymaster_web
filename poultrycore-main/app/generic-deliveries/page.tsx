@@ -1,5 +1,6 @@
 "use client"
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { REVERSAL_REASONS } from "@/lib/reversal-reasons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -1765,16 +1766,10 @@ export default function DriverReturnsPage() {
                         return (
                           <TableRow key={idx}>
                             <TableCell>
-                              <Select value={String(it.genericProductId)} onValueChange={(v) => {
-                                const id = Number(v)
+                              <VariantProductPicker products={products} value={it.genericProductId || null} purpose="Sale" showStock onChange={(id) => {
                                 const p = products.find(x => x.genericProductId === id)
                                 updateLoadItem(idx, { genericProductId: id, unitPrice: p?.sellingPrice ?? it.unitPrice })
-                              }}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>{products.map(p => (
-                                  <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                                ))}</SelectContent>
-                              </Select>
+                              }} />
                             </TableCell>
                             {projectsOn && (
                               <TableCell>
@@ -1814,16 +1809,10 @@ export default function DriverReturnsPage() {
                       <div key={idx} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
                         <div className="flex items-center gap-2">
                           <div className="flex-1 min-w-0">
-                            <Select value={String(it.genericProductId)} onValueChange={(v) => {
-                              const id = Number(v)
+                            <VariantProductPicker products={products} value={it.genericProductId || null} purpose="Sale" showStock onChange={(id) => {
                               const p = products.find(x => x.genericProductId === id)
                               updateLoadItem(idx, { genericProductId: id, unitPrice: p?.sellingPrice ?? it.unitPrice })
-                            }}>
-                              <SelectTrigger><SelectValue placeholder="Pick product" /></SelectTrigger>
-                              <SelectContent>{products.map(p => (
-                                <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                              ))}</SelectContent>
-                            </Select>
+                            }} />
                           </div>
                           <Button size="sm" variant="ghost" onClick={() => removeLoadItem(idx)} className="shrink-0">
                             <Trash2 className="h-4 w-4 text-red-500" />
@@ -2363,14 +2352,10 @@ export default function DriverReturnsPage() {
                                       {row.items.map((it, itIdx) => (
                                         <TableRow key={itIdx}>
                                           <TableCell>
-                                            <Select value={String(it.genericProductId)} onValueChange={(v) => {
-                                              const id = Number(v)
+                                            <VariantProductPicker products={products} value={it.genericProductId || null} purpose="Sale" showStock onChange={(id) => {
                                               const p = products.find(x => x.genericProductId === id)
                                               updateBreakdownItem(rowIdx, itIdx, { genericProductId: id, unitPrice: p?.sellingPrice ?? it.unitPrice })
-                                            }}>
-                                              <SelectTrigger><SelectValue /></SelectTrigger>
-                                              <SelectContent>{products.map(p => <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>)}</SelectContent>
-                                            </Select>
+                                            }} />
                                           </TableCell>
                                           <TableCell className="text-right">
                                             <NumberInput min={1} value={it.quantity}
@@ -2400,14 +2385,10 @@ export default function DriverReturnsPage() {
                                     <div key={itIdx} className="rounded-md border p-2 space-y-2 bg-white">
                                       <div className="flex items-center gap-2">
                                         <div className="flex-1 min-w-0">
-                                          <Select value={String(it.genericProductId)} onValueChange={(v) => {
-                                            const id = Number(v)
+                                          <VariantProductPicker products={products} value={it.genericProductId || null} purpose="Sale" showStock onChange={(id) => {
                                             const p = products.find(x => x.genericProductId === id)
                                             updateBreakdownItem(rowIdx, itIdx, { genericProductId: id, unitPrice: p?.sellingPrice ?? it.unitPrice })
-                                          }}>
-                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                            <SelectContent>{products.map(p => <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>)}</SelectContent>
-                                          </Select>
+                                          }} />
                                         </div>
                                         <Button size="sm" variant="ghost" onClick={() => removeBreakdownItem(rowIdx, itIdx)}>
                                           <Trash2 className="h-4 w-4 text-red-500" />

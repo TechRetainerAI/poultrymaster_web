@@ -72,6 +72,13 @@ export default function CarSettingsPage() {
         dealsIn: f.dealsIn, acquisitions: f.acquisitions, importCurrency: f.importCurrency, registrationBy: f.registrationBy,
         instalmentCount: count, minDepositPct: dep, commissionPct: f.commissionPct === "" ? null : Number(f.commissionPct),
         slowDays: slow, warrantyText: f.warrantyText || null, agreementTerms: f.agreementTerms || null,
+        // Phase 4
+        enabled: f.enabled !== false, importTracking: f.importTracking !== false, allowReservations: f.allowReservations !== false,
+        allowDeposits: f.allowDeposits !== false, allowPartialPayments: f.allowPartialPayments !== false, enforceFloorPrice: f.enforceFloorPrice !== false,
+        releaseRequiresFullPayment: f.releaseRequiresFullPayment !== false, releaseRequiresApproval: !!f.releaseRequiresApproval,
+        consignmentTreatment: f.consignmentTreatment ?? "Agency", reservationDays: Number(f.reservationDays) || 7,
+        transitDelayDays: Number(f.transitDelayDays) || 14, locations: (f.locations ?? []).filter(Boolean),
+        stockPrefix: f.stockPrefix || "CAR-", vinStrict: !!f.vinStrict, sellStages: f.sellStages, requiredDocs: f.requiredDocs,
       })
       setSaved(true); reloadCarSettings()
       toast({ title: "Dealership settings saved" })
@@ -147,7 +154,47 @@ export default function CarSettingsPage() {
           </div>
         </Section>
 
-        <Section title="4. Printed papers">
+        <Section title="4. What this dealership uses" note="Pages you switch off are hidden from the menu. Nothing already recorded is changed.">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {([
+              ["enabled", "Car dealership pages are on", "Switch off to hide the whole Car Dealership Management group."],
+              ["importTracking", "We import cars", "Shows Importation & preparation: shipments, port, clearing."],
+              ["allowReservations", "We reserve cars for customers", "Shows Reservations & deposits."],
+              ["allowDeposits", "We take deposits", "A deposit is the customer's credit until the car is sold."],
+              ["allowPartialPayments", "Buyers may pay in parts", "Off = a car is sold only when fully paid."],
+              ["enforceFloorPrice", "Enforce each car's lowest price", "Only people allowed to override may sell below it."],
+              ["releaseRequiresFullPayment", "Release a car only when fully paid", "Someone allowed to override can release earlier, with a reason."],
+              ["releaseRequiresApproval", "Release needs approval", "A manager approves before the car leaves."],
+              ["vinStrict", "Check VINs strictly (17 characters)", "Off = chassis numbers of any length are accepted."],
+            ] as const).map(([k, l, h]) => (
+              <label key={k} className="flex items-start gap-2 rounded-lg border bg-white p-3 text-sm">
+                <Checkbox checked={k === "releaseRequiresApproval" || k === "vinStrict" ? !!f[k] : f[k] !== false}
+                  onCheckedChange={(x) => set({ [k]: x === true } as Partial<Form>)} />
+                <span><b>{l}</b><span className="block text-xs text-slate-500">{h}</span></span>
+              </label>
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <F label="Consignment cars are sold as" hint="Agency: only our commission is revenue">
+              <Select value={f.consignmentTreatment ?? "Agency"} onValueChange={(v) => set({ consignmentTreatment: v as "Agency" | "Principal" })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="Agency">Agent for the owner</SelectItem><SelectItem value="Principal">Bought from the owner, then sold</SelectItem></SelectContent>
+              </Select>
+            </F>
+            <F label="A reservation lasts (days)"><Input type="number" min={1} value={String(f.reservationDays ?? 7)} onChange={(e) => set({ reservationDays: Number(e.target.value) })} /></F>
+            <F label="Flag a car in transit after (days)"><Input type="number" min={1} value={String(f.transitDelayDays ?? 14)} onChange={(e) => set({ transitDelayDays: Number(e.target.value) })} /></F>
+            <F label="Stock number starts with"><Input value={f.stockPrefix ?? "CAR-"} onChange={(e) => set({ stockPrefix: e.target.value })} /></F>
+            <F label="Yards / showrooms" hint="One per line" className="sm:col-span-2">
+              <Textarea rows={2} value={(f.locations ?? []).join("\n")} onChange={(e) => set({ locations: e.target.value.split("\n") })} />
+            </F>
+          </div>
+          <p className="text-xs text-slate-500">
+            Older cars recorded before this version can be connected to Generic stock, one by one:{" "}
+            <Link className="text-indigo-600 underline" href="/generic-cars/connect">Connect older cars</Link>.
+          </p>
+        </Section>
+
+        <Section title="5. Printed papers">
           <F label="Warranty / after-sales words (printed on the invoice)">
             <Textarea rows={2} value={f.warrantyText ?? ""} onChange={(e) => set({ warrantyText: e.target.value })}
               placeholder="e.g. 3 months engine and gearbox warranty on foreign-used cars. Brand new cars: manufacturer's warranty." />

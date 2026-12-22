@@ -13,7 +13,22 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import type { GenericProduct } from "@/lib/api/generic"
+/** The product fields the picker uses (GenericProduct and the lighter lists other pages load). */
+export interface PickerProduct {
+  genericProductId: number
+  productName: string
+  sku?: string | null
+  barcode?: string | null
+  unitOfMeasure?: string | null
+  sellingPrice?: number | null
+  costPrice?: number | null
+  currentStock?: number | null
+  minimumStockAlert?: number | null
+  trackInventory?: boolean | null
+  trackingMethod?: string | null
+  isActive?: boolean | null
+  canSell?: boolean | null
+}
 import { genericVariantsApi, type SearchHit, type VariantMapRow } from "@/lib/api/generic-variants"
 
 // ---- the family map, loaded once per company and shared by every picker ---------------
@@ -52,11 +67,12 @@ export function variantDisplayName(p: { genericProductId: number; productName: s
 
 // ---- picker ------------------------------------------------------------------------------
 export interface VariantProductPickerProps {
-  products: GenericProduct[]
+  products: PickerProduct[]
   value?: number | null
   onChange: (productId: number) => void
-  /** Sale hides nothing but refuses products stopped for sale; Purchase the same for buying. */
-  purpose: "Sale" | "Purchase"
+  /** Sale refuses products stopped for sale, Purchase those stopped for buying; Stock (internal use,
+   *  production, stock movements) refuses nothing — an archived or stopped variant can still be used up. */
+  purpose: "Sale" | "Purchase" | "Stock"
   placeholder?: string
   className?: string
   disabled?: boolean
@@ -66,7 +82,7 @@ export interface VariantProductPickerProps {
 }
 
 interface Option {
-  p: GenericProduct
+  p: PickerProduct
   family: VariantMapRow | undefined
   blocked: string | null
   hint: string | null
@@ -75,7 +91,7 @@ interface Option {
 
 const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().trim()
 
-function blockedReason(p: GenericProduct, fam: VariantMapRow | undefined, purpose: "Sale" | "Purchase"): string | null {
+function blockedReason(p: PickerProduct, fam: VariantMapRow | undefined, purpose: "Sale" | "Purchase" | "Stock"): string | null {
   if (purpose === "Purchase" && fam?.purchaseBlocked) return "Stopped for buying"
   if (purpose === "Sale" && fam?.salesBlocked) return "Stopped for sale"
   if (purpose === "Sale" && p.canSell === false) return "Not for sale"
@@ -98,7 +114,7 @@ export function VariantProductPicker({
     let live = true
     setLoading(true)
     const t = setTimeout(() => {
-      genericVariantsApi.search(q.trim(), { for: purpose, limit: 40 })
+      genericVariantsApi.search(q.trim(), { for: purpose === "Stock" ? "Any" : purpose, limit: 40, includeInactive: purpose === "Stock" })
         .then((r) => { if (live) setRemote(r) })
         .catch(() => { if (live) setRemote([]) })
         .finally(() => { if (live) setLoading(false) })
@@ -189,8 +205,8 @@ export function VariantProductPicker({
         </div>
       </div>
       <div className="shrink-0 text-right text-[11px] leading-tight text-slate-600">
-        {purpose === "Sale" ? <div>{fmt(o.p.sellingPrice ?? 0)}</div> : <div>{fmt(o.p.costPrice ?? 0)}</div>}
-        {(showStock || purpose === "Purchase") && o.p.trackInventory !== false ? (
+        {purpose === "Sale" ? <div>{fmt(o.p.sellingPrice ?? 0)}</div> : purpose === "Purchase" ? <div>{fmt(o.p.costPrice ?? 0)}</div> : null}
+        {(showStock || purpose !== "Sale") && o.p.trackInventory !== false ? (
           <div className={cn((o.p.currentStock ?? 0) <= 0 ? "text-red-600" : (o.p.currentStock ?? 0) <= (o.p.minimumStockAlert ?? 0) ? "text-amber-700" : "")}>
             {Number(o.p.currentStock ?? 0).toLocaleString()} {o.p.unitOfMeasure ?? ""}
           </div>

@@ -13,6 +13,7 @@
 // Phase 1 records ONE product per entry. The API and schema are header+items, so
 // adding more lines later is additive and needs no migration.
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { LineTrackingControl, useLineTracking } from "@/components/generic/tracking/line-tracking-control"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
@@ -634,15 +635,8 @@ export default function GenericInternalUsePage() {
                            hint={selectedProduct
                              ? `${onHandBase.toLocaleString()} ${baseUnitLabel.toLowerCase()} in stock`
                              : undefined}>
-                  <Select value={String(form.genericProductId || "")}
-                          onValueChange={(v) => set("genericProductId", Number(v))}>
-                    <SelectTrigger><SelectValue placeholder="Pick a product" /></SelectTrigger>
-                    <SelectContent>
-                      {products.map((p) => (
-                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <VariantProductPicker products={products} value={form.genericProductId || null}
+                          onChange={(id) => set("genericProductId", id)} purpose="Stock" placeholder="Pick a product" />
                 </FormField>
               )}
 

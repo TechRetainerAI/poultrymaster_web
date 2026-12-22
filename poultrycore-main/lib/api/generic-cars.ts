@@ -8,8 +8,8 @@ import { explainHttpError } from "@/lib/api/http-error"
 export type CarCondition = "BrandNew" | "ForeignUsed" | "GhanaUsed"
 export type CarAcquisition = "Import" | "Distributor" | "LocalPurchase" | "TradeIn" | "Consignment"
 export type CarStatus =
-  | "InTransit" | "AtPort" | "Clearing" | "InPrep" | "Available"
-  | "Reserved" | "SoldPendingDvla" | "Delivered" | "Withdrawn" | "Returned"
+  | "Draft" | "Ordered" | "AwaitingShipment" | "InTransit" | "AtPort" | "Clearing" | "Received" | "InPrep" | "Available"
+  | "Reserved" | "SoldPendingDvla" | "Delivered" | "Withdrawn" | "Returned" | "WrittenOff"
 export type CarCostType =
   | "Purchase" | "Freight" | "Insurance" | "ImportDuty" | "VatLevies" | "OveragePenalty" | "ClearingAgent"
   | "PortCharges" | "Demurrage" | "Haulage" | "Registration" | "Repairs" | "Bodywork" | "Tyres" | "Detailing"
@@ -174,6 +174,37 @@ export interface CarVehicle extends CarVehicleInput {
   documentCount: number
   createdAt: string
   sale?: CarSale | null
+  // ---- Phase 4 (724-727): the car as a serial unit of Generic stock ----
+  /** True once the car is a VIN unit of a model product (bought here, or an older car connected). */
+  linked?: boolean
+  legacy?: boolean
+  unitId?: number | null
+  modelName?: string | null
+  /** Owned | Consignment | NotOwned. A consignment car is never our stock. */
+  ownership?: string | null
+  stockOwnership?: string | null
+  physical?: string | null
+  availability?: string | null
+  disposition?: string | null
+  sellable?: boolean
+  location?: string | null
+  supplierName?: string | null
+  acquiredDate?: string | null
+  shipmentId?: number | null
+  shipmentRef?: string | null
+  identifierType?: string | null
+  inspected?: boolean
+  openPrepTasks?: number
+  missingDocs?: string[]
+  /** Owner / cost permission only. */
+  stockValue?: number | null
+  /** In the list: the unit's Generic cost (CarUnitCosts). On one car's page: the older cost ledger. */
+  costs?: CarUnitCosts | CarCost[] | null
+  profit?: Record<string, unknown> | null
+  reservation?: { reservationId: number; reservationNumber: string; customerId: number; customerName: string; expiryDate: string | null; agreedPrice: number | null; depositPaid: number; depositLeft: number; reservedDate: string } | null
+  consignment?: Record<string, unknown> | null
+  tradeInFrom?: Record<string, unknown> | null
+  release?: Record<string, unknown> | null
 }
 
 export interface CarCost {
@@ -214,8 +245,23 @@ export interface CarDocument {
   createdBy?: string | null
 }
 
+/** Phase 4: what the car's Generic serial unit holds (purchase + additional inventory costs). */
+export interface CarUnitCosts {
+  held: number; complete: number; purchase: number; additional: number; recognized: number; deferredHeld: number
+  projectId: number | null; scopeKind: string; acquiredOn: string | null; breakdown: Record<string, unknown>[]
+}
+/** The list's unit costs, when present. */
+export const unitCostsOf = (c: CarVehicle): CarUnitCosts | null => (c.costs && !Array.isArray(c.costs) ? c.costs : null)
+
 export interface CarVehicleDetail extends CarVehicle {
   costs: CarCost[]
+  /** Additional inventory costs on this car (Phase 2), cost permission only. */
+  genericCosts?: { inventoryCostId: number; costNumber: string; costDate: string; category: string; description: string | null; amount: number; status: string; sharedWith: number; afterSale: boolean }[]
+  inspections?: Record<string, unknown>[]
+  prepTasks?: Record<string, unknown>[]
+  stages?: Record<string, unknown>[]
+  linkedExpenses?: Record<string, unknown>[]
+  unitDetail?: Record<string, unknown> | null
   dvla: CarDvlaStep[]
   documents: CarDocument[]
 }
@@ -292,7 +338,7 @@ function base(): string {
   return `/generic-company/${encodeURIComponent(farmId)}/cars`
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const endpoint = `${base()}${path}`
   const { farmId } = getUserContext()
   const r = await fetch(buildApiUrl(endpoint), {
@@ -308,7 +354,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   return (txt ? JSON.parse(txt) : null) as T
 }
 
-const qs = (o: Record<string, string | number | null | undefined>) => {
+export const qs = (o: Record<string, string | number | null | undefined>) => {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(o)) if (v !== null && v !== undefined && v !== "") p.set(k, String(v))
   const s = p.toString()
@@ -332,6 +378,25 @@ export interface CarSettings {
   slowDays: number
   warrantyText: string | null
   agreementTerms: string | null
+  // Phase 4 (724): the module switch and what the dealership uses; pages it does not use are hidden.
+  enabled?: boolean
+  importTracking?: boolean
+  allowReservations?: boolean
+  allowDeposits?: boolean
+  allowPartialPayments?: boolean
+  enforceFloorPrice?: boolean
+  releaseRequiresFullPayment?: boolean
+  releaseRequiresApproval?: boolean
+  consignmentTreatment?: "Agency" | "Principal"
+  reservationDays?: number
+  transitDelayDays?: number
+  locations?: string[]
+  stockPrefix?: string
+  vinStrict?: boolean
+  sellStages?: string[]
+  requiredDocs?: string[]
+  requiredFields?: string[]
+  defaultCostCategories?: string[]
 }
 export const getCarSettings = () => send<CarSettings>("GET", "/settings")
 export const saveCarSettings = (s: Omit<CarSettings, "saved">) => send<void>("PUT", "/settings", s)

@@ -1,5 +1,6 @@
 "use client"
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -574,16 +575,7 @@ export default function NewCustomerOrderPage() {
                               </TableCell>
                               <TableCell>
                                 {row.itemType === "Product" ? (
-                                  <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
-                                    <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
-                                    <SelectContent>
-                                      {products.map(p => (
-                                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                          {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                  <VariantProductPicker products={products} value={row.genericProductId ?? null} onChange={id => onPickProduct(idx, String(id))} purpose="Sale" className="h-8" showStock />
                                 ) : (
                                   <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
                                     <SelectTrigger className="h-8"><SelectValue placeholder="— select service —" /></SelectTrigger>
@@ -651,14 +643,7 @@ export default function NewCustomerOrderPage() {
                             </Select>
                             <div className="flex-1 min-w-0">
                               {row.itemType === "Product" ? (
-                                <Select value={row.genericProductId ? String(row.genericProductId) : ""} onValueChange={v => onPickProduct(idx, v)}>
-                                  <SelectTrigger className="h-9"><SelectValue placeholder="— select product —" /></SelectTrigger>
-                                  <SelectContent>
-                                    {products.map(p => (
-                                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <VariantProductPicker products={products} value={row.genericProductId ?? null} onChange={id => onPickProduct(idx, String(id))} purpose="Sale" className="h-9" showStock />
                               ) : (
                                 <Select value={row.genericServiceId ? String(row.genericServiceId) : ""} onValueChange={v => onPickService(idx, v)}>
                                   <SelectTrigger className="h-9"><SelectValue placeholder="— select service —" /></SelectTrigger>
