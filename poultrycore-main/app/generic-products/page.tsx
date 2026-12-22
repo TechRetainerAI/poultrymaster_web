@@ -779,7 +779,7 @@ export default function GenericProductsPage() {
             </div>
           )}
 
-          {/* Top-level tabs: Physical Items | Services (not for a car dealership) */}
+          {/* Top-level tabs: Product | Services | Product With variants (not for a car dealership) */}
           {!isCar && <div className="flex gap-2 mb-4">
             <button
               onClick={() => setTopTab("physical")}
@@ -789,7 +789,7 @@ export default function GenericProductsPage() {
                   : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
-              <Package className="h-4 w-4" /> Physical Items
+              <Package className="h-4 w-4" /> Product
             </button>
             <button
               onClick={() => setTopTab("services")}
@@ -809,7 +809,7 @@ export default function GenericProductsPage() {
                   : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
-              <Layers className="h-4 w-4" /> With variants
+              <Layers className="h-4 w-4" /> Product With variants
             </button>
           </div>}
 
