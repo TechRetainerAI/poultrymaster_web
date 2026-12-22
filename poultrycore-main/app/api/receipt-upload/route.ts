@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "fs/promises"
 import path from "path"
 import { randomUUID } from "crypto"
 import { getReceiptUploadsStorageDir } from "@/lib/server/receipt-uploads-dir"
+import { verifyFarmMember } from "@/lib/server/verify-farm-member"
 
 export const runtime = "nodejs"
 
@@ -38,6 +39,13 @@ export async function POST(request: Request) {
   const farmId = safeFarmIdSegment(formData.get("farmId"))
   if (!farmId) {
     return NextResponse.json({ message: "Invalid or missing farmId." }, { status: 400 })
+  }
+
+  // The header being present proves nothing: check the token is real and that
+  // its user belongs to the company the file will be filed under.
+  const access = await verifyFarmMember(auth, farmId)
+  if (!access.ok) {
+    return NextResponse.json({ message: access.message }, { status: access.status })
   }
 
   const file = formData.get("file")
