@@ -6,6 +6,7 @@
 // a bakery making bread, a workshop making furniture, a processor making chips.
 // Each record increases the product's stock via a Production movement.
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -376,19 +377,8 @@ export default function GenericProductionPage() {
           <div className="space-y-4">
             <FormSection title="Production" color="emerald">
               <FormField label="Product *" full>
-                <Select value={form.productId} onValueChange={(v) => setForm((f) => ({ ...f, productId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="What was produced?" /></SelectTrigger>
-                  <SelectContent>
-                    {products.filter((p) => p.isActive !== false).map((p) => (
-                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                        <span className="flex items-center gap-2">
-                          <Package className="h-4 w-4 text-slate-400" />
-                          {p.productName} ({p.currentStock} in stock)
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <VariantProductPicker products={products.filter((p) => p.isActive !== false)} value={form.productId ? Number(form.productId) : null}
+                  onChange={(id) => setForm((f) => ({ ...f, productId: String(id) }))} purpose="Stock" placeholder="What was produced?" />
               </FormField>
               <FormField label="Quantity produced *">
                 <NumberInput value={form.quantity} min={0}

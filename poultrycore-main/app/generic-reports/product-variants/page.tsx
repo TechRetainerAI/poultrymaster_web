@@ -212,7 +212,7 @@ export default function ProductVariantsReport() {
     >
       {projectId != null ? (
         <p className="mb-3 rounded-md border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-800 print:hidden">
-          With a project chosen, sales and cost of goods are that project&apos;s share and stock is what the project holds. Returns, purchases and extra costs are shown for the whole company only.
+          With a project chosen, every figure is that project&apos;s share: sales, returns and cost of goods follow the sale lines, purchases the purchase lines, extra costs the stock they were added to, related expenses the expense&apos;s split, and stock is what the project holds.
         </p>
       ) : null}
       {rows.length > 0 && (view === "families" || view === "variants" || view === "attribute") ? (

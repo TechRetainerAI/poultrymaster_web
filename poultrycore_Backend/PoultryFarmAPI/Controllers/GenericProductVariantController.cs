@@ -169,6 +169,11 @@ namespace PoultryFarmAPIWeb.Controllers
         public Task<IActionResult> Exchanges(string farmId, int saleId)
             => Run(() => _svc.CallAsync("SELECT spgenericsale_exchanges(@F, @I)::text", p => { p.Add(S.Text("F", farmId)); p.Add(S.Int("I", saleId)); }));
 
+        // 723: the batches / serial items each line sold that have not come back yet
+        [HttpGet("sales/{saleId:int}/sold-tracking")]
+        public Task<IActionResult> SoldTracking(string farmId, int saleId)
+            => Run(() => _svc.CallAsync("SELECT spgenericsale_soldtracking(@F, @I)::text", p => { p.Add(S.Text("F", farmId)); p.Add(S.Int("I", saleId)); }));
+
         [HttpPost("sales/{saleId:int}/exchange")]
         public Task<IActionResult> Exchange(string farmId, int saleId, [FromBody] JsonElement body, [FromQuery] bool preview = false)
             => Run(() => _svc.CallAsync("SELECT spgenericsale_exchange(@F, @I, @B, @U, @P)::text",

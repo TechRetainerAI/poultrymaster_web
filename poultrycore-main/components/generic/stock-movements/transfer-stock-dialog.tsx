@@ -11,6 +11,7 @@
  * the same request with that preview's fingerprint.
  */
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRightLeft, Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
@@ -186,16 +187,8 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
         <div className="min-w-0 space-y-4">
           <FormSection title="Item & quantity" color="blue" tinted>
             <FormField label="Item *" full>
-              <Select value={productId} onValueChange={(v) => { setProductId(v); setFromV(""); setLayerQty({}) }}>
-                <SelectTrigger><SelectValue placeholder="Select item" /></SelectTrigger>
-                <SelectContent>
-                  {products.filter((p) => p.isActive !== false && p.trackInventory !== false && Number(p.currentStock) > 0).map((p) => (
-                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                      {p.productName} ({fmtQty(p.currentStock)} {p.unitOfMeasure || "units"} in stock)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <VariantProductPicker products={products.filter((p) => p.isActive !== false && p.trackInventory !== false && Number(p.currentStock) > 0)}
+                value={productId ? Number(productId) : null} onChange={(id) => { setProductId(String(id)); setFromV(""); setLayerQty({}) }} purpose="Stock" placeholder="Select item" />
             </FormField>
             <FormField label="From *" hint={fromHolding ? `Available: ${fmtQty(fromHolding.quantity)} ${unit}` : undefined}>
               <Select value={fromV} onValueChange={(v) => { setFromV(v); setLayerQty({}) }} disabled={!stock}>

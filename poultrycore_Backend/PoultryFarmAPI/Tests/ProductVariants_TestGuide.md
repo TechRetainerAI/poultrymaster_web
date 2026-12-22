@@ -2,7 +2,7 @@
 
 Generic company only. Before you start:
 
-1. Migrations **721** and **722** are applied on dev (they are).
+1. Migrations **721**, **722** and **723** are applied on dev (they are).
 2. **Rebuild and restart the Farm API** (new controller `GenericProductVariantController`).
 3. Refresh the browser and log in to a Generic test company (for example *Contracts Test Co*).
 
@@ -137,8 +137,44 @@ Go to **Reports → Sales & customers → Product variants**.
 
 ---
 
-### What is not covered in this phase
+## 11. Exchange with batch or serial items (723)
 
-- **Batch or serial items in Exchange:** the Exchange dialog refuses them and says to use **Return items** and then a new sale (each needs the exact batch or item).
-- The **new product picker** is on New purchase, New sale and Exchange. Other pickers (orders, deliveries, production, internal use, POS) still use their own lists. Variants work there as ordinary products.
-- **Project filter on the variant report:** returns, purchases and extra costs are shown for the whole company only.
+1. Sell a customer two phones tracked by IMEI (for example IMEI-1004 and IMEI-1005) and take full payment.
+2. Open the sale and click **Exchange**.
+   **Check:** under *Coming back*, each phone sold is listed with a tick box.
+3. Tick **IMEI-1004** (the line says "1 coming back").
+4. **Taking instead:** pick the same phone product, then click **IMEI: 0 of 1 chosen** and choose another phone, for example IMEI-1002. Click **Keep 1 item**.
+5. Pick a reason, then click **Review exchange**.
+   **Check:** "Nothing is left owing on the new sale". Click **Record exchange**.
+6. **Check:**
+   - IMEI-1004 is back in stock and can be sold again.
+   - IMEI-1002 is sold on the new sale, at its own cost.
+   - IMEI-1005 is still sold on the original sale.
+   - Opening Exchange again on the original sale lists only IMEI-1005.
+
+**Batch items:** for each batch the line sold, the dialog shows a box with "(N sold)". Type how many come back from that batch. For the new items, choose the batches with the batch button, or leave them for the company's batch order (FEFO / FIFO) unless the product is set to *Manual*.
+
+## 12. Product search box on the other pages (723)
+
+The same search box (name, SKU, barcode, family, size, colour) is on:
+- New customer order (both layouts)
+- Deliveries: load items and the per-order breakdown
+- Internal use (it lists only products marked *Can be used internally*)
+- Production ("What was produced?")
+- Stock Movements: manual movement and transfer
+- Stock adjustments
+- POS invoice lines
+
+On these pages a variant that is archived or stopped is greyed out on orders, deliveries and POS (selling), but still shown on internal use, production and stock movements, so stock already held can still be used up.
+
+The POS tile search also finds a variant by its size or colour. For example, typing `polo large` shows the Large shirts, and variants stopped for sale are hidden.
+
+## 13. Project filter covers every figure (723)
+
+On **Reports → Product variants**, choose a project:
+- **Returns** follow the project of the sale line they came back from.
+- **Bought** follows the purchase line's project.
+- **Extra costs** follow the stock they were added to.
+- **Related expenses** follow the expense's project split.
+
+**Check:** General plus every project adds up to the whole-company figure in each column.
