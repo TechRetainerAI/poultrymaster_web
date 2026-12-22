@@ -1,5 +1,5 @@
-// Auto repair garage (616): the three printed papers of a job, as plain HTML opened in a new
-// window and printed (same way as the car dealership's papers):
+// Auto repair garage (616): the three printed papers of a job, shown in the print preview first
+// (same way as the car dealership's papers):
 //   Job card    - the workshop copy: vehicle, intake, complaint, condition, work to do, signatures;
 //   Estimate    - the quote the customer approves: services & labour, parts, totals, deposit;
 //   Bill        - the invoice / receipt: plate, mileage, itemised work, discounts, tax, deposit,
@@ -9,28 +9,16 @@ import type { GarageJob, GarageLine } from "@/lib/api/generic-garage"
 import { printHtml } from "./car-print"
 import { stageOf, vehicleTitle } from "./garage"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
+import { esc, kvTable, noteBlock, paperHeader, paperPage, totalsBox, type PaperHead } from "./paper"
 
 export { printHtml }
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!))
+// Report 64 (22 Dec): the shared Generic paper design (paper.ts), teal like the garage pages.
+const page = (title: string, body: string) => paperPage(title, body, { accent: "garage" })
 
-const STYLE = `
-  body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:28px;font-size:13px}
-  h1{font-size:20px;margin:0}h2{font-size:14px;margin:16px 0 6px;border-bottom:1px solid #ccc;padding-bottom:3px}
-  table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;text-align:left;vertical-align:top}
-  .grid td,.grid th{border:1px solid #ddd}.grid th{background:#f4f4f4}.r{text-align:right}.muted{color:#666}
-  .big{font-size:15px;font-weight:bold}.head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
-  .sign{display:flex;gap:40px;margin-top:44px}.sign div{flex:1;border-top:1px solid #333;padding-top:4px}
-  .tot td{padding:3px 6px}.tot .b td{font-weight:bold;border-top:1px solid #333}
-  @media print{body{margin:12mm}}
-`
-
-const page = (title: string, body: string) =>
-  `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLE}</style></head><body>${body}</body></html>`
-
-function header(business: string, title: string, j: GarageJob, date: string) {
-  return `<div class="head"><div><h1>${esc(business)}</h1><div class="muted">Auto repair workshop</div></div>
-    <div class="r"><div class="big">${esc(title)}</div><div>Job no. ${esc(j.jobNumber)}</div><div>Date: ${esc(fmtBusinessDate(date))}</div></div></div>`
+function header(business: string, title: string, j: GarageJob, date: string, status?: PaperHead["status"]) {
+  return paperHeader({ business, tagline: "Auto repair workshop", title,
+    facts: [["Job no.", j.jobNumber], ["Date", fmtBusinessDate(date)], ["Plate no.", j.vehicle.plateNumber]], status })
 }
 
 function vehicleBlock(j: GarageJob) {
@@ -42,11 +30,11 @@ function vehicleBlock(j: GarageJob) {
     ["Mileage in", j.mileageIn != null ? `${j.mileageIn.toLocaleString()} km` : ""],
     ["Mileage out", j.mileageOut != null ? `${j.mileageOut.toLocaleString()} km` : ""],
   ]
-  return `<table class="grid">${rows.filter(([, x]) => x).map(([k, x]) => `<tr><td style="width:30%">${esc(k)}</td><td>${esc(x)}</td></tr>`).join("")}</table>`
+  return kvTable(rows, { pairs: true })
 }
 
 function linesTable(lines: GarageLine[], fmt: (n: number) => string, withPrices: boolean) {
-  const group = (title: string, ls: GarageLine[]) => ls.length === 0 ? "" : `<h2>${esc(title)}</h2><table class="grid"><tr><th>Description</th>
+  const group = (title: string, ls: GarageLine[]) => ls.length === 0 ? "" : `<h2>${esc(title)}</h2><table class="grid items"><tr><th>Description</th>
     ${withPrices ? `<th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th>` : `<th class="r">Qty</th><th>Mechanic</th><th>Done</th>`}</tr>
     ${ls.map((l) => `<tr><td>${esc(l.description)}${l.lineType === "OwnerPart" ? " <i>(customer's own)</i>" : ""}${l.lineType === "Outside" ? " <i>(outside work)</i>" : ""}${!l.approved ? " <b>(awaiting approval)</b>" : ""}</td>
       ${withPrices
@@ -71,14 +59,13 @@ function totalsTable(j: GarageJob, fmt: (n: number) => string, receipt: boolean)
   } else if (t.deposits) {
     rows.push(["Deposit received", -t.deposits])
   }
-  return `<table class="tot" style="width:55%;margin-left:auto;margin-top:10px">${rows.map(([k, v, b]) =>
-    `<tr class="${b ? "b" : ""}"><td>${esc(k)}</td><td class="r">${esc(fmt(v))}</td></tr>`).join("")}</table>`
+  return totalsBox(rows.map(([k, v, b]) => [k, fmt(v), b ? (k === "Total" ? "grand" : "due") : undefined]))
 }
 
 export function jobCardHtml(j: GarageJob, business: string): string {
-  return page(`Job card ${j.jobNumber}`, `${header(business, "JOB CARD", j, j.checkinDate)}
+  return page(`Job card ${j.jobNumber}`, `${header(business, "Job card", j, j.checkinDate, { text: stageOf(j.status).label, tone: "info" })}
     ${vehicleBlock(j)}
-    <h2>Check-in</h2><table class="grid">
+    <h2>Check-in</h2><table class="grid kv">
       <tr><td style="width:30%">Customer's complaint</td><td>${esc(j.complaint)}</td></tr>
       <tr><td>Fuel level</td><td>${esc(j.fuelLevel ?? "")}</td></tr>
       <tr><td>Condition seen</td><td>${esc(j.conditionNotes ?? "")}</td></tr>
@@ -93,26 +80,27 @@ export function jobCardHtml(j: GarageJob, business: string): string {
 }
 
 export function estimateHtml(j: GarageJob, business: string, fmt: (n: number) => string, today: string): string {
-  return page(`Estimate ${j.jobNumber}`, `${header(business, "ESTIMATE", j, today)}
+  return page(`Estimate ${j.jobNumber}`, `${header(business, "Estimate", j, today)}
     ${vehicleBlock(j)}
     <h2>Complaint</h2><div>${esc(j.complaint)}</div>
     ${j.diagnosis ? `<h2>Diagnosis</h2><div>${esc(j.diagnosis)}</div>` : ""}
     ${linesTable(j.lines, fmt, true)}
     ${totalsTable(j, fmt, false)}
     ${j.totals.suggestedDeposit > 0 && !j.billedAt ? `<p>Deposit requested before work starts: <b>${esc(fmt(j.totals.suggestedDeposit))}</b></p>` : ""}
-    <p class="muted">This is an estimate. Any extra work found during the repair is done only after you approve it.</p>
+    <p class="muted" style="margin-top:14px">This is an estimate. Any extra work found during the repair is done only after you approve it.</p>
     <div class="sign"><div>Customer: I approve this estimate</div><div>Date</div><div>Service adviser</div></div>`)
 }
 
 export function billHtml(j: GarageJob, business: string, fmt: (n: number) => string, note?: string | null): string {
   const paid = j.totals.balance <= 0
-  return page(`Bill ${j.jobNumber}`, `${header(business, paid ? "INVOICE / RECEIPT" : "INVOICE", j, j.billedDate ?? j.checkinDate)}
+  return page(`Bill ${j.jobNumber}`, `${header(business, paid ? "Invoice / receipt" : "Invoice", j, j.billedDate ?? j.checkinDate,
+      paid ? { text: "Paid in full", tone: "paid" } : { text: `Balance due ${fmt(j.totals.balance)}`, tone: "due" })}
     ${vehicleBlock(j)}
     ${j.diagnosis ? `<h2>Work done for</h2><div>${esc(j.diagnosis)}</div>` : ""}
     ${linesTable(j.lines, fmt, true)}
     ${totalsTable(j, fmt, true)}
     ${j.warrantyUntil || j.warrantyKm ? `<p>Warranty on this work: ${esc([j.warrantyUntil ? `until ${fmtBusinessDate(j.warrantyUntil)}` : "", j.warrantyKm ? `or ${j.warrantyKm.toLocaleString()} km` : ""].filter(Boolean).join(" "))}, whichever comes first.</p>` : ""}
     ${j.nextServiceDate || j.nextServiceMileage ? `<p>Next service due: ${esc([j.nextServiceDate ? fmtBusinessDate(j.nextServiceDate) : "", j.nextServiceMileage ? `${j.nextServiceMileage.toLocaleString()} km` : ""].filter(Boolean).join(" or "))}.</p>` : ""}
-    ${note ? `<p>${esc(note)}</p>` : ""}
+    ${noteBlock(note)}
     <div class="sign"><div>Received by (customer)</div><div>For ${esc(business)}</div></div>`)
 }

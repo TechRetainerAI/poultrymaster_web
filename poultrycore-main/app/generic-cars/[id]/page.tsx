@@ -37,6 +37,7 @@ import {
 import { payOnCarSale, postCarCost } from "@/lib/generic/car-actions"
 import { CarActions, PrepTab, ProfitPanel, ReleasePanel, UnitCostsPanel } from "@/components/generic/cars/car-dealer-panels"
 import { agreementHtml, gatePassHtml, invoiceHtml, printHtml } from "@/lib/generic/car-print"
+import { carSellCheck } from "@/lib/generic/car-sell-check"
 import {
   COST_TYPES, CURRENCIES, DOC_TYPES, GATE_PASS_DOCS, IN_STOCK, MANUAL_STATUSES, STATUSES, carTitle,
   instalmentState, labelOf, round2, splitCost, toCedis,
@@ -70,6 +71,8 @@ function CarFile() {
   const [accounts, setAccounts] = useState<GenericCashAccount[]>([])
   const [tab, setTab] = useState<Tab>((search.get("tab") as Tab) || "details")
   const [busy, setBusy] = useState(false)
+  // the Dealership settings' sell stages: "Sell this car" shows only when the counter will accept the car
+  const sellSettings = useCarSettings()
 
   const load = useCallback(async () => {
     try {
@@ -105,11 +108,12 @@ function CarFile() {
     <CarShell title={carTitle(car)} subtitle={`${car.stockNumber} · Chassis ${car.vin}${car.plateNo ? ` · ${car.plateNo}` : ""}`}
       actions={<>
         <StatusBadge status={car.status} />
-        {!car.sale && IN_STOCK.includes(car.status) && (
+        {carSellCheck(car, sellSettings?.sellStages).canSell && (
           <Button asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>
         )}
       </>}>
       <CarActions car={car} accounts={accounts} run={run} fmt={fmt} />
+      <NotReadyToSell car={car} sellStages={sellSettings?.sellStages} />
       <div className="flex gap-1 overflow-x-auto border-b">
         {tabs.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)}
@@ -405,7 +409,9 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
     return (
       <div className="rounded-lg border bg-white p-8 text-center space-y-3">
         <p className="text-slate-500">This car has not been sold.</p>
-        {IN_STOCK.includes(car.status) && <Button asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>}
+        {carSellCheck(car, carSettings?.sellStages).canSell
+          ? <Button asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>
+          : <div className="mx-auto max-w-xl text-left"><NotReadyToSell car={car} sellStages={carSettings?.sellStages} /></div>}
       </div>
     )
   }
@@ -701,4 +707,17 @@ function Box({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
 
 function Line({ k, v, b, tone }: { k: string; v: string; b?: boolean; tone?: string }) {
   return <div className="flex justify-between gap-2"><span className="text-slate-500">{k}</span><span className={cn(b && "font-semibold", tone)}>{v}</span></div>
+}
+
+/** Report 64 Part 8: instead of a "Sell this car" button the counter would refuse, say what stops the sale. */
+function NotReadyToSell({ car, sellStages }: { car: CarVehicleDetail; sellStages?: string[] }) {
+  const c = carSellCheck(car, sellStages)
+  if (c.canSell || c.sold) return null
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="car-not-ready-to-sell">
+      <div className="font-medium">This car cannot be sold yet</div>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">{c.blocks.map((b) => <li key={b}>{b}</li>)}</ul>
+      {c.notes.map((n) => <p key={n} className="mt-1 text-xs text-amber-800">{n}</p>)}
+    </div>
+  )
 }

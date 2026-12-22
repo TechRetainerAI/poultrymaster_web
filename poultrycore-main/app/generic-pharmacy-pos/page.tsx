@@ -40,6 +40,9 @@ import {
 import { describeQty, sellBlockReason, sellUnits, sellableStock } from "@/lib/generic/pharmacy"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { printHtml } from "@/lib/generic/car-print"
+import { tillReceiptHtml } from "@/lib/generic/till-print"
 import { SaleTrackingPicker, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
 import { tillPickProblem, useTrackingMethods } from "@/components/generic/tracking/use-tracking-methods"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
@@ -456,7 +459,7 @@ export default function PharmacyPosPage() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" /> Print</Button>
+            <Button variant="outline" onClick={() => receipt && printHtml(tillReceiptHtml({ ...receipt, notes: receipt.prescriptionId ? [`Prescription #${receipt.prescriptionId} recorded.`] : [] }, useAuthStore.getState().activeFarmName || "Pharmacy", fmt, { accent: "pharmacy", tagline: "Pharmacy", footer: "Take medicines as directed. Get well soon." }), { allowSizes: true })}><Printer className="h-4 w-4 mr-1" /> Print</Button>
             <Button onClick={() => setReceipt(null)}>Next sale</Button>
           </DialogFooter>
         </DialogContent>

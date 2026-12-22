@@ -29,6 +29,9 @@ import {
 } from "@/lib/api/generic-fashion"
 import { getCashAccounts, getStaff, type GenericCashAccount, type GenericStaff } from "@/lib/api/generic"
 import { LINE_LABEL, PAY_METHODS, preview, qty, STAGE_GUIDE, stageOf } from "@/lib/generic/fashion"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { printHtml } from "@/lib/generic/car-print"
+import { fashionReceiptHtml, fashionTicketHtml } from "@/lib/generic/fashion-print"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
 import { fmtMoney } from "@/lib/currency"
 
@@ -140,39 +143,10 @@ export default function FashionOrderPage() {
     }), "Added to the order").then((ok) => ok && setExtras(null))
   }
 
-  const printTicket = () => {
-    const w = window.open("", "_blank", "width=480,height=700")
-    if (!w) return
-    const m = o.measurement
-    const meas = m ? Object.entries(m.measures).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right">${esc(v)} ${esc(m.unit)}</td></tr>`).join("") : "<tr><td>No measurements on the order</td></tr>"
-    const items = o.lines.map((l) => `<li>${esc(l.description)}${l.lineType === "Fabric" ? ` (${qty(l.quantity)} ${esc((l.unit ?? "yard").toLowerCase())})` : l.quantity !== 1 ? ` × ${qty(l.quantity)}` : ""}</li>`).join("")
-    w.document.write(`<html><head><title>${esc(o.orderNumber)}</title><style>body{font-family:sans-serif;font-size:13px;padding:16px}td{padding:2px 0}table{width:100%}h3{margin:0}</style></head><body>
-      <h3>JOB TICKET ${esc(o.orderNumber)}</h3><div>${esc(o.customerName ?? "")} ${esc(o.customerPhone ?? "")}</div>
-      <div>Tailor: ${esc(o.staffName ?? "—")}</div><div>Fitting: ${o.fittingDate ? esc(fmtBusinessDate(o.fittingDate)) : "—"} · Pickup: ${o.pickupDate ? esc(fmtBusinessDate(o.pickupDate)) : "—"}</div><hr/>
-      <b>${esc(o.styleName ?? "Style")}</b><div style="white-space:pre-wrap">${esc(o.styleNotes ?? "")}</div>
-      ${o.ownFabric ? `<div>Client's cloth: ${esc(o.ownFabric)}</div>` : ""}<ul>${items}</ul>
-      ${o.photoUrl ? `<img src="${o.photoUrl}" style="max-width:220px;max-height:220px"/>` : ""}<hr/>
-      <b>Measurements</b>${m?.takenOn ? ` (${esc(m.takenOn)})` : ""}<table>${meas}</table>${m?.notes ? `<div>${esc(m.notes)}</div>` : ""}
-      </body></html>`)
-    w.document.close(); w.focus(); w.print()
-  }
-
-  const printReceipt = () => {
-    const w = window.open("", "_blank", "width=420,height=640")
-    if (!w) return
-    const rows = o.lines.map((l) => `<tr><td>${esc(l.description)}${l.lineType === "Fabric" ? ` ${qty(l.quantity)} ${esc((l.unit ?? "yard").toLowerCase())}` : l.quantity !== 1 ? ` × ${qty(l.quantity)}` : ""}</td><td style="text-align:right">${esc(fmtMoney(l.amount))}</td></tr>`).join("")
-    const pays = o.payments.map((p) => `<tr><td>${esc(p.kind)} ${esc(p.date)} (${esc(p.method ?? "")})</td><td style="text-align:right">${esc(fmtMoney(p.amount))}</td></tr>`).join("")
-    w.document.write(`<html><head><title>${esc(o.orderNumber)}</title><style>body{font-family:sans-serif;font-size:13px;padding:16px}td{padding:3px 0}table{width:100%}</style></head><body>
-      <h3 style="margin:0">${esc(o.orderNumber)}</h3><div>${esc(fmtBusinessDate(o.orderDate))} · ${esc(o.customerName ?? "Walk-in")}</div><hr/>
-      <table>${rows}</table><hr/><table>
-      ${t.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right">-${esc(fmtMoney(t.discount))}</td></tr>` : ""}
-      ${t.tax > 0 ? `<tr><td>Tax</td><td style="text-align:right">${esc(fmtMoney(t.tax))}</td></tr>` : ""}
-      <tr><td><b>Total</b></td><td style="text-align:right"><b>${esc(fmtMoney(t.total))}</b></td></tr>${pays}
-      <tr><td><b>Balance</b></td><td style="text-align:right"><b>${esc(fmtMoney(t.balance))}</b></td></tr></table>
-      ${settings.orderNote ? `<p style="white-space:pre-wrap">${esc(settings.orderNote)}</p>` : ""}
-      </body></html>`)
-    w.document.close(); w.focus(); w.print()
-  }
+  // Report 64: both papers open in the print preview first (they used to print at once).
+  const studio = () => useAuthStore.getState().activeFarmName || "Fashion studio"
+  const printTicket = () => printHtml(fashionTicketHtml(o, studio()))
+  const printReceipt = () => printHtml(fashionReceiptHtml(o, studio(), fmtMoney, settings.orderNote))
 
   return (
     <FashionShell title={`${o.orderNumber}${o.customerName ? ` · ${o.customerName}` : ""}`}

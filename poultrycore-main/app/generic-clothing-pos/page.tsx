@@ -31,6 +31,9 @@ import { getClothingItems, getClothingSettings, type ClothingItem, type Clothing
 import { DEPARTMENTS, GRADES, labelOf, priceFloor, priceProblem } from "@/lib/generic/clothing"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { printHtml } from "@/lib/generic/car-print"
+import { tillReceiptHtml } from "@/lib/generic/till-print"
 import { SaleTrackingPicker, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
 import { tillPickProblem, useTrackingMethods } from "@/components/generic/tracking/use-tracking-methods"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
@@ -412,7 +415,7 @@ export default function ClothingPosPage() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" /> Print</Button>
+            <Button variant="outline" onClick={() => receipt && printHtml(tillReceiptHtml({ ...receipt, discountLabel: "Bundle discount" }, useAuthStore.getState().activeFarmName || "Clothing & shoes", fmt, { accent: "clothing", tagline: "Clothing & shoes", footer: "Thank you for shopping with us. Please keep your receipt." }), { allowSizes: true })}><Printer className="h-4 w-4 mr-1" /> Print</Button>
             <Button onClick={() => setReceipt(null)}>Next sale</Button>
           </DialogFooter>
         </DialogContent>
