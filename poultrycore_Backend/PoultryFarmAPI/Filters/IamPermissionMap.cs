@@ -528,6 +528,42 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/cars/report"] = "generic.inventory",
             ["generic-company/cars/sales"] = "generic.sales",
             ["generic-company/cars/cheques"] = "generic.sales",
+            // Phase 4 (724-727): the dealership on the Generic engine. Buying, receiving, stages, shipments,
+            // inspections, preparation, availability, write-offs, project moves and reports sit with Inventory;
+            // the counter, quotations, reservations, trade-ins and customer returns with Sales (".../release",
+            // ".../confirm" are approve actions); deposits with Customer Payments; owner settlements with
+            // Supplier Payments; vehicle expenses with Expenses. Reads of the overview, models and lists are
+            // member-level. Cost / profit and price or release overrides are checked again in the controller.
+            ["generic-company/cars/enabled"] = "~generic.setup",
+            ["generic-company/cars/reconcile"] = "generic.inventory",
+            ["generic-company/cars/models"] = "~generic.products",
+            ["generic-company/cars/acquire"] = "generic.inventory",
+            ["generic-company/cars/receive"] = "generic.inventory",
+            ["generic-company/cars/vehicles/stage"] = "generic.inventory",
+            ["generic-company/cars/shipments"] = "~generic.inventory",
+            ["generic-company/cars/vehicles/inspections"] = "generic.inventory",
+            ["generic-company/cars/vehicles/prep-tasks"] = "generic.inventory",
+            ["generic-company/cars/legacy"] = "~generic.setup",
+            ["generic-company/cars/reservations"] = "~generic.sales",
+            ["generic-company/cars/reservations/deposit"] = "generic.payments",
+            ["generic-company/cars/sell"] = "generic.sales",
+            ["generic-company/cars/quotes"] = "generic.sales",
+            ["generic-company/cars/sales/trade-ins"] = "generic.sales",
+            ["generic-company/cars/trade-ins"] = "generic.sales",
+            ["generic-company/cars/vehicles/release"] = "generic.sales",
+            ["generic-company/cars/consignments"] = "~generic.inventory",
+            ["generic-company/cars/consignments/sell"] = "generic.sales",
+            ["generic-company/cars/consignments/settle"] = "generic.supplier-payments",
+            ["generic-company/cars/expenses"] = "generic.expenses",
+            ["generic-company/cars/vehicles/availability"] = "generic.inventory",
+            ["generic-company/cars/vehicles/write-off"] = "generic.inventory",
+            ["generic-company/cars/vehicles/customer-return"] = "generic.sales",
+            ["generic-company/cars/vehicles/transfer-project"] = "generic.inventory",
+            ["generic-company/cars/vehicles/profit"] = "~generic.products",
+            ["generic-company/cars/overview"] = "~generic.products",
+            ["generic-company/cars/dashboard"] = "~generic.products",   // the older 553 dashboard
+            ["generic-company/cars/reports"] = "generic.inventory",
+            ["generic-company/cars/permissions"] = "~generic.products",
             // Auto repair garage job cards (616). The board, vehicles and job cards are read by every
             // member ("~"); billing and taking money sit with Sales, the report with Inventory (like cars).
             ["generic-company/garage/settings"] = "~generic.setup",

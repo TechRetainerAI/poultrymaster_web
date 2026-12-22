@@ -1,174 +1,213 @@
 "use client"
 
-// Car dealership -> Car reports (migration 553).
-//   1. Cars sold in the period: price, cost, commission, owner payout, profit, days to sell.
-//   2. Stock on hand by age (how long each car has been with us) and its cost.
-//   3. Open deals: money still owed by buyers, overdue instalments, DVLA work not finished,
-//      cars not yet handed over.
-// Cost and profit show only for the owner / an admin.
+// Car dealership -> Car reports (Phase 4, Part 17): 16 reports from spgenericcar_reports, all built on
+// the Generic records (purchases, sales, cost layers, payments, debts, reservations). Stock reports
+// count owned cars only; consignment reports are separate. Profit uses each car's own cost; revenue is
+// net of tax. Cost columns are empty for people not allowed to see cost (the server leaves them out).
+// Every report filters by dates and, when projects are on, by project / contract, and exports to CSV.
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Loader2 } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Download, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
-import { CarShell, StatusBadge } from "@/components/generic/cars/car-shell"
-import { Section } from "@/components/generic/cars/vehicle-fields"
-import { getCarReport, getCarSetup, type CarReport } from "@/lib/api/generic-cars"
-import { ACQUISITIONS, CONDITIONS, carTitle, instalmentState, labelOf } from "@/lib/generic/cars"
+import { CarShell } from "@/components/generic/cars/car-shell"
+import { CAR_REPORTS, getCarReport, type CarReport, type CarReportKind } from "@/lib/api/generic-car-dealer"
+import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
+import { STATUSES } from "@/lib/generic/cars"
+import { companyToday } from "@/lib/regional/business-time"
+import { cn } from "@/lib/utils"
 
-import { companyMonthStart, companyToday } from "@/lib/regional/business-time"
-const monthStart = () => { const d = new Date(); return companyMonthStart() }
-const today = () => companyToday()
+type Col = { key: string; label: string; money?: boolean; cost?: boolean; right?: boolean }
+const M = (key: string, label: string, cost = false): Col => ({ key, label, money: true, cost, right: true })
+const N = (key: string, label: string): Col => ({ key, label, right: true })
+const T = (key: string, label: string): Col => ({ key, label })
+const CAR: Col = T("vehicle", "Vehicle")
+
+const STOCK: Col[] = [CAR, T("status", "Stage"), T("location", "Location"), T("acquisition", "Came in as"), T("supplier", "Supplier"), T("acquiredOn", "Acquired"),
+  N("daysSinceAcquisition", "Days owned"), M("purchaseCost", "Purchase", true), M("additionalCosts", "Additional", true), M("completeCost", "Complete cost", true), M("askingPrice", "Asking"), T("project", "Project")]
+const SALES_PNL: Col[] = [T("saleDate", "Date"), CAR, T("buyer", "Buyer"), M("revenue", "Revenue"), M("purchaseCost", "Purchase", true), M("additionalCosts", "Additional", true),
+  M("lateCosts", "Late costs", true), M("cogs", "Cost of sale", true), M("grossProfit", "Gross profit", true), M("directExpenses", "Direct expenses", true),
+  M("commission", "Commission", true), M("profitAfterDirect", "After direct", true), N("marginPct", "Margin %")]
+const RESERVE: Col[] = [T("reservationNumber", "Reservation"), CAR, T("customerName", "Customer"), T("reservedDate", "Reserved"), T("expiryDate", "Held until"),
+  N("expiresInDays", "Days left"), M("agreedPrice", "Agreed price"), M("depositPaid", "Deposit paid"), M("depositLeft", "Not yet applied"), T("status", "Status"), T("handling", "Deposit")]
+const CONSIGN: Col[] = [T("consignmentNumber", "Consignment"), CAR, T("ownerName", "Owner"), T("treatment", "Treatment"), T("startDate", "Since"), N("daysOnLot", "Days"),
+  M("askingPrice", "Asking"), M("salePrice", "Sold for"), M("commissionEarned", "Our commission"), M("costsRecovered", "Costs recovered"), M("ownerShare", "Owner's share"),
+  M("ownerStillOwed", "Still owed to owner"), T("status", "Status")]
+
+const COLUMNS: Record<CarReportKind, Col[]> = {
+  stock: STOCK,
+  available: [CAR, T("location", "Location"), N("daysAvailable", "Days on sale"), M("completeCost", "Complete cost", true), M("askingPrice", "Asking"), T("project", "Project")],
+  aging: [CAR, T("status", "Stage"), T("acquiredOn", "Acquired"), N("daysSinceAcquisition", "Days owned"), N("daysSinceReceipt", "Days since received"),
+    N("daysInTransit", "Days in transit"), N("daysAvailable", "Days on sale"), N("daysReserved", "Days reserved"), M("completeCost", "Complete cost", true), M("askingPrice", "Asking")],
+  pipeline: [CAR, T("status", "Stage"), T("shipment", "Shipment"), T("eta", "ETA"), N("daysInTransit", "Days in transit"), T("supplier", "Supplier"),
+    T("currency", "Currency"), N("foreignPrice", "Foreign price"), N("exchangeRate", "Rate"), M("purchaseCost", "Purchase", true)],
+  acquisitions: [CAR, T("acquiredOn", "Acquired"), T("acquisition", "Came in as"), T("supplier", "Supplier"), T("currency", "Currency"), N("foreignPrice", "Foreign price"),
+    N("exchangeRate", "Rate"), M("purchaseCost", "Purchase", true), T("project", "Project")],
+  landedcost: [CAR, T("status", "Stage"), M("purchaseCost", "Purchase", true), M("additionalCosts", "Additional costs", true), M("completeCost", "Complete cost", true), M("stockValue", "Value held", true)],
+  sales: [T("saleDate", "Date"), T("receiptNumber", "Receipt"), CAR, T("buyer", "Buyer"), T("salesperson", "Salesperson"), M("saleTotal", "Sale total"),
+    M("discount", "Discount"), M("revenue", "Revenue (net of tax)"), M("salePaid", "Paid"), M("saleBalance", "Owed"), N("daysToSale", "Days to sell")],
+  profitability: SALES_PNL,
+  projects: [T("project", "Project"), T("saleDate", "Date"), CAR, M("revenue", "Revenue"), M("cogs", "Cost of sale", true), M("grossProfit", "Gross profit", true), M("profitAfterDirect", "After direct", true)],
+  salesperson: [T("salesperson", "Salesperson"), N("vehiclesSold", "Vehicles sold"), M("revenue", "Revenue"), M("grossProfit", "Gross profit", true), M("averageDiscount", "Average discount"),
+    M("commissionEarned", "Commission earned"), M("commissionPaid", "Commission paid"), M("commissionOutstanding", "Commission owed"), N("reservationsConverted", "Reservations converted")],
+  deposits: RESERVE,
+  reservations: RESERVE,
+  balances: [T("saleDate", "Date"), T("receiptNumber", "Receipt"), T("customer", "Buyer"), T("vehicles", "Vehicles"), M("total", "Total"), M("paid", "Paid"), M("balance", "Owed"), N("daysOwing", "Days owing")],
+  consignmentstock: CONSIGN,
+  consignmentsettlements: CONSIGN,
+  release: [T("saleDate", "Sold"), CAR, T("buyer", "Buyer"), M("balance", "Still owed"), N("daysWaiting", "Days waiting"), T("releaseCheck", "What is stopping release")],
+}
+const TOTAL_LABELS: Record<string, string> = {
+  count: "Count", over90: "Over 90 days", stockValue: "Value held", completeCost: "Complete cost", cogs: "Cost of sale", revenue: "Revenue", commission: "Commission",
+  grossProfit: "Gross profit", directExpenses: "Direct expenses", profitAfterDirect: "After direct", active: "Active", depositsHeld: "Deposits held", balance: "Owed",
+  ownerShare: "Owners' share", ownerStillOwed: "Still owed to owners", commissionEarned: "Our commission",
+}
+const MONEY_TOTALS = new Set(["stockValue", "completeCost", "cogs", "revenue", "commission", "grossProfit", "directExpenses", "profitAfterDirect", "depositsHeld", "balance", "ownerShare", "ownerStillOwed", "commissionEarned"])
 
 export default function CarReportsPage() {
+  return <Suspense fallback={null}><CarReports /></Suspense>
+}
+
+function CarReports() {
+  const params = useSearchParams()
   const { toast } = useToast()
   const fmt = useFmt()
-  const [from, setFrom] = useState(monthStart())
-  const [to, setTo] = useState(today())
-  const [r, setR] = useState<CarReport | null>(null)
-  const [canSeeCost, setCanSeeCost] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const t = companyToday()
+  const [kind, setKind] = useState<CarReportKind>((params.get("kind") as CarReportKind) || "stock")
+  const [from, setFrom] = useState(`${t.slice(0, 4)}-01-01`)
+  const [to, setTo] = useState(t)
+  const [projectId, setProjectId] = useState("all")
+  const [projects, setProjects] = useState<ProjectOption[]>([])
+  const { enabled: projectsOn } = useProjectsEnabled()
+  const [data, setData] = useState<CarReport | null>(null)
+  const [loading, setLoading] = useState(false)
 
-  const load = useCallback(async () => {
+  useEffect(() => { if (projectsOn) getProjectOptions(true).then(setProjects).catch(() => {}) }, [projectsOn])
+  useEffect(() => {
     setLoading(true)
-    try {
-      const [s, rep] = await Promise.all([getCarSetup(), getCarReport(from, to)])
-      setCanSeeCost(s.canSeeCost); setR(rep)
-    } catch (e: any) { toast({ title: "Could not load the report", description: e?.message, variant: "destructive" }) }
-    finally { setLoading(false) }
-  }, [from, to, toast])
-  useEffect(() => { load() }, [load])
+    getCarReport(kind, { from, to, projectId: projectId === "all" ? null : Number(projectId) })
+      .then(setData)
+      .catch((e) => { setData(null); toast({ title: "Could not load the report", description: e?.message, variant: "destructive" }) })
+      .finally(() => setLoading(false))
+  }, [kind, from, to, projectId, toast])
 
-  const sold = r?.sold ?? []
-  const totals = useMemo(() => sold.reduce((a, c) => ({
-    revenue: a.revenue + (c.sale?.saleTotal ?? 0),
-    cost: a.cost + (c.landedCost ?? 0),
-    commission: a.commission + (c.sale?.commissionAmount ?? 0),
-    payout: a.payout + (c.sale?.consignPayout ?? 0),
-    profit: a.profit + (c.sale?.profit ?? 0),
-    days: a.days + c.daysInStock,
-  }), { revenue: 0, cost: 0, commission: 0, payout: 0, profit: 0, days: 0 }), [sold])
+  const meta = CAR_REPORTS.find((r) => r.kind === kind)!
+  const cols = useMemo(() => {
+    const base = COLUMNS[kind] ?? []
+    const shown = base.filter((c) => !c.cost || data?.canSeeCost)
+    if (shown.length || !data?.rows.length) return shown
+    return Object.keys(data.rows[0]).filter((k) => typeof data.rows[0][k] !== "object").map((k) => T(k, k))
+  }, [kind, data])
+  const rows = (data?.rows ?? []) as Record<string, any>[]
+  const totals = (data?.totals ?? {}) as Record<string, any>
 
-  const ageing = useMemo(() => {
-    const bands = [{ k: "0–30 days", min: 0, max: 30 }, { k: "31–60 days", min: 31, max: 60 }, { k: "61–90 days", min: 61, max: 90 }, { k: "Over 90 days", min: 91, max: 1e9 }]
-    return bands.map((b) => {
-      const cars = (r?.stock ?? []).filter((c) => c.daysInStock >= b.min && c.daysInStock <= b.max)
-      return { ...b, count: cars.length, cost: cars.reduce((a, c) => a + (c.landedCost ?? 0), 0), asking: cars.reduce((a, c) => a + (c.askingPrice ?? 0), 0) }
-    })
-  }, [r])
+  const cell = (r: Record<string, any>, c: Col): string => {
+    const v = r[c.key]
+    if (c.key === "vehicle") return [r.stockNumber, r.vehicle].filter(Boolean).join(" · ")
+    if (c.key === "status") return STATUSES.find((s) => s.value === v)?.label ?? (v ?? "")
+    if (c.key === "releaseCheck") return Array.isArray(v?.blocks) ? (v.blocks.join("; ") || "Ready") : ""
+    if (c.key === "vehicles" && Array.isArray(v)) return v.join(", ")
+    if (v == null) return "—"
+    if (c.money) return fmt(Number(v))
+    return String(v)
+  }
 
-  const open = useMemo(() => (r?.open ?? []).map((c) => {
-    const s = c.sale!
-    const plan = instalmentState(s.instalments, s.amountPaid, s.deposit + s.tradeInValue)
-    return { c, s, overdue: plan.filter((p) => p.state === "Overdue").reduce((a, p) => a + p.amount - p.paid, 0) }
-  }), [r])
+  function exportCsv() {
+    const esc = (s: string) => `"${s.replace(/"/g, '""')}"`
+    const lines = [cols.map((c) => esc(c.label)).join(","), ...rows.map((r) => cols.map((c) => esc(c.money ? String(r[c.key] ?? "") : cell(r, c))).join(","))]
+    const blob = new Blob([lines.join("\n")], { type: "text/csv" })
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(blob); a.download = `car-${kind}-${from}-to-${to}.csv`; a.click(); URL.revokeObjectURL(a.href)
+  }
 
+  const groups = Array.from(new Set(CAR_REPORTS.map((r) => r.group)))
   return (
-    <CarShell title="Car reports" subtitle="Sales and profit per car, stock age, and what is still open"
-      actions={<div className="flex items-center gap-2">
-        <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
-        <span className="text-slate-400">to</span>
-        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
-        <Button variant="outline" onClick={() => window.print()}>Print</Button>
-      </div>}>
-      {loading || !r ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div> : (<>
-        <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-          <K k="Cars sold" v={String(sold.length)} />
-          <K k="Sales" v={fmt(totals.revenue)} />
-          {canSeeCost && <K k="Cost of cars sold" v={fmt(totals.cost)} />}
-          {canSeeCost && <K k="Profit" v={fmt(totals.profit)} tone={totals.profit < 0 ? "text-rose-600" : "text-emerald-700"} />}
-          <K k="Average days to sell" v={sold.length ? String(Math.round(totals.days / sold.length)) : "—"} />
-          <K k="Cars in stock" v={String(r.stock.length)} />
-        </div>
+    <CarShell title="Car reports" subtitle={meta.label}
+      actions={<Button variant="outline" onClick={exportCsv} disabled={!rows.length}><Download className="h-4 w-4 mr-1" /> Export CSV</Button>}>
+      <div className="grid gap-4 lg:grid-cols-[230px_1fr]">
+        <nav className="space-y-3 rounded-lg border bg-white p-3 text-sm self-start">
+          {groups.map((g) => (
+            <div key={g}>
+              <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{g}</div>
+              {CAR_REPORTS.filter((r) => r.group === g).map((r) => (
+                <button key={r.kind} onClick={() => setKind(r.kind)}
+                  className={cn("block w-full rounded px-2 py-1 text-left", kind === r.kind ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100")}>{r.label}</button>
+              ))}
+            </div>
+          ))}
+        </nav>
 
-        <Section title={`Cars sold ${from} to ${to}`}>
-          <div className="overflow-x-auto">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-3">
+            <label className="space-y-1 text-xs text-slate-600">From<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="space-y-1 text-xs text-slate-600">To<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            {projectsOn && (
+              <label className="w-56 space-y-1 text-xs text-slate-600">Project / contract
+                <Select value={projectId} onValueChange={setProjectId}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="all">All</SelectItem>{projects.map((p) => <SelectItem key={p.projectId} value={String(p.projectId)}>{p.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </label>
+            )}
+            {loading && <Loader2 className="mb-2 h-4 w-4 animate-spin text-slate-400" />}
+            {"cost" in meta && meta.cost && data && !data.canSeeCost && <span className="mb-2 text-xs text-amber-700">Cost columns are hidden for your account.</span>}
+          </div>
+
+          {Object.keys(totals).length > 0 && (
+            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+              {Object.entries(totals).filter(([, v]) => v !== null && typeof v !== "object").map(([k, v]) => (
+                <div key={k} className="rounded-lg border bg-white px-3 py-2">
+                  <div className="text-[11px] uppercase tracking-wide text-slate-500">{TOTAL_LABELS[k] ?? k}</div>
+                  <div className="text-lg font-semibold">{MONEY_TOTALS.has(k) ? fmt(Number(v)) : String(v)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {Array.isArray(totals.buckets) && totals.buckets.length > 0 && (
+            <div className="flex flex-wrap gap-2 text-sm">{totals.buckets.map((b: any, i: number) => (
+              <span key={i} className="rounded-full border bg-white px-3 py-1">{b.label ?? b.bucket}: <b>{b.count}</b>{b.value != null && data?.canSeeCost ? ` · ${fmt(Number(b.value))}` : ""}</span>
+            ))}</div>
+          )}
+
+          {Array.isArray(totals.byProject) && totals.byProject.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border bg-white">
+              <table className="w-full text-sm"><thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Project</th><th className="px-3 py-2 text-right">Sold</th><th className="px-3 py-2 text-right">Revenue</th><th className="px-3 py-2 text-right">Gross profit</th><th className="px-3 py-2 text-right">After direct</th></tr></thead>
+                <tbody>{totals.byProject.map((p: any, i: number) => (
+                  <tr key={i} className="border-t"><td className="px-3 py-2">{p.project ?? "General"}</td><td className="px-3 py-2 text-right">{p.count}</td><td className="px-3 py-2 text-right">{fmt(Number(p.revenue ?? 0))}</td>
+                    <td className="px-3 py-2 text-right">{p.grossProfit == null ? "—" : fmt(Number(p.grossProfit))}</td><td className="px-3 py-2 text-right">{p.profitAfterDirect == null ? "—" : fmt(Number(p.profitAfterDirect))}</td></tr>
+                ))}</tbody></table>
+            </div>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border bg-white">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-slate-500"><tr>
-                <th className="py-1">Date</th><th>Car</th><th>Condition</th><th>Buyer</th><th className="text-right">Sale total</th>
-                {canSeeCost && <th className="text-right">Cost</th>}<th className="text-right">Commission</th><th className="text-right">Owner payout</th>
-                {canSeeCost && <th className="text-right">Profit</th>}<th className="text-right">Days</th><th className="text-right">Still owed</th>
-              </tr></thead>
+              <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>{cols.map((c) => <th key={c.key} className={cn("px-3 py-2 whitespace-nowrap", c.right && "text-right")}>{c.label}</th>)}</tr></thead>
               <tbody>
-                {sold.length === 0 && <tr><td colSpan={11} className="py-4 text-center text-slate-400">No cars sold in this period.</td></tr>}
-                {sold.map((c) => (
-                  <tr key={c.genericCarVehicleId} className="border-t">
-                    <td className="py-1">{c.sale?.saleDate}</td>
-                    <td><Link className="text-indigo-700 hover:underline" href={`/generic-cars/${c.genericCarVehicleId}?tab=sale`}>{carTitle(c)}</Link><div className="text-xs text-slate-500">{c.stockNumber} · {labelOf(ACQUISITIONS, c.acquisition)}</div></td>
-                    <td>{labelOf(CONDITIONS, c.condition)}</td>
-                    <td>{c.sale?.buyerName}</td>
-                    <td className="text-right">{fmt(c.sale?.saleTotal ?? 0)}</td>
-                    {canSeeCost && <td className="text-right">{fmt(c.landedCost ?? 0)}</td>}
-                    <td className="text-right">{c.sale?.commissionAmount ? fmt(c.sale.commissionAmount) : "—"}</td>
-                    <td className="text-right">{c.sale?.consignPayout ? fmt(c.sale.consignPayout) : "—"}</td>
-                    {canSeeCost && <td className={`text-right font-medium ${(c.sale?.profit ?? 0) < 0 ? "text-rose-600" : "text-emerald-700"}`}>{fmt(c.sale?.profit ?? 0)}</td>}
-                    <td className="text-right">{c.daysInStock}</td>
-                    <td className="text-right">{c.sale && c.sale.balance > 0 ? fmt(c.sale.balance) : "—"}</td>
+                {rows.length === 0 && <tr><td colSpan={cols.length || 1} className="px-3 py-10 text-center text-slate-400">{loading ? "Loading…" : "Nothing in this report for these dates."}</td></tr>}
+                {rows.map((r, i) => (
+                  <tr key={i} className="border-t">
+                    {cols.map((c) => (
+                      <td key={c.key} className={cn("px-3 py-2", c.right && "text-right whitespace-nowrap", c.money && Number(r[c.key]) < 0 && "text-rose-600")}>
+                        {c.key === "vehicle" && r.vehicleId
+                          ? <Link className="text-indigo-700 hover:underline" href={`/generic-cars/${r.vehicleId}`}>{cell(r, c)}</Link>
+                          : cell(r, c)}
+                        {c.key === "vehicle" && r.vin && <div className="font-mono text-[11px] text-slate-500">{r.vin}</div>}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
-              {sold.length > 0 && (
-                <tfoot className="border-t font-semibold"><tr>
-                  <td className="py-1" colSpan={4}>Total</td><td className="text-right">{fmt(totals.revenue)}</td>
-                  {canSeeCost && <td className="text-right">{fmt(totals.cost)}</td>}<td className="text-right">{fmt(totals.commission)}</td><td className="text-right">{fmt(totals.payout)}</td>
-                  {canSeeCost && <td className="text-right">{fmt(totals.profit)}</td>}<td /><td />
-                </tr></tfoot>
-              )}
             </table>
           </div>
-          {canSeeCost && <p className="text-xs text-slate-400">Profit per car = sale total − everything the car cost us − agent commission − consignment payout. The Profit &amp; Loss page counts a car's cost in the month it was paid (cash basis), so the two differ by month.</p>}
-        </Section>
-
-        <Section title="Stock by age">
-          <div className="grid gap-3 sm:grid-cols-4">
-            {ageing.map((b) => (
-              <div key={b.k} className={`rounded-lg border px-3 py-2 ${b.min > 90 && b.count ? "border-rose-300 bg-rose-50" : ""}`}>
-                <div className="text-xs text-slate-500">{b.k}</div>
-                <div className="text-lg font-semibold">{b.count} car{b.count === 1 ? "" : "s"}</div>
-                <div className="text-xs text-slate-500">{canSeeCost ? `Cost ${fmt(b.cost)} · ` : ""}Asking {fmt(b.asking)}</div>
-              </div>
-            ))}
-          </div>
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Car</th><th>Stage</th><th className="text-right">Days</th>{canSeeCost && <th className="text-right">Cost</th>}<th className="text-right">Asking</th></tr></thead>
-            <tbody>{[...r.stock].sort((a, b) => b.daysInStock - a.daysInStock).map((c) => (
-              <tr key={c.genericCarVehicleId} className="border-t">
-                <td className="py-1"><Link className="text-indigo-700 hover:underline" href={`/generic-cars/${c.genericCarVehicleId}`}>{carTitle(c)}</Link> <span className="text-xs text-slate-500">{c.stockNumber}</span></td>
-                <td><StatusBadge status={c.status} /></td>
-                <td className={`text-right ${c.daysInStock > 90 ? "text-rose-600 font-medium" : ""}`}>{c.daysInStock}</td>
-                {canSeeCost && <td className="text-right">{fmt(c.landedCost ?? 0)}</td>}
-                <td className="text-right">{c.askingPrice != null ? fmt(c.askingPrice) : "—"}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </Section>
-
-        <Section title="Open deals" note="Sold or reserved cars with money owed, DVLA work left, or not yet handed over.">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Car</th><th>Buyer</th><th>Plan</th><th className="text-right">Balance</th><th className="text-right">Overdue</th><th>DVLA</th><th>Handed over</th></tr></thead>
-            <tbody>
-              {open.filter(({ c, s }) => s.balance > 0 || c.dvlaDone < c.dvlaSteps || !s.deliveredDate).map(({ c, s, overdue }) => (
-                <tr key={c.genericCarVehicleId} className="border-t">
-                  <td className="py-1"><Link className="text-indigo-700 hover:underline" href={`/generic-cars/${c.genericCarVehicleId}?tab=sale`}>{carTitle(c)}</Link></td>
-                  <td>{s.buyerName}{s.buyerPhone ? <div className="text-xs text-slate-500">{s.buyerPhone}</div> : null}</td>
-                  <td>{s.paymentPlan === "BankFinance" ? `Bank: ${s.bankName}${s.bankDisbursedOn ? " (paid)" : " (waiting)"}` : s.paymentPlan === "Instalment" ? `${s.instalments.length} instalments` : "Full"}</td>
-                  <td className={`text-right ${s.balance > 0 ? "text-rose-600" : ""}`}>{s.balance > 0 ? fmt(s.balance) : "—"}</td>
-                  <td className={`text-right ${overdue > 0 ? "text-rose-600 font-medium" : ""}`}>{overdue > 0 ? fmt(overdue) : "—"}</td>
-                  <td>{c.dvlaDone}/{c.dvlaSteps}{s.registrationBy === "Buyer" ? " (buyer)" : ""}</td>
-                  <td>{s.deliveredDate ?? "Not yet"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      </>)}
+        </div>
+      </div>
     </CarShell>
   )
-}
-
-function K({ k, v, tone }: { k: string; v: string; tone?: string }) {
-  return <div className="rounded-lg border bg-white px-3 py-2"><div className="text-[11px] uppercase text-slate-500">{k}</div><div className={`text-lg font-semibold ${tone ?? ""}`}>{v}</div></div>
 }

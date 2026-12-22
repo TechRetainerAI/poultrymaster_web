@@ -20,9 +20,19 @@ import {
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
   KanbanSquare, ClipboardPlus, Calculator,
   ScanSearch,
-  Layers,
+  Layers, Gauge, Ship,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
+
+/** Phase 4: which Car Dealership pages this company uses (cache written by useCarSettings). */
+function readCarUses(): { enabled?: boolean; import?: boolean; reservations?: boolean; consignment?: boolean } {
+  if (typeof window === "undefined") return {}
+  try {
+    const farmId = window.localStorage.getItem("farmId")
+    const raw = farmId ? window.localStorage.getItem(`vc_car_uses:${farmId}`) : null
+    return raw ? JSON.parse(raw) : {}
+  } catch { return {} }
+}
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
 import type { GenericModulesResult } from "@/hooks/use-generic-modules"
 import type { UserPermissions } from "@/hooks/use-permissions"
@@ -188,17 +198,24 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
-  // ---- Car dealership (553) ----
-  if (industry === "CarDealership") {
+  // ---- Car Dealership Management (553, Phase 4) ----
+  // Pages the dealership switched off in Dealership settings (importing, reservations, consignment) are
+  // hidden; the cache is written by useCarSettings. Unknown = show them.
+  const carUses = readCarUses()
+  if (industry === "CarDealership" && carUses.enabled !== false) {
     catalog.push({
       key: "catalog-cars",
-      label: "Cars",
+      label: "Car Dealership Management",
       items: [
-        item("/generic-cars/sell",     "Car sales counter",   ShoppingCart),
-        item("/generic-cars",          "Vehicle stock",       Car),
-        item("/generic-cars/buy",      "Buy / receive a car", PackagePlus),
-        item("/generic-cars/reports",  "Car reports",         BarChart3),
-        item("/generic-cars/settings", "Dealership settings", Cog),
+        item("/generic-cars/overview",     "Dealership Overview",       Gauge),
+        item("/generic-cars/sell",         "Car Sales Counter",         ShoppingCart),
+        item("/generic-cars",              "Vehicle Stock",             Car),
+        item("/generic-cars/buy",          "Buy / Receive Vehicles",    PackagePlus),
+        ...(carUses.import !== false ? [item("/generic-cars/importation", "Importation & Preparation", Ship)] : []),
+        ...(carUses.reservations !== false ? [item("/generic-cars/reservations", "Reservations & Deposits", CalendarClock)] : []),
+        ...(carUses.consignment !== false ? [item("/generic-cars/consignment", "Consignment Management", Handshake)] : []),
+        item("/generic-cars/reports",      "Car Reports",               BarChart3),
+        item("/generic-cars/settings",     "Dealership Settings",       Cog),
       ],
     })
   }

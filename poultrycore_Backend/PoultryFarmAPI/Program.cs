@@ -523,6 +523,7 @@ builder.Services.AddScoped<IGenericSchoolService>(sp => new GenericSchoolService
 builder.Services.AddScoped<IGenericPharmacyService>(sp => new GenericPharmacyService(connectionString));   // 515
 builder.Services.AddScoped<IGenericClothingService>(sp => new GenericClothingService(connectionString));   // 528
 builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));               // 553
+builder.Services.AddScoped<IGenericCarDealershipService>(sp => new GenericCarDealershipService(connectionString));   // 724-727 Phase 4
 builder.Services.AddScoped<IGenericGarageService>(sp => new GenericGarageService(connectionString));         // 616
 builder.Services.AddScoped<IGenericCleaningService>(sp => new GenericCleaningService(connectionString));     // 678
 builder.Services.AddScoped<IGenericFashionService>(sp => new GenericFashionService(connectionString));       // 693

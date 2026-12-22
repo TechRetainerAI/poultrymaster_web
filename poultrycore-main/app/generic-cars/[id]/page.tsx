@@ -35,6 +35,7 @@ import {
   type CarCostType, type CarDvlaStep, type CarGatePass, type CarStatus, type CarVehicle, type CarVehicleDetail,
 } from "@/lib/api/generic-cars"
 import { payOnCarSale, postCarCost } from "@/lib/generic/car-actions"
+import { CarActions, PrepTab, ProfitPanel, ReleasePanel, UnitCostsPanel } from "@/components/generic/cars/car-dealer-panels"
 import { agreementHtml, gatePassHtml, invoiceHtml, printHtml } from "@/lib/generic/car-print"
 import {
   COST_TYPES, CURRENCIES, DOC_TYPES, GATE_PASS_DOCS, IN_STOCK, MANUAL_STATUSES, STATUSES, carTitle,
@@ -46,7 +47,7 @@ import { cn } from "@/lib/utils"
 
 import { companyToday } from "@/lib/regional/business-time"
 import { companyCurrency } from "@/lib/currency"
-type Tab = "details" | "costs" | "sale" | "dvla" | "documents"
+type Tab = "details" | "costs" | "prep" | "profit" | "sale" | "dvla" | "documents"
 const today = () => companyToday()
 const n = (s: string) => Number(s) || 0
 
@@ -93,6 +94,8 @@ function CarFile() {
   const tabs: { key: Tab; label: string }[] = [
     { key: "details", label: "Details" },
     { key: "costs", label: canSeeCost ? `Costs · ${fmt(car.landedCost ?? 0)}` : "Costs" },
+    ...(car.linked ? [{ key: "prep" as Tab, label: `Inspection & prep${car.openPrepTasks ? ` (${car.openPrepTasks})` : ""}` }] : []),
+    ...(car.linked && canSeeCost ? [{ key: "profit" as Tab, label: "Profitability" }] : []),
     { key: "sale", label: car.sale ? `Sale · ${car.sale.balance > 0 ? `owes ${fmt(car.sale.balance)}` : "paid"}` : "Sale" },
     { key: "dvla", label: `DVLA ${car.dvlaDone}/${car.dvlaSteps}` },
     { key: "documents", label: `Documents (${car.documentCount})` },
@@ -106,6 +109,7 @@ function CarFile() {
           <Button asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>
         )}
       </>}>
+      <CarActions car={car} accounts={accounts} run={run} fmt={fmt} />
       <div className="flex gap-1 overflow-x-auto border-b">
         {tabs.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)}
@@ -116,7 +120,13 @@ function CarFile() {
       </div>
 
       {tab === "details" && <DetailsTab car={car} canSeeCost={canSeeCost} busy={busy} run={run} onDeleted={() => router.push("/generic-cars")} />}
-      {tab === "costs" && <CostsTab car={car} canSeeCost={canSeeCost} categories={categories} accounts={accounts} busy={busy} run={run} fmt={fmt} />}
+      {/* Phase 4: a car that is a Generic stock unit takes additional inventory costs and vehicle expenses;
+          an older one-car record keeps its own cost ledger until it is connected. */}
+      {tab === "costs" && (car.linked
+        ? <UnitCostsPanel car={car} accounts={accounts} run={run} fmt={fmt} canSeeCost={canSeeCost} />
+        : <CostsTab car={car} canSeeCost={canSeeCost} categories={categories} accounts={accounts} busy={busy} run={run} fmt={fmt} />)}
+      {tab === "prep" && <PrepTab car={car} run={run} />}
+      {tab === "profit" && <ProfitPanel car={car} fmt={fmt} />}
       {tab === "sale" && <SaleTab car={car} canSeeCost={canSeeCost} accounts={accounts} busy={busy} run={run} fmt={fmt} business={business} />}
       {tab === "dvla" && <DvlaTab car={car} busy={busy} run={run} />}
       {tab === "documents" && <DocumentsTab car={car} busy={busy} run={run} />}
@@ -574,12 +584,19 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
         <Input value={gate.remarks ?? ""} onChange={(e) => setGate((g) => ({ ...g, remarks: e.target.value }))} placeholder="Remarks (scratches noted, extras given…)" />
         <div className="flex flex-wrap gap-2 justify-end">
           <Button variant="outline" disabled={busy} onClick={() => run("Could not save", () => updateCarSale(s.genericCarSaleId, { gatePass: gate, receivedBy }), "Checklist saved")}>Save checklist</Button>
-          {!s.deliveredDate && (
-            <Button disabled={busy} onClick={() => run("Could not record delivery", () => updateCarSale(s.genericCarSaleId, { gatePass: gate, receivedBy, deliveredDate: delivered }), "Car delivered")}>Hand over the car</Button>
-          )}
         </div>
+        {/* Phase 4: handing over goes through the release rules (fully paid, approval, documents). */}
+        {!s.deliveredDate && <ReleasePanel car={car} run={run} gatePass={gate} receivedBy={receivedBy} />}
       </Section>
 
+      {car.linked ? (
+        <Section title="Cancel this sale">
+          <p className="text-sm text-slate-500">
+            Use <b>Buyer returns the car</b> above: the sale line is returned, the car comes back into stock at the same cost and
+            what the buyer paid becomes a credit or a refund. To undo the whole sale instead, reverse <Link className="text-indigo-600 underline" href="/generic-sales">sale #{s.genericSaleId}</Link> on the Sales page.
+          </p>
+        </Section>
+      ) : (
       <Section title="Cancel this sale">
         <p className="text-sm text-slate-500">
           First reverse or refund <Link className="text-indigo-600 underline" href="/generic-sales">sale #{s.genericSaleId}</Link> on the Sales page
@@ -590,6 +607,7 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
           if (reason) run("Could not void", () => voidCarSale(s.genericCarSaleId, reason), "Car back in stock")
         }}>Void the car sale</Button>
       </Section>
+      )}
     </div>
   )
 }

@@ -7,7 +7,7 @@
 import { useEffect, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowLeft, BarChart3, Car, HandCoins, PackagePlus, Settings } from "lucide-react"
+import { ArrowLeft, BarChart3, Car, CalendarClock, Gauge, HandCoins, Handshake, PackagePlus, Settings, Ship } from "lucide-react"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -16,17 +16,33 @@ import { useGenericModules } from "@/hooks/use-generic-modules"
 import { cn } from "@/lib/utils"
 import { ModuleShortcuts } from "@/components/generic/module-shortcuts"
 import { STATUSES } from "@/lib/generic/cars"
-import type { CarStatus } from "@/lib/api/generic-cars"
+import type { CarSettings, CarStatus } from "@/lib/api/generic-cars"
 import { useCarSettings } from "./use-car-settings"
 
-// The counter comes first, like the Pharmacy and Clothing tills.
-export const CAR_PAGES = [
-  { href: "/generic-cars/sell",     label: "Car sales counter",   icon: HandCoins },
-  { href: "/generic-cars",          label: "Vehicle stock",       icon: Car },
-  { href: "/generic-cars/buy",      label: "Buy / receive a car", icon: PackagePlus },
-  { href: "/generic-cars/reports",  label: "Car reports",         icon: BarChart3 },
-  { href: "/generic-cars/settings", label: "Dealership settings", icon: Settings },
-] as const
+// Phase 4: the "Car Dealership Management" group. `uses` says which Dealership settings switch hides
+// a page: importing, reservations, consignment. Older routes keep working.
+export type CarPageUse = "import" | "reservations" | "consignment"
+export const CAR_PAGES: { href: string; label: string; icon: typeof Car; uses?: CarPageUse }[] = [
+  { href: "/generic-cars/overview",     label: "Dealership overview",       icon: Gauge },
+  { href: "/generic-cars/sell",         label: "Car sales counter",         icon: HandCoins },
+  { href: "/generic-cars",              label: "Vehicle stock",             icon: Car },
+  { href: "/generic-cars/buy",          label: "Buy / receive vehicles",    icon: PackagePlus },
+  { href: "/generic-cars/importation",  label: "Importation & preparation", icon: Ship, uses: "import" },
+  { href: "/generic-cars/reservations", label: "Reservations & deposits",   icon: CalendarClock, uses: "reservations" },
+  { href: "/generic-cars/consignment",  label: "Consignment",               icon: Handshake, uses: "consignment" },
+  { href: "/generic-cars/reports",      label: "Car reports",               icon: BarChart3 },
+  { href: "/generic-cars/settings",     label: "Dealership settings",       icon: Settings },
+]
+
+/** The pages this dealership uses (settings still loading = show everything). */
+export function carPagesFor(s: CarSettings | null) {
+  return CAR_PAGES.filter((p) => {
+    if (!s || !p.uses) return true
+    if (p.uses === "import") return s.importTracking !== false || s.acquisitions.includes("Import")
+    if (p.uses === "reservations") return s.allowReservations !== false
+    return s.acquisitions.includes("Consignment")
+  })
+}
 
 export function CarShell({ title, subtitle, actions, children }: {
   title: string
@@ -64,7 +80,7 @@ export function CarShell({ title, subtitle, actions, children }: {
             </div>
 
             <nav className="flex gap-1 overflow-x-auto rounded-lg border bg-white p-1" aria-label="Car dealership pages">
-              {CAR_PAGES.map((p) => {
+              {carPagesFor(settings).map((p) => {
                 const Icon = p.icon
                 const active = pathname === p.href
                 return (

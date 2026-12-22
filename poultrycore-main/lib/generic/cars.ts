@@ -28,20 +28,25 @@ export const ACQUISITIONS: { value: CarAcquisition; label: string; hint: string 
 ]
 
 export const STATUSES: { value: CarStatus; label: string; tone: string }[] = [
+  { value: "Draft",           label: "Draft",               tone: "bg-slate-100 text-slate-600" },
+  { value: "Ordered",         label: "Ordered",             tone: "bg-sky-50 text-sky-700" },
+  { value: "AwaitingShipment",label: "Awaiting shipment",   tone: "bg-sky-50 text-sky-700" },
   { value: "InTransit",       label: "In transit",          tone: "bg-sky-100 text-sky-800" },
   { value: "AtPort",          label: "At port",             tone: "bg-sky-100 text-sky-800" },
   { value: "Clearing",        label: "Clearing",            tone: "bg-amber-100 text-amber-800" },
+  { value: "Received",        label: "Received",            tone: "bg-teal-100 text-teal-800" },
   { value: "InPrep",          label: "In prep / repairs",   tone: "bg-amber-100 text-amber-800" },
   { value: "Available",       label: "Available on lot",    tone: "bg-emerald-100 text-emerald-800" },
   { value: "Reserved",        label: "Reserved / deposit",  tone: "bg-violet-100 text-violet-800" },
   { value: "SoldPendingDvla", label: "Sold, DVLA pending",  tone: "bg-indigo-100 text-indigo-800" },
   { value: "Delivered",       label: "Delivered / closed",  tone: "bg-slate-200 text-slate-700" },
   { value: "Withdrawn",       label: "Withdrawn",           tone: "bg-slate-100 text-slate-500" },
-  { value: "Returned",        label: "Returned to owner",   tone: "bg-slate-100 text-slate-500" },
+  { value: "Returned",        label: "Returned",            tone: "bg-slate-100 text-slate-500" },
+  { value: "WrittenOff",      label: "Written off",         tone: "bg-rose-100 text-rose-700" },
 ]
 /** Stages a user may pick by hand (the sold stages follow the sale). */
 export const MANUAL_STATUSES: CarStatus[] = ["InTransit", "AtPort", "Clearing", "InPrep", "Available", "Withdrawn", "Returned"]
-export const IN_STOCK: CarStatus[] = ["InTransit", "AtPort", "Clearing", "InPrep", "Available"]
+export const IN_STOCK: CarStatus[] = ["Ordered", "AwaitingShipment", "InTransit", "AtPort", "Clearing", "Received", "InPrep", "Available"]
 
 /** Cost types, each with the expense category it is posted to (spgenericcar_setup adds them). */
 export const COST_TYPES: { value: CarCostType; label: string; category: string | null; group: "Buying" | "Import" | "Prep" | "Other" }[] = [
