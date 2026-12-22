@@ -55,6 +55,33 @@ namespace PoultryFarmAPIWeb.Controllers
             });
         }
 
+        /// <summary>
+        /// The caller's own standing in one company: "owner", "active",
+        /// "suspended", "terminated", or null when they do not belong to it.
+        ///
+        /// The web app has no JWT key, so its own server routes (receipt upload)
+        /// forward the browser's token here: a bad or expired token gets 401 from
+        /// [Authorize], and the membership answers "may this person write files
+        /// for this company". Same rule the IAM filter uses (fniam_membership).
+        /// </summary>
+        [HttpGet("my-membership")]
+        public async Task<ActionResult> GetMyMembership([FromQuery] string? farmId)
+        {
+            var callerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(callerId)) return Unauthorized(new { message = "No user id on the token." });
+            if (string.IsNullOrWhiteSpace(farmId)) return BadRequest(new { message = "Choose the company." });
+
+            try
+            {
+                var status = await _service.GetMembershipAsync(callerId, farmId.Trim());
+                return Ok(new { farmId = farmId.Trim(), status });
+            }
+            catch (PostgresException ex)
+            {
+                return MissingSchema(ex, "membership");
+            }
+        }
+
         /// <summary>The permission catalog. Static, small, and the same for everyone.</summary>
         [HttpGet("catalog")]
         public async Task<ActionResult<IEnumerable<IamPermissionModel>>> GetCatalog()
