@@ -42,6 +42,12 @@ export interface IamEffectivePermissions {
   userId: string
   farmId: string | null
   grants: IamGrant[]
+  /**
+   * 734_Enock: read-only at this company. `grants` are still the person's
+   * ticks, but the server refuses every change and export, so only the view
+   * side applies. Missing on a server without 734 (treat as false).
+   */
+  readOnly?: boolean
 }
 
 /** Backend JSON is PascalCase; lowercase the first char so the TS layer stays camelCase. */

@@ -176,6 +176,7 @@ builder.Services.AddScoped<IIamService>(sp => new IamService(connectionString));
 builder.Services.AddScoped<IIamDataGuard, IamDataGuard>();
 // Sessions + employee termination / suspension / rehire (migrations 636-638).
 builder.Services.AddScoped<IEmployeeAccessService>(sp => new EmployeeAccessService(connectionString));
+builder.Services.AddScoped<IReadOnlyAccessService>(sp => new ReadOnlyAccessService(connectionString));   // 734_Enock read-only employees
 builder.Services.AddHostedService<EmploymentScheduleWorker>();
 
 // Weekly observations (notes per farm + week) — migration 018

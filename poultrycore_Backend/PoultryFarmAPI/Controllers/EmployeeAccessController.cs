@@ -21,12 +21,15 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         private readonly IEmployeeAccessService _access;
         private readonly IIamService _iam;
+        private readonly IReadOnlyAccessService _readOnly;
         private readonly ILogger<EmployeeAccessController> _logger;
 
-        public EmployeeAccessController(IEmployeeAccessService access, IIamService iam, ILogger<EmployeeAccessController> logger)
+        public EmployeeAccessController(IEmployeeAccessService access, IIamService iam, IReadOnlyAccessService readOnly,
+            ILogger<EmployeeAccessController> logger)
         {
             _access = access;
             _iam = iam;
+            _readOnly = readOnly;
             _logger = logger;
         }
 
@@ -109,6 +112,34 @@ namespace PoultryFarmAPIWeb.Controllers
             return Ok(new { message = "Signed out on every device." });
         });
 
+        // ---- Read-only access (734_Enock) ---------------------------------
+
+        /// <summary>The Read only switch of every employee at each company of the caller's organisation they can see.</summary>
+        [HttpGet("read-only")]
+        public Task<ActionResult> ReadOnlyStates() => Run(async caller => Ok(await _readOnly.GetStatesAsync(caller)));
+
+        /// <summary>
+        /// Switch read-only on or off for one employee at one company, or at
+        /// every company of the organisation they belong to (AllCompanies).
+        /// Who may is decided in SQL: the owner, or office.employee-access.edit.
+        /// </summary>
+        [HttpPost("{userId}/read-only")]
+        public Task<ActionResult> SetReadOnly(string userId, [FromBody] ReadOnlyRequest req) => Run(async caller =>
+        {
+            if (req is null) return BadRequest(new { message = "Say whether read-only is on or off." });
+            if (req.AllCompanies)
+            {
+                var rows = await _readOnly.SetAllAsync(caller, userId, req.ReadOnly, Clean(req.Reason));
+                _logger.LogInformation("ReadOnly: {Caller} set {User} read-only={On} at all companies ({Count}).",
+                    caller, userId, req.ReadOnly, rows.Count);
+                return Ok(rows);
+            }
+            if (string.IsNullOrWhiteSpace(req.FarmId)) return BadRequest(new { message = "Choose the company." });
+            var row = await _readOnly.SetAsync(caller, userId, req.FarmId.Trim(), req.ReadOnly, Clean(req.Reason));
+            _logger.LogInformation("ReadOnly: {Caller} set {User} read-only={On} at {Farm}.", caller, userId, req.ReadOnly, row.FarmId);
+            return Ok(row);
+        });
+
         private async Task<bool> MaySee(string caller, string farmId) =>
             await _iam.GetMembershipAsync(caller, farmId) is "owner" or "active";
 
@@ -164,6 +195,15 @@ namespace PoultryFarmAPIWeb.Controllers
             public bool RevokeAccessNow { get; set; }
             public string? Reason { get; set; }
             public string? Notes { get; set; }
+        }
+
+        public sealed class ReadOnlyRequest
+        {
+            public string? FarmId { get; set; }
+            public bool ReadOnly { get; set; }
+            /// <summary>Every company of the organisation the person belongs to; FarmId is then ignored.</summary>
+            public bool AllCompanies { get; set; }
+            public string? Reason { get; set; }
         }
 
         public sealed class RehireRequest
