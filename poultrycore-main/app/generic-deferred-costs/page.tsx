@@ -102,7 +102,9 @@ function GenericDeferredCostsInner() {
   const [recHistoryOpen, setRecHistoryOpen] = useState(false)
   // 717: purchases (the deferred cost of what was bought) or the additional
   // costs (shipping, duty…) added to that stock afterwards.
-  const [view, setView] = useState<"purchases" | "additional">(params.get("view") === "additional" ? "additional" : "purchases")
+  const initialView = params.get("view")
+  const [view, setView] = useState<"purchases" | "additional" | "movement">(
+    initialView === "additional" || initialView === "movement" ? initialView : "purchases")
   const [addCostOpen, setAddCostOpen] = useState(false)
   const [costsReload, setCostsReload] = useState(0)
   const costAccess = useInventoryCostAccess()
@@ -309,7 +311,7 @@ function GenericDeferredCostsInner() {
 
           {/* 565: how the deferred total moved, including recognition changes */}
           <div className="inline-flex rounded-md border bg-white p-1 text-sm">
-            {([["purchases", "Purchases"], ["additional", "Additional costs"]] as const).map(([v, label]) => (
+            {([["purchases", "Purchases"], ["additional", "Additional costs"], ["movement", "Movement"]] as const).map(([v, label]) => (
               <button key={v} type="button" onClick={() => setView(v)}
                 className={cn("rounded px-3 py-1.5", view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")}>
                 {label}
@@ -319,9 +321,10 @@ function GenericDeferredCostsInner() {
           <AddInventoryCostDialog open={addCostOpen} onOpenChange={setAddCostOpen}
             onDone={() => { setCostsReload((n) => n + 1); setView("additional"); void load() }} />
 
-          {view === "additional" ? <AdditionalCostsPanel reloadKey={costsReload} /> : (<>
-          <DeferredReconciliationCard />
           <RecognitionAdjustmentHistoryDialog open={recHistoryOpen} onOpenChange={setRecHistoryOpen} />
+
+          {view === "movement" ? <DeferredReconciliationCard /> :
+           view === "additional" ? <AdditionalCostsPanel reloadKey={costsReload} /> : (<>
 
 
           {/* Filters */}

@@ -79,6 +79,12 @@ namespace PoultryFarmAPIWeb.Models
         public string UserId { get; set; } = string.Empty;
         public string? FarmId { get; set; }
         public List<IamGrantModel> Grants { get; set; } = new();
+        /// <summary>
+        /// 734_Enock: read-only at this company. The grants are still the
+        /// person's ticks, but the API refuses every change and export, so the
+        /// app should show only their view side.
+        /// </summary>
+        public bool ReadOnly { get; set; }
     }
 
     /// <summary>A role, built-in or custom (migration 200).</summary>

@@ -52,6 +52,22 @@ export function setSection(
   return next
 }
 
+/**
+ * Assign all: the opposite of Unassign all. Every page AND everything it lets
+ * you do (add, edit, delete, approve, reverse, export), unlike a section's
+ * Select all, which ticks views only. Sensitive pages only when asked; keys
+ * outside the page list ride along. Nothing is saved until Save.
+ */
+export function assignAll(draft: ReadonlySet<string>, pages: readonly PageDef[], includeSensitive: boolean): Set<string> {
+  const next = new Set(draft)
+  for (const p of pages) {
+    if (p.sensitive && !includeSensitive) continue
+    next.add(viewKey(p))
+    for (const a of p.actions ?? []) next.add(actionKey(p, a))
+  }
+  return next
+}
+
 export function sensitiveTurnedOnBy(draft: ReadonlySet<string>, pages: readonly PageDef[]): PageDef[] {
   return pages.filter((p) => p.sensitive && !draft.has(viewKey(p)))
 }

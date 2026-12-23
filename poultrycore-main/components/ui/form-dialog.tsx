@@ -23,7 +23,9 @@
  */
 
 import type { ComponentType, ReactNode } from "react"
+import { Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useReadOnly } from "@/hooks/use-read-only"
 import { DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
@@ -79,22 +81,36 @@ export function FormDialogTitle({
 /**
  * Sticky footer: the red-outline Cancel, then the caller's primary action(s).
  * Pass `cancelLabel="Close"` on a read-only dialog with no primary action.
+ *
+ * 734_Enock: for a read-only employee the primary actions are replaced by a
+ * short note and Cancel becomes Close -- every form dialog's Save would be
+ * refused by the Farm API anyway. A dialog with no primary action is
+ * unchanged. Pass `allowWhenReadOnly` for the rare footer whose actions
+ * change nothing (a filter or a preview).
  */
 export function FormDialogFooter({
-  onCancel, cancelLabel = "Cancel", cancelDisabled, children,
+  onCancel, cancelLabel = "Cancel", cancelDisabled, children, allowWhenReadOnly = false,
 }: {
   onCancel: () => void
   cancelLabel?: string
   cancelDisabled?: boolean
   children?: ReactNode
+  allowWhenReadOnly?: boolean
 }) {
+  const readOnly = useReadOnly()
+  const blocked = readOnly && !allowWhenReadOnly && children != null && children !== false
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-col-reverse gap-2 border-t bg-white px-4 py-3 sm:-mx-6 sm:flex-row sm:justify-end sm:px-6 [&>button]:w-full sm:[&>button]:w-auto">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-col-reverse gap-2 border-t bg-white px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:justify-end sm:px-6 [&>button]:w-full sm:[&>button]:w-auto">
       <Button variant="outline" onClick={onCancel} disabled={cancelDisabled}
               className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700">
-        {cancelLabel}
+        {blocked ? "Close" : cancelLabel}
       </Button>
-      {children}
+      {blocked ? (
+        <p role="status" className="flex items-center gap-1.5 text-sm text-sky-800 sm:mr-auto sm:order-first">
+          <Eye className="h-4 w-4 shrink-0" aria-hidden />
+          You have read-only access in this company, so this cannot be saved.
+        </p>
+      ) : children}
     </div>
   )
 }

@@ -18,6 +18,7 @@ import { MobileBottomNav } from "./mobile-bottom-nav"
 import { InventoryLogo } from "@/components/auth/logo"
 import { CompanySwitcher } from "./company-switcher"
 import { GlobalSearch } from "./global-search"
+import { ReadOnlyHeaderBadge } from "@/components/auth/read-only-badge"
 
 export function DashboardHeader() {
   const router = useRouter()
@@ -93,6 +94,7 @@ export function DashboardHeader() {
               Welcome, <span className="text-white font-medium">{username || 'User'}</span>
               {roleLabel && <span className="text-slate-400"> ({roleLabel})</span>}
             </span>
+            <ReadOnlyHeaderBadge />
 
             {/* Business Office and chat sit together as a pair — both leave the
                 page you are on rather than acting on it. Business Office clears
@@ -235,6 +237,8 @@ export function DashboardHeader() {
           <div className="w-full">
             <CompanySwitcher fullWidth />
           </div>
+          <ReadOnlyHeaderBadge block />
+
           {/* Search bar removed on mobile per request — global search remains
               available on desktop and via the in-page list filters. */}
         </div>

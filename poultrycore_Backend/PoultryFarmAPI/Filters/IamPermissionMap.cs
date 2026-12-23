@@ -1035,6 +1035,39 @@ namespace PoultryFarmAPIWeb.Filters
             return new Requirement(false, $"{resource}.{action}");
         }
 
+        /// <summary>
+        /// Writes a read-only employee (734_Enock) may still make, because they
+        /// change no business record: chat, ending their own sessions, an
+        /// announcement read receipt, the browser's activity-log entry, page-load
+        /// housekeeping, personal quick links, and reads sent as POST. Matched on
+        /// whole segments, like <see cref="IsExempt"/>.
+        /// </summary>
+        private static readonly string[] ReadOnlyAllowedWrites =
+        {
+            "chat", "iam/sessions", "announcements/receipt", "auditlogs", "userquicklinks",
+            "test", "weatherforecast", "restaurant/public", "activitychecks",
+            "poultry/products/ensure-byproducts", "poultry/products/ensure-defaults", "poultry/products/ensure-default-egg",
+            "generic-company/inventory-tracking/identifiers", "transaction-impact",
+        };
+
+        /// <summary>
+        /// Would this request change something a read-only employee may not?
+        /// Uses the same action as the permission check (export, reverse and
+        /// approve from the route words, otherwise the verb), so read-only bites
+        /// exactly where a staff member with only "view" ticked is refused, plus
+        /// every export. Exempt and unmapped routes count their writes too.
+        /// </summary>
+        public static bool IsReadOnlyChange(string normalizedRoute, string httpMethod)
+        {
+            if (string.IsNullOrEmpty(normalizedRoute)) return false;
+            if (normalizedRoute.StartsWith("platform", StringComparison.OrdinalIgnoreCase)) return false;  // operator consoles, not company data
+            if (ReadOnlyAllowedWrites.Any(a =>
+                    normalizedRoute.Equals(a, StringComparison.OrdinalIgnoreCase) ||
+                    normalizedRoute.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            return ResolveAction(httpMethod, normalizedRoute) != "view";
+        }
+
         /// <summary>Strip the member-read marker, for callers that only want the resource.</summary>
         public static string? ResourceOf(string normalizedRoute)
         {

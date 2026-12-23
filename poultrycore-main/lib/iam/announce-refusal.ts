@@ -1,4 +1,5 @@
 import { toast } from "@/hooks/use-toast"
+import { READ_ONLY_MESSAGE } from "@/lib/iam/read-only"
 
 /**
  * A save / approve / reverse the API refused for lack of permission
@@ -19,12 +20,30 @@ const ACTION_WORDS: Record<string, string> = {
 
 let lastAt = 0
 
+/**
+ * Should a refused request be announced? Writes always; a read only when the
+ * refusal is read-only (734_Enock: an export is a GET), because a refused
+ * plain read is a page the person cannot open, which the page guard shows.
+ */
+export function shouldAnnounceRefusal(method: string, body: unknown): boolean {
+  const m = method.toUpperCase()
+  if (m !== "GET" && m !== "HEAD") return true
+  return (body as { code?: unknown } | null)?.code === "read_only"
+}
+
 export function announceRefusal(body: unknown) {
   const b = body as { code?: unknown; message?: unknown; requiredPermission?: unknown } | null
-  if (!b || b.code !== "forbidden") return
+  if (!b || (b.code !== "forbidden" && b.code !== "read_only")) return
   const now = Date.now()
   if (now - lastAt < 1500) return // one toast for a burst of refused calls
   lastAt = now
+  if (b.code === "read_only") {
+    toast({
+      title: "Read-only access",
+      description: typeof b.message === "string" && b.message ? b.message : READ_ONLY_MESSAGE,
+    })
+    return
+  }
   const action = typeof b.requiredPermission === "string" ? b.requiredPermission.split(".").pop() : undefined
   toast({
     variant: "destructive",
