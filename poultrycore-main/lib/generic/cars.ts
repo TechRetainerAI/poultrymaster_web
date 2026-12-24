@@ -166,6 +166,11 @@ export function carTitle(v: Pick<CarVehicle, "yearMade" | "make" | "model" | "tr
   return [v.yearMade, v.make, v.model, v.trimLevel].filter(Boolean).join(" ")
 }
 
+/** Upper case, no spaces, without a pasted "VIN" / "Chassis no." label in front (same rule as fngenericcar_cleanvin). */
+export function cleanVin(raw: string): string {
+  return raw.replace(/\s/g, "").toUpperCase().replace(/^(VIN|CHASSIS)(NUMBER|NO)?[^A-Z0-9]*(?=[A-Z0-9-]{8,}$)/, "")
+}
+
 /** The Generic product name for a car: title + the last 6 of the chassis number, so it is unique and findable. */
 export function productNameFor(v: { yearMade?: number | null; make: string; model: string; trimLevel?: string | null; vin: string }): string {
   const tail = v.vin.replace(/\s/g, "").toUpperCase().slice(-6)
@@ -174,7 +179,7 @@ export function productNameFor(v: { yearMade?: number | null; make: string; mode
 
 /** A chassis number: 17 letters/digits for modern cars (no I, O, Q); older or local frames may be shorter. */
 export function vinProblem(raw: string): string | null {
-  const vin = raw.replace(/\s/g, "").toUpperCase()
+  const vin = cleanVin(raw)
   if (vin.length < 5) return "Enter the chassis number (VIN)."
   if (!/^[A-Z0-9-]+$/.test(vin)) return "A chassis number has only letters and digits."
   if (vin.length === 17 && /[IOQ]/.test(vin)) return "A 17-character VIN never contains I, O or Q. Check for 1 / 0."
@@ -244,6 +249,23 @@ export function buildInstalments(balance: number, count: number, firstDue: strin
   }
   return out
 }
+
+/** The stages a car on its way passes through, in order. */
+export const STAGE_ORDER = ["Ordered", "AwaitingShipment", "InTransit", "AtPort", "Clearing", "Received", "InPrep", "Available"] as const
+/** The stage after this one (the last stage stays where it is). */
+export function nextStage(s: string): string {
+  const i = (STAGE_ORDER as readonly string[]).indexOf(s)
+  return i < 0 ? "Available" : STAGE_ORDER[Math.min(i + 1, STAGE_ORDER.length - 1)]
+}
+
+/** Tax on one sale line, rounded per line like the server: inside the price, or on top of it. */
+export function lineTax(net: number, rate: number, inclusive: boolean): number {
+  if (!(rate > 0) || !(net > 0)) return 0
+  return round2(inclusive ? (net * rate) / (100 + rate) : (net * rate) / 100)
+}
+
+/** Money taken when the sale was made: it is the deposit, not an instalment (older records: the saved deposit). */
+export const paidAtSale = (s: { upfrontPaid?: number | null; deposit: number }) => s.upfrontPaid ?? s.deposit
 
 /**
  * Which instalments are paid, given what the buyer has paid on the sale in all. The money paid at

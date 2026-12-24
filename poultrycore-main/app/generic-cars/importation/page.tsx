@@ -22,7 +22,7 @@ import { useCarSettings } from "@/components/generic/cars/use-car-settings"
 import { STAGE_STEPS } from "@/components/generic/cars/car-dealer-panels"
 import { getCars, type CarVehicle } from "@/lib/api/generic-cars"
 import { getCarShipments, receiveCars, saveCarShipment, setCarStage, setShipmentStage, type CarShipment } from "@/lib/api/generic-car-dealer"
-import { STATUSES, carTitle } from "@/lib/generic/cars"
+import { STATUSES, carTitle, nextStage } from "@/lib/generic/cars"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
@@ -54,7 +54,7 @@ export default function ImportationPage() {
   const run = async (what: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(true)
     try { await fn(); toast({ title: ok }); setPicked([]); await load() }
-    catch (e: any) { toast({ title: what, description: e?.message, variant: "destructive" }) }
+    catch (e: any) { toast({ title: what, description: e?.message, variant: "destructive" }); await load() }
     finally { setBusy(false) }
   }
 
@@ -62,6 +62,11 @@ export default function ImportationPage() {
   const prep = useMemo(() => cars.filter((c) => ["Received", "InPrep"].includes(c.status)), [cars])
   const delayDays = settings?.transitDelayDays ?? 14
   const today = companyToday()
+  const pickAll = (ids: number[], on: boolean) => setPicked((p) => (on ? [...new Set([...p, ...ids])] : p.filter((x) => !ids.includes(x))))
+  // one step on for each car, whatever stage it is at; a car that is already there is not moved
+  const moveNext = (list: CarVehicle[], to: string) => run("Could not move the cars", async () => {
+    for (const c of list) if (c.status !== to) await setCarStage(c.genericCarVehicleId, to)
+  }, `${list.length} moved to ${label(to)}`)
   const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
   return (
@@ -76,13 +81,20 @@ export default function ImportationPage() {
 
       {loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div> : tab === "pipeline" ? (
         <div className="space-y-3">
-          {picked.length > 0 && <BulkBar ids={picked} busy={busy} run={run} />}
+          {picked.length > 0 && <BulkBar cars={incoming.filter((c) => picked.includes(c.genericCarVehicleId))} busy={busy} run={run} />}
           <div className="grid gap-3 lg:grid-cols-5">
             {INCOMING.map((st) => {
               const list = incoming.filter((c) => c.status === st)
               return (
                 <div key={st} className="rounded-lg border bg-white">
-                  <div className="flex items-center justify-between border-b px-3 py-2 text-sm font-medium">{label(st)} <span className="text-slate-400">{list.length}</span></div>
+                  <div className="flex items-center gap-2 border-b px-3 py-2 text-sm font-medium">
+                    {list.length > 0 && <Checkbox aria-label={`Select every car at ${label(st)}`} checked={list.every((c) => picked.includes(c.genericCarVehicleId))} onCheckedChange={(x) => pickAll(list.map((c) => c.genericCarVehicleId), x === true)} />}
+                    <span className="flex-1">{label(st)}</span> <span className="text-slate-400">{list.length}</span>
+                  </div>
+                  {list.length > 0 && nextStage(st) !== "Received" && (
+                    <button type="button" disabled={busy} onClick={() => moveNext(list, nextStage(st))}
+                      className="w-full border-b px-3 py-1 text-left text-xs text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">Move all {list.length} to {label(nextStage(st))} →</button>
+                  )}
                   <div className="space-y-2 p-2">
                     {list.length === 0 && <p className="px-1 py-3 text-center text-xs text-slate-400">None</p>}
                     {list.map((c) => {
@@ -126,10 +138,21 @@ export default function ImportationPage() {
                     <div key={v.vehicleId}><Link className="text-indigo-700 hover:underline" href={`/generic-cars/${v.vehicleId}`}>{v.label ?? v.stockNumber}</Link> <span className="text-slate-400">{label(v.status)}</span></div>
                   ))}</td>
                   <td className="px-3 py-2 w-44">
-                    <Select value="" onValueChange={(st) => run("Could not move the shipment", () => setShipmentStage(s.shipmentId, st), `Shipment moved to ${label(st)}`)}>
-                      <SelectTrigger className="h-8"><SelectValue placeholder="Choose…" /></SelectTrigger>
-                      <SelectContent>{["InTransit", "AtPort", "Clearing", "Received"].map((x) => <SelectItem key={x} value={x}>{label(x)}</SelectItem>)}</SelectContent>
-                    </Select>
+                    {(() => {
+                      // only the stages at least one of its cars has still to reach; "Received" brings them into the yard
+                      const at = (s.vehicles ?? []).filter((v) => (INCOMING as readonly string[]).includes(v.status))
+                      const first = Math.min(...at.map((v) => (INCOMING as readonly string[]).indexOf(v.status)))
+                      const steps = at.length ? [...INCOMING.slice(first + 1).filter((x) => x !== "AwaitingShipment"), "Received"] : []
+                      if (!steps.length) return <span className="text-xs text-slate-500">All its cars have arrived</span>
+                      return (
+                        <Select value="" disabled={busy} onValueChange={(st) => run("Could not move the shipment", () => st === "Received"
+                          ? receiveCars({ vehicleIds: at.map((v) => v.vehicleId), date: companyToday(), stage: "Received" })
+                          : setShipmentStage(s.shipmentId, st), `Shipment moved to ${label(st)}`)}>
+                          <SelectTrigger className="h-8"><SelectValue placeholder="Choose…" /></SelectTrigger>
+                          <SelectContent>{steps.map((x) => <SelectItem key={x} value={x}>{label(x)}</SelectItem>)}</SelectContent>
+                        </Select>
+                      )
+                    })()}
                   </td>
                 </tr>
               ))}
@@ -147,7 +170,7 @@ export default function ImportationPage() {
           <div className="overflow-x-auto rounded-lg border bg-white">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>
-                <th className="px-3 py-2 w-8" /><th className="px-3 py-2">Car</th><th className="px-3 py-2">Stage</th><th className="px-3 py-2">Inspected</th>
+                <th className="px-3 py-2 w-8">{prep.length > 0 && <Checkbox aria-label="Select every car" checked={prep.every((c) => picked.includes(c.genericCarVehicleId))} onCheckedChange={(x) => pickAll(prep.map((c) => c.genericCarVehicleId), x === true)} />}</th><th className="px-3 py-2">Car</th><th className="px-3 py-2">Stage</th><th className="px-3 py-2">Inspected</th>
                 <th className="px-3 py-2">Open tasks</th><th className="px-3 py-2">Missing documents</th><th className="px-3 py-2">Location</th>
               </tr></thead>
               <tbody>
@@ -176,8 +199,12 @@ export default function ImportationPage() {
 
 function daysBetween(a: string, b: string) { return Math.round((Date.parse(b) - Date.parse(a)) / 86400000) }
 
-function BulkBar({ ids, busy, run }: { ids: number[]; busy: boolean; run: (w: string, f: () => Promise<unknown>, ok: string) => Promise<void> }) {
-  const [stage, setStage] = useState("AtPort")
+function BulkBar({ cars, busy, run }: { cars: CarVehicle[]; busy: boolean; run: (w: string, f: () => Promise<unknown>, ok: string) => Promise<void> }) {
+  const ids = cars.map((c) => c.genericCarVehicleId)
+  // starts at the step after the picked cars' own stage
+  const [chosen, setStage] = useState<string | null>(null)
+  const stage = chosen ?? nextStage(cars[0]?.status ?? "InTransit")
+  const toMove = cars.filter((c) => c.status !== stage)
   const settings = useCarSettings()
   const [location, setLocation] = useState(settings?.locations?.[0] ?? "")
   return (
@@ -189,7 +216,9 @@ function BulkBar({ ids, busy, run }: { ids: number[]; busy: boolean; run: (w: st
           <SelectContent>{STAGE_STEPS.filter((s) => s !== "Withdrawn").map((s) => <SelectItem key={s} value={s}>{label(s)}</SelectItem>)}</SelectContent>
         </Select>
       </F>
-      <Button size="sm" disabled={busy} onClick={() => run("Could not move the cars", async () => { for (const id of ids) await setCarStage(id, stage) }, `Moved to ${label(stage)}`)}>Move</Button>
+      <Button size="sm" disabled={busy || toMove.length === 0} onClick={() => run("Could not move the cars", async () => { for (const c of toMove) await setCarStage(c.genericCarVehicleId, stage) }, `${toMove.length} moved to ${label(stage)}`)}>
+        {toMove.length === 0 ? "Already at this stage" : `Move ${toMove.length}`}
+      </Button>
       <span className="mx-2 h-6 border-l" />
       <F label="Receive into"><Input className="h-8 w-44 bg-white" value={location} onChange={(e) => setLocation(e.target.value)} /></F>
       <Button size="sm" variant="outline" className="bg-white" disabled={busy}

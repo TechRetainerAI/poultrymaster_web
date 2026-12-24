@@ -40,6 +40,7 @@ import {
   ChangeCostRecognitionDialog, RecognitionAdjustmentHistory, useCostRecognitionAccess,
 } from "@/components/generic/cost-recognition"
 import { ChangeProjectDialog, type ChangeProjectTarget } from "@/components/generic/projects/change-project-dialog"
+import { CancelPurchaseDialog } from "@/components/generic/cancel-purchase-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { RecognitionBadge } from "@/components/generic/purchase-details-dialog"
 import { getUserContext } from "@/lib/api/config"
@@ -52,7 +53,7 @@ import { cn } from "@/lib/utils"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import {
   getProducts, createGenericProduct, updateGenericProduct, deleteGenericProduct,
-  getPurchases, approvePurchase, cancelPurchase, createPurchase,
+  getPurchases, approvePurchase, createPurchase,
   getStockAdjustments, createStockAdjustment, submitStockAdjustment,
   approveStockAdjustment, rejectStockAdjustment,
   getSuppliers, getCashAccounts,
@@ -68,6 +69,7 @@ import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ALL_PROJECTS, type ProjectFilterValue } from "@/lib/generic/project-math"
 import { type StockByScope } from "@/lib/api/generic-stock-movements"
 // 613: what each project / General holds comes from the cost layers; Inventory Details
+import { FitAmount } from "@/components/ui/fit-amount"
 import { getScopeStock, heldInScope } from "@/lib/api/generic-inventory-visibility"
 import { InventoryDetailsDialog } from "@/components/generic/inventory-details-dialog"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -92,8 +94,8 @@ function Kpi({ icon, label, value, sub, tone, onClick, title }: {
   const body = (
     <>
       <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">{icon} {label}</div>
-      <div className={cn("mt-1 text-xl font-bold tabular-nums sm:text-2xl",
-        tone === "warn" ? "text-amber-700" : tone === "bad" ? "text-red-600" : tone === "good" ? "text-emerald-700" : "text-slate-900")}>{value}</div>
+      <FitAmount className={cn("mt-1 text-xl font-bold tabular-nums sm:text-2xl",
+        tone === "warn" ? "text-amber-700" : tone === "bad" ? "text-red-600" : tone === "good" ? "text-emerald-700" : "text-slate-900")}>{value}</FitAmount>
       {sub && <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>}
     </>
   )
@@ -258,14 +260,13 @@ function GenericInventoryPageInner() {
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
   // 613: the Items tab follows the project filter. In stock, stock value, status, low
   // stock, sorting, counts and the stock cards use what the selected scope HOLDS now
-  // (its remaining cost layers), not purchases made under it. Loaded whenever
-  // Projects & Contracts is on, and again after anything that moves stock.
+  // (its remaining cost layers), not purchases made under it. Loaded again after anything
+  // that moves stock. Without projects it only values items with no cost price (cars).
   const { enabled: projectsEnabled } = useProjectsEnabled()
   const [scopeStock, setScopeStock] = useState<StockByScope[] | null>(null)
   const loadScopeStock = useCallback(async () => {
-    if (!projectsEnabled) { setScopeStock(null); return }
     try { setScopeStock(await getScopeStock()) } catch { setScopeStock(null) }
-  }, [projectsEnabled])
+  }, [])
   useEffect(() => { void loadScopeStock() }, [loadScopeStock])
   const [detailsFor, setDetailsFor] = useState<number | null>(null)
 
@@ -369,8 +370,9 @@ function GenericInventoryPageInner() {
     return products.map((p) => {
       const company = p.currentStock ?? 0
       const plain = { ...p, companyStock: company, stockValue: company * (p.costPrice ?? 0) }
-      if (!projectsEnabled || !scopeStock || !p.trackInventory) return plain
+      if (!scopeStock || !p.trackInventory) return plain
       const row = rows.get(p.genericProductId)
+      if (!projectsEnabled) return row && !(p.costPrice ?? 0) ? { ...plain, stockValue: Number(row.deferredValue || 0) } : plain
       if (projectFilter.kind === "all") {
         if (!row) return plain
         return { ...plain, stockValue: Number(row.acquisitionValue || 0) + Math.max(Number(row.notOnLayers || 0), 0) * (p.costPrice ?? 0) }
@@ -489,15 +491,8 @@ function GenericInventoryPageInner() {
     }
   }
 
-  async function onCancel(id: number) {
-    try {
-      await cancelPurchase(id)
-      toast({ title: `Purchase #${id} cancelled` })
-      await load()
-    } catch (e: any) {
-      toast({ title: "Cancel failed", description: e?.message ?? String(e), variant: "destructive" })
-    }
-  }
+  const [cancelId, setCancelId] = useState<number | null>(null)
+  const onCancel = (id: number) => setCancelId(id)
 
   // ---- Adjustment actions ----
   async function saveAdjustment() {
@@ -1181,6 +1176,9 @@ function GenericInventoryPageInner() {
         open={!!recognitionFor}
         onOpenChange={(o) => { if (!o) { setRecognitionFor(null); setRecReloadKey((k) => k + 1) } }}
       />
+      {cancelId != null && (
+        <CancelPurchaseDialog purchaseId={cancelId} onClose={() => setCancelId(null)} onCancelled={load} />
+      )}
       <ReversePurchaseDialog
         open={!!reverseTarget}
         module="generic"

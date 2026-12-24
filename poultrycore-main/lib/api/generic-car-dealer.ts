@@ -45,7 +45,8 @@ export interface AcquireInput {
 export interface AcquireResult { approved: boolean; purchaseId: number; supplierId: number; vehicles: { vin: string; status: string; unitId: number; vehicleId: number; stockNumber: string }[] }
 export const acquireCars = (b: AcquireInput) => send<AcquireResult>("POST", "/acquire", withKey(b as unknown as Json))
 export const receiveCars = (b: { vehicleIds: number[]; date?: string; location?: string | null; stage?: string }) => send<Json>("POST", "/receive", b)
-export const setCarStage = (id: number, stage: string, b: { date?: string; location?: string | null; note?: string | null } = {}) =>
+export const setCarStage = (id: number, stage: string, b: { date?: string; location?: string | null; note?: string | null; clearingAgent?: string | null; icumsRef?: string | null
+  eta?: string | null; blNumber?: string | null; vesselName?: string | null; containerNo?: string | null } = {}) =>
   send<Json>("POST", `/vehicles/${id}/stage`, { stage, ...b })
 
 export interface CarShipment {
@@ -105,6 +106,8 @@ export interface SellInput {
   tradeIns?: { value: number; vehicle: Json; projects?: Json | null }[]
   registrationBy?: "Dealer" | "Buyer"; salespersonStaffId?: number | null; notes?: string | null; projects?: Json | null
   quotation?: boolean; quoteExpiry?: string | null; taxInclusive?: boolean
+  /** What the screen showed: the server refuses to save another total. */
+  expectedTotal?: number
 }
 export interface SellResult { saleId: number; receiptNumber: string; customerId: number; quotation: boolean; total: number; paidNow: number; depositApplied: number; balance: number; vehicles: number[] }
 export const sellCars = (b: SellInput) => send<SellResult>("POST", "/sell", withKey(b as unknown as Json))

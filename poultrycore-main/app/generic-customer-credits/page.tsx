@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Card, CardContent } from "@/components/ui/card"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FormSection, FormField } from "@/components/ui/form-section"
@@ -179,7 +180,7 @@ export default function GenericCustomerCreditsPage() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card><CardContent className="p-4">
               <div className="text-xs text-slate-500">Available credit</div>
-              <div className="text-2xl font-semibold tabular-nums text-blue-700">{gh(totals.active)}</div>
+              <FitAmount className="font-semibold tabular-nums text-blue-700">{gh(totals.active)}</FitAmount>
             </CardContent></Card>
             <Card><CardContent className="p-4">
               <div className="text-xs text-slate-500">Customers with credit</div>
@@ -187,11 +188,11 @@ export default function GenericCustomerCreditsPage() {
             </CardContent></Card>
             <Card><CardContent className="p-4">
               <div className="text-xs text-slate-500">Total credited</div>
-              <div className="text-2xl font-semibold tabular-nums">{gh(totals.total)}</div>
+              <FitAmount className="font-semibold tabular-nums">{gh(totals.total)}</FitAmount>
             </CardContent></Card>
             <Card><CardContent className="p-4">
               <div className="text-xs text-slate-500">Used</div>
-              <div className="text-2xl font-semibold tabular-nums">{gh(totals.used)}</div>
+              <FitAmount className="font-semibold tabular-nums">{gh(totals.used)}</FitAmount>
             </CardContent></Card>
           </div>
 

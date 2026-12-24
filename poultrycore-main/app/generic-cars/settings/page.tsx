@@ -24,7 +24,7 @@ import { CarShell, F } from "@/components/generic/cars/car-shell"
 import { Section } from "@/components/generic/cars/vehicle-fields"
 import { DEFAULT_CAR_SETTINGS, reloadCarSettings } from "@/components/generic/cars/use-car-settings"
 import { getCarSettings, getCarSetup, saveCarSettings, type CarSettings } from "@/lib/api/generic-cars"
-import { ACQUISITIONS, CONDITIONS, CURRENCIES, CURRENCY_CODES } from "@/lib/generic/cars"
+import { ACQUISITIONS, CONDITIONS, CURRENCIES, CURRENCY_CODES, DOC_TYPES } from "@/lib/generic/cars"
 
 type Form = Omit<CarSettings, "saved" | "commissionPct" | "instalmentCount" | "minDepositPct" | "slowDays"> & {
   commissionPct: string; instalmentCount: string; minDepositPct: string; slowDays: string
@@ -194,7 +194,17 @@ export default function CarSettingsPage() {
           </p>
         </Section>
 
-        <Section title="5. Printed papers">
+        <Section title="5. Documents needed before a car is released" note="The car cannot leave until each ticked paper is uploaded on its Documents tab (someone allowed to override can still release it, with a reason).">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="required-docs">
+            {DOC_TYPES.filter((d) => !["Photo", "Other", "Gate pass (signed)"].includes(d)).map((d) => (
+              <label key={d} className="flex items-center gap-2 text-sm">
+                <Checkbox checked={(f.requiredDocs ?? []).includes(d)} onCheckedChange={() => set({ requiredDocs: toggle(f.requiredDocs ?? [], d) })} /> {d}
+              </label>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="6. Printed papers">
           <F label="Warranty / after-sales words (printed on the invoice)">
             <Textarea rows={2} value={f.warrantyText ?? ""} onChange={(e) => set({ warrantyText: e.target.value })}
               placeholder="e.g. 3 months engine and gearbox warranty on foreign-used cars. Brand new cars: manufacturer's warranty." />

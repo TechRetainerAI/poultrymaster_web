@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -156,7 +157,7 @@ function Kpi({ k, v, strong, tone }: { k: string; v: string | number; strong?: b
   return (
     <div className="rounded-lg border bg-white px-3 py-2">
       <div className="text-[11px] uppercase tracking-wide text-slate-500">{k}</div>
-      <div className={cn("text-lg", strong ? "font-semibold" : "font-medium", tone ?? "text-slate-900")}>{v}</div>
+      <FitAmount max="1.125rem" className={cn(strong ? "font-semibold" : "font-medium", tone ?? "text-slate-900")}>{v}</FitAmount>
     </div>
   )
 }

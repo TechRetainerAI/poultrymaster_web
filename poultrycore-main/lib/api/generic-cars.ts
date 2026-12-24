@@ -149,6 +149,12 @@ export interface CarSale {
   gatePass?: CarGatePass | null
   notes?: string | null
   saleStatus?: string | null
+  /** 735: saleTotal is what the buyer pays for this car, tax included; amountPaid and balance are the whole sale's. */
+  taxAmount?: number | null
+  upfrontPaid?: number | null
+  wholeSaleTotal?: number | null
+  carsOnSale?: number | null
+  quoteNumber?: string | null
   receiptNumber?: string | null
   amountPaid: number
   balance: number
@@ -192,6 +198,7 @@ export interface CarVehicle extends CarVehicleInput {
   acquiredDate?: string | null
   shipmentId?: number | null
   shipmentRef?: string | null
+  clearingAgent?: string | null
   identifierType?: string | null
   inspected?: boolean
   openPrepTasks?: number

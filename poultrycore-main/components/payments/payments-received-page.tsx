@@ -31,6 +31,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SortableHeader, sortData, toggleSort, type SortDirection } from "@/components/ui/sortable-header"
@@ -727,7 +728,7 @@ export function PaymentsReceivedPage({
             </div>
             <div className="rounded-lg border bg-white p-3">
               <div className="text-xs text-slate-500">Total received</div>
-              <div className="text-xl font-bold tabular-nums text-emerald-700">{fmt(totals.amount)}</div>
+              <FitAmount max="1.25rem" className="font-bold tabular-nums text-emerald-700">{fmt(totals.amount)}</FitAmount>
             </div>
             <div className="rounded-lg border bg-white p-3">
               <div className="text-xs text-slate-500">Sales settled</div>
