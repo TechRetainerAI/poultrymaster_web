@@ -8,6 +8,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -184,9 +185,9 @@ function GenericSalesPageInner() {
           {/* Accounts receivable summary */}
           {!loading && creditSummary.creditCount > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Total sales</div><div className="text-lg font-semibold">{fmt(creditSummary.totalSales)}</div></CardContent></Card>
-              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Total received</div><div className="text-lg font-semibold text-emerald-700">{fmt(creditSummary.totalPaid)}</div></CardContent></Card>
-              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Outstanding (A/R)</div><div className="text-lg font-semibold text-rose-700">{fmt(creditSummary.totalOutstanding)}</div></CardContent></Card>
+              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Total sales</div><FitAmount max="1.125rem" className="font-semibold">{fmt(creditSummary.totalSales)}</FitAmount></CardContent></Card>
+              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Total received</div><FitAmount max="1.125rem" className="font-semibold text-emerald-700">{fmt(creditSummary.totalPaid)}</FitAmount></CardContent></Card>
+              <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Outstanding (A/R)</div><FitAmount max="1.125rem" className="font-semibold text-rose-700">{fmt(creditSummary.totalOutstanding)}</FitAmount></CardContent></Card>
               <Card><CardContent className="py-3 px-4"><div className="text-xs text-slate-500">Unpaid invoices</div><div className="text-lg font-semibold">{creditSummary.creditCount}</div></CardContent></Card>
             </div>
           )}

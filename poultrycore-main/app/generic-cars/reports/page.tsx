@@ -99,12 +99,23 @@ function CarReports() {
 
   const meta = CAR_REPORTS.find((r) => r.kind === kind)!
   const cols = useMemo(() => {
-    const base = COLUMNS[kind] ?? []
+    let base = COLUMNS[kind] ?? []
+    // landed cost: one column per kind of additional cost these cars have (shipping, duty, clearing…)
+    if (kind === "landedcost") {
+      const kinds = [...new Set((data?.rows ?? []).flatMap((r) => ((r as any).breakdown ?? []).map((b: any) => String(b.category))))].sort()
+      const at = base.findIndex((c) => c.key === "additionalCosts")
+      base = [...base.slice(0, at), ...kinds.map((k) => M(`cost:${k}`, k, true)), ...base.slice(at)]
+    }
     const shown = base.filter((c) => !c.cost || data?.canSeeCost)
     if (shown.length || !data?.rows.length) return shown
     return Object.keys(data.rows[0]).filter((k) => typeof data.rows[0][k] !== "object").map((k) => T(k, k))
   }, [kind, data])
-  const rows = (data?.rows ?? []) as Record<string, any>[]
+  const rows = useMemo(() => ((data?.rows ?? []) as Record<string, any>[]).map((r) => {
+    if (kind !== "landedcost" || !Array.isArray(r.breakdown)) return r
+    const out = { ...r }
+    for (const b of r.breakdown) out[`cost:${b.category}`] = (out[`cost:${b.category}`] ?? 0) + Number(b.amount)
+    return out
+  }), [data, kind])
   const totals = (data?.totals ?? {}) as Record<string, any>
 
   const cell = (r: Record<string, any>, c: Col): string => {
@@ -160,7 +171,7 @@ function CarReports() {
           </div>
 
           {Object.keys(totals).length > 0 && (
-            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))]">
               {Object.entries(totals).filter(([, v]) => v !== null && typeof v !== "object").map(([k, v]) => (
                 <div key={k} className="rounded-lg border bg-white px-3 py-2">
                   <div className="text-[11px] uppercase tracking-wide text-slate-500">{TOTAL_LABELS[k] ?? k}</div>

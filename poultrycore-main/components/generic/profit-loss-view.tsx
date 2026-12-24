@@ -35,6 +35,7 @@ import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -755,7 +756,7 @@ function Kpi({ label, value, hint, term, tip, tone, strong }: {
                            tip && "cursor-help underline decoration-dotted underline-offset-2")}>
           {label}
         </div>
-        <div className={cn("text-lg font-semibold tabular-nums", text)}>{value}</div>
+        <FitAmount max="1.125rem" className={cn("font-semibold tabular-nums", text)}>{value}</FitAmount>
         {hint && <div className="text-[11px] leading-snug text-slate-500 space-y-0.5">{hint}</div>}
         {term && <div className="text-[10px] leading-snug text-slate-400 mt-0.5">{term}</div>}
       </CardContent>
@@ -796,7 +797,7 @@ function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negati
           {lines.map((l) => (
             <li key={l.section + l.lineKey}>
               <button type="button" onClick={() => onOpen(l)}
-                      className="flex w-full items-center gap-1.5 px-3 py-2 text-left transition-colors hover:bg-slate-50">
+                      className="flex w-full flex-wrap items-center gap-x-1.5 px-3 py-2 text-left transition-colors hover:bg-slate-50">
                 <span className="inline-flex min-w-0 items-center gap-1 text-sm text-slate-900">
                   <span>{l.lineLabel}</span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -814,7 +815,7 @@ function SectionCard({ title, lines, totalLabel, totalAmount, onOpen, gh, negati
           ))}
         </ul>
       )}
-      <div className={cn("mt-auto flex shrink-0 items-center gap-2 border-t px-3 py-2", t.border, t.total)}>
+      <div className={cn("mt-auto flex shrink-0 flex-wrap items-center gap-x-2 border-t px-3 py-2", t.border, t.total)}>
         <span className="text-sm font-semibold text-slate-900">{totalLabel}</span>
         <span className="ml-auto text-sm font-semibold tabular-nums text-slate-900">{money(totalAmount)}</span>
       </div>

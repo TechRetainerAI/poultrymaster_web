@@ -31,10 +31,10 @@ import { getCashAccounts, type GenericCashAccount } from "@/lib/api/generic"
 import { addCarCheque, getCarSetup, getCars, unitCostsOf, type CarPaymentPlan, type CarVehicle } from "@/lib/api/generic-cars"
 import { sellCar } from "@/lib/generic/car-actions"
 import { sellCars } from "@/lib/api/generic-car-dealer"
-import { getCompanyTaxSettings } from "@/lib/api/generic-tax"
+import { getCompanyTaxSettings, resolveTax } from "@/lib/api/generic-tax"
 import { CarQuotations } from "@/components/generic/cars/car-quotations"
 import {
-  CONDITIONS, IN_STOCK, buildInstalments, carTitle, commissionFor, labelOf, consignPayoutFor, ghanaCardProblem, round2, vinProblem,
+  CONDITIONS, IN_STOCK, buildInstalments, carTitle, commissionFor, labelOf, lineTax, consignPayoutFor, ghanaCardProblem, round2, vinProblem,
 } from "@/lib/generic/cars"
 import { cn } from "@/lib/utils"
 
@@ -132,20 +132,44 @@ function SellCar() {
     const fid = getUserContext().farmId
     if (fid) getCompanyTaxSettings(fid).then((s) => { setTaxOn(!!s?.taxEnabled); setTaxInclusive(s?.defaultPricingMethod === "TaxInclusive") }).catch(() => setTaxOn(false))
   }, [])
-  const others = cars.filter((c) => c.genericCarVehicleId !== car?.genericCarVehicleId && c.status !== "Reserved" && !more.some((m) => m.vehicleId === c.genericCarVehicleId))
+  // with no rate typed, each car's usual tax (its product, or the company default): shown, so the preview is what is saved
+  const [usualRates, setUsualRates] = useState<Record<number, number>>({})
+  const saleCars = [car, ...more.map((m) => cars.find((c) => c.genericCarVehicleId === m.vehicleId) ?? null)]
+  const productIds = [...new Set(saleCars.map((c) => c?.genericProductId).filter((x): x is number => !!x))].sort((a, b) => a - b).join(",")
+  useEffect(() => {
+    const fid = getUserContext().farmId
+    if (!taxOn || !fid || !productIds) return
+    let live = true
+    Promise.all(productIds.split(",").map(async (id) => [Number(id), (await resolveTax(fid, { transactionType: "Sale", itemType: "Product", itemId: Number(id) })).resolvedRate ?? 0] as const))
+      .then((rows) => { if (live) setUsualRates(Object.fromEntries(rows)) }).catch(() => {})
+    return () => { live = false }
+  }, [taxOn, productIds])
+  const typedRate = taxRate.trim() === "" ? null : n(taxRate)
+  const rateOf = (c?: CarVehicle | null) => (!taxOn ? 0 : typedRate ?? usualRates[c?.genericProductId ?? 0] ?? 0)
+  // another reserved car may join the sale when it is held for the same customer
+  const others = cars.filter((c) => c.genericCarVehicleId !== car?.genericCarVehicleId
+    && (c.status !== "Reserved" || (!!reservation && c.reservation?.customerId === reservation.customerId)) && !more.some((m) => m.vehicleId === c.genericCarVehicleId))
   const moreTotal = more.reduce((a, m) => a + n(m.price) - n(m.discount), 0)
-  const depositHeld = reservation?.depositLeft ?? 0
+  const depositHeld = round2(saleCars.reduce((a, c) => a + (c?.reservation?.depositLeft ?? 0), 0))
 
   const net = round2(n(agreed) - n(discount) + moreTotal)
-  const taxAmt = taxOn && n(taxRate) > 0 ? round2(taxInclusive ? net * n(taxRate) / (100 + n(taxRate)) : net * n(taxRate) / 100) : 0
+  const taxAmt = round2(lineTax(n(agreed) - n(discount), rateOf(car), taxInclusive)
+    + more.reduce((a, m, i) => a + lineTax(n(m.price) - n(m.discount), rateOf(saleCars[i + 1]), taxInclusive), 0))
+  const shownRates = [...new Set(saleCars.map((c) => rateOf(c)))]
   const total = round2(taxInclusive ? net : net + taxAmt)
   const tradeNum = hasTrade ? n(tradeValue) : 0
   const rest = round2(Math.max(0, total - tradeNum - depositHeld))
   const depositNum = plan === "Full" ? rest : n(deposit)
   const balance = round2(total - tradeNum - depositHeld - depositNum)
   const isCheque = method === "Cheque"
-  const schedule = useMemo(() => plan === "Instalment" ? buildInstalments(balance, Math.max(1, Math.floor(n(count))), firstDue) : [],
+  const evenly = useMemo(() => plan === "Instalment" ? buildInstalments(balance, Math.max(1, Math.floor(n(count))), firstDue) : [],
     [plan, balance, count, firstDue])
+  // the user may change any date or amount; the rows must still add up to the balance
+  const [ownRows, setOwnRows] = useState<{ dueNo: number; dueDate: string; amount: string }[] | null>(null)
+  const schedule = plan !== "Instalment" ? [] : ownRows ? ownRows.map((r) => ({ ...r, amount: round2(n(r.amount)) })) : evenly
+  const scheduleSum = round2(schedule.reduce((a, r) => a + r.amount, 0))
+  const editRow = (i: number, p: { dueDate?: string; amount?: string }) =>
+    setOwnRows((ownRows ?? evenly.map((r) => ({ ...r, amount: String(r.amount) }))).map((r, j) => (j === i ? { ...r, ...p } : r)))
   const commission = agent.name.trim() ? commissionFor(agent.type, n(agent.rate), total) : 0
   const payout = car?.acquisition === "Consignment" ? consignPayoutFor(car, total) : 0
   // every car on the sale at its own complete cost; revenue is net of tax
@@ -175,12 +199,16 @@ function SellCar() {
     if (isCheque && plan !== "Full") out.push("A cheque can only be taken for full payment here; take instalments in cash, bank or MoMo.")
     if (isCheque && !chequeNo.trim()) out.push("Enter the cheque number.")
     if (plan === "Instalment" && !(balance > 0)) out.push("Nothing is left to pay in instalments.")
+    if (plan === "Instalment" && balance > 0) {
+      if (schedule.some((r) => !(r.amount > 0) || !r.dueDate)) out.push("Every instalment needs a date and an amount.")
+      else if (Math.abs(scheduleSum - balance) > 0.004) out.push(`The instalments add up to ${fmt(scheduleSum)}, but ${fmt(balance)} is left to pay.`)
+    }
     if (plan === "BankFinance" && !bank.name.trim()) out.push("Enter the bank.")
     if (!canSeeCost && minDeposit > 0 && plan !== "Full" && depositNum + tradeNum < minDeposit)
       out.push(`The deposit (with any trade-in) must be at least ${fmt(minDeposit)} (${settings?.minDepositPct}% of the price). Ask the owner or an admin.`)
     if (agent.name.trim() && !(commission > 0)) out.push("Enter the agent's commission (or clear the agent).")
     return out
-  }, [car, buyer, buyerType, total, canSeeCost, hasTrade, tradeNum, trade, depositNum, rest, isCheque, accountId, plan, chequeNo, balance, bank, agent, commission, fmt, minDeposit, settings])
+  }, [car, buyer, buyerType, total, canSeeCost, hasTrade, tradeNum, trade, depositNum, rest, isCheque, accountId, plan, chequeNo, balance, bank, agent, commission, fmt, minDeposit, settings, schedule, scheduleSum])
 
   const warnings = useMemo(() => {
     const w: string[] = []
@@ -201,14 +229,15 @@ function SellCar() {
     if (!car) return
     setSaving(true)
     try {
-      const tax = taxOn && n(taxRate) > 0 ? { taxMode: "OverrideRate", taxRate: n(taxRate), taxInclusive } : {}
+      const tax = { ...(taxOn && typedRate != null ? { taxMode: "OverrideRate", taxRate: typedRate } : {}), taxInclusive }
       const r = await sellCars({
-        quotation: true, saleDate: date, notes: notes || null,
+        quotation: true, saleDate: date, notes: notes || null, expectedTotal: total,
+        ...(plan === "Instalment" && balance > 0 ? { paymentPlan: "Instalment" as const, instalments: schedule } : {}),
         buyer: { name: buyerType === "Company" ? (buyer.companyName || buyer.name) : buyer.name, phone: buyer.phone || null, buyerName: buyer.name, buyerPhone: buyer.phone || null, buyerType },
         vehicles: [{ vehicleId: car.genericCarVehicleId, price: n(agreed), discount: n(discount), ...tax },
           ...more.map((m) => ({ vehicleId: m.vehicleId, price: n(m.price), discount: n(m.discount), ...tax }))],
       })
-      toast({ title: `Quotation ${r.receiptNumber} saved`, description: "Nothing is sold or held until it is confirmed under Open quotations." })
+      toast({ title: `Quotation ${r.receiptNumber} saved: ${fmt(r.total)}`, description: "Nothing is sold or held until it is confirmed under Open quotations." })
       setCarId(""); setQuotesKey((k) => k + 1)
     } catch (e: any) {
       toast({ title: "Could not save the quotation", description: e?.message, variant: "destructive" })
@@ -243,7 +272,7 @@ function SellCar() {
         consignPayout: payout, categories,
         reservationId: reservation?.reservationId ?? null,
         moreCars: more.map((m) => ({ vehicleId: m.vehicleId, price: n(m.price), discount: n(m.discount) })),
-        taxRate: taxOn && n(taxRate) > 0 ? n(taxRate) : null, taxInclusive,
+        taxRate: taxOn ? typedRate : null, taxInclusive, expectedTotal: total,
       })
       if (isCheque && depositNum > 0) {
         await addCarCheque({ genericCarSaleId: res.carSaleId, chequeNo, bankName: chequeBank || null, chequeDate: date, amount: depositNum })
@@ -275,19 +304,19 @@ function SellCar() {
                   No car is ready to sell. <a className="text-indigo-700 underline" href="/generic-cars/buy">Receive a car</a> first.
                 </div>
               ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
                   {shown.map((c) => {
                     const photo = toReceiptViewUrl(c.photoUrl, farmId)
                     return (
                       <button key={c.genericCarVehicleId} type="button" onClick={() => { setCarId(String(c.genericCarVehicleId)); setAgreed("") }}
-                        className="flex gap-3 rounded-lg border bg-white p-3 text-left transition hover:border-indigo-400 hover:shadow-sm">
+                        className="flex min-w-0 gap-3 rounded-lg border bg-white p-3 text-left transition hover:border-indigo-400 hover:shadow-sm">
                         <div className="grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-md bg-slate-100">
                           {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <Car className="h-7 w-7 text-slate-400" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium text-slate-900">{carTitle(c)}</div>
                           <div className="truncate text-xs text-slate-500">{c.stockNumber} · {labelOf(CONDITIONS, c.condition)}{c.exteriorColour ? ` · ${c.exteriorColour}` : ""}</div>
-                          <div className="mt-1 flex items-center justify-between gap-2">
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <StatusBadge status={c.status} />
                             <span className="text-sm font-semibold text-slate-900">{c.askingPrice != null ? fmt(c.askingPrice) : "No price"}</span>
                           </div>
@@ -307,7 +336,7 @@ function SellCar() {
                 {car.askingPrice != null && <span>Asking {fmt(car.askingPrice)}</span>}
                 {car.floorPrice != null && <span>Floor {fmt(car.floorPrice)}</span>}
                 {car.acquisition === "Consignment" && <span className="text-violet-700">Consignment: owner gets {fmt(payout)}</span>}
-                <Button variant="outline" size="sm" className="ml-auto" onClick={() => { setCarId(""); setAgreed("") }}><X className="h-4 w-4 mr-1" /> Change car</Button>
+                <Button variant="outline" size="sm" className="ml-auto" onClick={() => { setCarId(""); setAgreed(""); setMore([]); setOwnRows(null) }}><X className="h-4 w-4 mr-1" /> Change car</Button>
               </div>
             )}
           </Section>
@@ -339,11 +368,11 @@ function SellCar() {
               <F label="Agreed price"><Input type="number" value={agreed} onChange={(e) => setAgreed(e.target.value)} /></F>
               <F label="Discount"><Input type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} /></F>
               {taxOn ? (
-                <F label="Tax rate (%)" hint="Leave empty to use the car's usual tax"><Input type="number" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></F>
+                <F label="Tax rate (%)" hint={typedRate == null ? (rateOf(car) > 0 ? `Empty = the usual ${rateOf(car)}%. Type 0 for no tax` : "Empty = no usual tax on this car") : typedRate === 0 ? "No tax on this sale" : undefined}><Input type="number" value={taxRate} placeholder={String(rateOf(car))} onChange={(e) => setTaxRate(e.target.value)} /></F>
               ) : (
                 <p className="self-end pb-2 text-xs text-slate-500">Tax is off for this company (Tax settings), so no tax is charged.</p>
               )}
-              {taxOn && n(taxRate) > 0 && (
+              {taxOn && shownRates.some((r) => r > 0) && (
                 <label className="flex items-center gap-2 self-end pb-2 text-sm">
                   <Checkbox checked={taxInclusive} onCheckedChange={(x) => setTaxInclusive(x === true)} /> The price includes the tax
                 </label>
@@ -372,10 +401,11 @@ function SellCar() {
             })}
             {others.length > 0 && (
               <div className="max-w-md">
-                <Select value="" onValueChange={(id) => { const c = cars.find((x) => String(x.genericCarVehicleId) === id); if (c) setMore((x) => [...x, { vehicleId: c.genericCarVehicleId, price: String(c.askingPrice ?? ""), discount: "" }]) }}>
+                <Select value="" onValueChange={(id) => { const c = cars.find((x) => String(x.genericCarVehicleId) === id); if (c) setMore((x) => [...x, { vehicleId: c.genericCarVehicleId, price: String(c.reservation?.agreedPrice ?? c.askingPrice ?? ""), discount: "" }]) }}>
                   <SelectTrigger><SelectValue placeholder="Add another car…" /></SelectTrigger>
-                  <SelectContent>{others.map((c) => <SelectItem key={c.genericCarVehicleId} value={String(c.genericCarVehicleId)}>{carTitle(c)} · {c.vin}</SelectItem>)}</SelectContent>
+                  <SelectContent>{others.map((c) => <SelectItem key={c.genericCarVehicleId} value={String(c.genericCarVehicleId)}>{carTitle(c)} · {c.vin}{c.reservation ? " · reserved for this customer" : ""}</SelectItem>)}</SelectContent>
                 </Select>
+                {!reservation && cars.some((c) => c.status === "Reserved") && <p className="mt-1 text-[11px] text-slate-400">To sell several cars reserved for one customer, pick one of them as the first car; the others can then be added here.</p>}
               </div>
             )}
           </Section>
@@ -420,14 +450,23 @@ function SellCar() {
             {plan === "Instalment" && (
               <div className="space-y-2">
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <F label="Number of monthly instalments"><Input type="number" min={1} value={count} onChange={(e) => setCount(e.target.value)} /></F>
-                  <F label="First due"><Input type="date" value={firstDue} onChange={(e) => setFirstDue(e.target.value)} /></F>
+                  <F label="Number of monthly instalments"><Input type="number" min={1} value={count} onChange={(e) => { setCount(e.target.value); setOwnRows(null) }} /></F>
+                  <F label="First due"><Input type="date" value={firstDue} onChange={(e) => { setFirstDue(e.target.value); setOwnRows(null) }} /></F>
                 </div>
-                {schedule.length > 0 && (
-                  <table className="text-sm"><tbody>
-                    {schedule.map((r) => <tr key={r.dueNo}><td className="pr-4 text-slate-500">#{r.dueNo}</td><td className="pr-4">{r.dueDate}</td><td className="text-right">{fmt(r.amount)}</td></tr>)}
+                {schedule.length > 0 && (<>
+                  <table className="text-sm" data-testid="instalment-rows"><tbody>
+                    {schedule.map((r, i) => (
+                      <tr key={r.dueNo}><td className="pr-4 text-slate-500">#{r.dueNo}</td>
+                        <td className="py-0.5 pr-2"><Input type="date" className="h-8 w-40" aria-label={`Instalment ${r.dueNo} due`} value={r.dueDate} onChange={(e) => editRow(i, { dueDate: e.target.value })} /></td>
+                        <td className="py-0.5"><Input type="number" className="h-8 w-32 text-right" aria-label={`Instalment ${r.dueNo} amount`} value={ownRows ? ownRows[i].amount : r.amount} onChange={(e) => editRow(i, { amount: e.target.value })} /></td></tr>
+                    ))}
+                    <tr className="border-t font-medium"><td /><td className="py-1 pr-2">{schedule.length} instalment{schedule.length > 1 ? "s" : ""}, total</td><td className="text-right">{fmt(scheduleSum)}</td></tr>
                   </tbody></table>
-                )}
+                  <div className={cn("text-xs", Math.abs(scheduleSum - balance) > 0.004 ? "font-medium text-rose-600" : "text-slate-500")}>
+                    Left to pay after the deposit: {fmt(balance)}.
+                    {ownRows && <button type="button" className="ml-2 text-indigo-700 underline" onClick={() => setOwnRows(null)}>Share it equally again</button>}
+                  </div>
+                </>)}
               </div>
             )}
             {plan === "BankFinance" && (
@@ -475,12 +514,13 @@ function SellCar() {
             <Row k="Agreed price" v={fmt(n(agreed))} />
             {n(discount) > 0 && <Row k="Discount" v={`− ${fmt(n(discount))}`} />}
             {more.length > 0 && <Row k={`${more.length} more car${more.length > 1 ? "s" : ""}`} v={fmt(moreTotal)} />}
-            {taxAmt > 0 && <Row k={`Tax ${n(taxRate)}%${taxInclusive ? " (included)" : ""}`} v={fmt(taxAmt)} />}
-            {depositHeld > 0 && <Row k="Deposit held" v={`− ${fmt(depositHeld)}`} />}
+            {taxAmt > 0 && <Row k={`Tax${shownRates.length === 1 ? ` ${shownRates[0]}%` : ""}${taxInclusive ? " (included)" : ""}`} v={fmt(taxAmt)} />}
             <Row k="Sale total" v={fmt(total)} strong />
+            {depositHeld > 0 && <Row k="Deposit held" v={`− ${fmt(depositHeld)}`} />}
             {tradeNum > 0 && <Row k="Trade-in" v={`− ${fmt(tradeNum)}`} />}
             <Row k={plan === "Full" ? "Paid now" : plan === "BankFinance" ? "Down payment" : "Deposit"} v={fmt(depositNum)} />
             <Row k={plan === "BankFinance" ? "From the bank" : "Balance"} v={fmt(balance)} strong />
+            {plan === "Instalment" && schedule.length > 0 && <Row k={`In ${schedule.length} instalment${schedule.length > 1 ? "s" : ""}`} v={fmt(scheduleSum)} />}
             {commission > 0 && <Row k="Agent commission" v={fmt(commission)} />}
             {payout > 0 && <Row k="Owner's payout" v={fmt(payout)} />}
             {canSeeCost && car && (<>

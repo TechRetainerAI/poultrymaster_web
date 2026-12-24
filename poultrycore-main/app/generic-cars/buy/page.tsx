@@ -8,7 +8,7 @@
 // the way. A consignment car is recorded for its owner and is never our stock. Shipping, duty,
 // clearing and repairs are vehicle costs on the car's page.
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,6 +22,7 @@ import { useCarSettings } from "@/components/generic/cars/use-car-settings"
 import { getCashAccounts, getSuppliers, type GenericCashAccount, type GenericSupplier } from "@/lib/api/generic"
 import { getCarSetup, type CarAcquisition, type CarCondition } from "@/lib/api/generic-cars"
 import { receiveCar } from "@/lib/generic/car-actions"
+import { getUserContext } from "@/lib/api/config"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { ACQUISITIONS, CONDITIONS, toCedis, vinProblem } from "@/lib/generic/cars"
@@ -35,6 +36,14 @@ const MODES: { value: CarAcquisition; condition: CarCondition }[] = [
   { value: "LocalPurchase", condition: "GhanaUsed" },
   { value: "Consignment", condition: "GhanaUsed" },
 ]
+
+/** What was typed is kept in this browser tab, per company, until the car is saved or cleared. */
+const draftKey = () => `vc_car_buy_draft:${getUserContext().farmId ?? ""}`
+interface BuyDraft {
+  v: VehicleForm; supplierName: string; price: string; priceTouched: boolean; paidNow: string; method: string; accountId: string
+  invoice: string; dateBought: string; dateReceived: string; projectId: string
+}
+const hasEntries = (d: BuyDraft) => !!(d.v.vin || d.v.make || d.v.model || d.v.ownerName || d.supplierName || d.price || d.invoice)
 
 export default function BuyCarPage() {
   const router = useRouter()
@@ -66,6 +75,20 @@ export default function BuyCarPage() {
   const modes = MODES.filter((m) => !settings || settings.acquisitions.includes(m.value))
   const conditions = CONDITIONS.filter((c) => !settings || settings.dealsIn.includes(c.value) || c.value === v.condition)
   const [applied, setApplied] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const loaded = useRef(false)
+  const done = useRef(false)
+  useEffect(() => {
+    try {
+      const d = JSON.parse(window.sessionStorage.getItem(draftKey()) ?? "null") as BuyDraft | null
+      if (d && hasEntries(d)) {
+        setV(d.v); setSupplierName(d.supplierName); setPrice(d.price); setPriceTouched(d.priceTouched); setPaidNow(d.paidNow); setMethod(d.method)
+        setAccountId(d.accountId); setInvoice(d.invoice); setDateBought(d.dateBought); setDateReceived(d.dateReceived); setProjectId(d.projectId)
+        setApplied(true); setRestored(true)
+      }
+    } catch { /* storage blocked: start empty */ }
+  }, [])
+  const clearDraft = () => { try { window.sessionStorage.removeItem(draftKey()) } catch { /* nothing kept */ } }
   useEffect(() => {
     if (!settings || applied) return
     setApplied(true)
@@ -84,7 +107,7 @@ export default function BuyCarPage() {
         const active = acc.filter((a) => a.isActive && a.accountName !== "Trade-ins (no cash)")
         setAccounts(active)
         const richest = [...active].sort((a, b) => b.currentBalance - a.currentBalance)[0]
-        if (richest) setAccountId(String(richest.genericCashAccountId))
+        if (richest) setAccountId((a) => a || String(richest.genericCashAccountId))
       })
       .catch((e) => toast({ title: "Could not load", description: e?.message, variant: "destructive" }))
   }, [toast])
@@ -100,6 +123,14 @@ export default function BuyCarPage() {
   useEffect(() => {
     if (v.acquisition === "LocalPurchase" && v.ownerName && !supplierName) setSupplierName(v.ownerName)
   }, [v.acquisition, v.ownerName, supplierName])
+
+  useEffect(() => {
+    // the first run still has the empty form: writing it would wipe the kept entries
+    if (!loaded.current) { loaded.current = true; return }
+    if (saving || done.current) return
+    const d: BuyDraft = { v, supplierName, price, priceTouched, paidNow, method, accountId, invoice, dateBought, dateReceived, projectId }
+    try { if (hasEntries(d)) window.sessionStorage.setItem(draftKey(), JSON.stringify(d)) } catch { /* storage blocked */ }
+  }, [saving, v, supplierName, price, priceTouched, paidNow, method, accountId, invoice, dateBought, dateReceived, projectId])
 
   const priceNum = Number(price) || 0
   const paidNum = paidNow.trim() === "" ? priceNum : Number(paidNow) || 0
@@ -134,6 +165,7 @@ export default function BuyCarPage() {
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
         cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date: dateBought,
       }, { projects: projectId !== "general" ? { projectId: Number(projectId) } : null })
+      clearDraft(); done.current = true
       if (res.todo.length > 0) {
         // Saved, but a later step did not go through: say so in green, with what is left to do.
         toast({
@@ -155,6 +187,12 @@ export default function BuyCarPage() {
     <CarShell title="Buy / receive a car" subtitle="Record a car coming into stock"
       actions={<Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />} Save car</Button>}>
 
+      {restored && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900" data-testid="buy-draft-restored">
+          <span className="flex-1">What you typed earlier is back. It is not saved as a car until you press Save car.</span>
+          <Button size="sm" variant="outline" className="bg-white" onClick={() => { clearDraft(); window.location.reload() }}>Clear and start again</Button>
+        </div>
+      )}
       <Section title="How is this car coming in?">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {modes.map((m) => {

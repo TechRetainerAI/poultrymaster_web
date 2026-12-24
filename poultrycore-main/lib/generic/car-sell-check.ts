@@ -40,7 +40,7 @@ export function carSellCheck(
   } else if (car.status === "Draft") {
     blocks.push("The car is on a draft purchase. Approve the purchase first.")
   } else if (["Withdrawn", "Returned", "WrittenOff"].includes(car.status)) {
-    blocks.push(`The car is ${stage(car.status)}. ${car.status === "WrittenOff" ? "A written-off car cannot be sold." : "Use Move stage to put it back in stock first."}`)
+    blocks.push(`The car is ${stage(car.status)}. ${car.status === "WrittenOff" ? "A written-off car cannot be sold." : "It is no longer in stock, so it cannot be sold."}`)
   } else if (car.status === "Reserved") {
     if (!car.reservation) blocks.push("The car is reserved, but the reservation could not be found. Open Reservations and check it.")
   } else if (!stages.includes(car.status)) {

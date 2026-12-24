@@ -1,8 +1,33 @@
 import { describe, expect, it } from "vitest"
 import {
   buildInstalments, commissionFor, consignPayoutFor, ghanaCardProblem, importWarnings, instalmentState,
-  localBuyWarnings, productNameFor, splitCost, toCedis, vinProblem,
+  cleanVin, lineTax, localBuyWarnings, nextStage, paidAtSale, productNameFor, splitCost, toCedis, vinProblem,
 } from "./cars"
+
+describe("tester fixes (735)", () => {
+  it("reads the same chassis number however it was written", () => {
+    for (const s of ["VIN JTDBR32E720012345", "vin: jtdbr32e720012345", "Chassis No. JTDBR32E720012345", " JTDBR32E720012345 "]) expect(cleanVin(s)).toBe("JTDBR32E720012345")
+    expect(cleanVin("sv30-0169266")).toBe("SV30-0169266")
+    expect(cleanVin("VIN12345")).toBe("VIN12345")
+    expect(vinProblem("VIN JTDBR32E720012345")).toBeNull()
+  })
+  it("rounds the tax on each car's line, inside or on top of the price", () => {
+    expect(lineTax(30000, 15, true) + lineTax(30000, 15, true)).toBeCloseTo(7826.08, 6)
+    expect(lineTax(30000, 15, false)).toBe(4500)
+    expect(lineTax(30000, 0, false)).toBe(0)
+  })
+  it("does not count the money paid at the sale as an instalment", () => {
+    const rows = buildInstalments(20000, 6, "2027-01-24")
+    expect(rows[0].amount).toBe(3333.33)
+    expect(instalmentState(rows, 10000, paidAtSale({ upfrontPaid: 10000, deposit: 0 }), "2026-12-24").every((r) => r.state === "Due")).toBe(true)
+    expect(paidAtSale({ deposit: 500 })).toBe(500)
+  })
+  it("moves a car one stage on", () => {
+    expect(nextStage("InTransit")).toBe("AtPort")
+    expect(nextStage("Clearing")).toBe("Received")
+    expect(nextStage("Available")).toBe("Available")
+  })
+})
 
 describe("splitCost", () => {
   it("splits equally and the cents add up", () => {

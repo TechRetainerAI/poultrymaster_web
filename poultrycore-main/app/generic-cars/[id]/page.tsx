@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FileText, HandCoins, Loader2, Plus, Printer, Save, Trash2, Undo2, Upload } from "lucide-react"
+import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -35,12 +36,12 @@ import {
   type CarCostType, type CarDvlaStep, type CarGatePass, type CarStatus, type CarVehicle, type CarVehicleDetail,
 } from "@/lib/api/generic-cars"
 import { payOnCarSale, postCarCost } from "@/lib/generic/car-actions"
-import { CarActions, PrepTab, ProfitPanel, ReleasePanel, UnitCostsPanel } from "@/components/generic/cars/car-dealer-panels"
+import { ActDialog, CarActions, PrepTab, ProfitPanel, ReleasePanel, UnitCostsPanel } from "@/components/generic/cars/car-dealer-panels"
 import { agreementHtml, gatePassHtml, invoiceHtml, printHtml } from "@/lib/generic/car-print"
 import { carSellCheck } from "@/lib/generic/car-sell-check"
 import {
   COST_TYPES, CURRENCIES, DOC_TYPES, GATE_PASS_DOCS, IN_STOCK, MANUAL_STATUSES, STATUSES, carTitle,
-  instalmentState, labelOf, round2, splitCost, toCedis,
+  instalmentState, labelOf, paidAtSale, round2, splitCost, toCedis,
 } from "@/lib/generic/cars"
 import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
@@ -148,6 +149,7 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
   const sold = !!car.sale
   const farmId = getUserContextFarmId()
   const photo = toReceiptViewUrl(car.photoUrl, farmId)
+  const [askDelete, setAskDelete] = useState(false)
 
   async function uploadPhoto(file: File) {
     if (!farmId) return
@@ -166,7 +168,8 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
             <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) run("Could not upload", () => uploadPhoto(f), "Photo saved") }} />
           </label>
-          {!sold && (
+          {/* a car that is Generic stock moves with "Move stage" above (date, papers, location) */}
+          {!sold && !car.linked && (
             <F label="Move to stage" className="w-56">
               <Select value={car.status} onValueChange={(x) => run("Could not change the stage", () => setCarStatus(car.genericCarVehicleId, x as CarStatus), "Stage changed")}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -179,12 +182,16 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
       </Section>
       <VehicleFields v={v} set={set} canSeeCost={canSeeCost} />
       <div className="flex flex-wrap justify-between gap-2">
-        {canSeeCost && !sold ? (
-          <Button variant="outline" className="text-rose-600" disabled={busy}
-            onClick={() => { if (confirm("Delete this car record? Only allowed when it has no costs or sale.")) run("Could not delete", async () => { await deleteCar(car.genericCarVehicleId); onDeleted() }) }}>
+        {car.linked ? (
+          <p className="max-w-xl self-center text-xs text-slate-500">This car has purchase and stock history, so it is not deleted. If it was recorded by mistake, reverse its purchase on the Purchases page.</p>
+        ) : canSeeCost && !sold ? (
+          <Button variant="outline" className="text-rose-600" disabled={busy} onClick={() => setAskDelete(true)}>
             <Trash2 className="h-4 w-4 mr-1" /> Delete
           </Button>
         ) : <span />}
+        <ConfirmDeleteDialog open={askDelete} onOpenChange={setAskDelete} title={`Delete ${carTitle(car)}?`} confirmLabel="Delete this car"
+          description={<>Stock no. <b>{car.stockNumber}</b> · Chassis <b>{car.vin}</b>. The record is removed from the lists. A car with a purchase, costs, a reservation or a sale cannot be deleted.</>}
+          successTitle="Car deleted" errorTitle="Could not delete" onConfirm={() => deleteCar(car.genericCarVehicleId)} onSuccess={onDeleted} />
         <Button disabled={busy} onClick={() => run("Could not save", () => updateCar(car.genericCarVehicleId, { ...v, status: null }), "Saved")}>
           <Save className="h-4 w-4 mr-1" /> Save details
         </Button>
@@ -403,7 +410,8 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
   const [clearAcct, setClearAcct] = useState(accounts.find((a) => a.accountType === "Bank")?.genericCashAccountId ?? accounts[0]?.genericCashAccountId ?? 0)
   const [gate, setGate] = useState<CarGatePass>(s?.gatePass ?? { keys: car.keyCount ?? 2, spareTyre: true, jackAndTools: true, documents: [] })
   const [receivedBy, setReceivedBy] = useState(s?.receivedBy ?? s?.buyerName ?? "")
-  const [delivered, setDelivered] = useState(s?.deliveredDate ?? today())
+  const [bankPaid, setBankPaid] = useState<{ ref: string; date: string } | null>(null)
+  const [voidWhy, setVoidWhy] = useState<string | null>(null)
 
   if (!s) {
     return (
@@ -416,7 +424,9 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
     )
   }
 
-  const upfront = s.deposit + s.tradeInValue
+  const upfront = paidAtSale(s) + s.tradeInValue
+  const taxTop = round2(s.saleTotal - (s.agreedPrice - s.discount))
+  const many = (s.carsOnSale ?? 1) > 1
   const plan = instalmentState(s.instalments, s.amountPaid, upfront)
   const pending = s.cheques.filter((c) => c.status === "Pending")
   const customerId = s.genericCustomerId ?? 0
@@ -437,17 +447,20 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
             {s.buyerGhanaCard && <div>Ghana Card {s.buyerGhanaCard}</div>}
             {s.buyerPhone && <div>{s.buyerPhone}</div>}
             {s.buyerAddress && <div className="text-slate-500">{s.buyerAddress}</div>}
-            <div className="text-slate-500">Sold {s.saleDate} · {s.receiptNumber} · <Link className="text-indigo-600 underline" href="/generic-sales">Sale #{s.genericSaleId}</Link> ({s.saleStatus})</div>
+            <div className="text-slate-500">Sold {s.saleDate} · {s.receiptNumber}{s.quoteNumber ? ` (from quotation ${s.quoteNumber})` : ""} · <Link className="text-indigo-600 underline" href="/generic-sales">Sale #{s.genericSaleId}</Link> ({s.saleStatus})</div>
           </div>
         </Section>
         <Section title="Money">
           <div className="text-sm space-y-1">
             <Line k="Agreed price" v={fmt(s.agreedPrice)} />
             {s.discount > 0 && <Line k="Discount" v={`− ${fmt(s.discount)}`} />}
-            <Line k="Sale total" v={fmt(s.saleTotal)} b />
+            {taxTop > 0.004 && <Line k="Tax" v={`+ ${fmt(taxTop)}`} />}
+            <Line k={many ? "This car's total" : "Sale total"} v={fmt(s.saleTotal)} b />
+            {taxTop <= 0.004 && (s.taxAmount ?? 0) > 0 && <Line k="Tax inside the price" v={fmt(s.taxAmount!)} />}
+            {many && s.wholeSaleTotal != null && <Line k={`Whole sale (${s.carsOnSale} cars)`} v={fmt(s.wholeSaleTotal)} b />}
             {s.tradeInValue > 0 && <Line k={`Trade-in${s.tradeInLabel ? ` (${s.tradeInLabel})` : ""}`} v={fmt(s.tradeInValue)} />}
-            <Line k="Paid so far" v={fmt(s.amountPaid)} />
-            <Line k="Balance" v={fmt(s.balance)} b tone={s.balance > 0 ? "text-rose-600" : "text-emerald-700"} />
+            <Line k={many ? "Paid so far, whole sale" : "Paid so far"} v={fmt(s.amountPaid)} />
+            <Line k={many ? "Balance, whole sale" : "Balance"} v={fmt(s.balance)} b tone={s.balance > 0 ? "text-rose-600" : "text-emerald-700"} />
             {s.commissionAmount > 0 && <Line k={`Agent ${s.agentName ?? ""}`} v={fmt(s.commissionAmount)} />}
             {s.consignPayout > 0 && <Line k={`Owner payout (${car.ownerName ?? ""})`} v={fmt(s.consignPayout)} />}
             {canSeeCost && <Line k="Cost of the car" v={fmt(car.landedCost ?? 0)} />}
@@ -489,7 +502,7 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
       )}
 
       {s.paymentPlan === "Instalment" && plan.length > 0 && (
-        <Section title="Instalment plan">
+        <Section title="Instalment plan" note={upfront > 0 ? `${fmt(upfront)} was paid when the car was sold; the instalments are what was left.` : undefined}>
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-slate-500"><tr><th>#</th><th>Due</th><th className="text-right">Amount</th><th className="text-right">Paid</th><th>State</th></tr></thead>
             <tbody>{plan.map((r) => (
@@ -513,12 +526,28 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
                 <Select value={String(clearAcct)} onValueChange={(x) => setClearAcct(Number(x))}><SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{accounts.map((a) => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}</SelectContent></Select>
               </F>
-              <Button disabled={busy || s.balance <= 0} onClick={() => run("Could not record the disbursement", async () => {
-                const amt = Math.min(s.bankAmount ?? s.balance, s.balance)
-                const ref = prompt("Bank's payment reference (optional)") ?? ""
-                await pay1(amt, "Bank", clearAcct, today(), ref || s.bankFacilityRef)
-                await updateCarSale(s.genericCarSaleId, { bankDisbursedOn: today(), bankPaymentRef: ref || null })
-              }, "Bank disbursement recorded")}>The bank has paid</Button>
+              <Button disabled={busy || s.balance <= 0} onClick={() => setBankPaid({ ref: "", date: today() })}>The bank has paid</Button>
+              {bankPaid && (
+                <ActDialog title={`${s.bankName} has paid`} onClose={() => setBankPaid(null)} action={`Record ${fmt(Math.min(s.bankAmount ?? s.balance, s.balance))}`}
+                  disabled={!clearAcct || !bankPaid.date} note="Recorded as a payment from the buyer's bank. It takes the balance down by this amount."
+                  onAct={async () => {
+                    const amt = Math.min(s.bankAmount ?? s.balance, s.balance)
+                    await run("Could not record the disbursement", async () => {
+                      await pay1(amt, "Bank", clearAcct, bankPaid.date, bankPaid.ref || s.bankFacilityRef)
+                      await updateCarSale(s.genericCarSaleId, { bankDisbursedOn: bankPaid.date, bankPaymentRef: bankPaid.ref || null })
+                    }, "Bank disbursement recorded")
+                    setBankPaid(null)
+                  }}>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <F label="Date the bank paid"><Input type="date" max={today()} value={bankPaid.date} onChange={(e) => setBankPaid({ ...bankPaid, date: e.target.value })} /></F>
+                    <F label="Bank's payment reference (optional)"><Input value={bankPaid.ref} onChange={(e) => setBankPaid({ ...bankPaid, ref: e.target.value })} /></F>
+                    <F label="Into account">
+                      <Select value={String(clearAcct)} onValueChange={(x) => setClearAcct(Number(x))}><SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{accounts.map((a) => <SelectItem key={a.genericCashAccountId} value={String(a.genericCashAccountId)}>{a.accountName}</SelectItem>)}</SelectContent></Select>
+                    </F>
+                  </div>
+                </ActDialog>
+              )}
             </div>
           )}
         </Section>
@@ -568,9 +597,9 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
       </Section>
 
       <Section title="Delivery / gate pass" note={s.balance > 0 ? "The buyer still owes money: release the car only if that was agreed." : undefined}>
+        {s.deliveredDate && <p className="text-sm text-emerald-700" data-testid="released-on">Released on {s.deliveredDate}{s.receivedBy ? ` to ${s.receivedBy}` : ""}.</p>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <F label="Received by"><Input value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} /></F>
-          <F label="Delivered on"><Input type="date" value={delivered} onChange={(e) => setDelivered(e.target.value)} /></F>
           <F label="Keys"><Input type="number" value={gate.keys ?? ""} onChange={(e) => setGate((g) => ({ ...g, keys: e.target.value === "" ? null : Number(e.target.value) }))} /></F>
           <F label="Fuel level"><Input value={gate.fuelLevel ?? ""} onChange={(e) => setGate((g) => ({ ...g, fuelLevel: e.target.value }))} placeholder="¼, ½, full…" /></F>
           <F label="Mileage out"><Input type="number" value={gate.mileageOut ?? ""} onChange={(e) => setGate((g) => ({ ...g, mileageOut: e.target.value === "" ? null : Number(e.target.value) }))} /></F>
@@ -608,10 +637,14 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
           First reverse or refund <Link className="text-indigo-600 underline" href="/generic-sales">sale #{s.genericSaleId}</Link> on the Sales page
           (that undoes the money). Then void it here and the car goes back in stock.
         </p>
-        <Button variant="outline" className="text-rose-600" disabled={busy} onClick={() => {
-          const reason = prompt("Why is the sale cancelled?")
-          if (reason) run("Could not void", () => voidCarSale(s.genericCarSaleId, reason), "Car back in stock")
-        }}>Void the car sale</Button>
+        <Button variant="outline" className="text-rose-600" disabled={busy} onClick={() => setVoidWhy("")}>Void the car sale</Button>
+        {voidWhy != null && (
+          <ActDialog title="Void this car sale?" onClose={() => setVoidWhy(null)} action="Void the car sale" danger disabled={!voidWhy.trim()}
+            note={`${carTitle(car)} goes back in stock. The money is undone on the Sales page first.`}
+            onAct={async () => { await run("Could not void", () => voidCarSale(s.genericCarSaleId, voidWhy.trim()), "Car back in stock"); setVoidWhy(null) }}>
+            <F label="Why is the sale cancelled? *"><Input value={voidWhy} onChange={(e) => setVoidWhy(e.target.value)} /></F>
+          </ActDialog>
+        )}
       </Section>
       )}
     </div>
