@@ -598,6 +598,8 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>485: on a reversed sale, the live sale that corrects it (null = can still be reposted).</summary>
         public int? CorrectedBySaleId { get; set; }
+        /// <summary>740: how many receipts / pictures are attached. List only; null before 740.</summary>
+        public int? ReceiptCount { get; set; }
 
         public List<GenericSaleItemModel> Items { get; set; } = new();
     }
