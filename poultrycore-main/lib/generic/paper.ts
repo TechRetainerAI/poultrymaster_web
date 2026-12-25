@@ -15,6 +15,7 @@ export const PAPER_ACCENTS = {
   fashion: "#6d28d9",  // violet, the fashion studio shell
   clothing: "#4f46e5", // indigo, the clothing till
   pharmacy: "#047857", // emerald, the pharmacy till
+  software: "#7c3aed", // violet, the software company shell
 } as const
 export type PaperAccent = keyof typeof PAPER_ACCENTS
 

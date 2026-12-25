@@ -23,6 +23,7 @@ import {
   Layers, Gauge, Ship,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
+import { SOFTWARE_PAGES } from "./software-pages"
 
 /** Phase 4: which Car Dealership pages this company uses (cache written by useCarSettings). */
 function readCarUses(): { enabled?: boolean; import?: boolean; reservations?: boolean; consignment?: boolean } {
@@ -120,10 +121,11 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   // A Cleaning service company sits on the subscription template, which switches the stock
   // pages off when the company is created (migration 242). The cleaning jobs use them (service
   // menu, supplies, internal use), and the user wants the same Generic menus every other type
-  // has (17 Dec), so for Cleaning service they always show.
-  const CLEANING_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
+  // has (17 Dec), so for Cleaning service they always show. A software company is on the same template and
+  // gets the same (25 Dec): its Catalog & Stock reads like Pharmacy's and Car dealership's.
+  const ALWAYS_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
   const showExisting: GenericModulesResult["showExisting"] = (key) =>
-    (industry === "CleaningService" && CLEANING_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
+    ((industry === "CleaningService" || industry === "SaaS") && ALWAYS_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
   const isSchool = industry === "School"
   const { featureAccess, isAdmin } = permissions ?? { featureAccess: {} as any, isAdmin: true }
   /** Gate a nav item on financial permissions. Admins always pass. No permissions = show all. */
@@ -348,6 +350,15 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         item("/generic-autorepair-parts",    "Parts Tracker",       Cog),
         item("/generic-autorepair-reports",  "Repair reports",      BarChart3),
       ],
+    })
+  }
+  // ---- SaaS / software company (735) ----
+  // One section, first in Operations, like Pharmacy and Car dealership (pages: lib/nav/software-pages.ts).
+  if (industry === "SaaS") {
+    catalog.push({
+      key: "catalog-software",
+      label: "SaaS / Software",
+      items: SOFTWARE_PAGES.map((p) => item(p.href, p.label, p.icon)),
     })
   }
   // ---- Tailor: fashion studio (693), beside the 562 Tailoring group ----
@@ -646,6 +657,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 678: a cleaning company's own setup form.
         ...(industry === "CleaningService"
           ? [item("/generic-cleaning/settings", "Cleaning settings", Sparkles, canSee("/generic-cleaning/settings"))] : []),
+        // 735: a software company's own setup form.
+        ...(industry === "SaaS"
+          ? [item("/generic-software/settings", "Software settings", Laptop, canSee("/generic-software/settings"))] : []),
       ]),
     },
     {

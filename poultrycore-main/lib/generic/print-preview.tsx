@@ -146,7 +146,7 @@ function PrintPreview({ title, html, size: startSize = "a4", allowSizes, onClose
         <button type="button" onClick={print} className={`${btn} bg-emerald-600 text-white shadow hover:bg-emerald-500`} data-testid="print-preview-print">
           <Printer className="h-4 w-4" />Print
         </button>
-        <button type="button" onClick={onClose} className={`${btn} border border-white/20 text-slate-100 hover:bg-white/10`} data-testid="print-preview-close">
+        <button type="button" onClick={onClose} aria-label="Close" className={`${btn} border border-white/20 text-slate-100 hover:bg-white/10`} data-testid="print-preview-close">
           <X className="h-4 w-4" /><span className="hidden sm:inline">Close</span>
         </button>
       </div>

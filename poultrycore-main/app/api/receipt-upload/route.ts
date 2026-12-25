@@ -58,15 +58,21 @@ export async function POST(request: Request) {
   }
 
   const mime = (file as File).type || "application/octet-stream"
-  if (!ALLOWED_TYPES.has(mime)) {
+  // Signed agreements and client papers (736) may also be PDFs. The caller must ask for it, so
+  // receipts everywhere else stay pictures only.
+  const isPdf = mime === "application/pdf" && formData.get("allowPdf") === "1"
+  if (!isPdf && !ALLOWED_TYPES.has(mime)) {
     return NextResponse.json({ message: "Only JPEG, PNG, or WebP images are allowed." }, { status: 400 })
   }
 
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg"
-  const filename = `${randomUUID()}.${ext}`
+  const ext = isPdf ? "pdf" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg"
   const dir = path.join(getReceiptUploadsStorageDir(), farmId)
-  await mkdir(dir, { recursive: true })
   const buf = Buffer.from(await file.arrayBuffer())
+  if (isPdf && buf.subarray(0, 5).toString("latin1") !== "%PDF-") {
+    return NextResponse.json({ message: "That file is not a real PDF." }, { status: 400 })
+  }
+  const filename = `${randomUUID()}.${ext}`
+  await mkdir(dir, { recursive: true })
   await writeFile(path.join(dir, filename), buf)
 
   const publicPath = `/receipt-uploads/${farmId}/${filename}`

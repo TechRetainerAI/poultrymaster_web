@@ -924,7 +924,9 @@ export function DashboardSidebar({ onLogout }: SidebarProps) {
                 })}
               {genericNav.catalog.length > 0 && renderMenu(
                 "Operations", ShoppingBag, genericNav.catalog, "menu:genericCatalog", {
-                  blurb: genericNav.catalog.length > 2
+                  blurb: genericModules.industry === "SaaS"
+                    ? "Your software business from first lead to daily running, plus stock and deliveries."
+                    : genericNav.catalog.length > 2
                     ? "Products, inventory, deliveries, and your projects & contracts."
                     : "Products, inventory, stock adjustments, deliveries and internal use.",
                   columns: genericNav.catalog.length > 2 ? 3 : 2,

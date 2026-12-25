@@ -53,6 +53,7 @@ function r(href: string, title: string, description: string, category: ReportCat
 
 /** Every industry's own reports page. Shown only to that industry. */
 const INDUSTRY_REPORTS: Record<string, { href: string; title: string; description: string }> = {
+  SaaS:            { href: "/generic-software/reports",    title: "Software reports",    description: "Support, customer health, sales, onboarding, development, time, uptime and hosting cost." },
   Pharmacy:        { href: "/generic-pharmacy-reports",    title: "Pharmacy reports",    description: "Medicines, prescriptions, expiry and dispensing." },
   Clothing:        { href: "/generic-clothing-reports",    title: "Clothing reports",    description: "Bales, styles and shop-floor sales." },
   CarDealership:   { href: "/generic-cars/reports",        title: "Car reports",         description: "Stock of cars, sales and margins per car." },

@@ -375,7 +375,9 @@ function GenericTopNav({ permissions }: { permissions: ReturnType<typeof usePerm
           <NavMegaMenu
             label="Operations" icon={ShoppingBag}
             title="Operations"
-            blurb={nav.catalog.length > 2
+            blurb={modules.industry === "SaaS"
+              ? "Your software business from first lead to daily running, plus stock and deliveries."
+              : nav.catalog.length > 2
               ? "Products, inventory, deliveries, and your projects & contracts."
               : "Products, inventory, stock adjustments, deliveries and internal use."}
             groups={nav.catalog}

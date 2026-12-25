@@ -17,7 +17,7 @@ import { usePermissions } from "@/hooks/use-permissions"
 import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
 import { cn } from "@/lib/utils"
 
-export type ShortcutSet = "pharmacy" | "clothing" | "cars" | "garage" | "cleaning" | "fashion"
+export type ShortcutSet = "pharmacy" | "clothing" | "cars" | "garage" | "cleaning" | "fashion" | "software"
 
 /** href, plus a label when the menu's own title would read oddly here. */
 const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
@@ -78,6 +78,17 @@ const SHORTCUTS: Record<ShortcutSet, { href: string; label?: string }[]> = {
     { href: "/generic-customer-balances" },
     { href: "/generic-expenses" },
     { href: "/generic-daily-closings" },
+    { href: "/generic-reports", label: "Reports" },
+  ],
+  // 735: a software company's everyday pages: plans, billing, staff, money.
+  software: [
+    { href: "/generic-products", label: "Plans" },
+    { href: "/generic-subscriptions" },
+    { href: "/generic-invoices" },
+    { href: "/generic-customer-balances" },
+    { href: "/generic-projects" },
+    { href: "/generic-staff", label: "Team" },
+    { href: "/generic-expenses" },
     { href: "/generic-reports", label: "Reports" },
   ],
 }

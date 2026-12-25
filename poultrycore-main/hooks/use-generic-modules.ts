@@ -13,8 +13,9 @@
 //   - `labels` falls back to the neutral vocabulary, so a Generic company that
 //     predates templates reads exactly as it does today.
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useAuthStore } from "@/lib/store/auth-store"
+import { getUserContext } from "@/lib/api/config"
 import {
   getModuleSettings, getBusinessTemplate, getBusinessSettings,
   type GenericModuleSettings, type GenericBusinessSettings,
@@ -37,20 +38,26 @@ interface Cached {
 // each fire their own pair of requests.
 const cache = new Map<string, Cached>()
 const inflight = new Map<string, Promise<Cached>>()
+// Goes up on every invalidate: an answer asked for before it is out of date and must not be kept.
+let generation = 0
+const listeners = new Set<() => void>()
 
-async function load(farmId: string): Promise<Cached> {
+export async function loadGenericModules(farmId: string): Promise<Cached> {
   const hit = cache.get(farmId)
   if (hit) return hit
 
   const running = inflight.get(farmId)
   if (running) return running
 
-  const p = (async () => {
+  const asked = generation
+  let p!: Promise<Cached>
+  p = (async () => {
     // Three requests, one round of them, cached per farm -- the sidebar, the
     // top nav, the mobile bar and the dashboard all ask on the same render.
     const [settings, template, businessSettings] = await Promise.all([
-      getModuleSettings().catch(() => null),
-      getBusinessTemplate().catch(() => null),
+      // Asked twice before giving up: without these two the business type's own menu cannot be drawn.
+      getModuleSettings().catch(() => getModuleSettings()).catch(() => null),
+      getBusinessTemplate().catch(() => getBusinessTemplate()).catch(() => null),
       getBusinessSettings().catch(() => null),
     ])
     // 586: the Profit Allocations menu item exists only under Formal sharing
@@ -64,8 +71,15 @@ async function load(farmId: string): Promise<Cached> {
       businessSettings,
       partnerSharingMode,
     }
-    cache.set(farmId, value)
-    inflight.delete(farmId)
+    if (inflight.get(farmId) === p) inflight.delete(farmId)
+    // The requests go to the ACTIVE company. After a switch halfway, this may be another company's
+    // answer: never keep it under this one's id.
+    if (getUserContext().farmId !== farmId) return value
+    // The settings or the business type changed while this was being read: read again.
+    if (asked !== generation) return loadGenericModules(farmId)
+    // Keep a full answer only. A failed read would otherwise hide the business type's own menu until
+    // the browser is refreshed; now the next page asks again.
+    if (settings && template) cache.set(farmId, value)
     return value
   })()
 
@@ -73,8 +87,9 @@ async function load(farmId: string): Promise<Cached> {
   return p
 }
 
-/** Drop the cache for a farm — call after the setup wizard changes settings. */
+/** Drop the cache for a farm and refresh the menus on screen — call after settings or the business type change. */
 export function invalidateGenericModules(farmId?: string) {
+  generation++
   if (farmId) {
     cache.delete(farmId)
     inflight.delete(farmId)
@@ -82,6 +97,7 @@ export function invalidateGenericModules(farmId?: string) {
     cache.clear()
     inflight.clear()
   }
+  listeners.forEach((l) => l())
 }
 
 export interface GenericModulesResult {
@@ -130,6 +146,14 @@ export function useGenericModules(): GenericModulesResult {
       : { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null },
   )
   const [isLoading, setIsLoading] = useState(isGeneric && !cache.get(activeFarmId ?? ""))
+  const [refresh, setRefresh] = useState(0)
+  const loadedFor = useRef<string | null>(null)
+
+  useEffect(() => {
+    const again = () => setRefresh((n) => n + 1)
+    listeners.add(again)
+    return () => { listeners.delete(again) }
+  }, [])
 
   useEffect(() => {
     if (!isGeneric || !activeFarmId) {
@@ -138,10 +162,13 @@ export function useGenericModules(): GenericModulesResult {
       return
     }
     let alive = true
-    setIsLoading(true)
-    load(activeFarmId)
+    // A refresh of the same company keeps what is on screen until the new answer is in.
+    if (loadedFor.current !== activeFarmId) setIsLoading(true)
+    loadGenericModules(activeFarmId)
       .then((v) => {
-        if (alive) setState(v)
+        if (!alive) return
+        loadedFor.current = activeFarmId
+        setState(v)
       })
       .finally(() => {
         if (alive) setIsLoading(false)
@@ -149,7 +176,7 @@ export function useGenericModules(): GenericModulesResult {
     return () => {
       alive = false
     }
-  }, [isGeneric, activeFarmId])
+  }, [isGeneric, activeFarmId, refresh])
 
   return {
     settings: state.settings,

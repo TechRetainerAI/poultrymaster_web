@@ -528,6 +528,7 @@ builder.Services.AddScoped<IGenericCarDealershipService>(sp => new GenericCarDea
 builder.Services.AddScoped<IGenericGarageService>(sp => new GenericGarageService(connectionString));         // 616
 builder.Services.AddScoped<IGenericCleaningService>(sp => new GenericCleaningService(connectionString));     // 678
 builder.Services.AddScoped<IGenericFashionService>(sp => new GenericFashionService(connectionString));       // 693
+builder.Services.AddScoped<IGenericSoftwareService>(sp => new GenericSoftwareService(connectionString));     // 735
 builder.Services.AddScoped<IGenericElectronicsService>(sp => new GenericElectronicsService(connectionString)); // 553
 builder.Services.AddScoped<IGenericWholesalerService>(sp => new GenericWholesalerService(connectionString));   // 555
 builder.Services.AddScoped<IGenericBakeryService>(sp => new GenericBakeryService(connectionString));           // 556

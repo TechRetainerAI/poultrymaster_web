@@ -597,6 +597,57 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/fashion/orders/deliver"] = "generic.sales",
             ["generic-company/fashion/orders/cancel"] = "generic.sales",
             ["generic-company/fashion/reports"] = "generic.inventory",
+            // Software company (735): forms and lists are read by every member ("~"); a client's
+            // bills need Invoices; everything about clients and tickets is changed with Customers.
+            ["generic-company/software/settings"] = "~generic.setup",
+            ["generic-company/software/lookups"] = "~generic.customers",
+            ["generic-company/software/products"] = "~generic.products",
+            ["generic-company/software/clients"] = "generic.customers",
+            ["generic-company/software/clients/money"] = "generic.invoices",
+            ["generic-company/software/tickets"] = "generic.customers",
+            ["generic-company/software/answers"] = "generic.customers",
+            ["generic-company/software/articles"] = "~generic.customers",
+            // 736: agreements with staff and contractors follow Staff, everything else Customers.
+            ["generic-company/software/checklists"] = "~generic.customers",
+            ["generic-company/software/onboardings"] = "generic.customers",
+            ["generic-company/software/licences"] = "generic.customers",
+            ["generic-company/software/agreements"] = "generic.customers",
+            ["generic-company/software/staff-agreements"] = "generic.staff",
+            // 737: the board, releases and a person's own hours follow Projects; everybody's hours Staff;
+            // rates and costs Payroll; change requests Customers, their bill and money Sales.
+            ["generic-company/software/work-lookups"] = "~generic.projects",
+            ["generic-company/software/board"] = "generic.projects",
+            ["generic-company/software/sprints"] = "generic.projects",
+            ["generic-company/software/releases"] = "generic.projects",
+            ["generic-company/software/time"] = "generic.projects",
+            ["generic-company/software/time/team"] = "generic.staff",
+            ["generic-company/software/time/costs"] = "generic.payroll",
+            ["generic-company/software/time/rates"] = "generic.payroll",
+            ["generic-company/software/changes"] = "generic.customers",
+            ["generic-company/software/changes/bill"] = "generic.sales",
+            ["generic-company/software/changes/pay"] = "generic.sales",
+            // 738: leads, resellers, the win-back list and quotes follow Customers; paying commission is an
+            // expense, a project made from a quote needs Projects and its bill Sales.
+            ["generic-company/software/sales-lookups"] = "~generic.customers",
+            ["generic-company/software/leads"] = "generic.customers",
+            ["generic-company/software/resellers"] = "generic.customers",
+            ["generic-company/software/commissions"] = "generic.customers",
+            ["generic-company/software/commissions/pay"] = "generic.expenses",
+            ["generic-company/software/win-back"] = "generic.customers",
+            ["generic-company/software/quotes"] = "generic.customers",
+            ["generic-company/software/quotes/project"] = "generic.projects",
+            ["generic-company/software/quotes/bill"] = "generic.sales",
+            // 739: hosting is what the company pays, so it follows Expenses; the outage log Customers. Every report
+            // follows the pages it reads: the board Projects, hours Staff, hosting cost Expenses, the rest Customers.
+            ["generic-company/software/hosting"] = "generic.expenses",
+            ["generic-company/software/outages"] = "generic.customers",
+            ["generic-company/software/reports"] = "generic.customers",
+            ["generic-company/software/reports/development"] = "generic.projects",
+            ["generic-company/software/reports/time"] = "generic.staff",
+            ["generic-company/software/reports/hosting"] = "generic.expenses",
+            ["generic-company/software/overview"] = "generic.customers",
+            ["generic-company/software/overview/work"] = "generic.projects",
+            ["generic-company/software/overview/hosting"] = "generic.expenses",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the
