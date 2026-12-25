@@ -67,6 +67,9 @@ export interface CostTarget {
   layerId?: number
   productId?: number
   label?: string
+  /** Screen only (not sent): the item this stock belongs to, and the batch a purchase line is in. */
+  ofProduct?: number
+  ofBatch?: number | null
   weight?: number | null
   volume?: number | null
   manualAmount?: number | null

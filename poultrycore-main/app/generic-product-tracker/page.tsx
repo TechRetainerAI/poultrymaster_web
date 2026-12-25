@@ -33,6 +33,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { getStockMovements, getProducts, type GenericStockMovement, type GenericProduct } from "@/lib/api/generic"
+import { getScopeStock } from "@/lib/api/generic-inventory-visibility"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { exportTableToPdf, type PdfExportOptions } from "@/lib/utils/pdf-export"
 
@@ -137,6 +138,20 @@ function ProductTrackerInner() {
     [products, selectedProductId],
   )
   const unit = selectedProduct?.unitOfMeasure || "units"
+
+  // An item with no cost price of its own (a vehicle model: every car has its own cost) is worth what its stock really cost.
+  const [heldValue, setHeldValue] = useState<{ id: number; value: number } | null>(null)
+  const valueFromCosts = !!selectedProduct && !selectedProduct.costPrice && selectedProduct.currentStock > 0
+  useEffect(() => {
+    if (!valueFromCosts || !selectedProductId) return
+    let live = true
+    const id = Number(selectedProductId)
+    getScopeStock().then((r) => { if (live) setHeldValue({ id, value: Number(r.find((x) => x.productId === id)?.deferredValue || 0) }) }).catch(() => {})
+    return () => { live = false }
+  }, [valueFromCosts, selectedProductId])
+  const costValue = !selectedProduct ? 0
+    : valueFromCosts ? (heldValue?.id === selectedProduct.genericProductId ? heldValue.value : 0)
+    : selectedProduct.currentStock * selectedProduct.costPrice
 
   // Every movement of the product, oldest first, with the running balance
   // over the WHOLE history — filters only hide rows, they never change a balance.
@@ -317,8 +332,8 @@ function ProductTrackerInner() {
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                         <Stat label="Current stock" value={num(selectedProduct.currentStock)} sub={unit} strong tone={low ? "text-red-600" : undefined} />
                         <Stat label="Minimum alert" value={num(selectedProduct.minimumStockAlert)} sub={selectedProduct.minimumStockAlert > 0 ? unit : "not set"} />
-                        <Stat label="Value at cost" value={gh(selectedProduct.currentStock * selectedProduct.costPrice)} />
-                        <Stat label="Cost price" value={gh(selectedProduct.costPrice)} sub={`per ${unit}`} />
+                        <Stat label="Value at cost" value={gh(costValue)} />
+                        <Stat label="Cost price" value={gh(valueFromCosts ? costValue / selectedProduct.currentStock : selectedProduct.costPrice)} sub={valueFromCosts ? "average of those in stock" : `per ${unit}`} />
                         <Stat label="Selling price" value={gh(selectedProduct.sellingPrice)} sub={margin != null ? `${margin.toFixed(1)}% margin` : undefined} />
                         <Stat label={selectedProduct.expiryDate ? "Expiry" : "Movements"} value={selectedProduct.expiryDate ? selectedProduct.expiryDate.slice(0, 10) : String(history.length)} sub={selectedProduct.expiryDate ? undefined : "all time"} />
                       </div>

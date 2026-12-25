@@ -16,6 +16,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -454,9 +455,9 @@ export function BalancesPage({
               <Card key={c.label}>
                 <CardContent className="p-4">
                   <div className="text-xs text-slate-500">{c.label}</div>
-                  <div className={`mt-1 text-lg font-semibold ${c.tone === "danger" ? "text-red-600" : "text-slate-900"}`}>
+                  <FitAmount max="1.125rem" className={`mt-1 font-semibold ${c.tone === "danger" ? "text-red-600" : "text-slate-900"}`}>
                     {c.value}
-                  </div>
+                  </FitAmount>
                 </CardContent>
               </Card>
             ))}
@@ -627,16 +628,16 @@ export function BalancesPage({
                                 <div className="mt-3 grid grid-cols-2 gap-2">
                                   <div className="rounded-lg border border-violet-300 bg-violet-100 px-3 py-2 shadow-sm">
                                     <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-900">Balance</p>
-                                    <p className="text-xl font-extrabold leading-tight text-violet-900 tabular-nums">{fmt(party.totalBalance)}</p>
+                                    <FitAmount max="1.25rem" className="font-extrabold leading-tight text-violet-900 tabular-nums">{fmt(party.totalBalance)}</FitAmount>
                                   </div>
                                   <div className={cn("rounded-lg border px-3 py-2 shadow-sm",
                                     party.overdueAmount > 0 ? "border-red-300 bg-red-100" : "border-slate-300 bg-slate-100")}>
                                     <p className={cn("text-[11px] font-semibold uppercase tracking-wide",
                                       party.overdueAmount > 0 ? "text-red-900" : "text-slate-700")}>Overdue</p>
-                                    <p className={cn("text-xl font-extrabold leading-tight tabular-nums",
+                                    <FitAmount max="1.25rem" className={cn("font-extrabold leading-tight tabular-nums",
                                       party.overdueAmount > 0 ? "text-red-700" : "text-slate-400")}>
                                       {party.overdueAmount > 0 ? fmt(party.overdueAmount) : "—"}
-                                    </p>
+                                    </FitAmount>
                                   </div>
                                 </div>
                               </div>

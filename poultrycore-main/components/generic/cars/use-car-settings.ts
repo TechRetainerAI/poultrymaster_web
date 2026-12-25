@@ -25,7 +25,7 @@ export function rememberCarUses(farmId: string | null, s: CarSettings) {
   try {
     window.localStorage.setItem(`${CAR_USES_KEY}:${farmId}`, JSON.stringify({
       enabled: s.enabled !== false,
-      import: s.importTracking !== false || s.acquisitions.includes("Import"),
+      import: s.importTracking !== false,
       reservations: s.allowReservations !== false,
       consignment: s.acquisitions.includes("Consignment"),
     }))

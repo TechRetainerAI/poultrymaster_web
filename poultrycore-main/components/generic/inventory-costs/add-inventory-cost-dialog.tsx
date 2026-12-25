@@ -86,6 +86,8 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
   const [recoveryPercent, setRecoveryPercent] = useState<number>(0)
   const [paidNow, setPaidNow] = useState<number>(0)
   const [cashAccountId, setCashAccountId] = useState<string>("")
+  // owed to the supplier, or (part) paid now: chosen, never guessed from an empty amount
+  const [payMode, setPayMode] = useState<"credit" | "now">("credit")
   const [paymentMethod, setPaymentMethod] = useState("Cash")
   const [dueDate, setDueDate] = useState("")
   const [method, setMethod] = useState<AllocationMethod>("ByQuantity")
@@ -116,7 +118,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
     setDescription(sourceExpense?.description ?? "")
     setAmount(sourceExpense?.amount ?? 0)
     setWithTax(false); setTaxAmount(0); setTaxInclusive(false); setRecoverability("FullyRecoverable"); setRecoveryPercent(0)
-    setPaidNow(0); setCashAccountId(""); setPaymentMethod("Cash"); setDueDate("")
+    setPaidNow(0); setPayMode("credit"); setCashAccountId(""); setPaymentMethod("Cash"); setDueDate("")
     setMethod("ByQuantity"); setTargets(initialTargets ?? [])
     setSearch(""); setProduct(null); setUnitSearch(""); setPreview(null); setPreviewError(null)
     Promise.all([inventoryCostsApi.categories(), getSuppliers(), getCashAccounts()])
@@ -158,9 +160,24 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
 
   // ---- targets -----------------------------------------------------------------
   const chosen = useMemo(() => new Set(targets.map(targetKey)), [targets])
+  const productOf = (t: CostTarget) => t.ofProduct ?? t.productId
+  /** Already in something bigger that is picked: the whole item, or the batch a purchase line is in. */
+  function coveredBy(t: CostTarget): string | null {
+    if (t.type === "Product") return null
+    if (chosen.has(`Product:${productOf(t)}`)) return "Included in All of it"
+    if (t.type === "Layer" && t.ofBatch && chosen.has(`Batch:${t.ofBatch}`)) return "Included in its batch"
+    return null
+  }
+  // the same stock is never picked twice: the bigger choice takes the smaller ones in
   function toggle(t: CostTarget) {
     const k = targetKey(t)
-    setTargets((list) => (list.some((x) => targetKey(x) === k) ? list.filter((x) => targetKey(x) !== k) : [...list, t]))
+    if (coveredBy(t)) return
+    setTargets((list) => {
+      if (list.some((x) => targetKey(x) === k)) return list.filter((x) => targetKey(x) !== k)
+      const rest = t.type === "Product" ? list.filter((x) => productOf(x) !== t.productId)
+        : t.type === "Batch" ? list.filter((x) => !(x.type === "Layer" && x.ofBatch === t.batchId)) : list
+      return [...rest, t]
+    })
   }
   function patchTarget(i: number, patch: Partial<CostTarget>) {
     setTargets((list) => list.map((t, j) => (j === i ? { ...t, ...patch } : t)))
@@ -181,19 +198,21 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
     taxInclusive: !fromExpense && withTax ? taxInclusive : false,
     recoverability: !fromExpense && withTax ? recoverability : "NoTax",
     recoveryPercent: recoverability === "PartiallyRecoverable" ? Number(recoveryPercent || 0) : null,
-    amountPaid: fromExpense ? 0 : Number(paidNow || 0),
-    paymentMethod: paidNow > 0 ? paymentMethod : undefined,
-    cashAccountId: paidNow > 0 && cashAccountId ? Number(cashAccountId) : null,
+    amountPaid: fromExpense || payMode === "credit" ? 0 : Number(paidNow || 0),
+    paymentMethod: payMode === "now" && paidNow > 0 ? paymentMethod : undefined,
+    cashAccountId: payMode === "now" && paidNow > 0 && cashAccountId ? Number(cashAccountId) : null,
     dueDate: dueDate || null,
     allocationMethod: method,
     notes: notes.trim() || undefined,
-    targets: targets.map(({ label: _l, ...t }) => t),
+    targets: targets.map(({ label: _l, ofProduct: _p, ofBatch: _b, ...t }) => t),
   }), [costDate, categoryId, fromExpense, sourceExpense, supplierId, reference, description, amount, withTax, taxAmount, taxInclusive,
-       recoverability, recoveryPercent, paidNow, paymentMethod, cashAccountId, dueDate, method, notes, targets])
+       recoverability, recoveryPercent, payMode, paidNow, paymentMethod, cashAccountId, dueDate, method, notes, targets])
 
-  const ready = !!costDate && !!categoryId && amount > 0 && targets.length > 0 && (fromExpense || !!supplierId)
+  const payDone = payMode === "credit" || (paidNow > 0 && !!cashAccountId)
+  const ready = !!costDate && !!categoryId && amount > 0 && targets.length > 0 && (fromExpense || (!!supplierId && payDone))
   const missing = !costDate ? "the date" : !categoryId ? "what kind of cost it is" : !(amount > 0) ? "the amount"
-    : !fromExpense && !supplierId ? "who charged it" : targets.length === 0 ? "the stock it belongs to" : null
+    : !fromExpense && !supplierId ? "who charged it"
+    : !fromExpense && !payDone ? (paidNow > 0 ? "the account it was paid from" : "how much was paid now") : targets.length === 0 ? "the stock it belongs to" : null
 
   useEffect(() => {
     if (!open || !ready) { setPreview(null); setPreviewError(null); return }
@@ -291,7 +310,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Kind of cost" required>
                     <Select value={categoryId} onValueChange={setCategoryId}>
-                      <SelectTrigger><SelectValue placeholder="Shipping, duty, clearing…" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder="Choose the kind of cost" /></SelectTrigger>
                       <SelectContent>
                         {categories.map((c) => <SelectItem key={c.categoryId} value={String(c.categoryId)}>{c.name}</SelectItem>)}
                       </SelectContent>
@@ -303,7 +322,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                   {!fromExpense && (
                     <Field label="Charged by (supplier)" required>
                       <Select value={supplierId} onValueChange={setSupplierId}>
-                        <SelectTrigger><SelectValue placeholder="Shipping company, clearing agent, customs…" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder="Choose who sent the bill" /></SelectTrigger>
                         <SelectContent>
                           {suppliers.map((s) => <SelectItem key={s.genericSupplierId} value={String(s.genericSupplierId)}>{s.supplierName}</SelectItem>)}
                         </SelectContent>
@@ -368,13 +387,20 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
               </Section>
 
               {!fromExpense && (
-                <Section n={2} title="Payment" hint="Leave Paid now at 0 if it is on credit" done={paidNow === 0 || !!cashAccountId} icon={<Wallet className="h-4 w-4" />}>
+                <Section n={2} title="Payment" hint="Owed to the supplier, or paid now" done={payDone} icon={<Wallet className="h-4 w-4" />}>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Payment">
+                    {([["credit", "Not paid yet (owed to the supplier)"], ["now", "Paid now, all or part"]] as const).map(([v, l]) => (
+                      <button key={v} type="button" role="radio" aria-checked={payMode === v}
+                        onClick={() => { setPayMode(v); if (v === "now" && !paidNow) setPaidNow(Math.round((Number(amount || 0) + (withTax && !taxInclusive ? Number(taxAmount || 0) : 0)) * 100) / 100) }}
+                        className={cn("rounded-md border px-3 py-1.5 text-sm", payMode === v ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground hover:bg-muted/50")}>{l}</button>
+                    ))}
+                  </div>
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <Field label="Paid now">
-                      <NumberInput min={0} step="0.01" value={paidNow || ""} onChange={(e) => setPaidNow(Number(e.target.value) || 0)} placeholder="0 = on credit" />
-                    </Field>
-                    {paidNow > 0 ? (
+                    {payMode === "now" ? (
                       <>
+                        <Field label="Amount paid now" required>
+                          <NumberInput min={0} step="0.01" value={paidNow || ""} onChange={(e) => setPaidNow(Number(e.target.value) || 0)} placeholder="0.00" />
+                        </Field>
                         <Field label="From account" required>
                           <Select value={cashAccountId} onValueChange={setCashAccountId}>
                             <SelectTrigger><SelectValue placeholder="Choose account" /></SelectTrigger>
@@ -430,7 +456,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                       </div>
                       <div className="flex gap-2">
                         <Button size="sm" variant={chosen.has(`Product:${product.product.productId}`) ? "default" : "outline"}
-                          onClick={() => toggle({ type: "Product", productId: product.product.productId, label: `${product.product.name} · all stock` })}>
+                          onClick={() => toggle({ type: "Product", productId: product.product.productId, ofProduct: product.product.productId, label: `${product.product.name} · all stock` })}>
                           {chosen.has(`Product:${product.product.productId}`) && <CheckCircle2 className="mr-1 h-3.5 w-3.5" />}All of it
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setProduct(null)}>Change item</Button>
@@ -460,10 +486,12 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                     <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
                       {pickTab === "acquisitions" && product.acquisitions.length === 0 && <Empty>No purchases of this item.</Empty>}
                       {pickTab === "acquisitions" && product.acquisitions.map((a) => {
-                        const t: CostTarget = { type: "Layer", layerId: a.layerId,
+                        // a serial piece (a car) is the same target here and under Items, so both lists tick together
+                        const t: CostTarget = { ...(a.unitId ? { type: "Unit" as const, unitId: a.unitId } : { type: "Layer" as const, layerId: a.layerId, ofBatch: a.batchId }),
+                          ofProduct: product.product.productId,
                           label: `${product.product.name} · ${a.invoice ? `Purchase ${a.invoice}` : a.sourceType}${a.batch ? ` · Batch ${a.batch}` : ""}${a.identifier ? ` · ${a.identifier}` : ""}` }
                         return (
-                          <PickRow key={a.layerId} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
+                          <PickRow key={a.layerId} covered={coveredBy(t)} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
                             title={`${a.invoice ? `Purchase ${a.invoice}` : sourceLabel(a.sourceType)}${a.supplier ? ` · ${a.supplier}` : ""}`}
                             sub={`${a.date ? new Date(a.date).toLocaleDateString() : ""}${a.batch ? ` · Batch ${a.batch}` : ""}${a.identifier ? ` · ${a.identifier}` : ""} · ${qty(a.quantity)} bought @ ${money(a.unitCost)}`}
                             right={`${qty(a.onHand)} left`} />
@@ -471,18 +499,18 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                       })}
                       {pickTab === "batches" && product.batches.length === 0 && <Empty>No batches of this item.</Empty>}
                       {pickTab === "batches" && product.batches.map((b) => {
-                        const t: CostTarget = { type: "Batch", batchId: b.batchId, label: `${product.product.name} · Batch ${b.lot}` }
+                        const t: CostTarget = { type: "Batch", batchId: b.batchId, ofProduct: product.product.productId, label: `${product.product.name} · Batch ${b.lot}` }
                         return (
-                          <PickRow key={b.batchId} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
+                          <PickRow key={b.batchId} covered={coveredBy(t)} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
                             title={`Batch ${b.lot}`} sub={b.expiry ? `Expires ${new Date(b.expiry).toLocaleDateString()}` : "No expiry"}
                             right={`${qty(b.onHand)} on hand`} />
                         )
                       })}
                       {pickTab === "units" && product.units.length === 0 && <Empty>No pieces found.</Empty>}
                       {pickTab === "units" && product.units.map((u) => {
-                        const t: CostTarget = { type: "Unit", unitId: u.unitId, label: `${product.product.name} · ${u.identifier}` }
+                        const t: CostTarget = { type: "Unit", unitId: u.unitId, ofProduct: product.product.productId, label: `${product.product.name} · ${u.identifier}` }
                         return (
-                          <PickRow key={u.unitId} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
+                          <PickRow key={u.unitId} covered={coveredBy(t)} on={chosen.has(targetKey(t))} onClick={() => toggle(t)}
                             title={u.identifier} sub={u.owned ? "In stock" : `Gone (${u.disposition})`}
                             right={u.cost != null ? money(u.cost) : ""} />
                         )
@@ -702,10 +730,11 @@ function TabBtn({ active, onClick, icon, children }: { active: boolean; onClick:
   )
 }
 
-function PickRow({ on, onClick, title, sub, right }: { on: boolean; onClick: () => void; title: string; sub?: string; right?: string }) {
+function PickRow({ on: picked, covered, onClick, title, sub, right }: { on: boolean; covered?: string | null; onClick: () => void; title: string; sub?: string; right?: string }) {
+  const on = picked || !!covered
   return (
-    <button type="button" onClick={onClick}
-      className={cn("flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
+    <button type="button" onClick={onClick} disabled={!!covered} aria-pressed={on} title={covered ? `${covered}. Take that off first to pick this alone.` : undefined}
+      className={cn("flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:cursor-default disabled:opacity-80",
         on ? "border-primary bg-primary/5" : "bg-background hover:bg-muted/50")}>
       <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>
         {on && <CheckCircle2 className="h-3 w-3" />}
@@ -713,6 +742,7 @@ function PickRow({ on, onClick, title, sub, right }: { on: boolean; onClick: () 
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{title}</span>
         {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+        {covered && <span className="block text-xs text-primary">{covered}</span>}
       </span>
       {right && <Badge variant="secondary" className="shrink-0 font-normal">{right}</Badge>}
     </button>

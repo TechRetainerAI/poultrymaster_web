@@ -250,6 +250,8 @@ export interface GenericSale {
   correctsSaleId?: number | null
   /** 485: on a reversed sale, the live sale that corrects it; null = it can still be reposted. List only. */
   correctedBySaleId?: number | null
+  /** 740: how many receipts / pictures are attached. List only. */
+  receiptCount?: number | null
   items: GenericSaleItem[]
 }
 

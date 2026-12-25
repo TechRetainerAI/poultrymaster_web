@@ -150,7 +150,7 @@ function CarStock() {
         <Button asChild variant="outline"><Link href="/generic-cars/sell"><HandCoins className="h-4 w-4 mr-1" /> Sell a car</Link></Button>
         <Button asChild><Link href="/generic-cars/buy"><PackagePlus className="h-4 w-4 mr-1" /> Acquire vehicle</Link></Button>
       </>}>
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
+      <div className={`grid gap-3 grid-cols-2 md:grid-cols-4 ${canSeeCost ? "xl:grid-cols-8" : "xl:grid-cols-6"}`}>
         {tiles.map((t) => (
           <button key={t.key} onClick={() => { setShow(t.key); setPage(0) }}
             className={cn("rounded-lg border bg-white px-3 py-2 text-left transition hover:border-indigo-300", show === t.key && "border-indigo-600 ring-1 ring-indigo-600")}>
@@ -158,7 +158,7 @@ function CarStock() {
             <div className="text-lg font-semibold text-slate-900">{t.value}</div>
           </button>
         ))}
-        {canSeeCost && <div className="rounded-lg border bg-white px-3 py-2"><div className="text-[11px] uppercase tracking-wide text-slate-500">Owned inventory value</div><div className="text-lg font-semibold">{fmt(kpi.value)}</div></div>}
+        {canSeeCost && <div className="col-span-2 rounded-lg border bg-white px-3 py-2"><div className="text-[11px] uppercase tracking-wide text-slate-500">Owned inventory value</div><div className="text-lg font-semibold break-words">{fmt(kpi.value)}</div></div>}
       </div>
       <p className="text-xs text-slate-500">The stage counts overlap (a reserved car may still be in transit). Total owned counts each owned car once. {kpi.aged > 0 && <span className="text-rose-600">{kpi.aged} owned for over {slowDays} days.</span>}</p>
 
@@ -269,7 +269,7 @@ function CarStock() {
                       <td className="px-3 py-2"><StatusBadge status={c.status} />{c.availability === "Unavailable" && <div className="text-[11px] text-rose-600">Unavailable</div>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         {(c.sellable || c.status === "Reserved") && c.ownership !== "Consignment" && !c.sale && (
-                          <Button size="sm" variant="outline" asChild><Link href={`/generic-cars/sell?car=${c.genericCarVehicleId}`}>Sell</Link></Button>
+                          <Button size="sm" variant="outline" asChild><Link href={`/generic-cars/sell?car=${c.genericCarVehicleId}`}>{c.status === "Reserved" ? "Sell to the customer" : "Sell"}</Link></Button>
                         )}
                       </td>
                     </tr>

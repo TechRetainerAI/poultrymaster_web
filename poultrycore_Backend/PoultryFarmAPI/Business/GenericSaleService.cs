@@ -345,6 +345,7 @@ namespace PoultryFarmAPIWeb.Business
             // 485: list only, read when present.
             CorrectsSaleId        = OptionalInt(r, "CorrectsSaleId"),
             CorrectedBySaleId     = OptionalInt(r, "CorrectedBySaleId"),
+            ReceiptCount          = OptionalInt(r, "ReceiptCount"),
         };
 
         private static int? OptionalInt(NpgsqlDataReader r, string name)

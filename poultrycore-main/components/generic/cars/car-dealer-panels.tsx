@@ -32,7 +32,10 @@ import {
 } from "@/lib/api/generic-car-dealer"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
-import { carTitle, STATUSES } from "@/lib/generic/cars"
+import { DOC_TYPES, carTitle, nextStage, STATUSES } from "@/lib/generic/cars"
+import { addCarDocument } from "@/lib/api/generic-cars"
+import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
+import { getUserContext } from "@/lib/api/config"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
@@ -75,7 +78,7 @@ function MethodPick({ value, onChange }: { value: string; onChange: (v: string) 
 }
 
 /** A dialog shell: title, body, Cancel + one action that runs through the page's `run`. */
-function ActDialog({ title, note, onClose, children, action, onAct, disabled, danger }: {
+export function ActDialog({ title, note, onClose, children, action, onAct, disabled, danger }: {
   title: string; note?: ReactNode; onClose: () => void; children: ReactNode; action: string; onAct: () => Promise<void>; disabled?: boolean; danger?: boolean
 }) {
   const [busy, setBusy] = useState(false)
@@ -109,13 +112,21 @@ export function CarActions({ car, accounts, run, fmt }: { car: CarVehicleDetail;
   if (!car.linked || car.ownership === "Consignment") return null
   const sold = ["SoldPendingDvla", "Delivered"].includes(car.status)
   const owned = car.stockOwnership === "Owned" || (car.ownership === "Owned" && !sold)
+  // a car on the way can be reserved without its stage saying so
+  const reserved = car.status === "Reserved" || !!car.reservation
   const close = () => setOpen(null)
   const act = (what: string, fn: () => Promise<unknown>, ok: string) => run(what, async () => { await fn(); close() }, ok)
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {car.reservation && !sold && (
+        <span className="rounded-md border border-violet-200 bg-violet-50 px-3 py-1 text-sm text-violet-900" data-testid="car-reserved-note">
+          Reserved for {car.reservation.customerName} ({car.reservation.reservationNumber}){car.reservation.expiryDate ? ` until ${car.reservation.expiryDate}` : ""}.{" "}
+          <Link className="underline" href="/generic-cars/reservations">Open reservations</Link>
+        </span>
+      )}
       {owned && !sold && car.status !== "Reserved" && <Button size="sm" variant="outline" onClick={() => setOpen("stage")}><MoveRight className="h-4 w-4 mr-1" /> Move stage</Button>}
-      {owned && !sold && car.status !== "Reserved" && settings?.allowReservations !== false && (
+      {owned && !sold && !reserved && settings?.allowReservations !== false && (
         <Button size="sm" variant="outline" onClick={() => setOpen("reserve")}><CalendarClock className="h-4 w-4 mr-1" /> Reserve</Button>
       )}
       {owned && !sold && car.status !== "Reserved" && (
@@ -143,28 +154,71 @@ type Act = (what: string, fn: () => Promise<unknown>, ok: string) => Promise<voi
 
 function StageDialog({ car, onClose, act }: { car: CarVehicleDetail; onClose: () => void; act: Act }) {
   const settings = useCarSettings()
-  const [stage, setStage] = useState<string>(car.status)
+  const [stage, setStage] = useState<string>(nextStage(car.status))
   const [date, setDate] = useState(today())
   const [location, setLocation] = useState(car.location ?? "")
   const [note, setNote] = useState("")
+  const [ship, setShip] = useState({ eta: car.eta ?? "", blNumber: car.blNumber ?? "", vesselName: car.vesselName ?? "", containerNo: car.containerNo ?? "", clearingAgent: car.clearingAgent ?? "", icumsRef: car.icumsRef ?? "" })
+  const [file, setFile] = useState<File | null>(null)
+  const [docType, setDocType] = useState("Bill of Lading")
+  const onShip = ["AwaitingShipment", "InTransit", "AtPort"].includes(stage)
+  const atCustoms = ["AtPort", "Clearing", "Received"].includes(stage)
+  const same = stage === car.status
+  // only what is on screen and was changed is sent
+  const changed = Object.fromEntries(Object.entries(ship).filter(([k, v]) =>
+    v.trim() !== "" && v !== ((car as unknown as Record<string, unknown>)[k] ?? "")
+    && (["clearingAgent", "icumsRef"].includes(k) ? atCustoms : onShip)))
+  const nothing = same && (location.trim() === "" || location.trim() === (car.location ?? "")) && Object.keys(changed).length === 0
+  async function move() {
+    let path: string | null = null
+    if (file) {
+      const farmId = getUserContext().farmId
+      if (!farmId) throw new Error("No company selected.")
+      const up = await uploadExpenseReceipt(file, farmId)
+      if (!up.success || !up.path) throw new Error(up.message ?? "The document did not upload, so the car was not moved.")
+      path = up.path
+    }
+    await setCarStage(car.genericCarVehicleId, stage, { date, location: location.trim() || null, note: note || null, ...changed })
+    if (path) await addCarDocument(car.genericCarVehicleId, { docType, title: null, fileUrl: path })
+  }
   return (
     <ActDialog title={`Move ${car.stockNumber} to another stage`} onClose={onClose} action="Move"
       note="Stages are where the car is. Moving a car to Received, In prep or Available means it is physically here; it never changes who owns it or its cost."
-      disabled={stage === car.status && !location}
-      onAct={() => act("Could not move the car", () => setCarStage(car.genericCarVehicleId, stage, { date, location: location || null, note: note || null }), `Moved to ${stageLabel(stage)}`)}>
+      disabled={nothing || !date}
+      onAct={() => act("Could not move the car", move, same ? "Saved" : `Moved to ${stageLabel(stage)}`)}>
+      <p className="text-sm text-slate-600">Now at: <b>{stageLabel(car.status)}</b>{car.location ? ` · ${car.location}` : ""}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <F label="Stage">
+        <F label="Move to" hint={nothing ? "The car is already at this stage: choose another one, or a new location" : undefined}>
           <Select value={stage} onValueChange={setStage}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{STAGE_STEPS.map((s) => <SelectItem key={s} value={s}>{stageLabel(s)}</SelectItem>)}</SelectContent>
           </Select>
         </F>
-        <F label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+        <F label="Date it moved"><Input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></F>
         <F label="Location">
           <Input list="car-locations" value={location} onChange={(e) => setLocation(e.target.value)} />
           <datalist id="car-locations">{(settings?.locations ?? []).map((l) => <option key={l} value={l} />)}</datalist>
         </F>
         <F label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} /></F>
+        {onShip && (<>
+          <F label="Expected arrival (ETA)"><Input type="date" value={ship.eta} onChange={(e) => setShip({ ...ship, eta: e.target.value })} /></F>
+          <F label="Vessel"><Input value={ship.vesselName} onChange={(e) => setShip({ ...ship, vesselName: e.target.value })} /></F>
+          <F label="Bill of lading no."><Input value={ship.blNumber} onChange={(e) => setShip({ ...ship, blNumber: e.target.value })} /></F>
+          <F label="Container no."><Input value={ship.containerNo} onChange={(e) => setShip({ ...ship, containerNo: e.target.value })} /></F>
+        </>)}
+        {atCustoms && (<>
+          <F label="Clearing agent"><Input value={ship.clearingAgent} onChange={(e) => setShip({ ...ship, clearingAgent: e.target.value })} /></F>
+          <F label="Customs entry / ICUMS no."><Input value={ship.icumsRef} onChange={(e) => setShip({ ...ship, icumsRef: e.target.value })} /></F>
+        </>)}
+        <F label="Document (optional)" hint="A photo or scan: JPG, PNG or WebP"><Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></F>
+        {file && (
+          <F label="What the document is">
+            <Select value={docType} onValueChange={setDocType}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{DOC_TYPES.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
+            </Select>
+          </F>
+        )}
       </div>
     </ActDialog>
   )
@@ -208,7 +262,7 @@ function ReserveDialog({ car, accounts, onClose, act, fmt }: { car: CarVehicleDe
         <F label="Agreed price"><Input type="number" value={price} onChange={(e) => setPrice(e.target.value)} /></F>
         <F label="Held until" hint={`Empty = ${settings?.reservationDays ?? 7} days`}><Input type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} /></F>
         <F label="Deposit now" hint={required > 0 ? `Usual deposit: ${fmt(required)} (${minPct}%)` : undefined}><Input type="number" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></F>
-        {n(deposit) > 0 && <><MethodPick value={method} onChange={setMethod} /><AccountPick accounts={accounts} value={accountId} onChange={setAccountId} label="Into account" /></>}
+        <MethodPick value={method} onChange={setMethod} /><AccountPick accounts={accounts} value={accountId} onChange={setAccountId} label="Deposit goes into account" />
       </div>
     </ActDialog>
   )
@@ -367,10 +421,10 @@ export function PrepTab({ car, run }: { car: CarVehicleDetail; run: Run }) {
 
       <Section title="Stage history">
         {stages.length === 0 ? <p className="text-sm text-slate-500">No moves recorded yet.</p> : (
-          <table className="w-full text-sm"><thead className="text-left text-xs text-slate-500"><tr><th className="py-1">When</th><th>From</th><th>To</th><th>Location</th><th>Note</th><th>By</th></tr></thead>
+          <table className="w-full text-sm"><thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Date</th><th>Recorded</th><th>From</th><th>To</th><th>Location</th><th>Note</th><th>By</th></tr></thead>
             <tbody>{stages.map((s, i) => (
-              <tr key={i} className="border-t"><td className="py-1 whitespace-nowrap">{String(s.at ?? "").slice(0, 16).replace("T", " ")}</td>
-                <td>{s.from ? stageLabel(s.from) : "—"}</td><td>{stageLabel(s.to)}</td><td>{s.location ?? "—"}</td><td>{s.note ?? ""}</td><td className="text-xs text-slate-500">{s.by ?? ""}</td></tr>
+              <tr key={i} className="border-t"><td className="py-1 whitespace-nowrap">{s.date ?? String(s.at ?? "").slice(0, 10)}</td><td className="whitespace-nowrap text-xs text-slate-500">{String(s.at ?? "").slice(0, 16).replace("T", " ")}</td>
+                <td>{s.from ? stageLabel(s.from) : "—"}</td><td>{s.from === s.to ? `${stageLabel(s.to)} (details updated)` : stageLabel(s.to)}</td><td>{s.location ?? "—"}</td><td>{s.note ?? ""}</td><td className="text-xs text-slate-500">{s.by ?? ""}</td></tr>
             ))}</tbody></table>
         )}
       </Section>
@@ -469,7 +523,8 @@ export function UnitCostsPanel({ car, accounts, run, fmt, canSeeCost }: { car: C
           <Box k="Complete cost" v={fmt(p?.completeCost ?? 0)} strong />
           <Box k="Direct expenses" v={fmt(p?.directExpenses ?? 0)} />
         </div>
-        <Section title="Additional vehicle costs">
+        <Section title="Additional vehicle costs" note="Each bill below is one line of this car's landed cost.">
+          <Link className="text-sm text-indigo-700 underline" href="/generic-cars/reports?kind=landedcost">Open the landed cost report (every car, with its breakdown)</Link>
           {costs.length === 0 ? <p className="text-sm text-slate-500">None yet.</p> : (
             <table className="w-full text-sm"><thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Date</th><th>No.</th><th>Category</th><th>Details</th><th className="text-right">On this car</th></tr></thead>
               <tbody>{costs.map((c) => (
@@ -544,21 +599,27 @@ function VehicleExpenseDialog({ car, accounts, onClose, run, fmt }: { car: CarVe
 // ================================================================ release
 export function ReleasePanel({ car, run, gatePass, receivedBy }: { car: CarVehicleDetail; run: Run; gatePass: unknown; receivedBy: string }) {
   const perms = useCarPermissions()
-  const rel = (car.release ?? null) as { blocks: string[]; released: boolean; needsApproval: boolean; approved: boolean } | null
+  const rel = (car.release ?? null) as { blocks: string[]; warnings?: string[]; released: boolean; needsApproval: boolean; approved: boolean } | null
+  const [ask, setAsk] = useState(false)
+  const [checked, setChecked] = useState(false)
   const [date, setDate] = useState(today())
   const [override, setOverride] = useState(false)
   const [why, setWhy] = useState("")
   if (!rel || rel.released) return null
   const blocked = rel.blocks.length > 0
+  const given = (gatePass as { documents?: string[] } | null)?.documents ?? []
+  const notGiven = ["VRC", "Certificate of Title", ...(car.acquisition === "Import" ? ["Customs papers"] : [])].filter((d) => !given.includes(d))
+  const open = [...(rel.warnings ?? []), ...(notGiven.length ? [`Not ticked as handed over: ${notGiven.join(", ")}`] : [])]
   return (
     <div className="space-y-2 rounded-md border bg-slate-50 p-3">
       <div className="flex items-center gap-2 text-sm font-medium">
         {blocked ? <ShieldAlert className="h-4 w-4 text-amber-600" /> : <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-        {blocked ? "The car cannot leave yet" : "Ready to release"}
+        {blocked ? "The car cannot leave yet" : open.length ? "The car may leave, but these are still open" : "Ready to release"}
       </div>
       <Warnings items={rel.blocks} />
+      <Warnings items={open} />
       <div className="flex flex-wrap items-end gap-3">
-        <F label="Released on"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+        <F label="Released on"><Input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></F>
         {rel.needsApproval && !rel.approved && perms?.canOverride && (
           <Button variant="outline" onClick={() => run("Could not approve the release", () => approveCarRelease(car.genericCarVehicleId), "Release approved")}>Approve release</Button>
         )}
@@ -567,12 +628,28 @@ export function ReleasePanel({ car, run, gatePass, receivedBy }: { car: CarVehic
         )}
         {override && <F label="Reason for the override *" className="min-w-[240px]"><Input value={why} onChange={(e) => setWhy(e.target.value)} /></F>}
         <Button disabled={(blocked && (!override || !why.trim()))}
-          onClick={() => run("Could not release the car", () => releaseCar(car.genericCarVehicleId, {
-            receivedBy, deliveredDate: date, override, overrideReason: override ? why : undefined, ...(gatePass ? { gatePass } : {}),
-          } as Parameters<typeof releaseCar>[1]), "Car released to the buyer")}>
+          onClick={() => { setChecked(false); setAsk(true) }}>
           Hand over the car
         </Button>
       </div>
+      {ask && (
+        <ActDialog title={`Hand over ${carTitle(car)}?`} onClose={() => setAsk(false)} action="Yes, hand over the car" danger={blocked}
+          disabled={!receivedBy.trim() || !date || ((blocked || open.length > 0) && !checked)}
+          note={`${car.stockNumber} · Chassis ${car.vin}. The car leaves the yard and is closed as delivered. This cannot be undone here; a car that comes back is recorded as a return.`}
+          onAct={async () => {
+            await run("Could not release the car", () => releaseCar(car.genericCarVehicleId, {
+              receivedBy, deliveredDate: date, override, overrideReason: override ? why : undefined, ...(gatePass ? { gatePass } : {}),
+            } as Parameters<typeof releaseCar>[1]), "Car released to the buyer")
+            setAsk(false)
+          }}>
+          <p className="text-sm">Handed to <b>{receivedBy.trim() || "(enter who received it)"}</b> on <b>{date}</b>.</p>
+          {blocked && <p className="text-sm font-medium text-rose-700">You are releasing it against the rules. Reason: {why}</p>}
+          <Warnings items={[...rel.blocks, ...open]} />
+          {(blocked || open.length > 0) && (
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={checked} onCheckedChange={(x) => setChecked(x === true)} /> I have read this and still want to hand the car over</label>
+          )}
+        </ActDialog>
+      )}
     </div>
   )
 }

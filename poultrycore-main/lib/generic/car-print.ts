@@ -4,7 +4,7 @@
 // The agreement is a plain template the dealer should have their lawyer check before relying on it.
 
 import type { CarVehicle } from "@/lib/api/generic-cars"
-import { CONDITIONS, GATE_PASS_DOCS, carTitle, labelOf } from "./cars"
+import { CONDITIONS, GATE_PASS_DOCS, carTitle, labelOf, paidAtSale, round2 } from "./cars"
 import { esc, kvTable, paperHeader, paperPage, parties, totalsBox, noteBlock, type PaperAccent, type PaperHead } from "./paper"
 import { showPrintPreview, type PrintPreviewOptions } from "./print-preview"
 
@@ -45,11 +45,19 @@ function buyerBlock(c: CarVehicle) {
 /** 554: the dealer's warranty words (invoice) and extra agreement terms, from Dealership settings. */
 export interface PrintExtras { warrantyText?: string | null; agreementTerms?: string | null }
 
+/** Tax added to the agreed price (0 when the price already includes it). */
+const taxOnTop = (s: NonNullable<CarVehicle["sale"]>) => {
+  const over = round2(s.saleTotal - (s.agreedPrice - s.discount))
+  return over > 0.004 ? over : 0
+}
+
 export function invoiceHtml(c: CarVehicle, business: string, fmt: (n: number) => string, extras: PrintExtras = {}): string {
   const s = c.sale!
   const money: [string, number, boolean?][] = [
     ["Agreed price", s.agreedPrice], ...(s.discount > 0 ? [["Discount", -s.discount] as [string, number]] : []),
-    ["Total", s.saleTotal, true], ...(s.tradeInValue > 0 ? [[`Trade-in${s.tradeInLabel ? ` (${s.tradeInLabel})` : ""}`, -s.tradeInValue] as [string, number]] : []),
+    ...(taxOnTop(s) > 0 ? [["Tax", taxOnTop(s)] as [string, number]] : []),
+    ["Total", s.saleTotal, true], ...(!taxOnTop(s) && (s.taxAmount ?? 0) > 0 ? [["Tax included in the price", s.taxAmount!] as [string, number]] : []),
+    ...((s.carsOnSale ?? 1) > 1 && s.wholeSaleTotal != null ? [[`Whole sale (${s.carsOnSale} cars)`, s.wholeSaleTotal] as [string, number]] : []), ...(s.tradeInValue > 0 ? [[`Trade-in${s.tradeInLabel ? ` (${s.tradeInLabel})` : ""}`, -s.tradeInValue] as [string, number]] : []),
     ["Paid to date (incl. trade-in)", s.amountPaid], ["Balance due", s.balance, true],
   ]
   const plan = s.paymentPlan === "Instalment" && s.instalments.length
@@ -72,14 +80,14 @@ export function agreementHtml(c: CarVehicle, business: string, fmt: (n: number) 
   const pay = s.paymentPlan === "Full"
     ? `paid in full${s.tradeInValue > 0 ? `, including a trade-in valued at ${fmt(s.tradeInValue)}` : ""}`
     : s.paymentPlan === "BankFinance"
-      ? `a down payment of ${fmt(s.deposit)}${s.tradeInValue > 0 ? ` and a trade-in valued at ${fmt(s.tradeInValue)}` : ""}, with the balance of ${fmt(s.saleTotal - s.deposit - s.tradeInValue)} paid by ${s.bankName}${s.bankFacilityRef ? ` under facility ${s.bankFacilityRef}` : ""}`
-      : `a deposit of ${fmt(s.deposit)}${s.tradeInValue > 0 ? ` and a trade-in valued at ${fmt(s.tradeInValue)}` : ""}, with the balance paid in ${s.instalments.length} instalments as scheduled below`
+      ? `a down payment of ${fmt(paidAtSale(s))}${s.tradeInValue > 0 ? ` and a trade-in valued at ${fmt(s.tradeInValue)}` : ""}, with the balance of ${fmt((s.wholeSaleTotal ?? s.saleTotal) - paidAtSale(s) - s.tradeInValue)} paid by ${s.bankName}${s.bankFacilityRef ? ` under facility ${s.bankFacilityRef}` : ""}`
+      : `a deposit of ${fmt(paidAtSale(s))}${s.tradeInValue > 0 ? ` and a trade-in valued at ${fmt(s.tradeInValue)}` : ""}, with the balance paid in ${s.instalments.length} instalments as scheduled below`
   const sched = s.paymentPlan === "Instalment" && s.instalments.length
     ? `<table class="grid"><tr><th>#</th><th>Due date</th><th class="r">Amount</th></tr>${s.instalments.map((i) => `<tr><td>${i.dueNo}</td><td>${esc(day(i.dueDate))}</td><td class="r">${esc(fmt(i.amount))}</td></tr>`).join("")}</table>` : ""
   return page("Sale agreement", `${header(business, "VEHICLE SALE AGREEMENT", s.receiptNumber ?? String(s.genericSaleId), s.saleDate)}
     <p>This agreement is made on ${esc(s.saleDate)} between <b>${esc(business)}</b> (the Seller) and <b>${esc(buyer)}</b> (the Buyer).</p>
     <h2>1. The vehicle</h2>${carTable(c)}
-    <h2>2. Price and payment</h2><p>The price is <b>${esc(fmt(s.saleTotal))}</b>${s.discount > 0 ? ` after a discount of ${esc(fmt(s.discount))}` : ""}, ${esc(pay)}.</p>${sched}
+    <h2>2. Price and payment</h2><p>The price is <b>${esc(fmt(s.saleTotal))}</b>${(s.taxAmount ?? 0) > 0 ? ` including tax of ${esc(fmt(s.taxAmount!))}` : ""}${(s.carsOnSale ?? 1) > 1 && s.wholeSaleTotal != null ? ` (part of one sale of ${s.carsOnSale} cars for ${esc(fmt(s.wholeSaleTotal))})` : ""}${s.discount > 0 ? ` after a discount of ${esc(fmt(s.discount))}` : ""}, ${esc(pay)}.</p>${sched}
     <h2>3. Ownership</h2><p>Ownership passes to the Buyer when the price is paid in full. Until then the vehicle remains the property of the Seller${s.paymentPlan === "BankFinance" ? " or the financing bank, as agreed with the bank" : ""}.</p>
     <h2>4. Condition</h2><p>The Buyer has inspected the vehicle and accepts it in its present condition${c.condition === "BrandNew" ? ", subject to the manufacturer's warranty" : ""}. The recorded mileage is ${c.mileage != null ? esc(`${c.mileage.toLocaleString()} ${c.mileageUnit ?? "km"}`) : "as shown on the odometer"}.</p>
     <h2>5. Registration</h2><p>${s.registrationBy === "Buyer" ? "The Buyer will register the vehicle / complete the change of ownership at the DVLA. The Seller will hand over every document needed." : "The Seller will complete the first registration / change of ownership at the DVLA in the Buyer's name."}</p>
