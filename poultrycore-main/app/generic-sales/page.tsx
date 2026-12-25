@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useGenericModules } from "@/hooks/use-generic-modules"
 // 483: a sale is reversed from the list too, with the same dialog as Poultry / Water.
 import { ReverseSaleDialog } from "@/components/sales/reverse-sale-dialog"
+import { SaleReceiptsButton } from "@/components/generic/sales/sale-receipts-card"
 import { getUserContext } from "@/lib/api/config"
 import { getSelectedCurrency } from "@/lib/utils/currency"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -241,6 +242,7 @@ function GenericSalesPageInner() {
                     { label: "Date", value: fmtDateTime(s.saleDate, s) },
                     { label: "Customer", value: displayCustomer(s) },
                     ...(projectLabels.enabled ? [{ label: PROJECT_COLUMN_TITLE, value: <ProjectLabels labels={projectLabels.labelsOf(s.genericSaleId)} /> }] : []),
+                    ...(s.receiptCount ? [{ label: "Receipts", value: <SaleReceiptsButton saleId={s.genericSaleId} count={s.receiptCount} showLabel /> }] : []),
                     { label: "Type", value: s.salesType },
                     { label: "Total", value: fmt(s.totalAmount) },
                     { label: "Paid", value: fmt(s.amountPaid) },
@@ -303,7 +305,12 @@ function GenericSalesPageInner() {
                           <TableRow key={s.genericSaleId}>
                             <TableCell><Link href={`/generic-sales/${s.genericSaleId}`} className="text-emerald-700 underline">#{s.genericSaleId}</Link></TableCell>
                             <TableCell>{fmtDateTime(s.saleDate, s)}</TableCell>
-                            <TableCell>{s.customerName ? s.customerName : <span className="text-slate-500">{displayCustomer(s)}</span>}</TableCell>
+                            <TableCell>
+                              <span className="flex items-center gap-2">
+                                {s.customerName ? s.customerName : <span className="text-slate-500">{displayCustomer(s)}</span>}
+                                <SaleReceiptsButton saleId={s.genericSaleId} count={s.receiptCount} />
+                              </span>
+                            </TableCell>
                             {projectLabels.enabled && <ProjectCell labels={projectLabels.labelsOf(s.genericSaleId)} />}
                             <TableCell className="text-xs text-slate-500">{s.salesType}</TableCell>
                             <TableCell className="text-right">{fmt(s.totalAmount)}</TableCell>
