@@ -38,7 +38,7 @@ export const CAR_PAGES: { href: string; label: string; icon: typeof Car; uses?: 
 export function carPagesFor(s: CarSettings | null) {
   return CAR_PAGES.filter((p) => {
     if (!s || !p.uses) return true
-    if (p.uses === "import") return s.importTracking !== false || s.acquisitions.includes("Import")
+    if (p.uses === "import") return s.importTracking !== false
     if (p.uses === "reservations") return s.allowReservations !== false
     return s.acquisitions.includes("Consignment")
   })

@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Download, Eye, History, Info, Loader2, Undo2 } from "lucide-react"
+import { AlertTriangle, ArrowRight, ArrowRightLeft, CheckCircle2, Download, Eye, History, Info, Loader2, Search, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -481,42 +481,140 @@ export function RecognitionAdjustmentHistory({ purchaseId, reloadKey }: { purcha
     const el = document.createElement("a"); el.href = url; el.download = "cost-recognition-adjustments.csv"; el.click(); URL.revokeObjectURL(url)
   }
 
+  // Sums of what the server returned, posted adjustments only (a reversed one
+  // has been cancelled out by its reversal row).
+  const posted = shown.filter((r) => r.status !== "Reversed")
+  const netExpense = Math.round(posted.reduce((s, r) => s + Number(r.amount ?? 0), 0) * 100) / 100
+  const netDeferred = Math.round(posted.reduce((s, r) => s + Number(r.deferredChange ?? 0), 0) * 100) / 100
+  const filtered = status !== "All" || !!from || !!to || !!search.trim()
+  const signed = (v: number) => (v > 0 ? `+${fmt(v)}` : fmt(v))
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" /></div>
-        <div className="space-y-1"><Label className="text-xs">To</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" /></div>
-        <Select value={status} onValueChange={setStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="All">All statuses</SelectItem><SelectItem value="Posted">Posted</SelectItem><SelectItem value="Reversed">Reversed</SelectItem></SelectContent></Select>
-        <Input placeholder="Search reference, purchase, product, supplier…" value={search} onChange={(e) => setSearch(e.target.value)} className="w-72" />
-        <Button variant="outline" size="sm" className="ml-auto" onClick={exportCsv} disabled={shown.length === 0}><Download className="mr-1 h-4 w-4" />CSV</Button>
+    <div className="space-y-4">
+      {/* summary */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <SummaryTile label="Adjustments" value={rows === null ? "—" : String(shown.length)} hint={filtered ? "matching the filters" : "in total"} />
+        <SummaryTile label="Posted / reversed" value={rows === null ? "—" : `${posted.length} / ${shown.length - posted.length}`} hint="reversed ones no longer count" />
+        <SummaryTile label="Net expense impact" value={rows === null ? "—" : signed(netExpense)}
+          tone={netExpense < 0 ? "text-emerald-700" : netExpense > 0 ? "text-rose-700" : undefined}
+          hint={netExpense < 0 ? "expense reduced (moved to deferred)" : netExpense > 0 ? "expense increased" : "no net change"} />
+        <SummaryTile label="Net deferred cost change" value={rows === null ? "—" : signed(netDeferred)} hint="stock cost not yet in P&L" />
       </div>
-      <div className="rounded border bg-white overflow-x-auto">
-        <Table className="text-xs">
-          <TableHeader><TableRow>
-            <TableHead>Reference</TableHead><TableHead>Effective</TableHead><TableHead>Purchase</TableHead><TableHead>Products</TableHead>
-            <TableHead>Change</TableHead><TableHead className="text-right">Expense impact</TableHead><TableHead className="text-right">Deferred impact</TableHead>
-            <TableHead>Status</TableHead><TableHead>By</TableHead><TableHead className="w-10" />
-          </TableRow></TableHeader>
-          <TableBody>
-            {rows === null && <TableRow><TableCell colSpan={10} className="text-center text-slate-500"><Loader2 className="inline h-4 w-4 animate-spin" /></TableCell></TableRow>}
-            {rows !== null && shown.length === 0 && <TableRow><TableCell colSpan={10} className="py-6 text-center text-slate-500">No cost recognition adjustments.</TableCell></TableRow>}
-            {shown.map((r) => (
-              <TableRow key={r.adjustmentId}>
-                <TableCell className="font-medium">{r.reference}{r.batchId ? <div className="text-[10px] text-slate-500">Batch {r.batchId}</div> : null}</TableCell>
-                <TableCell className="whitespace-nowrap">{r.effectiveDate}</TableCell>
-                <TableCell>{r.purchaseRef}<div className="text-[10px] text-slate-500">{r.supplierName ?? ""}</div></TableCell>
-                <TableCell className="max-w-[12rem] truncate">{r.products}</TableCell>
-                <TableCell className="whitespace-nowrap">{policyShortLabel(r.fromPolicy)} → {policyShortLabel(r.toPolicy)}</TableCell>
-                <TableCell className={`text-right tabular-nums ${r.amount < 0 ? "text-emerald-700" : "text-rose-700"}`}>{fmt(r.amount)}</TableCell>
-                <TableCell className="text-right tabular-nums">{fmt(r.deferredChange)}</TableCell>
-                <TableCell><AdjStatus a={r} /></TableCell>
-                <TableCell className="whitespace-nowrap">{r.createdBy ?? "—"}</TableCell>
-                <TableCell><Button size="sm" variant="ghost" title="View adjustment" onClick={() => setOpenId(r.adjustmentId)}><Eye className="h-4 w-4" /></Button></TableCell>
+
+      {/* filters */}
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-slate-50 p-3">
+        <div className="space-y-1">
+          <Label className="text-xs text-slate-600">Effective from</Label>
+          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40 bg-white" />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs text-slate-600">To</Label>
+          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-40 bg-white" />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs text-slate-600">Status</Label>
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger className="h-9 w-36 bg-white"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="All">All statuses</SelectItem><SelectItem value="Posted">Posted</SelectItem><SelectItem value="Reversed">Reversed</SelectItem></SelectContent>
+          </Select>
+        </div>
+        <div className="min-w-[14rem] flex-1 space-y-1">
+          <Label className="text-xs text-slate-600">Search</Label>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input placeholder="Reference, purchase, product, supplier, reason…" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 bg-white pl-8" />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {filtered && (
+            <Button variant="ghost" size="sm" className="h-9" onClick={() => { setFrom(""); setTo(""); setStatus("All"); setSearch("") }}>
+              <X className="mr-1 h-4 w-4" />Clear
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="h-9 bg-white" onClick={exportCsv} disabled={shown.length === 0}><Download className="mr-1 h-4 w-4" />Export CSV</Button>
+        </div>
+      </div>
+
+      {/* list */}
+      <div className="overflow-hidden rounded-lg border bg-white">
+        <div className="max-h-[50vh] overflow-auto">
+          <Table className="text-sm">
+            <TableHeader className="sticky top-0 z-10 bg-slate-50">
+              <TableRow>
+                <TableHead className="whitespace-nowrap">Adjustment</TableHead>
+                <TableHead className="whitespace-nowrap">Purchase</TableHead>
+                <TableHead>Products</TableHead>
+                <TableHead className="whitespace-nowrap">Change</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Expense impact</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Deferred impact</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-12" />
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows === null && (
+                <TableRow><TableCell colSpan={8} className="py-10 text-center text-slate-500">
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading adjustments…
+                </TableCell></TableRow>
+              )}
+              {rows !== null && shown.length === 0 && (
+                <TableRow><TableCell colSpan={8} className="py-12 text-center">
+                  <History className="mx-auto mb-2 h-8 w-8 text-slate-300" />
+                  <div className="font-medium text-slate-700">{filtered ? "No adjustments match these filters" : "No cost recognition adjustments yet"}</div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {filtered ? "Clear the filters to see every adjustment." : "They appear here when an approved purchase's remaining stock is changed between Expense at purchase and Deferred."}
+                  </div>
+                </TableCell></TableRow>
+              )}
+              {shown.map((r) => {
+                const reversed = r.status === "Reversed"
+                return (
+                  <TableRow key={r.adjustmentId} className={`cursor-pointer hover:bg-teal-50/40 ${reversed ? "text-slate-500" : ""}`}
+                    onClick={() => setOpenId(r.adjustmentId)}>
+                    <TableCell className="align-top">
+                      <div className={`font-medium ${reversed ? "line-through decoration-slate-400" : "text-slate-900"}`}>{r.reference}</div>
+                      <div className="text-xs text-slate-500 whitespace-nowrap">{r.effectiveDate}{r.createdBy ? ` · ${r.createdBy}` : ""}</div>
+                      {r.batchId ? <div className="text-[11px] text-slate-400">Batch {r.batchId}</div> : null}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <div className="whitespace-nowrap">{r.purchaseRef}</div>
+                      {r.supplierName && <div className="max-w-[10rem] truncate text-xs text-slate-500" title={r.supplierName}>{r.supplierName}</div>}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <div className="max-w-[14rem] truncate" title={r.products ?? ""}>{r.products || "—"}</div>
+                      {r.reason && <div className="max-w-[14rem] truncate text-xs text-slate-500" title={r.reason}>{r.reason}</div>}
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+                        <PolicyChip policy={r.fromPolicy} />
+                        <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                        <PolicyChip policy={r.toPolicy} />
+                      </div>
+                    </TableCell>
+                    <TableCell className={`align-top text-right font-medium tabular-nums whitespace-nowrap ${reversed ? "" : r.amount < 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                      {signed(Number(r.amount ?? 0))}
+                    </TableCell>
+                    <TableCell className="align-top text-right tabular-nums whitespace-nowrap">{signed(Number(r.deferredChange ?? 0))}</TableCell>
+                    <TableCell className="align-top">
+                      <AdjStatus a={r} />
+                      {reversed && r.reversalDate && <div className="mt-0.5 text-[11px] text-slate-500 whitespace-nowrap">on {r.reversalDate}</div>}
+                    </TableCell>
+                    <TableCell className="align-top text-right">
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title="View adjustment"
+                        onClick={(e) => { e.stopPropagation(); setOpenId(r.adjustmentId) }}><Eye className="h-4 w-4" /></Button>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </div>
+        {rows !== null && shown.length > 0 && (
+          <div className="flex items-center justify-between border-t bg-slate-50 px-3 py-2 text-xs text-slate-500">
+            <span>Showing {shown.length} adjustment{shown.length === 1 ? "" : "s"}{rows.length !== shown.length ? ` of ${rows.length}` : ""}</span>
+            <span>Click a row to see its lines, linked records and reversal.</span>
+          </div>
+        )}
       </div>
       <RecognitionAdjustmentDialog adjustmentId={openId} open={openId != null} onOpenChange={(v) => { if (!v) setOpenId(null) }} onChanged={() => void load()} />
     </div>
@@ -527,14 +625,50 @@ export function RecognitionAdjustmentHistory({ purchaseId, reloadKey }: { purcha
 export function RecognitionAdjustmentHistoryDialog({ open, onOpenChange, purchaseId }: { open: boolean; onOpenChange: (v: boolean) => void; purchaseId?: number }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><History className="h-5 w-5 text-teal-600" /> Recognition adjustment history</DialogTitle>
-          <DialogDescription>Changes of cost recognition on approved purchases. None of them moved cash, stock or supplier balances.</DialogDescription>
+      {/* sm:max-w-* — the base dialog's sm:max-w-2xl wins over an unprefixed max-w-* */}
+      <DialogContent className="w-[95vw] sm:max-w-6xl max-h-[92vh] overflow-y-auto">
+        <DialogHeader className="border-b pb-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+              <History className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <DialogTitle>Recognition adjustment history</DialogTitle>
+              <DialogDescription>
+                Every change of cost recognition on an approved purchase{purchaseId != null ? " (this purchase only)" : ""}, between Expense at purchase and Deferred.
+              </DialogDescription>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {["No cash moved", "No stock moved", "No supplier balance change"].map((t) => (
+                  <span key={t} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600" />{t}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
         </DialogHeader>
         {open && <RecognitionAdjustmentHistory purchaseId={purchaseId} />}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SummaryTile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
+  return (
+    <div className="rounded-lg border bg-white px-3 py-2.5">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={`mt-0.5 text-lg font-semibold tabular-nums ${tone ?? "text-slate-900"}`}>{value}</div>
+      {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
+    </div>
+  )
+}
+
+function PolicyChip({ policy }: { policy: RecognitionPolicy | string }) {
+  const deferred = policy === "DEFERRED"
+  return (
+    <span className={`rounded border px-1.5 py-0.5 ${deferred ? "border-sky-200 bg-sky-50 text-sky-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
+      {policyShortLabel(policy as RecognitionPolicy)}
+    </span>
   )
 }
 

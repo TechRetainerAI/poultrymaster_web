@@ -220,6 +220,13 @@ export function ReversePurchaseDialog({
               </ul>
             </FormSection>
 
+            {!blocked && !preview.noStock && (preview.lines ? preview.lines.length > 0 : preview.stockToRemove > 0) && (
+              <div className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="stock-leaves-warning">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span><b>Stock will go down as soon as you confirm.</b> The items above (for cars, serial or batch items: those exact ones) will no longer be available to sell or use.</span>
+              </div>
+            )}
+
             {preview.payments.length > 0 ? (
               <FormSection title="Money already paid" color="green" tinted columns={1}>
                 <p className="text-sm text-slate-600">

@@ -32,6 +32,9 @@ import { getCashAccounts, getProducts, type GenericCashAccount, type GenericProd
 import { dayLabel, overlaps, PAY_METHODS, timeRange } from "@/lib/generic/cleaning"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
 import { fmtMoney } from "@/lib/currency"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { printHtml } from "@/lib/generic/car-print"
+import { cleaningJobHtml } from "@/lib/generic/cleaning-print"
 import { cn } from "@/lib/utils"
 
 const n2 = (x: number) => Math.round(x * 100) / 100
@@ -128,20 +131,10 @@ export default function CleaningJobPage() {
     finally { setBusy(null) }
   }
 
+  // Report 64: the job's invoice / receipt opens in the print preview first (it used to print at once).
   const print = () => {
-    const w = window.open("", "_blank", "width=420,height=640")
-    if (!w) return
-    const rows = job.lines.map((l) => `<tr><td>${l.description}${l.quantity !== 1 ? ` × ${l.quantity}` : ""}</td><td style="text-align:right">${l.covered ? "covered" : fmtMoney(l.amount)}</td></tr>`).join("")
-    w.document.write(`<html><head><title>${job.jobNumber}</title><style>body{font-family:sans-serif;font-size:13px;padding:16px}td{padding:3px 0}table{width:100%}</style></head><body>
-      <h3 style="margin:0">${job.jobNumber}</h3><div>${fmtBusinessDate(job.scheduledDate)} · ${job.customerName ?? ""}</div><div>${job.siteName ?? ""}</div><hr/>
-      <table>${rows}</table><hr/><table>
-      ${t.discount > 0 ? `<tr><td>Discount</td><td style="text-align:right">-${fmtMoney(t.discount)}</td></tr>` : ""}
-      ${t.tax > 0 ? `<tr><td>Tax</td><td style="text-align:right">${fmtMoney(t.tax)}</td></tr>` : ""}
-      <tr><td><b>Total</b></td><td style="text-align:right"><b>${fmtMoney(t.total)}</b></td></tr>
-      <tr><td>Paid</td><td style="text-align:right">${fmtMoney(t.paid)}</td></tr>
-      <tr><td>Balance</td><td style="text-align:right">${fmtMoney(t.balance)}</td></tr></table>
-      </body></html>`)
-    w.document.close(); w.print()
+    const business = useAuthStore.getState().activeFarmName || "Cleaning services"
+    printHtml(cleaningJobHtml(job, business, fmtMoney))
   }
 
   const actions = (

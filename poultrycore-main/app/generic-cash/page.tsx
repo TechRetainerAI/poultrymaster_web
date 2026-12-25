@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -62,7 +63,7 @@ function StatCard({ label, value, accent }: { label: string; value: string | num
   return (
     <div className={`rounded-lg border px-3 py-2 shadow-sm ${tile}`}>
       <p className={`text-[11px] font-semibold uppercase tracking-wide ${labelC}`}>{label}</p>
-      <p className={`text-xl font-extrabold leading-tight tabular-nums ${valueC}`}>{value}</p>
+      <FitAmount max="1.25rem" className={`font-extrabold leading-tight tabular-nums ${valueC}`}>{value}</FitAmount>
     </div>
   )
 }

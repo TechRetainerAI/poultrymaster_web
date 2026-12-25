@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
+import { FitAmount } from "@/components/ui/fit-amount"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -55,7 +56,7 @@ function StatCard({ title, value, icon: Icon, description, variant = "default" }
           <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">{title}</span>
           <Icon className={`h-4 w-4 ${colors[variant]}`} />
         </div>
-        <p className={`text-2xl font-bold ${colors[variant]}`}>{value}</p>
+        <FitAmount max="1.5rem" className={`font-bold ${colors[variant]}`}>{value}</FitAmount>
         {description && <p className="text-xs text-slate-500 mt-1">{description}</p>}
       </CardContent>
     </Card>
@@ -643,7 +644,7 @@ export default function GenericTaxManagementPage() {
                             <Card className="border-l-4 border-l-red-500">
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Output Tax Charged <ArrowUpCircle className="h-3.5 w-3.5 text-red-500" /></span>
-                                <p className="text-xl font-bold text-red-600 mt-1">{fmt(outputTax)}</p>
+                                <FitAmount max="1.25rem" className="font-bold text-red-600 mt-1">{fmt(outputTax)}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Tax collected from sales</p>
                               </CardContent>
                             </Card>
@@ -655,7 +656,7 @@ export default function GenericTaxManagementPage() {
                             <Card className="border-l-4 border-l-blue-500">
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Total Input Tax <ArrowDownCircle className="h-3.5 w-3.5 text-blue-500" /></span>
-                                <p className="text-xl font-bold text-blue-600 mt-1">{fmt(Math.abs(inputTaxTotal) || Math.abs(inputCredits))}</p>
+                                <FitAmount max="1.25rem" className="font-bold text-blue-600 mt-1">{fmt(Math.abs(inputTaxTotal) || Math.abs(inputCredits))}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Tax paid on purchases</p>
                               </CardContent>
                             </Card>
@@ -667,7 +668,7 @@ export default function GenericTaxManagementPage() {
                             <Card className="border-l-4 border-l-emerald-500">
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Available Tax Credits <CreditCard className="h-3.5 w-3.5 text-emerald-500" /></span>
-                                <p className="text-xl font-bold text-emerald-600 mt-1">{fmt(availableCredits)}</p>
+                                <FitAmount max="1.25rem" className="font-bold text-emerald-600 mt-1">{fmt(availableCredits)}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Eligible for offset or refund</p>
                               </CardContent>
                             </Card>
@@ -679,7 +680,7 @@ export default function GenericTaxManagementPage() {
                             <Card className="border-l-4 border-l-slate-400">
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Gross Tax Payments <Receipt className="h-3.5 w-3.5 text-slate-500" /></span>
-                                <p className="text-xl font-bold text-slate-700 mt-1">{fmt(grossPayments)}</p>
+                                <FitAmount max="1.25rem" className="font-bold text-slate-700 mt-1">{fmt(grossPayments)}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Total recorded payments</p>
                               </CardContent>
                             </Card>
@@ -691,7 +692,7 @@ export default function GenericTaxManagementPage() {
                             <Card className="border-l-4 border-l-teal-500">
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Net Tax Payments <Banknote className="h-3.5 w-3.5 text-teal-500" /></span>
-                                <p className="text-xl font-bold text-teal-600 mt-1">{fmt(netPayments)}</p>
+                                <FitAmount max="1.25rem" className="font-bold text-teal-600 mt-1">{fmt(netPayments)}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Payments after reversals</p>
                               </CardContent>
                             </Card>
@@ -703,7 +704,7 @@ export default function GenericTaxManagementPage() {
                             <Card className={`border-l-4 ${netPayable > 0 ? "border-l-amber-500" : "border-l-emerald-500"}`}>
                               <CardContent className="p-4">
                                 <span className="text-xs font-medium text-slate-500 uppercase tracking-wide flex items-center gap-1">Estimated Net Payable <Calculator className={`h-3.5 w-3.5 ${netPayable > 0 ? "text-amber-500" : "text-emerald-500"}`} /></span>
-                                <p className={`text-xl font-bold mt-1 ${netPayable > 0 ? "text-amber-600" : "text-emerald-600"}`}>{fmt(netPayable)}</p>
+                                <FitAmount max="1.25rem" className={`font-bold mt-1 ${netPayable > 0 ? "text-amber-600" : "text-emerald-600"}`}>{fmt(netPayable)}</FitAmount>
                                 <p className="text-xs text-slate-400 mt-1">Outstanding after credits</p>
                               </CardContent>
                             </Card>

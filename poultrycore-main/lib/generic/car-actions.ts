@@ -19,7 +19,7 @@ import {
   addCarCost, createCar, deleteCar, getCar, saveCarSale, updateCar,
   type CarCostInput, type CarCostType, type CarSaleInput, type CarVehicleInput,
 } from "@/lib/api/generic-cars"
-import { COST_TYPES, TRADE_IN_ACCOUNT } from "./cars"
+import { COST_TYPES, TRADE_IN_ACCOUNT, cleanVin } from "./cars"
 import { acquireCars, receiveConsignment, sellCars } from "@/lib/api/generic-car-dealer"
 
 import { companyToday } from "@/lib/regional/business-time"
@@ -88,7 +88,7 @@ export interface ReceiveResult {
 /** Phase 4: one car's details in the shape the database reads (spgenericcar_acquire / _consignment_receive). */
 export function carDetails(v: CarVehicleInput) {
   return {
-    vin: v.vin.trim(), stockNumber: v.stockNumber || null, condition: v.condition, acquisition: v.acquisition,
+    vin: cleanVin(v.vin), stockNumber: v.stockNumber || null, condition: v.condition, acquisition: v.acquisition,
     model: { make: v.make.trim(), model: v.model.trim(), year: v.yearMade ?? null, trim: v.trimLevel || null, bodyType: v.bodyType || null,
              fuelType: v.fuelType || null, engineCc: v.engineCc ?? null, transmission: v.transmission || null, drivetrain: v.drivetrain || null },
     make: v.make.trim(), year: v.yearMade ?? null, trim: v.trimLevel || null, bodyType: v.bodyType || null, fuelType: v.fuelType || null,
@@ -189,10 +189,12 @@ export interface SellInput {
   /** Phase 4: more cars on the same sale, and the reservation it converts. */
   moreCars?: { vehicleId: number; price: number; discount?: number }[]
   reservationId?: number | null
-  /** Tax % on each car line (OverrideRate); empty = the product's own tax. */
+  /** Tax % typed for this sale (0 = no tax); empty = each car's usual tax. */
   taxRate?: number | null
   /** true = the prices already include the tax (the server otherwise uses the company default) */
   taxInclusive?: boolean
+  /** The total the screen showed. */
+  expectedTotal?: number
 }
 
 /** Records a car sale (Phase 4): one Generic sale, one line per car (its VIN unit), approved, with the
@@ -202,7 +204,8 @@ export async function sellCar(s: SellInput): Promise<{ carSaleId: number; saleId
   const company = s.sale.buyerType === "Company"
   const r = await sellCars({
     vehicles: [{ vehicleId: s.car.genericCarVehicleId, price: s.sale.agreedPrice, discount: s.sale.discount }, ...(s.moreCars ?? [])]
-      .map((l) => (s.taxRate ? { ...l, taxMode: "OverrideRate", taxRate: s.taxRate, taxInclusive: !!s.taxInclusive } : l)),
+      .map((l) => ({ ...l, ...(s.taxRate != null ? { taxMode: "OverrideRate", taxRate: s.taxRate } : {}), taxInclusive: !!s.taxInclusive })),
+    expectedTotal: s.expectedTotal,
     reservationId: s.reservationId ?? null,
     buyer: {
       name: company ? (s.sale.companyName || s.sale.buyerName) : s.sale.buyerName, phone: s.sale.buyerPhone ?? null,

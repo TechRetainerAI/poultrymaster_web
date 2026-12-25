@@ -29,12 +29,13 @@ import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { RecognitionBadge, RECOGNITION_LABEL } from "@/components/generic/purchase-details-dialog"
 import { PurchaseUsageSection } from "@/components/generic/stock-movements/purchase-usage-section"
 import { ChangeCostRecognitionDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
+import { CancelPurchaseDialog } from "@/components/generic/cancel-purchase-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
 import { SupplierReturnDialog, SupplierReturnsCard } from "@/components/generic/tracking/supplier-return"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
 import { useFmt } from "@/lib/currency"
 import {
-  approvePurchase, cancelPurchase, getPurchase, getPurchaseFullDetails,
+  approvePurchase, getPurchase, getPurchaseFullDetails,
   type GenericPurchaseDetail, type GenericPurchaseFullDetails,
 } from "@/lib/api/generic"
 import { getUserContext } from "@/lib/api/config"
@@ -130,16 +131,7 @@ export default function GenericPurchaseDetailPage() {
     } finally { setActing(false) }
   }
 
-  const onCancel = async () => {
-    setActing(true)
-    try {
-      await cancelPurchase(id)
-      toast({ title: `Purchase #${id} cancelled.` })
-      await load()
-    } catch (e: any) {
-      toast({ title: "Cancel failed", description: e?.message ?? String(e), variant: "destructive" })
-    } finally { setActing(false) }
-  }
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   const reversed = !!(d?.reversal || p?.purchaseReversalId)
   const shownStatus = reversed ? "Reversed" : (d?.status ?? p?.status ?? "")
@@ -218,21 +210,8 @@ export default function GenericPurchaseDetailPage() {
                           </AlertDialogContent>
                         </AlertDialog>
                       )}
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="outline" disabled={acting}><Trash2 className="h-4 w-4 mr-1" />Cancel</Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Cancel this draft purchase?</AlertDialogTitle>
-                            <AlertDialogDescription>This marks the purchase as Cancelled. It has no inventory or cash impact (the purchase was never approved).</AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Keep it</AlertDialogCancel>
-                            <AlertDialogAction onClick={onCancel}>Yes, cancel</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      <Button variant="outline" disabled={acting} onClick={() => setCancelOpen(true)}><Trash2 className="h-4 w-4 mr-1" />Cancel</Button>
+                      {cancelOpen && <CancelPurchaseDialog purchaseId={id} onClose={() => setCancelOpen(false)} onCancelled={load} />}
                     </>
                   )}
                   {d.status === "Approved" && !reversed && (

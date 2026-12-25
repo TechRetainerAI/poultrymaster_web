@@ -39,7 +39,8 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useFmt } from "@/lib/currency"
-import { approvePurchase, cancelPurchase, getPurchases, type GenericPurchase } from "@/lib/api/generic"
+import { CancelPurchaseDialog } from "@/components/generic/cancel-purchase-dialog"
+import { approvePurchase, getPurchases, type GenericPurchase } from "@/lib/api/generic"
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 import { usePagination } from "@/hooks/use-pagination"
 import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
@@ -129,15 +130,8 @@ function GenericPurchasesPageInner() {
   const [recognitionFor, setRecognitionFor] = useState<GenericPurchase | null>(null)
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
 
-  const onCancel = async (id: number) => {
-    try {
-      await cancelPurchase(id)
-      toast({ title: `Purchase #${id} cancelled` })
-      await load()
-    } catch (e: any) {
-      toast({ title: "Cancel failed", description: e?.message ?? String(e), variant: "destructive" })
-    }
-  }
+  const [cancelId, setCancelId] = useState<number | null>(null)
+  const onCancel = (id: number) => setCancelId(id)
 
   const onApprove = async (id: number) => {
     try {
@@ -385,6 +379,9 @@ function GenericPurchasesPageInner() {
         open={!!recognitionFor}
         onOpenChange={(o) => { if (!o) { setRecognitionFor(null); void load() } }}
       />
+      {cancelId != null && (
+        <CancelPurchaseDialog purchaseId={cancelId} onClose={() => setCancelId(null)} onCancelled={load} />
+      )}
       <ReversePurchaseDialog
         open={!!reverseTarget}
         module="generic"
