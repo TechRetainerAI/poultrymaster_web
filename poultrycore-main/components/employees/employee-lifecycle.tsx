@@ -38,6 +38,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useToast } from "@/hooks/use-toast"
+import { assignRole, getIamRoles, getUserRoles, revokeRole } from "@/lib/api/iam"
 import {
   getEmployeeAccount, getRecoveryEligibility, issueRecoveryCode, reactivateEmployee, rehireEmployee,
   revokeEmployeeSessions, setEmployeeReadOnly, suspendEmployee, terminateEmployee, reasonLabel,
@@ -822,17 +823,52 @@ function ReadOnlyDialog({
   const [reason, setReason] = useState("")
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
+  // The built-in Auditor role (741: view and export only) as a ready-made page
+  // set: read-only blocks changes and exports, Auditor decides what they see.
+  // Per company: null = cannot tell (role list unreadable, or no right to
+  // manage roles), so the option is not offered there.
+  const [auditorId, setAuditorId] = useState<number | null>(null)
+  const [held, setHeld] = useState<Record<string, { id: number; orgWide: boolean } | null | undefined>>({})
+  const [wantAud, setWantAud] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     if (!open) return
     setWant(Object.fromEntries(states.map((s) => [s.farmId, s.readOnly])))
     setReason("")
     setErrors([])
+    setAuditorId(null); setHeld({}); setWantAud({})
+    if (!person) return
+    let cancelled = false
+    void (async () => {
+      const roles = await getIamRoles(states[0]?.farmId)
+      const aud = roles?.find((r) => r.roleKey === "sys-auditor" && r.isActive)
+      if (cancelled || !aud) return
+      const per = await Promise.all(states.map((s) => getUserRoles(s.farmId, person.id)))
+      if (cancelled) return
+      const h: Record<string, { id: number; orgWide: boolean } | null | undefined> = {}
+      states.forEach((s, i) => {
+        const list = per[i]
+        if (list === null) { h[s.farmId] = undefined; return }
+        const a = list.find((r) => r.roleId === aud.roleId)
+        h[s.farmId] = a ? { id: a.id, orgWide: a.isOrgWide } : null
+      })
+      setAuditorId(aud.roleId)
+      setHeld(h)
+      setWantAud(Object.fromEntries(states.map((s) => [s.farmId, !!h[s.farmId]])))
+    })()
+    return () => { cancelled = true }
     // Seed once per opening; a reload behind the dialog must not undo the admin's choices.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const changes = states.filter((s) => (want[s.farmId] ?? s.readOnly) !== s.readOnly)
+  // Company-level Auditor assignments only; an organisation-wide one is managed in Access Management.
+  const audChanges = auditorId === null ? [] : states.filter((s) => {
+    const h = held[s.farmId]
+    if (h === undefined || h?.orgWide) return false
+    return (wantAud[s.farmId] ?? false) !== !!h
+  })
+  const total = changes.length + audChanges.length
   const turningOn = changes.some((s) => !s.readOnly)
   const allOn = states.length > 0 && states.every((s) => want[s.farmId])
   const allOff = states.every((s) => !want[s.farmId])
@@ -840,7 +876,7 @@ function ReadOnlyDialog({
   const setAll = (v: boolean) => setWant(Object.fromEntries(states.map((s) => [s.farmId, v])))
 
   const save = async () => {
-    if (!person || changes.length === 0) return
+    if (!person || total === 0) return
     setBusy(true); setErrors([])
     const failed: string[] = []
     let done = 0
@@ -852,12 +888,20 @@ function ReadOnlyDialog({
       if (r.ok) done += 1
       else failed.push(`${s.farmName}: ${r.message}`)
     }
+    for (const s of audChanges) {
+      const h = held[s.farmId]
+      const r = wantAud[s.farmId]
+        ? await assignRole({ userId: person.id, roleId: auditorId!, farmId: s.farmId })
+        : await revokeRole(h!.id, s.farmId)
+      if (r.success) done += 1
+      else failed.push(`${s.farmName} (Auditor role): ${r.message || "you may not manage roles in this company"}`)
+    }
     setBusy(false)
     if (done > 0) {
       onChanged()
       toast({
         title: "Read-only access updated",
-        description: `${person.name}: ${done} ${done === 1 ? "company" : "companies"} changed. It applies to their next action; no sign-out needed.`,
+        description: `${person.name}: ${done} ${done === 1 ? "change" : "changes"} saved. It applies to their next action; no sign-out needed.`,
       })
     }
     if (failed.length > 0) { setErrors(failed); return }
@@ -872,7 +916,8 @@ function ReadOnlyDialog({
           <DialogDescription>
             While it is on for a company, {person?.name ?? "they"} can open the pages ticked in their Staff Page Access there,
             but cannot add, edit, delete, approve, reverse or export anything. Their ticks are kept, so switching it
-            off gives them their usual access back.
+            off gives them their usual access back. Tick <strong>Auditor role</strong> to let them see every page instead
+            of only their ticked ones.
           </DialogDescription>
         </DialogHeader>
 
@@ -896,8 +941,13 @@ function ReadOnlyDialog({
                 {states.map((s) => {
                   const on = want[s.farmId] ?? s.readOnly
                   const id = `ro-${s.farmId}`
+                  const h = held[s.farmId]
+                  const audOn = wantAud[s.farmId] ?? false
+                  // Offered where read-only is on, or where they already hold it (so it can be taken off).
+                  const showAud = auditorId !== null && h !== undefined && (on || !!h)
                   return (
-                    <div key={s.farmId} className={`flex items-center gap-3 px-3 py-2.5 ${on ? "bg-sky-50/60" : ""}`}>
+                    <div key={s.farmId} className={on ? "bg-sky-50/60" : ""}>
+                    <div className="flex items-center gap-3 px-3 py-2.5">
                       <div className="min-w-0 flex-1">
                         <Label htmlFor={id} className="block truncate font-medium">{s.farmName}</Label>
                         <p className="text-xs text-muted-foreground">
@@ -913,6 +963,24 @@ function ReadOnlyDialog({
                         onCheckedChange={(v) => setWant((w) => ({ ...w, [s.farmId]: v === true }))}
                         aria-label={`Read only at ${s.farmName}`}
                       />
+                    </div>
+                    {showAud && (
+                      <label className="flex items-start gap-2 px-3 pb-2.5 text-xs text-slate-700">
+                        <Checkbox
+                          checked={audOn}
+                          disabled={busy || !!h?.orgWide}
+                          onCheckedChange={(v) => setWantAud((w) => ({ ...w, [s.farmId]: v === true }))}
+                          aria-label={`Auditor role at ${s.farmName}`}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          <span className="font-medium">Auditor role</span>: see every page here, view only
+                          {h?.orgWide ? " · given for every company in Access Management" : ""}
+                          {!h?.orgWide && audOn !== !!h ? " · not saved yet" : ""}
+                          {!on && audOn ? <span className="block text-amber-700">Without read-only, Auditor can still export.</span> : null}
+                        </span>
+                      </label>
+                    )}
                     </div>
                   )
                 })}
@@ -943,8 +1011,8 @@ function ReadOnlyDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} disabled={busy || changes.length === 0}>
-            {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</> : changes.length === 0 ? "No changes" : `Save ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}
+          <Button onClick={save} disabled={busy || total === 0}>
+            {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…</> : total === 0 ? "No changes" : `Save ${total} ${total === 1 ? "change" : "changes"}`}
           </Button>
         </DialogFooter>
       </DialogContent>
