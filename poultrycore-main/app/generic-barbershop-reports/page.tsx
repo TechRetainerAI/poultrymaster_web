@@ -1,12 +1,13 @@
 "use client"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import { BarChart3, Users } from "lucide-react"
+import { BarChart3, Users, Clock, TrendingUp } from "lucide-react"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
-import { type BarbershopReport, getBarbershopReport } from "@/lib/api/generic-barbershop"
+import { type BarbershopReport, type BarbershopWalkin, getBarbershopReport, getWalkins } from "@/lib/api/generic-barbershop"
 import { getSales, getStaff, type GenericSale, type GenericStaff } from "@/lib/api/generic"
 import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 
@@ -35,19 +36,22 @@ function Content() {
   const [report, setReport] = useState<BarbershopReport | null>(null)
   const [sales, setSales] = useState<GenericSale[]>([])
   const [staff, setStaff] = useState<GenericStaff[]>([])
+  const [walkins, setWalkins] = useState<BarbershopWalkin[]>([])
   const [loading, setLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [r, s, st] = await Promise.all([
+      const [r, s, st, w] = await Promise.all([
         getBarbershopReport(from, to),
         getSales("Approved"),
         getStaff(),
+        getWalkins(),
       ])
       setReport(r)
       setSales(s)
       setStaff(st.filter((x) => x.isActive && !x.isDeleted))
+      setWalkins(w)
     } catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }, [from, to, toast])
@@ -88,6 +92,24 @@ function Content() {
   const totalTips = barberRows.reduce((s, r) => s + r.tips, 0)
   const totalCommission = barberRows.reduce((s, r) => s + r.commission, 0)
   const totalSales = barberRows.reduce((s, r) => s + r.saleCount, 0)
+
+  // Busiest hours: count completed walkins by hour
+  const hourlyData = useMemo(() => {
+    const counts = new Array(24).fill(0)
+    const filtered = walkins.filter((w) => w.status === "Completed" && w.createdat?.slice(0, 10) >= from && w.createdat?.slice(0, 10) <= to)
+    for (const w of filtered) {
+      const hour = new Date(w.createdat).getHours()
+      counts[hour]++
+    }
+    // Only show hours 6-22 (typical business hours)
+    return counts.slice(6, 22).map((count, i) => ({ hour: `${i + 6}:00`, count }))
+  }, [walkins, from, to])
+
+  // Service popularity: sorted by count desc (from backend report)
+  const servicePopularity = useMemo(() => {
+    if (!report?.serviceBreakdown) return []
+    return [...report.serviceBreakdown].sort((a, b) => b.count - a.count)
+  }, [report])
 
   return (
     <BarbershopShell title="Barbershop Reports" subtitle="Service breakdown, barber performance and commissions">
@@ -159,7 +181,48 @@ function Content() {
         </div>
       )}
 
-      {/* Service Breakdown (from backend) */}
+      {/* Charts row: Busiest Hours + Service Popularity */}
+      {!loading && (hourlyData.some((d) => d.count > 0) || servicePopularity.length > 0) && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Busiest Hours */}
+          {hourlyData.some((d) => d.count > 0) && (
+            <div className="rounded-lg border bg-white overflow-hidden">
+              <div className="px-4 py-2 border-b bg-slate-50 font-medium text-sm flex items-center gap-2"><Clock className="h-4 w-4" /> Busiest Hours</div>
+              <div className="p-4 h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={hourlyData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="hour" tick={{ fontSize: 11 }} interval={1} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="count" name="Completions" fill="#d97706" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Service Popularity */}
+          {servicePopularity.length > 0 && (
+            <div className="rounded-lg border bg-white overflow-hidden">
+              <div className="px-4 py-2 border-b bg-slate-50 font-medium text-sm flex items-center gap-2"><TrendingUp className="h-4 w-4" /> Service Popularity</div>
+              <div className="p-4 h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={servicePopularity} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <YAxis type="category" dataKey="servicename" width={100} tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={(v: number, name: string) => [name === "revenue" ? fmt(v) : v, name === "revenue" ? "Revenue" : "Count"]} />
+                    <Bar dataKey="count" name="Count" fill="#2563eb" radius={[0, 3, 3, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Service Breakdown (table) */}
       {!loading && report?.serviceBreakdown && report.serviceBreakdown.length > 0 && (
         <div className="rounded-lg border bg-white overflow-hidden">
           <div className="px-4 py-2 border-b bg-slate-50 font-medium text-sm flex items-center gap-2"><BarChart3 className="h-4 w-4" /> Service Breakdown</div>

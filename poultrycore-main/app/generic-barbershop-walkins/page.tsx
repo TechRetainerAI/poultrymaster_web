@@ -1,7 +1,7 @@
 "use client"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X, History, Timer, Layers } from "lucide-react"
+import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X, History, Timer, Layers, Package, DollarSign, Star, Monitor } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,7 +15,7 @@ import {
   type BarbershopWalkin, type BarbershopService, type BarbershopAppointment,
   getWalkins, createWalkin, updateWalkin, getServices, getAppointments, updateAppointment,
 } from "@/lib/api/generic-barbershop"
-import { getCustomers, getStaff, createSale, approveSale, createCustomerPayment, approveCustomerPayment, getCashAccounts, type GenericCustomer, type GenericCashAccount, type GenericStaff } from "@/lib/api/generic"
+import { getCustomers, getStaff, getProducts, createSale, approveSale, createCustomerPayment, approveCustomerPayment, getCashAccounts, type GenericCustomer, type GenericCashAccount, type GenericStaff, type GenericProduct } from "@/lib/api/generic"
 import { resolveTax } from "@/lib/api/generic-tax"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useAuthStore } from "@/lib/store/auth-store"
@@ -29,7 +29,7 @@ const walkinStatusColor: Record<string, string> = { Waiting: "bg-amber-100 text-
 const apptStatusColor: Record<string, string> = { Scheduled: "bg-blue-100 text-blue-800", InProgress: "bg-amber-100 text-amber-800", Completed: "bg-green-100 text-green-800", Cancelled: "bg-slate-100 text-slate-600", NoShow: "bg-red-100 text-red-800" }
 
 type Tab = "waiting" | "appointments"
-type DoneLine = { serviceId: number | null; name: string; price: string; taxRate: number; taxAmount: number }
+type DoneLine = { itemType: "Service" | "Product"; serviceId: number | null; productId: number | null; name: string; price: string; taxRate: number; taxAmount: number }
 const PAY_METHODS = ["Cash", "MoMo", "Card", "Mixed"] as const
 
 function Content() {
@@ -44,6 +44,7 @@ function Content() {
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
   const [staff, setStaff] = useState<GenericStaff[]>([])
+  const [products, setProducts] = useState<GenericProduct[]>([])
   const [tab, setTab] = useState<Tab>("waiting")
 
   // Check-in dialog
@@ -69,13 +70,14 @@ function Content() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [w, a, s, c, ca, st] = await Promise.all([getWalkins(), getAppointments(), getServices(), getCustomers(), getCashAccounts(), getStaff()])
+      const [w, a, s, c, ca, st, pr] = await Promise.all([getWalkins(), getAppointments(), getServices(), getCustomers(), getCashAccounts(), getStaff(), getProducts()])
       setWalkins(w)
       setAppointments(a)
       setServices(s)
       setCustomers(c)
       setCashAccounts(ca)
       setStaff(st.filter((x) => x.isActive && !x.isDeleted))
+      setProducts(pr.filter((x) => x.isActive && !x.isDeleted))
     } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }, [toast])
@@ -98,6 +100,22 @@ function Content() {
     return active.length > 0 ? Math.round(active.reduce((s, x) => s + x.duration, 0) / active.length) : 20
   }, [services])
   const estWaitMin = waiting * avgDuration
+
+  // Daily summary: today's completed walkins
+  const todayCompleted = useMemo(() => walkins.filter((w) => w.status === "Completed" && w.createdat?.slice(0, 10) === today), [walkins, today])
+  const todayRevenue = todayCompleted.reduce((s, w) => s + (w.amountcharged ?? 0), 0)
+  const todayTips = todayCompleted.reduce((s, w) => s + (w.tip ?? 0), 0)
+
+  // Customer visit count (all-time, for "Regular" badge)
+  const customerVisitCount = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const w of walkins) {
+      if (w.status === "Completed" && w.genericcustomerid) {
+        map.set(w.genericcustomerid, (map.get(w.genericcustomerid) ?? 0) + 1)
+      }
+    }
+    return map
+  }, [walkins])
 
   // Customer history: completed walkins grouped by customer
   const customerHistory = useMemo(() => {
@@ -127,13 +145,13 @@ function Content() {
     try {
       const parsed = JSON.parse(bundle.description ?? "{}")
       const ids: number[] = parsed.services ?? []
-      if (ids.length === 0) return [{ serviceId: bundle.id, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
+      if (ids.length === 0) return [{ itemType: "Service", serviceId: bundle.id, productId: null, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
       return ids.map((id) => {
         const svc = services.find((s) => s.id === id)
-        return { serviceId: svc?.id ?? null, name: svc?.servicename ?? bundle.servicename, price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
+        return { itemType: "Service" as const, serviceId: svc?.id ?? null, productId: null, name: svc?.servicename ?? bundle.servicename, price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
       })
     } catch {
-      return [{ serviceId: bundle.id, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
+      return [{ itemType: "Service", serviceId: bundle.id, productId: null, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
     }
   }
 
@@ -192,9 +210,10 @@ function Content() {
 
   // Resolve tax for a single done-line and update it in place
   const resolveLineTax = useCallback(async (line: DoneLine): Promise<DoneLine> => {
-    if (!farmId || !line.serviceId || (parseFloat(line.price) || 0) <= 0) return { ...line, taxRate: 0, taxAmount: 0 }
+    const itemId = line.itemType === "Product" ? line.productId : line.serviceId
+    if (!farmId || !itemId || (parseFloat(line.price) || 0) <= 0) return { ...line, taxRate: 0, taxAmount: 0 }
     try {
-      const res = await resolveTax(farmId, { transactionType: "Sale", itemType: "Service", itemId: line.serviceId })
+      const res = await resolveTax(farmId, { transactionType: "Sale", itemType: line.itemType, itemId })
       if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) return { ...line, taxRate: 0, taxAmount: 0 }
       const amount = parseFloat(line.price) || 0
       const rate = res.resolvedRate
@@ -215,14 +234,15 @@ function Content() {
   }, [resolveLineTax])
 
   // Add a service line
-  const addDoneLine = () => setDoneLines((ls) => [...ls, { serviceId: null, name: "", price: "0", taxRate: 0, taxAmount: 0 }])
+  const addDoneLine = () => setDoneLines((ls) => [...ls, { itemType: "Service", serviceId: null, productId: null, name: "", price: "0", taxRate: 0, taxAmount: 0 }])
+  const addProductLine = (p: GenericProduct) => setDoneLines((ls) => [...ls, { itemType: "Product", serviceId: null, productId: p.genericProductId, name: p.productName, price: String(p.sellingPrice ?? 0), taxRate: 0, taxAmount: 0 }])
 
   // Update a service line (pick from service list)
   const updateDoneLineService = (idx: number, serviceIdStr: string) => {
     const svc = services.find((s) => String(s.id) === serviceIdStr)
     setDoneLines((ls) => {
       const copy = [...ls]
-      copy[idx] = { serviceId: svc?.id ?? null, name: svc?.servicename ?? "", price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
+      copy[idx] = { itemType: "Service", serviceId: svc?.id ?? null, productId: null, name: svc?.servicename ?? "", price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
       resolveAllLineTaxes(copy)
       return copy
     })
@@ -256,7 +276,7 @@ function Content() {
     const tip = target.type === "walkin" ? (item as BarbershopWalkin).tip ?? 0 : 0
     const serviceId = ("serviceid" in item ? item.serviceid : null) ?? null
     const serviceName = ("servicename" in item ? item.servicename : null) ?? "Barbershop service"
-    const firstLine: DoneLine = { serviceId, name: serviceName, price: String(price), taxRate: 0, taxAmount: 0 }
+    const firstLine: DoneLine = { itemType: "Service", serviceId, productId: null, name: serviceName, price: String(price), taxRate: 0, taxAmount: 0 }
     setDoneTarget(target)
     setDoneLines([firstLine])
     setDoneTip(String(tip))
@@ -302,10 +322,11 @@ function Content() {
       if (barberLabel) notesParts.push(`Barber: ${barberLabel}`)
       if (doneTipNum > 0) notesParts.push(`Tip: ${doneTipNum}`)
 
-      // Build sale items — one per service line, plus a tip line if present
+      // Build sale items — one per line, plus a tip line if present
       const saleItems = doneLines.map((l) => ({
-        itemType: "Service" as const,
-        description: l.name || "Barbershop service",
+        itemType: l.itemType as "Service" | "Product",
+        ...(l.itemType === "Product" && l.productId ? { genericProductId: l.productId } : {}),
+        description: l.name || (l.itemType === "Product" ? "Product" : "Barbershop service"),
         quantity: 1,
         unitPrice: parseFloat(l.price) || 0,
         discountAmount: 0,
@@ -392,7 +413,8 @@ function Content() {
   return (
     <BarbershopShell title="Reception Area" subtitle="Check in and manage today's customers">
       {/* Stats cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+      {/* Queue stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border bg-white p-3">
           <p className="text-xs text-slate-500">Waiting</p>
           <p className="text-lg font-semibold text-amber-600">{waiting}</p>
@@ -402,20 +424,33 @@ function Content() {
           <p className="text-lg font-semibold text-blue-600">{inChair}</p>
         </div>
         <div className="rounded-lg border bg-white p-3">
-          <p className="text-xs text-slate-500">Completed</p>
-          <p className="text-lg font-semibold text-green-600">{completed}</p>
-        </div>
-        <div className="rounded-lg border bg-white p-3">
-          <p className="text-xs text-slate-500">Today's Appointments</p>
-          <p className="text-lg font-semibold text-blue-600">{todayApptCount}</p>
-        </div>
-        <div className="rounded-lg border bg-white p-3">
-          <p className="text-xs text-slate-500">Booked Slots</p>
-          <p className="text-lg font-semibold text-purple-600">{bookedSlots}</p>
-        </div>
-        <div className="rounded-lg border bg-white p-3">
           <div className="flex items-center gap-1 text-xs text-slate-500"><Timer className="h-3 w-3" /> Est. Wait</div>
           <p className="text-lg font-semibold text-orange-600">{waiting === 0 ? "No wait" : `~${estWaitMin} min`}</p>
+        </div>
+        <div className="rounded-lg border bg-white p-3">
+          <p className="text-xs text-slate-500">Appointments</p>
+          <p className="text-lg font-semibold text-blue-600">{todayApptCount} <span className="text-xs font-normal text-slate-400">({bookedSlots} open)</span></p>
+        </div>
+      </div>
+
+      {/* Daily summary */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border bg-white p-3">
+          <div className="flex items-center gap-1 text-xs text-slate-500"><DollarSign className="h-3 w-3" /> Today's Revenue</div>
+          <p className="text-lg font-semibold text-emerald-600">{fmt(todayRevenue)}</p>
+        </div>
+        <div className="rounded-lg border bg-white p-3">
+          <p className="text-xs text-slate-500">Today's Tips</p>
+          <p className="text-lg font-semibold text-blue-600">{fmt(todayTips)}</p>
+        </div>
+        <div className="rounded-lg border bg-white p-3">
+          <p className="text-xs text-slate-500">Completed Today</p>
+          <p className="text-lg font-semibold text-green-600">{todayCompleted.length}</p>
+        </div>
+        <div className="rounded-lg border bg-white p-3 flex items-center justify-center">
+          <Button variant="outline" size="sm" onClick={() => window.open("/generic-barbershop-queue", "_blank")} className="text-xs">
+            <Monitor className="h-3.5 w-3.5 mr-1" /> Queue Display
+          </Button>
         </div>
       </div>
 
@@ -450,6 +485,9 @@ function Content() {
               <div className="flex items-center gap-2">
                 <span className="font-medium">{(w.customerNameLinked ?? w.customername) || "Customer"}</span>
                 {w.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}
+                {w.genericcustomerid && (customerVisitCount.get(w.genericcustomerid) ?? 0) >= 3 && (
+                  <Badge variant="outline" className="bg-amber-50 text-amber-700 text-[10px]"><Star className="h-2.5 w-2.5 mr-0.5 inline" />Regular ({customerVisitCount.get(w.genericcustomerid)} visits)</Badge>
+                )}
                 <Badge className={walkinStatusColor[w.status] ?? ""}>{w.status}</Badge>
                 {w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}
                 {posInQueue > 0 && <span className="text-xs text-orange-600 font-medium">#{posInQueue} · ~{posInQueue * avgDuration} min</span>}
@@ -699,6 +737,21 @@ function Content() {
                 ))}
               </div>
             </div>
+
+            {/* Product upsell */}
+            {products.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1 mb-1.5"><Package className="h-3.5 w-3.5 text-blue-600" /><Label className="text-xs">Add products</Label></div>
+                <div className="flex flex-wrap gap-1.5">
+                  {products.slice(0, 8).map((p) => (
+                    <button key={p.genericProductId} type="button" onClick={() => addProductLine(p)}
+                      className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800 hover:bg-blue-100 transition">
+                      {p.productName} — {fmt(p.sellingPrice ?? 0)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Tip, Payment method, Barber — compact row */}
             <div className="grid grid-cols-3 gap-2">

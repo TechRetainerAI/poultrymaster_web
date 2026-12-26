@@ -30,3 +30,26 @@ export const updateWalkin = (id: number, d: Partial<BarbershopWalkin>) => send<v
 export const deleteWalkin = (id: number) => send<void>("DELETE", `/walkins/${id}`)
 export const getBarbershopDashboard = () => send<BarbershopDashboard>("GET", "/dashboard")
 export const getBarbershopReport = (from: string, to: string) => send<BarbershopReport>("GET", `/report?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+
+// Loyalty (745)
+export interface BarbershopLoyalty { id: number; totalvisits: number; lastvisitdate?: string | null; rewardearned: boolean; rewardredeemed: boolean; visitsforreward: number; rewardtype: string; rewarddescription?: string | null; discountpercent: number; visitsremaining: number; loyaltyactive: boolean }
+export interface BarbershopLoyaltySettings { id: number; visitsforreward: number; rewardtype: string; rewarddescription?: string | null; discountpercent: number; isactive: boolean }
+export interface BarbershopLoyaltyRecord { id: number; genericcustomerid: number; customername: string; phonenumber?: string | null; totalvisits: number; lastvisitdate?: string | null; rewardearned: boolean; rewardredeemed: boolean; visitsforreward: number; visitsremaining: number }
+export const getLoyalty = (customerId: number) => send<BarbershopLoyalty>("GET", `/loyalty/${customerId}`)
+export const incrementLoyalty = (customerId: number) => send<{ totalvisits: number; rewardearned: boolean; visitsremaining: number }>("POST", `/loyalty/${customerId}/increment`)
+export const redeemLoyalty = (customerId: number) => send<void>("POST", `/loyalty/${customerId}/redeem`)
+export const getLoyaltySettings = () => send<BarbershopLoyaltySettings>("GET", "/loyalty/settings")
+export const saveLoyaltySettings = (d: Partial<BarbershopLoyaltySettings>) => send<{ id: number }>("POST", "/loyalty/settings", d)
+export const getLoyaltyList = () => send<BarbershopLoyaltyRecord[]>("GET", "/loyalty")
+
+// Memberships (746)
+export interface BarbershopMembershipPlan { id: number; farmid: string; planname: string; description?: string | null; price: number; perioddays: number; visitlimit?: number | null; includedservices?: string | null; isactive: boolean; createdat: string }
+export interface BarbershopMembership { id: number; farmid: string; genericcustomerid: number; planid: number; planname: string; planprice: number; visitlimit?: number | null; perioddays: number; customername: string; phonenumber?: string | null; startdate: string; enddate: string; visitsused: number; status: string; effectivestatus: string; visitsremaining?: number | null; notes?: string | null }
+export interface BarbershopMembershipCheck { hasMembership: boolean; membershipId?: number; planname?: string; enddate?: string; visitlimit?: number | null; visitsused?: number; visitsremaining?: number | null; includedservices?: string | null; isValid?: boolean }
+export const getMembershipPlans = () => send<BarbershopMembershipPlan[]>("GET", "/membership-plans")
+export const saveMembershipPlan = (id: number | null, d: Partial<BarbershopMembershipPlan>) => send<{ id: number }>(id ? "PUT" : "POST", id ? `/membership-plans/${id}` : "/membership-plans", d)
+export const deleteMembershipPlan = (id: number) => send<void>("DELETE", `/membership-plans/${id}`)
+export const getMemberships = () => send<BarbershopMembership[]>("GET", "/memberships")
+export const saveMembership = (id: number | null, d: Record<string, unknown>) => send<{ id: number }>(id ? "PUT" : "POST", id ? `/memberships/${id}` : "/memberships", d)
+export const checkMembership = (customerId: number) => send<BarbershopMembershipCheck>("GET", `/memberships/check/${customerId}`)
+export const useMembershipVisit = (membershipId: number) => send<void>("POST", `/memberships/${membershipId}/use-visit`)
