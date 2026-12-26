@@ -22,6 +22,11 @@ export function CompanyLogo({ kind = "header", withName }: { kind?: LogoKind; wi
   )
 }
 
+/** Just the logo, on paper only, for report headers that already name the company. */
+export function PrintLogo() {
+  return <div className="mb-2 hidden print:block"><CompanyLogo /></div>
+}
+
 /** Logo and company name at the top of a page printed with the browser. Never on screen. */
 export function PrintLogoHeader() {
   const logo = useCompanyLogo()

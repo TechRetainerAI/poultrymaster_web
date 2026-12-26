@@ -7,6 +7,7 @@
 // allocations rather than from a ledger table -- so it cannot disagree with the
 // balances page, which is the whole reason this feature exists.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { Fragment, useEffect, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
 import { FORM_DIALOG_CONTENT, FORM_DIALOG_PRIMARY, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
@@ -104,6 +105,7 @@ export function StatementDialog({ open, onOpenChange, module, side, party }: Pro
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-6xl print:max-w-none")}>
+        <PrintLogoHeader />
         <DialogHeader>
           <FormDialogTitle icon={FileText} color="blue">{isCustomer ? "Customer statement" : "Supplier statement"}</FormDialogTitle>
           <DialogDescription className="text-left">

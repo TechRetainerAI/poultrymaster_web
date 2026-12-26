@@ -1,5 +1,6 @@
 "use client"
 
+import { placePdfLogo } from "@/lib/company/logo"
 import { useEggsPerCrate } from "@/hooks/use-eggs-per-crate"
 import { useEggPackaging } from "@/hooks/use-egg-packaging"
 import { boxSize, formatEggQuantity } from "@/lib/poultry/egg-packaging"
@@ -499,6 +500,7 @@ export default function BatchProductionRecordsPage() {
     const farmName = localStorage.getItem("farmName") || "Farm"
     const today = new Date().toLocaleDateString()
 
+    placePdfLogo(doc, { x: doc.internal.pageSize.getWidth() - 14, y: 8, maxW: 45, maxH: 16, align: "right" })
     doc.setFontSize(16)
     doc.setTextColor(33, 37, 41)
     doc.text(`${farmName} - Batch Production Report`, 14, 18)

@@ -75,6 +75,33 @@ export function drawPdfLogo(doc: jsPDF, y: number, maxW = 40, maxH = 16): number
   }
 }
 
+/**
+ * Puts the logo in a box on a report PDF and returns the width it took (mm), 0 without one.
+ * "left" starts at x, "right" ends at x. plate = a white box behind it, for coloured bands.
+ */
+export function placePdfLogo(doc: jsPDF, box: { x: number; y: number; maxW: number; maxH: number; align?: "left" | "right"; plate?: boolean }): number {
+  const logo = currentCompanyLogo()
+  if (!logo) return 0
+  try {
+    const p = doc.getImageProperties(logo)
+    const pad = box.plate ? 1.5 : 0
+    const k = Math.min((box.maxW - 2 * pad) / p.width, (box.maxH - 2 * pad) / p.height)
+    const [w, h] = [p.width * k + 2 * pad, p.height * k + 2 * pad]
+    const x = box.align === "right" ? box.x - w : box.x
+    const y = box.y + (box.maxH - h) / 2
+    if (box.plate) {
+      doc.saveGraphicsState()
+      doc.setFillColor(255, 255, 255)
+      doc.roundedRect(x, y, w, h, 1.5, 1.5, "F")
+      doc.restoreGraphicsState()
+    }
+    doc.addImage(logo, p.fileType, x + pad, y + pad, w - 2 * pad, h - 2 * pad, undefined, "FAST")
+    return w
+  } catch {
+    return 0 // a report without its logo beats no report
+  }
+}
+
 /** Prints a pop-up once its pictures are drawn, so the logo is never missing from the paper. */
 export async function printWhenReady(win: Window, opts: { close?: boolean } = {}) {
   const pictures = Promise.all(Array.from(win.document.images).map((i) => i.decode().catch(() => {})))

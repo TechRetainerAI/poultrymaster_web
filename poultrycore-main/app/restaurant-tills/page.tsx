@@ -11,6 +11,8 @@
  * action (migration 323), so a half-closed shift cannot exist.
  */
 
+import { CompanyLogo } from "@/components/company/company-logo"
+import { printWhenReady } from "@/lib/company/logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -178,7 +180,7 @@ export default function RestaurantTillsPage() {
     const w = window.open("", "_blank", "width=360,height=640")
     if (!w) return
     w.document.write(`<html><head><title>Z-report</title><style>body{font-family:'Courier New',monospace;font-size:12px;width:300px;margin:0 auto;padding:10px}.row{display:flex;justify-content:space-between;margin:2px 0}h2{font-size:15px;margin:0 0 4px;text-align:center}.sec{font-weight:bold;margin-top:8px;border-top:1px dashed #000;padding-top:4px}</style></head><body>${el.innerHTML}</body></html>`)
-    w.document.close(); w.print()
+    w.document.close(); void printWhenReady(w)
   }
 
   if (!canView) return (
@@ -376,6 +378,7 @@ export default function RestaurantTillsPage() {
           </DialogHeader>
           {zShift && (
             <div id="z-report" className="font-mono text-xs border rounded-lg p-3 bg-white">
+              <CompanyLogo kind="roll" withName />
               <h2 style={{ textAlign: "center", fontWeight: "bold" }}>{zShift.tillName} — {zShift.shiftNumber}</h2>
               <div className="row flex justify-between"><span>Opened</span><span>{when(zShift.openedAt)}</span></div>
               <div className="row flex justify-between"><span>By</span><span>{zShift.openedBy ?? "—"}</span></div>

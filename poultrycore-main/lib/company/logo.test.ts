@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { jsPDF } from "jspdf"
-import { cacheCompanyLogo, currentCompanyLogo, drawPdfLogo, logoAndNameHtml, logoHtml, printWhenReady } from "./logo"
+import { cacheCompanyLogo, currentCompanyLogo, drawPdfLogo, logoAndNameHtml, logoHtml, placePdfLogo, printWhenReady } from "./logo"
 import { paperHeader } from "@/lib/generic/paper"
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -55,5 +55,14 @@ describe("company logo", () => {
     }
     await printWhenReady(win as unknown as Window, { close: true })
     expect(steps).toEqual(["ready", "print", "close"])
+  })
+})
+
+describe("report PDFs", () => {
+  it("makes room for the logo, and takes no space without one", async () => {
+    const box = { x: 100, y: 3, maxW: 44, maxH: 16 }
+    expect(placePdfLogo(new jsPDF(), box)).toBe(16)
+    store.farmId = "B"
+    expect(placePdfLogo(new jsPDF(), box)).toBe(0)
   })
 })

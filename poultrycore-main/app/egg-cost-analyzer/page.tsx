@@ -7,6 +7,7 @@
 // server returns facts (sppoultryeggcost_facts) and lib/egg-cost/engine works
 // out every figure, so each one can be traced to its rows.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -176,6 +177,7 @@ export default function EggCostAnalyzerPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <DashboardHeader />
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-16 sm:p-6 lg:pb-6">
+          <PrintLogoHeader />
           <div className="mx-auto max-w-7xl space-y-4">
             {/* ------------------------------------------------ header */}
             <div className="flex flex-wrap items-end justify-between gap-3">

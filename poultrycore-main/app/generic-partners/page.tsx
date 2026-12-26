@@ -8,6 +8,7 @@
 // allocation moves no cash. Switching the module off keeps every record
 // readable here; only new activity stops.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -115,6 +116,7 @@ function PartnersPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <DashboardHeader />
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+          <PrintLogoHeader />
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2"><Handshake className="h-6 w-6 text-emerald-600" />Partners &amp; Capital</h1>

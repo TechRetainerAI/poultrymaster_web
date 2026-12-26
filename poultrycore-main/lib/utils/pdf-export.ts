@@ -1,3 +1,4 @@
+import { placePdfLogo } from "@/lib/company/logo"
 import { isRegionalCompanyActive } from "@/lib/regional/scope"
 import { pdfSafeDeep } from "@/lib/regional/money-format"
 
@@ -247,15 +248,18 @@ async function buildPdfDoc(opts: PdfExportOptions) {
   const BAND_H = 22
   doc.setFillColor(...(opts.brandColor ? brand : BAND_EMERALD))
   doc.rect(0, 0, pageW, BAND_H, "F")
+  // 743: the company logo, on a white box; the name and title move right to make room.
+  const logoW = placePdfLogo(doc, { x: MARGIN, y: 3, maxW: 44, maxH: 16, plate: true })
+  const textX = MARGIN + (logoW ? logoW + 4 : 0)
 
   doc.setTextColor(255, 255, 255)
   doc.setFont("helvetica", "bold")
   doc.setFontSize(15)
-  doc.text(farmName || "Report", MARGIN, 10)
+  doc.text(farmName || "Report", textX, 10)
 
   doc.setFont("helvetica", "normal")
   doc.setFontSize(11)
-  doc.text(opts.title, MARGIN, 17, { maxWidth: contentW - 55 })
+  doc.text(opts.title, textX, 17, { maxWidth: contentW - 55 - (textX - MARGIN) })
 
   // Generated timestamp, right-aligned inside the band.
   doc.setFontSize(8)
@@ -530,13 +534,16 @@ async function buildMultiTablePdfDoc(opts: MultiTablePdfOptions) {
   const BAND_H = 22
   doc.setFillColor(...(opts.brandColor ? brand : BAND_EMERALD))
   doc.rect(0, 0, pageW, BAND_H, "F")
+  // 743: the company logo, on a white box; the name and title move right to make room.
+  const logoW = placePdfLogo(doc, { x: MARGIN, y: 3, maxW: 44, maxH: 16, plate: true })
+  const textX = MARGIN + (logoW ? logoW + 4 : 0)
   doc.setTextColor(255, 255, 255)
   doc.setFont("helvetica", "bold")
   doc.setFontSize(15)
-  doc.text(farmName || "Report", MARGIN, 10)
+  doc.text(farmName || "Report", textX, 10)
   doc.setFont("helvetica", "normal")
   doc.setFontSize(11)
-  doc.text(opts.title, MARGIN, 17, { maxWidth: contentW - 55 })
+  doc.text(opts.title, textX, 17, { maxWidth: contentW - 55 - (textX - MARGIN) })
   doc.setFontSize(8)
   doc.text(generated, pageW - MARGIN, 10, { align: "right" })
 
