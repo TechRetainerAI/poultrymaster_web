@@ -20,8 +20,20 @@ import {
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
   KanbanSquare, ClipboardPlus, Calculator,
   ScanSearch,
+  Layers, Gauge, Ship,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
+import { SOFTWARE_PAGES } from "./software-pages"
+
+/** Phase 4: which Car Dealership pages this company uses (cache written by useCarSettings). */
+function readCarUses(): { enabled?: boolean; import?: boolean; reservations?: boolean; consignment?: boolean } {
+  if (typeof window === "undefined") return {}
+  try {
+    const farmId = window.localStorage.getItem("farmId")
+    const raw = farmId ? window.localStorage.getItem(`vc_car_uses:${farmId}`) : null
+    return raw ? JSON.parse(raw) : {}
+  } catch { return {} }
+}
 import { quickLinkCatalogue, resolveQuickLinks, type CustomisableNav } from "./quick-links"
 import type { GenericModulesResult } from "@/hooks/use-generic-modules"
 import type { UserPermissions } from "@/hooks/use-permissions"
@@ -79,6 +91,8 @@ const REPORT_ICONS: Record<string, MegaMenuItem["icon"]> = {
   "/generic-reports/project-cash-flow": Wallet,
   "/generic-reports/purchases-by-supplier": Truck,
   "/generic-reports/purchases-by-product": ShoppingCart,
+  "/generic-reports/additional-inventory-costs": Package,
+  "/generic-reports/product-variants": Layers,
   "/generic-reports/stock-ledger": History,
   "/generic-reports/stock-adjustments": PackageMinus,
   "/generic-reports/payroll-summary": Banknote,
@@ -107,10 +121,11 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   // A Cleaning service company sits on the subscription template, which switches the stock
   // pages off when the company is created (migration 242). The cleaning jobs use them (service
   // menu, supplies, internal use), and the user wants the same Generic menus every other type
-  // has (17 Dec), so for Cleaning service they always show.
-  const CLEANING_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
+  // has (17 Dec), so for Cleaning service they always show. A software company is on the same template and
+  // gets the same (25 Dec): its Catalog & Stock reads like Pharmacy's and Car dealership's.
+  const ALWAYS_STOCK_KEYS = ["enableProducts", "enableInventory", "enableStockAdjustments", "enableInternalUse", "enablePurchases"]
   const showExisting: GenericModulesResult["showExisting"] = (key) =>
-    (industry === "CleaningService" && CLEANING_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
+    ((industry === "CleaningService" || industry === "SaaS") && ALWAYS_STOCK_KEYS.includes(key as string)) || modules.showExisting(key)
   const isSchool = industry === "School"
   const { featureAccess, isAdmin } = permissions ?? { featureAccess: {} as any, isAdmin: true }
   /** Gate a nav item on financial permissions. Admins always pass. No permissions = show all. */
@@ -185,17 +200,24 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
-  // ---- Car dealership (553) ----
-  if (industry === "CarDealership") {
+  // ---- Car Dealership Management (553, Phase 4) ----
+  // Pages the dealership switched off in Dealership settings (importing, reservations, consignment) are
+  // hidden; the cache is written by useCarSettings. Unknown = show them.
+  const carUses = readCarUses()
+  if (industry === "CarDealership" && carUses.enabled !== false) {
     catalog.push({
       key: "catalog-cars",
-      label: "Cars",
+      label: "Car Dealership Management",
       items: [
-        item("/generic-cars/sell",     "Car sales counter",   ShoppingCart),
-        item("/generic-cars",          "Vehicle stock",       Car),
-        item("/generic-cars/buy",      "Buy / receive a car", PackagePlus),
-        item("/generic-cars/reports",  "Car reports",         BarChart3),
-        item("/generic-cars/settings", "Dealership settings", Cog),
+        item("/generic-cars/overview",     "Dealership Overview",       Gauge),
+        item("/generic-cars/sell",         "Car Sales Counter",         ShoppingCart),
+        item("/generic-cars",              "Vehicle Stock",             Car),
+        item("/generic-cars/buy",          "Buy / Receive Vehicles",    PackagePlus),
+        ...(carUses.import !== false ? [item("/generic-cars/importation", "Importation & Preparation", Ship)] : []),
+        ...(carUses.reservations !== false ? [item("/generic-cars/reservations", "Reservations & Deposits", CalendarClock)] : []),
+        ...(carUses.consignment !== false ? [item("/generic-cars/consignment", "Consignment Management", Handshake)] : []),
+        item("/generic-cars/reports",      "Car Reports",               BarChart3),
+        item("/generic-cars/settings",     "Dealership Settings",       Cog),
       ],
     })
   }
@@ -330,6 +352,15 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ],
     })
   }
+  // ---- SaaS / software company (735) ----
+  // One section, first in Operations, like Pharmacy and Car dealership (pages: lib/nav/software-pages.ts).
+  if (industry === "SaaS") {
+    catalog.push({
+      key: "catalog-software",
+      label: "SaaS / Software",
+      items: SOFTWARE_PAGES.map((p) => item(p.href, p.label, p.icon)),
+    })
+  }
   // ---- Tailor: fashion studio (693), beside the 562 Tailoring group ----
   if (industry === "Tailor") {
     catalog.push({
@@ -417,6 +448,8 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
       ? [item("/generic-inventory?tab=adjustments", "Stock adjustments", Boxes)] : []),
     ...(showExisting("enableInventory")
       ? [item("/generic-stock-movements", "Stock Movements", ArrowUpDown)] : []),
+    ...(showExisting("enableInventory")
+      ? [item("/generic-inventory-units", "Batches & Individual Items", Boxes)] : []),
     ...(showExisting("enableProducts")
       ? [item("/generic-product-tracker", "Product Tracker", History)] : []),
     // Purchases sit with the stock they buy (Report 40, Part 3: they left the
@@ -624,6 +657,9 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
         // 678: a cleaning company's own setup form.
         ...(industry === "CleaningService"
           ? [item("/generic-cleaning/settings", "Cleaning settings", Sparkles, canSee("/generic-cleaning/settings"))] : []),
+        // 735: a software company's own setup form.
+        ...(industry === "SaaS"
+          ? [item("/generic-software/settings", "Software settings", Laptop, canSee("/generic-software/settings"))] : []),
       ]),
     },
     {

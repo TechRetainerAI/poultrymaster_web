@@ -254,6 +254,12 @@ namespace PoultryFarmAPIWeb.Models
         public decimal RecoveryPercent { get; set; } = 100;
         public decimal RecoverableAmount { get; set; }
         public decimal NonRecoverableAmount { get; set; }
+
+        /// <summary>704: a Batch / Serial line's breakdown while it is a draft
+        /// (batches with quantities, or one entry per item). Passed through as JSON.</summary>
+        public System.Text.Json.JsonElement? Tracking { get; set; }
+        /// <summary>704: the item's tracking method (read only).</summary>
+        public string? TrackingMethod { get; set; }
     }
 
     public class GenericPurchaseModel

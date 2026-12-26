@@ -47,7 +47,7 @@ import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { filterByDateAndSearch } from "@/components/ui/list-filters"
 import { GenericServicesTab } from "@/components/generic/services-tab"
 import { useGenericModules } from "@/hooks/use-generic-modules"
-import { addBatch, getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
+import { getMedicines, getPharmacySettings, saveMedicine, type PharmacyShopType } from "@/lib/api/generic-pharmacy"
 import { ProductTaxSettings } from "@/components/generic/product-tax-settings"
 import {
   EMPTY_MEDICINE_FORM, PHARMACY_CATEGORIES, PHARMACY_UNITS, PharmacyProductFields,
@@ -58,6 +58,13 @@ import { ClothingAddGuide } from "@/components/generic/clothing/add-guide"
 import { CAR_PART_CATEGORIES, CAR_PART_UNITS, CarAddGuide } from "@/components/generic/cars/add-guide"
 import { getCars } from "@/lib/api/generic-cars"
 import { usePermissions } from "@/hooks/use-permissions"
+import { ProductVariantsTab } from "@/components/generic/variants/product-variants-tab"
+import { useVariantMap } from "@/components/generic/variant-product-picker"
+import { TrackingMethodSection } from "@/components/generic/tracking/tracking-method-section"
+import {
+  DEFAULT_TRACKING_SETTINGS, convertTracking, getProductTracking, saveProductTracking,
+  type TrackingMethod, type TrackingSettings,
+} from "@/lib/api/generic-inventory-tracking"
 import { InventoryCostingSection, CostLayersDialog, CostingDefaultsDialog } from "@/components/generic/inventory-costing"
 import {
   getCostingSettings, getProductCostingMethods, setProductCostingMethod, setProductRecognition,
@@ -193,7 +200,11 @@ export default function GenericProductsPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const logout = useLogout()
   const { toast } = useToast()
-  const [topTab, setTopTab] = useState<"physical" | "services">("physical")
+  const [topTab, setTopTab] = useState<"physical" | "services" | "variants">("physical")
+  // 721: product families (variants)
+  const variantMap = useVariantMap()
+  const [convertRequest, setConvertRequest] = useState<number | null>(null)
+  const [familyRequest, setFamilyRequest] = useState(0)
   /** Bumped by "New service": the Services tab opens its form (switching to it first if needed). */
   const [serviceRequest, setServiceRequest] = useState(0)
   const [rows, setRows] = useState<GenericProduct[]>([])
@@ -221,6 +232,9 @@ export default function GenericProductsPage() {
   const permissions = usePermissions()
   const canViewCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.view")
   const canEditCosting = permissions.isAdmin || permissions.can("generic.inventory-costing.edit")
+  const canCreateProducts = permissions.isAdmin || permissions.can("generic.products.create")
+  const canEditProducts = permissions.isAdmin || permissions.can("generic.products.edit")
+  const canDeleteProducts = permissions.isAdmin || permissions.can("generic.products.delete")
   const [companyCostMethod, setCompanyCostMethod] = useState<CostingMethod>("FIFO")
   const [productCostMethods, setProductCostMethods] = useState<Record<number, CostingMethod | null>>({})
   const [formCostMethod, setFormCostMethod] = useState<CostingMethod | "">("")
@@ -228,6 +242,10 @@ export default function GenericProductsPage() {
   const [companyRecognition, setCompanyRecognition] = useState<RecognitionPolicy>("EXPENSE_AT_PURCHASE")
   const [productRecognitions, setProductRecognitions] = useState<Record<number, RecognitionPolicy | null>>({})
   const [formRecognition, setFormRecognition] = useState<RecognitionPolicy | "">("")
+  // 701: inventory tracking method (Quantity / Batch / Serial) and its settings
+  const [trkMethod, setTrkMethod] = useState<TrackingMethod>("Quantity")
+  const [trkSettings, setTrkSettings] = useState<TrackingSettings>(DEFAULT_TRACKING_SETTINGS)
+  const [trkSaved, setTrkSaved] = useState<{ method: TrackingMethod; settings: TrackingSettings; hasStock: boolean; hasUnits: boolean } | null>(null)
   const [costingOpen, setCostingOpen] = useState(false)
   const [layersFor, setLayersFor] = useState<GenericProduct | null>(null)
   const loadCosting = useCallback(async () => {
@@ -329,6 +347,10 @@ export default function GenericProductsPage() {
     setFormTab("details")
     setFormCostMethod("")
     setFormRecognition("")
+    // 701: medicines are tracked by batch with an expiry; everything else starts as quantity
+    setTrkMethod(isPharmacy ? "Batch" : "Quantity")
+    setTrkSettings(isPharmacy ? { ...DEFAULT_TRACKING_SETTINGS, requireExpiry: true } : DEFAULT_TRACKING_SETTINGS)
+    setTrkSaved(null)
     setOpen(true)
   }
 
@@ -371,6 +393,18 @@ export default function GenericProductsPage() {
     })
     setFormCostMethod(productCostMethods[p.genericProductId] ?? "")
     setFormRecognition(productRecognitions[p.genericProductId] ?? "")
+    // 701: the item's tracking (a copy takes the method and settings, never the stock or items)
+    setTrkMethod(p.trackingMethod ?? "Quantity")
+    setTrkSettings(DEFAULT_TRACKING_SETTINGS)
+    setTrkSaved(null)
+    if (p.trackInventory) {
+      getProductTracking(p.genericProductId).then((t) => {
+        const { productId: _p, method, hasStock, hasUnits, ...settings } = t
+        setTrkMethod(method)
+        setTrkSettings({ ...DEFAULT_TRACKING_SETTINGS, ...settings })
+        if (!copy) setTrkSaved({ method, settings: { ...DEFAULT_TRACKING_SETTINGS, ...settings }, hasStock, hasUnits })
+      }).catch(() => { /* the form still saves; tracking keeps its stored value */ })
+    }
     setShowAdvanced(false)
     setFormTab("details")
     if (copy) setConversions([])
@@ -555,6 +589,19 @@ export default function GenericProductsPage() {
       }
     }
 
+    // 701: batch / serialized stock is recorded with its batches or identifiers, not as a bare number
+    const tracked = form.trackInventory && trkMethod !== "Quantity"
+    if (tracked && editingId == null && Number(form.openingStock) > 0 && !(isMedicine && trkMethod === "Batch")) {
+      return toast({
+        title: "Leave opening stock at 0",
+        description: "For batch or serialized items, record opening stock on Stock Movements after saving, with its batches or identifiers.",
+        variant: "destructive",
+      })
+    }
+    if (trkMethod === "Serial" && !trkSettings.identifierLabel.trim()) {
+      return toast({ title: "Name the identifier", description: "For example Serial number, VIN or IMEI.", variant: "destructive" })
+    }
+
     // Determine itemType from purposes for backward compatibility
     const itemType: "Product" | "SupplyItem" = form.canSell ? "Product" : "SupplyItem"
 
@@ -602,12 +649,11 @@ export default function GenericProductsPage() {
         try {
           await saveMedicine(productId, medicineInputFrom(medForm))
           const qty = Number(form.openingStock) || 0
-          if (editingId == null && qty > 0 && (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate)) {
-            await addBatch({
-              genericProductId: productId, quantity: qty, unitCost: cost || null,
-              batchNumber: medForm.openingBatchNumber.trim() || null, expiryDate: medForm.openingExpiryDate || null,
-              notes: "Opening stock",
-            })
+          // 701: the opening stock was posted as a plain quantity; giving it its batch converts the item
+          if (editingId == null && qty > 0 && trkMethod === "Batch") {
+            await convertTracking(productId, "Batch", (medForm.openingBatchNumber.trim() || medForm.openingExpiryDate) ? [{
+              lotNumber: medForm.openingBatchNumber.trim() || null, expiryDate: medForm.openingExpiryDate || null, quantity: qty,
+            }] : [], "Opening stock batch")
           }
         } catch (e: any) {
           toast({ title: "Item saved, but its medicine details were not", description: `${e?.message ?? e}. Open it again, or use Pharmacy → Medicines.`, variant: "destructive" })
@@ -619,6 +665,17 @@ export default function GenericProductsPage() {
           await saveClothingDetails(productId, clothingDetailsFrom(clothForm))
         } catch (e: any) {
           toast({ title: "Item saved, but its clothing details were not", description: `${e?.message ?? e}. Open it again to retry.`, variant: "destructive" })
+        }
+      }
+      // 701: tracking method + settings (the method only changes while the item holds no stock)
+      if (productId != null && form.trackInventory) {
+        const changed = !trkSaved || trkSaved.method !== trkMethod || JSON.stringify(trkSaved.settings) !== JSON.stringify(trkSettings)
+        if (changed && (trkMethod !== "Quantity" || (trkSaved && trkSaved.method !== "Quantity"))) {
+          try {
+            await saveProductTracking(productId, trkMethod, trkSettings)
+          } catch (e: any) {
+            toast({ title: "Item saved, but its tracking method was not", description: e?.message ?? String(e), variant: "destructive" })
+          }
         }
       }
       // 555: the item's own costing method (only when it changed).
@@ -686,6 +743,12 @@ export default function GenericProductsPage() {
                   <Plus className="h-4 w-4 mr-1" /> New style (sizes × colours)
                 </Button>
               )}
+              {!isCar && (
+                <Button variant="outline" onClick={() => { setTopTab("variants"); setFamilyRequest((n) => n + 1) }}
+                  className="flex-1 sm:flex-none h-11 sm:h-10">
+                  <Layers className="h-4 w-4 mr-1" /> New with variants
+                </Button>
+              )}
               {/* A car dealership sells cars, not services: no Services here. */}
               {!isCar && (
                 <Button variant="outline" onClick={() => { setTopTab("services"); setServiceRequest((n) => n + 1) }}
@@ -716,7 +779,7 @@ export default function GenericProductsPage() {
             </div>
           )}
 
-          {/* Top-level tabs: Physical Items | Services (not for a car dealership) */}
+          {/* Top-level tabs: Product | Services | Product With variants (not for a car dealership) */}
           {!isCar && <div className="flex gap-2 mb-4">
             <button
               onClick={() => setTopTab("physical")}
@@ -726,7 +789,7 @@ export default function GenericProductsPage() {
                   : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
               }`}
             >
-              <Package className="h-4 w-4" /> Physical Items
+              <Package className="h-4 w-4" /> Product
             </button>
             <button
               onClick={() => setTopTab("services")}
@@ -738,10 +801,27 @@ export default function GenericProductsPage() {
             >
               <Wrench className="h-4 w-4" /> Services
             </button>
+            <button
+              onClick={() => setTopTab("variants")}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                topTab === "variants"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+              }`}
+            >
+              <Layers className="h-4 w-4" /> Product With variants
+            </button>
           </div>}
 
           {topTab === "services" && !isCar ? (
             <GenericServicesTab hideNewButton newRequest={serviceRequest} onNewHandled={() => setServiceRequest(0)} />
+          ) : topTab === "variants" && !isCar ? (
+            <ProductVariantsTab products={rows} categories={categories} units={units}
+              canCreate={canCreateProducts} canEdit={canEditProducts} canDelete={canDeleteProducts}
+              onProductsChanged={load}
+              onEditProduct={(id) => { const p = rows.find((x) => x.genericProductId === id); if (p) openEdit(p) }}
+              convertRequest={convertRequest} onConvertHandled={() => setConvertRequest(null)}
+              newRequest={familyRequest} onNewHandled={() => setFamilyRequest(0)} />
           ) : (
           <>
           {/* Physical Item filter, search and category: one strip, one background.
@@ -910,6 +990,9 @@ export default function GenericProductsPage() {
                               <TableCell>
                                 <div className="font-medium">{p.productName}</div>
                                 {p.sku && <div className="text-xs text-slate-500 font-mono">{p.sku}</div>}
+                                {variantMap.get(p.genericProductId) ? (
+                                  <div className="text-[11px] text-blue-700">Variant of {variantMap.get(p.genericProductId)!.familyName} · {variantMap.get(p.genericProductId)!.label}</div>
+                                ) : null}
                               </TableCell>
                               <TableCell className="text-sm">{p.categoryName ?? "—"}</TableCell>
                               <TableCell>
@@ -931,6 +1014,9 @@ export default function GenericProductsPage() {
                               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p)} title="Edit"><Pencil className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(p, true)} title="Copy: a new item filled in from this one (no stock)"><Copy className="h-4 w-4" /></Button>
+                                {!isCar && canEditProducts && !variantMap.has(p.genericProductId) ? (
+                                  <Button size="sm" variant="ghost" onClick={() => { setTopTab("variants"); setConvertRequest(p.genericProductId) }} title="Give this product variants (sizes, colours…): it becomes the first variant, keeping its stock and history"><Layers className="h-4 w-4" /></Button>
+                                ) : null}
                                 <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} title="Delete"><Trash2 className="h-4 w-4 text-red-500" /></Button>
                               </TableCell>
                             </TableRow>
@@ -1270,6 +1356,21 @@ export default function GenericProductsPage() {
                 onRecognitionChange={setFormRecognition}
                 companyRecognition={companyRecognition}
                 purposes={{ canSell: form.canSell, canUseInternally: form.canUseInternally, canUseInProduction: form.canUseInProduction }}
+              />
+            )}
+
+            {/* 701: how this item's stock is identified (stocked items only) */}
+            {form.trackInventory && (
+              <TrackingMethodSection
+                method={trkMethod}
+                onMethodChange={setTrkMethod}
+                settings={trkSettings}
+                onSettingsChange={(patch) => setTrkSettings((t) => ({ ...t, ...patch }))}
+                lockedReason={trkSaved?.hasStock
+                  ? "This item holds stock, so its tracking method cannot simply be switched. Convert it to give the stock on hand its batches or identifiers."
+                  : null}
+                identifierLocked={!!trkSaved?.hasUnits}
+                onConvert={editingId != null ? () => router.push(`/generic-inventory-units/convert?productId=${editingId}`) : undefined}
               />
             )}
 

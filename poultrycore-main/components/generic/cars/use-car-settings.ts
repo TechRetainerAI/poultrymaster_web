@@ -17,10 +17,25 @@ export const DEFAULT_CAR_SETTINGS: CarSettings = {
 let cache: { farmId: string | null; value: Promise<CarSettings> } | null = null
 const listeners = new Set<(s: CarSettings) => void>()
 
+/** Phase 4: the menu is built without waiting for the server, so it reads which dealership pages this
+ *  company uses from this small cache (written every time the settings load). Nothing else reads it. */
+export const CAR_USES_KEY = "vc_car_uses"
+export function rememberCarUses(farmId: string | null, s: CarSettings) {
+  if (typeof window === "undefined" || !farmId) return
+  try {
+    window.localStorage.setItem(`${CAR_USES_KEY}:${farmId}`, JSON.stringify({
+      enabled: s.enabled !== false,
+      import: s.importTracking !== false,
+      reservations: s.allowReservations !== false,
+      consignment: s.acquisitions.includes("Consignment"),
+    }))
+  } catch { /* private mode: the menu shows every page */ }
+}
+
 function load(force = false): Promise<CarSettings> {
   const farmId = getUserContext().farmId ?? null
   if (force || !cache || cache.farmId !== farmId) {
-    cache = { farmId, value: getCarSettings().catch(() => DEFAULT_CAR_SETTINGS) }
+    cache = { farmId, value: getCarSettings().then((s) => { rememberCarUses(farmId, s); return s }).catch(() => DEFAULT_CAR_SETTINGS) }
   }
   return cache.value
 }

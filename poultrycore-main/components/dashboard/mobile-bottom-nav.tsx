@@ -384,8 +384,11 @@ export function MobileBottomNav() {
               { href: "/generic-customers",     label: genericModules.labels.customerPlural,      icon: Users },
               { href: "/generic-expenses",      label: "Expenses",                                icon: DollarSign },
             ]) as NavItem[],
-        moreGroups: asSections([
-          { title: "Quick Links", items: [...genericNavForQuickLinks!.quickLinks.items, customiseRow] },
+        moreGroups: compactSections([
+          ...asSections([{ title: "Quick Links", items: [...genericNavForQuickLinks!.quickLinks.items, customiseRow] }]),
+          // The desktop's Operations menu: the business type's own pages, stock and logistics.
+          { title: "Operations", groups: fromMegaMenu(buildGenericNavConfig(genericModules, permissions).catalog) },
+          ...asSections([
           ...(genericModules.showNew("enableSubscriptions")
             ? [{ title: "Subscriptions", items: [
                 { href: "/generic-service-plans", label: genericModules.labels.planPlural,         icon: Repeat },
@@ -393,17 +396,6 @@ export function MobileBottomNav() {
                 { href: "/generic-billing-runs",  label: "Billing runs",                           icon: Receipt },
               ] as NavItem[] }]
             : []),
-          // The optional stock modules (spec section 5). The whole section
-          // disappears for a company that has none of them on.
-          ...((): { title: string; items: NavItem[] }[] => {
-            const items: NavItem[] = [
-              ...(genericModules.showExisting("enableInventory")
-                ? [{ href: "/generic-inventory", label: "Inventory", icon: Boxes }] : []),
-              ...(genericModules.showExisting("enableStockAdjustments")
-                ? [{ href: "/generic-stock-adjustments", label: "Stock adjustments", icon: Boxes }] : []),
-            ]
-            return items.length ? [{ title: "Inventory", items }] : []
-          })(),
           { title: "Sales", items: [
             ...(genericModules.showNew("enableInvoices")
               ? [{ href: "/generic-invoices", label: genericModules.labels.invoicePlural, icon: FileText }]
@@ -445,6 +437,7 @@ export function MobileBottomNav() {
               ? [{ href: "/audit-logs", label: "Activity Log", icon: Activity }] : []),
             { href: "/terms", label: "Terms & Conditions", icon: FileText },
           ] as NavItem[] },
+          ]),
         ]),
       }
     }

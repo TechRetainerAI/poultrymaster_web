@@ -6,6 +6,7 @@
 // a bakery making bread, a workshop making furniture, a processor making chips.
 // Each record increases the product's stock via a Production movement.
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -87,6 +88,8 @@ export default function GenericProductionPage() {
     productId: "", quantity: "0", unitCost: "0",
     productionDate: today(), batchNumber: "", materialsUsed: "", notes: "",
   })
+  // 715: identifiers of individually tracked output, one per line
+  const [identifiers, setIdentifiers] = useState("")
 
   // Reverse dialog
   const [reversing, setReversing] = useState<GenericProductionRecord | null>(null)
@@ -143,6 +146,14 @@ export default function GenericProductionPage() {
     if (!form.productId) { toast({ title: "Select a product", variant: "destructive" }); return }
     const qty = Number(form.quantity)
     if (qty <= 0) { toast({ title: "Quantity must be greater than zero", variant: "destructive" }); return }
+    const serial = products.find((p) => String(p.genericProductId) === form.productId)?.trackingMethod === "Serial"
+    const ids = identifiers.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean)
+    if (serial && ids.length !== qty) {
+      toast({ title: "Enter one identifier per item", description: `${qty} produced, ${ids.length} entered.`, variant: "destructive" }); return
+    }
+    if (serial && new Set(ids.map((x) => x.toLowerCase())).size !== ids.length) {
+      toast({ title: "The same identifier is entered twice", variant: "destructive" }); return
+    }
     setSaving(true)
     try {
       await createProductionRecord({
@@ -153,10 +164,12 @@ export default function GenericProductionPage() {
         batchNumber: form.batchNumber.trim() || null,
         materialsUsed: form.materialsUsed.trim() || null,
         notes: form.notes.trim() || null,
+        tracking: serial ? ids.map((identifier) => ({ identifier })) : null,
       })
       toast({ title: "Production recorded", description: `+${qty} units added to stock.` })
       setRecordOpen(false)
       setForm({ productId: "", quantity: "0", unitCost: "0", productionDate: today(), batchNumber: "", materialsUsed: "", notes: "" })
+      setIdentifiers("")
       await load()
     } catch (e: any) {
       toast({ title: "Could not record production", description: e?.message ?? String(e), variant: "destructive" })
@@ -364,19 +377,8 @@ export default function GenericProductionPage() {
           <div className="space-y-4">
             <FormSection title="Production" color="emerald">
               <FormField label="Product *" full>
-                <Select value={form.productId} onValueChange={(v) => setForm((f) => ({ ...f, productId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="What was produced?" /></SelectTrigger>
-                  <SelectContent>
-                    {products.filter((p) => p.isActive !== false).map((p) => (
-                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                        <span className="flex items-center gap-2">
-                          <Package className="h-4 w-4 text-slate-400" />
-                          {p.productName} ({p.currentStock} in stock)
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <VariantProductPicker products={products.filter((p) => p.isActive !== false)} value={form.productId ? Number(form.productId) : null}
+                  onChange={(id) => setForm((f) => ({ ...f, productId: String(id) }))} purpose="Stock" placeholder="What was produced?" />
               </FormField>
               <FormField label="Quantity produced *">
                 <NumberInput value={form.quantity} min={0}
@@ -399,6 +401,18 @@ export default function GenericProductionPage() {
                 </div>
               </FormField>
             </FormSection>
+
+            {products.find((p) => String(p.genericProductId) === form.productId)?.trackingMethod === "Serial" && (
+              <FormSection title="Items produced" color="slate">
+                <FormField label="Identifiers" full hint="This item is tracked one by one. Enter one identifier (serial, IMEI, chassis...) per line, one per item produced.">
+                  <Textarea rows={4} value={identifiers} placeholder={"SN-0001\nSN-0002"}
+                    onChange={(e) => setIdentifiers(e.target.value)} />
+                  <div className="mt-1 text-xs text-slate-500">
+                    {identifiers.split(/[\r\n,]+/).map((x) => x.trim()).filter(Boolean).length} of {Number(form.quantity) || 0} entered
+                  </div>
+                </FormField>
+              </FormSection>
+            )}
 
             <FormSection title="Details" color="slate">
               <FormField label="Batch number" hint="Auto-generated. Edit if needed.">

@@ -11,6 +11,7 @@
  * the same request with that preview's fingerprint.
  */
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowRightLeft, Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
@@ -34,6 +35,8 @@ import {
 } from "@/lib/api/generic-stock-movements"
 import { Figure, SectionLabel, fmtQty } from "./impact-panel"
 import { scopeFromValue, type ScopeValue } from "./scope-fields"
+import { SaleTrackingPicker, pickCount, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { getProductTracking, type ProductTracking } from "@/lib/api/generic-inventory-tracking"
 
 const today = () => new Date().toISOString().slice(0, 10)
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
@@ -73,6 +76,17 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
   const [busy, setBusy] = useState<"preview" | "post" | null>(null)
   const [error, setError] = useState<string | null>(null)
   const requestKey = useRef(newKey())
+  // 706: Batch / Serial items move chosen batches / items
+  const [trk, setTrk] = useState<SalePick[]>([])
+  const [trkSettings, setTrkSettings] = useState<ProductTracking | null>(null)
+  const product = useMemo(() => products.find((p) => String(p.genericProductId) === productId) ?? null, [products, productId])
+  const method = product?.trackingMethod ?? "Quantity"
+  const tracked = method !== "Quantity"
+
+  useEffect(() => {
+    setTrk([]); setTrkSettings(null)
+    if (product && tracked) { setChoose(false); getProductTracking(product.genericProductId).then(setTrkSettings).catch(() => {}) }
+  }, [product, tracked, fromV])
 
   useEffect(() => {
     if (!open) return
@@ -92,7 +106,7 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
 
   useEffect(() => { setPreview(null); setError(null) },
     // moving the expensed cost does not change the stock preview (or its fingerprint)
-    [productId, fromV, toV, quantity, date, reason, notes, choose, layerQty])
+    [productId, fromV, toV, quantity, date, reason, notes, choose, layerQty, trk])
 
   const unit = stock?.unit ?? "units"
   const holdings = stock?.scopes ?? []
@@ -111,6 +125,8 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
     if (fromV === toV) return "The stock already belongs there. Choose a different destination."
     if (!(qty > 0)) return choose ? "Enter how much to take from each source." : "Enter a quantity greater than zero."
     if (fromHolding && qty > fromHolding.quantity + 0.0005) return `${fromHolding.scope} has only ${fmtQty(fromHolding.quantity)} ${unit}.`
+    if (tracked && method === "Serial" && Math.abs(pickCount(method, trk) - qty) > 0.0005) return "Choose the items to transfer."
+    if (tracked && trk.length > 0 && Math.abs(pickCount(method, trk) - qty) > 0.0005) return "The batches chosen must add up to the quantity."
     if (!reason.trim()) return "Give a reason for the transfer."
     const from = scopeFromValue(fromV)
     const to = scopeFromValue(toV)
@@ -127,6 +143,7 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
         : null,
       moveExpensedCost: moveExpensed,
       requestKey: requestKey.current,
+      tracking: tracked && trk.length > 0 ? trk : null,
     }
   }
 
@@ -170,16 +187,8 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
         <div className="min-w-0 space-y-4">
           <FormSection title="Item & quantity" color="blue" tinted>
             <FormField label="Item *" full>
-              <Select value={productId} onValueChange={(v) => { setProductId(v); setFromV(""); setLayerQty({}) }}>
-                <SelectTrigger><SelectValue placeholder="Select item" /></SelectTrigger>
-                <SelectContent>
-                  {products.filter((p) => p.isActive !== false && p.trackInventory !== false && Number(p.currentStock) > 0).map((p) => (
-                    <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                      {p.productName} ({fmtQty(p.currentStock)} {p.unitOfMeasure || "units"} in stock)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <VariantProductPicker products={products.filter((p) => p.isActive !== false && p.trackInventory !== false && Number(p.currentStock) > 0)}
+                value={productId ? Number(productId) : null} onChange={(id) => { setProductId(String(id)); setFromV(""); setLayerQty({}) }} purpose="Stock" placeholder="Select item" />
             </FormField>
             <FormField label="From *" hint={fromHolding ? `Available: ${fmtQty(fromHolding.quantity)} ${unit}` : undefined}>
               <Select value={fromV} onValueChange={(v) => { setFromV(v); setLayerQty({}) }} disabled={!stock}>
@@ -218,7 +227,17 @@ export function TransferStockDialog({ open, onOpenChange, products, prefill, onP
             <FormField label="Date">
               <Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
             </FormField>
-            {fromV && fromLayers.length > 0 && (
+            {tracked && product && fromV && (fromV === "general" || fromV.startsWith("p:")) && (
+              <div className="col-span-full">
+                <SaleTrackingPicker purpose="removal" method={method} productId={product.genericProductId} productName={product.productName}
+                  unit={unit} required={qty} value={trk} settings={trkSettings} onChange={setTrk}
+                  scope={fromV === "general" ? { kind: "General" } : { kind: "Project", projectId: Number(fromV.slice(2)) }} />
+                {method === "Batch" && trk.length === 0 && (
+                  <p className="mt-1 text-xs text-slate-500">No batch chosen: the quantity is taken in costing order across the source&apos;s batches.</p>
+                )}
+              </div>
+            )}
+            {!tracked && fromV && fromLayers.length > 0 && (
               <div className="col-span-full space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-slate-600">

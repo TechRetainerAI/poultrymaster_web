@@ -1,16 +1,12 @@
 // Car dealership (553): the steps that tie a car action to the normal Generic records, kept in
 // one place so the buy page, the sale desk and the car file all do it the same way.
 //
-//   receiveCar   car record -> Generic product (stock unit "vehicle") -> Generic purchase,
-//                approved (stock 1, supplier, cash, P&L) -> "Purchase" line on the car's cost
-//                ledger. A consignment car has no purchase: it enters stock with a stock
-//                adjustment at no cost, and its owner is paid when it sells.
-//   postCarCost  one Generic expense (the real bill), approved, then the car cost line(s) -
-//                one bill may be shared over several cars.
-//   sellCar      Generic sale of the car (deposit = amount paid), approved -> trade-in (the
-//                buyer's car is received and its value applied to the sale through the
-//                "Trade-ins (no cash)" account, so no cash moves) -> agent commission and
-//                consignment payout as expenses owed -> the car sale record.
+//   receiveCar   Phase 4: spgenericcar_acquire (one approved Generic purchase, the car a serial unit of its
+//                model product) or spgenericcar_consignment_receive (held for the owner, not our stock).
+//   postCarCost  older one-car records only (not yet connected to Generic stock): one Generic expense,
+//                then the car cost line(s). Connected cars use Additional inventory costs / vehicle expenses.
+//   sellCar      Phase 4: spgenericcar_sell - one sale, deposit applied, trade-in settled without cash,
+//                commission owed, all in one database transaction.
 
 import {
   approveExpense, approvePurchase, approveSale, approveStockAdjustment, createCashAccount, createCustomer,
@@ -20,10 +16,11 @@ import {
 } from "@/lib/api/generic"
 import { recordPayment } from "@/lib/api/balances"
 import {
-  addCarCost, createCar, deleteCar, saveCarSale, updateCar,
+  addCarCost, createCar, deleteCar, getCar, saveCarSale, updateCar,
   type CarCostInput, type CarCostType, type CarSaleInput, type CarVehicleInput,
 } from "@/lib/api/generic-cars"
-import { COMMISSION_CATEGORY, CONSIGN_PAYOUT_CATEGORY, COST_TYPES, TRADE_IN_ACCOUNT, productNameFor } from "./cars"
+import { COST_TYPES, TRADE_IN_ACCOUNT, cleanVin } from "./cars"
+import { acquireCars, receiveConsignment, sellCars } from "@/lib/api/generic-car-dealer"
 
 import { companyToday } from "@/lib/regional/business-time"
 const today = () => companyToday()
@@ -88,106 +85,48 @@ export interface ReceiveResult {
   todo: string[]
 }
 
-/** Records a car coming into stock. See the file header.
- *  All or nothing up to the purchase: if the stock item, the supplier or the purchase fails, the car
- *  (and its stock item) are taken back off, so the same chassis number can be saved again. After that,
- *  a failed step does not undo the car: it is listed in `todo` for the user to finish. */
-export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null): Promise<ReceiveResult> {
-  // 1. The car first: the server checks the chassis number is new before anything else is written.
-  const { genericCarVehicleId: vehicleId } = await createCar({ ...v, purchaseDate: pay?.date ?? v.purchaseDate ?? today() })
-  const barcode = v.vin.replace(/\s/g, "").toUpperCase()
-  const todo: string[] = []
-
-  let productId: number | null = null
-  // Takes the car (and its stock item, if made) back off. Throws the message for the user.
-  const undo = async (why: string): Promise<never> => {
-    if (productId != null) { try { await deleteGenericProduct(productId) } catch { /* left as an unused item */ } }
-    try { await deleteCar(vehicleId) } catch {
-      throw new Error(`${why} The car ${v.vin} was saved without its purchase: open Vehicle stock, delete it, and save it again.`)
-    }
-    throw new Error(`${why} Nothing was saved; fix this and save the car again.`)
+/** Phase 4: one car's details in the shape the database reads (spgenericcar_acquire / _consignment_receive). */
+export function carDetails(v: CarVehicleInput) {
+  return {
+    vin: cleanVin(v.vin), stockNumber: v.stockNumber || null, condition: v.condition, acquisition: v.acquisition,
+    model: { make: v.make.trim(), model: v.model.trim(), year: v.yearMade ?? null, trim: v.trimLevel || null, bodyType: v.bodyType || null,
+             fuelType: v.fuelType || null, engineCc: v.engineCc ?? null, transmission: v.transmission || null, drivetrain: v.drivetrain || null },
+    make: v.make.trim(), year: v.yearMade ?? null, trim: v.trimLevel || null, bodyType: v.bodyType || null, fuelType: v.fuelType || null,
+    engineCc: v.engineCc ?? null, transmission: v.transmission || null, drivetrain: v.drivetrain || null,
+    colour: v.exteriorColour || null, interiorColour: v.interiorColour || null, mileage: v.mileage ?? null, mileageUnit: v.mileageUnit ?? "km",
+    steering: v.steering ?? "LHD", plate: v.plateNo || null, keyCount: v.keyCount ?? null, askingPrice: v.askingPrice ?? null,
+    floorPrice: v.floorPrice ?? null, currency: v.currency || null, foreignPrice: v.foreignPrice ?? null, exchangeRate: v.exchangeRate ?? null,
+    sourceCountry: v.sourceCountry || null, blNumber: v.blNumber || null, vesselName: v.vesselName || null, containerNo: v.containerNo || null,
+    eta: v.eta || null, notes: v.notes || null,
   }
+}
 
-  // 2. Its product (one stock unit = this car). If the server saved it but could not send it back,
-  //    find it by its barcode (the chassis number) rather than leave a stray item behind.
-  let productError: string | null = null
-  try {
-    const product = await createGenericProduct({
-      productName: productNameFor(v), sku: v.stockNumber ?? null, barcode,
-      description: `Chassis ${v.vin}`, unitOfMeasure: "vehicle", purchaseUnit: "vehicle", salesUnit: "vehicle",
-      itemType: "Product", costPrice: pay?.price ?? 0, sellingPrice: v.askingPrice ?? 0, openingStock: 0,
-      minimumStockAlert: 0, trackInventory: true, isActive: true, canSell: true, canUseInProduction: false,
-      canUseInternally: false, notes: "Car dealership vehicle",
+/** Records a car coming into stock (Phase 4). Bought: one approved Generic purchase with the car as a
+ *  serial unit (VIN) of its model product, in one database transaction: nothing is half-saved.
+ *  Consignment: the car is held for its owner, never counted as our stock. */
+export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null, extra?: { projects?: Record<string, unknown> | null }): Promise<ReceiveResult> {
+  const details = carDetails(v)
+  const stage = v.status ?? (v.acquisition === "Import" ? "InTransit" : "InPrep")
+  if (!pay) {
+    const r = await receiveConsignment({
+      vehicle: { ...details, ...details.model }, stage, startDate: v.purchaseDate ?? today(),
+      owner: { name: v.ownerName ?? "", phone: v.ownerPhone ?? null, ghanaCard: v.ownerGhanaCard ?? null, address: v.ownerAddress ?? null },
+      askingPrice: v.askingPrice ?? null, minimumPrice: v.floorPrice ?? null,
+      ...(v.consignCommissionPct != null ? { commissionType: "Percent", commissionRate: v.consignCommissionPct }
+        : { commissionType: "OwnerPrice", ownerPrice: v.consignOwnerPrice ?? null }),
     })
-    productId = product?.genericProductId ?? null
-  } catch (e: any) { productError = e?.message ?? "error" }
-  if (productId == null) {
-    try {
-      const hit = (await getProducts()).find((p) => (p.barcode ?? "").replace(/\s/g, "").toUpperCase() === barcode)
-      if (hit) productId = hit.genericProductId
-    } catch { /* fall through */ }
+    return { vehicleId: Number(r.vehicleId), productId: 0, purchaseId: null, todo: [] }
   }
-  if (productId == null) return undo(`The car's stock item could not be created (${productError ?? "no reply"}).`)
-
-  let supplierId: number | null = null
-  let purchaseId: number | null = null
-  let warning: string | undefined
-
-  if (pay) {
-    // 3. The purchase, approved: stock in, supplier owed / cash paid, P&L inventory purchase.
-    try { supplierId = await ensureSupplier(pay.supplierName, pay.supplierPhone) }
-    catch (e: any) { return undo(`The supplier could not be saved: ${e?.message ?? "error"}.`) }
-    const purchase = await createPurchase({
-      purchaseDate: pay.date, genericSupplierId: supplierId, headerDiscountAmount: 0, taxAmount: 0,
-      amountPaid: pay.amountPaid, paymentMethod: pay.amountPaid > 0 ? pay.paymentMethod : null,
-      genericCashAccountId: pay.amountPaid > 0 ? pay.cashAccountId : null, invoiceNumber: pay.invoiceNumber ?? null,
-      notes: `Car ${productNameFor(v)} (chassis ${v.vin})`,
-      items: [{ genericProductId: productId, quantity: 1, unitCost: pay.price, discountAmount: 0, purchaseUnit: "vehicle", unitFactor: 1 }],
-    }).catch((e: any) => undo(`The purchase was refused: ${e?.message ?? "error"}.`))
-    if (!purchase) return undo("The purchase was not created.")
-    purchaseId = purchase.genericPurchaseId
-    try { await approvePurchase(purchaseId) } catch (e: any) {
-      warning = `Purchase #${purchaseId} was saved as a draft and not approved (${e?.message ?? "error"}). Approve it on the Purchases page so the car is in stock.`
-      todo.push(`Approve purchase #${purchaseId} on the Purchases page, so the car is in stock.`)
-    }
-    try {
-      await addCarCost({
-        costType: "Purchase", costDate: pay.date, genericPurchaseId: purchaseId, description: `Bought from ${pay.supplierName}`,
-        currency: v.acquisition === "Import" ? v.currency ?? null : null,
-        exchangeRate: v.acquisition === "Import" ? v.exchangeRate ?? null : null,
-        lines: [{ vehicleId, amount: pay.price, foreignAmount: v.acquisition === "Import" ? v.foreignPrice ?? null : null }],
-      })
-    } catch (e: any) {
-      todo.push(`Add the purchase price as a "Purchase" cost on the car's page (${e?.message ?? "error"}).`)
-    }
-  } else {
-    // Consignment: in stock at no cost; the owner is paid from the sale.
-    try {
-      const adj = await createStockAdjustment({
-        genericProductId: productId, adjustmentType: "Increase", quantity: 1,
-        reason: "Consignment car received", adjustmentDate: v.purchaseDate ?? today(),
-        notes: `Consignment from ${v.ownerName ?? "owner"} (chassis ${v.vin})`,
-      })
-      if (adj) {
-        try { await submitStockAdjustment(adj.genericStockAdjustmentId) } catch { /* may auto-submit */ }
-        try { await approveStockAdjustment(adj.genericStockAdjustmentId) } catch (e: any) {
-          warning = `Stock adjustment #${adj.genericStockAdjustmentId} needs approving on Stock adjustments before the car can be sold (${e?.message ?? "error"}).`
-          todo.push(`Approve stock adjustment #${adj.genericStockAdjustmentId} on Stock adjustments, so the car can be sold.`)
-        }
-      } else todo.push("Add the car to stock with a stock adjustment (Increase, 1) on Stock adjustments.")
-    } catch (e: any) {
-      todo.push(`Add the car to stock with a stock adjustment (Increase, 1) on Stock adjustments (${e?.message ?? "error"}).`)
-    }
-  }
-
-  // 4. Link the product / supplier / purchase back onto the car (tried twice).
-  const link = () => updateCar(vehicleId, { ...v, genericProductId: productId, genericSupplierId: supplierId, genericPurchaseId: purchaseId, purchaseDate: pay?.date ?? v.purchaseDate ?? today() })
-  try { await link() } catch {
-    try { await link() } catch (e: any) {
-      todo.push(`The car could not be linked to its stock item #${productId}${purchaseId ? ` and purchase #${purchaseId}` : ""} (${e?.message ?? "error"}). Tell your administrator before selling this car.`)
-    }
-  }
-  return { vehicleId, productId, purchaseId, warning, todo }
+  const r = await acquireCars({
+    supplier: { name: pay.supplierName, phone: pay.supplierPhone ?? null }, purchaseDate: pay.date,
+    invoiceNumber: pay.invoiceNumber ?? null, amountPaid: pay.amountPaid,
+    paymentMethod: pay.amountPaid > 0 ? pay.paymentMethod : null, cashAccountId: pay.amountPaid > 0 ? pay.cashAccountId : null,
+    projects: extra?.projects ?? null,
+    vehicles: [{ ...details, cost: pay.price, stage }],
+  })
+  const car = r.vehicles[0]
+  const todo = r.approved ? [] : [`Approve purchase #${r.purchaseId} on the Purchases page, so the car is in stock.`]
+  return { vehicleId: car.vehicleId, productId: 0, purchaseId: r.purchaseId, todo }
 }
 
 export interface CostPost {
@@ -247,82 +186,50 @@ export interface SellInput {
   tradeIn?: { vehicle: CarVehicleInput } | null
   consignPayout: number
   categories: Record<string, number>
+  /** Phase 4: more cars on the same sale, and the reservation it converts. */
+  moreCars?: { vehicleId: number; price: number; discount?: number }[]
+  reservationId?: number | null
+  /** Tax % typed for this sale (0 = no tax); empty = each car's usual tax. */
+  taxRate?: number | null
+  /** true = the prices already include the tax (the server otherwise uses the company default) */
+  taxInclusive?: boolean
+  /** The total the screen showed. */
+  expectedTotal?: number
 }
 
-/** Records a car sale. Returns the car sale id, the Generic sale id and any warnings. */
+/** Records a car sale (Phase 4): one Generic sale, one line per car (its VIN unit), approved, with the
+ *  deposit applied, the trade-in settled without cash and the agent's commission owed - all in one
+ *  database transaction (spgenericcar_sell). A consignment car is sold from Consignment instead. */
 export async function sellCar(s: SellInput): Promise<{ carSaleId: number; saleId: number; warnings: string[] }> {
-  const warnings: string[] = []
-  const total = s.sale.agreedPrice - s.sale.discount
   const company = s.sale.buyerType === "Company"
-  const customerId = await ensureCustomer({
-    name: company ? (s.sale.companyName || s.sale.buyerName) : s.sale.buyerName, phone: s.sale.buyerPhone,
-    email: s.sale.buyerEmail, address: s.sale.buyerAddress, company,
+  const r = await sellCars({
+    vehicles: [{ vehicleId: s.car.genericCarVehicleId, price: s.sale.agreedPrice, discount: s.sale.discount }, ...(s.moreCars ?? [])]
+      .map((l) => ({ ...l, ...(s.taxRate != null ? { taxMode: "OverrideRate", taxRate: s.taxRate } : {}), taxInclusive: !!s.taxInclusive })),
+    expectedTotal: s.expectedTotal,
+    reservationId: s.reservationId ?? null,
+    buyer: {
+      name: company ? (s.sale.companyName || s.sale.buyerName) : s.sale.buyerName, phone: s.sale.buyerPhone ?? null,
+      buyerType: s.sale.buyerType, buyerName: s.sale.buyerName, buyerPhone: s.sale.buyerPhone ?? null, buyerEmail: s.sale.buyerEmail ?? null,
+      buyerAddress: s.sale.buyerAddress ?? null, buyerGhanaCard: s.sale.buyerGhanaCard ?? null, companyName: s.sale.companyName ?? null,
+      companyTin: s.sale.companyTin ?? null, companyRegNo: s.sale.companyRegNo ?? null, contactPerson: s.sale.contactPerson ?? null,
+      email: s.sale.buyerEmail ?? null, address: s.sale.buyerAddress ?? null, company,
+    },
+    saleDate: s.saleDate, amountPaid: s.sale.deposit, paymentMethod: s.sale.deposit > 0 ? (s.sale.depositMethod ?? "Cash") : null,
+    cashAccountId: s.sale.deposit > 0 ? s.depositAccountId : null, receiptNumber: s.receiptNumber,
+    paymentPlan: s.sale.paymentPlan, instalments: s.sale.instalments,
+    bank: s.sale.paymentPlan === "BankFinance" ? { name: s.sale.bankName ?? "", facilityRef: s.sale.bankFacilityRef ?? null, amount: s.sale.bankAmount ?? null } : null,
+    commission: s.sale.agentName ? { agentName: s.sale.agentName, agentPhone: s.sale.agentPhone ?? null, type: (s.sale.commissionType ?? "Flat") as "Percent" | "Flat",
+      rate: s.sale.commissionRate ?? null, amount: s.sale.commissionType === "Flat" ? s.sale.commissionRate ?? s.sale.commissionAmount : s.sale.commissionAmount } : null,
+    // the trade-in is acquired like any bought car: its model stays an object ({ make, model, ... })
+    tradeIns: s.tradeIn && s.sale.tradeInValue > 0 ? [{ value: s.sale.tradeInValue, vehicle: carDetails(s.tradeIn.vehicle) }] : [],
+    registrationBy: s.sale.registrationBy, notes: s.sale.notes ?? null,
   })
-
-  // 1. The Generic sale of the car; the deposit is paid at the sale.
-  const sale = await createSale({
-    saleDate: s.saleDate, genericCustomerId: customerId, salesType: "CustomerSale", salesChannel: "Car sale desk",
-    headerDiscountAmount: s.sale.discount, taxAmount: 0, amountPaid: s.sale.deposit,
-    paymentMethod: s.sale.deposit > 0 ? (s.sale.depositMethod ?? "Cash") : "Credit",
-    genericCashAccountId: s.sale.deposit > 0 ? s.depositAccountId : null, receiptNumber: s.receiptNumber,
-    notes: [`Car ${s.car.productName}`, s.sale.tradeInValue > 0 ? `Trade-in ${s.sale.tradeInValue}` : null,
-      s.sale.paymentPlan === "BankFinance" ? `Financed by ${s.sale.bankName}` : null].filter(Boolean).join(" · "),
-    items: [{
-      itemType: "Product", genericProductId: s.car.genericProductId, description: s.car.productName, quantity: 1,
-      unitPrice: s.sale.agreedPrice, discountAmount: 0, saleUnit: "vehicle", unitFactor: 1, notes: null,
-    }],
-  })
-  if (!sale) throw new Error("The sale was not created.")
-  await approveSale(sale.genericSaleId)
-
-  // 2. Trade-in: receive the buyer's car, then apply its value to this sale. Both legs go through
-  //    the "Trade-ins (no cash)" account, which nets to zero.
-  let tradeInVehicleId: number | null = null
-  if (s.tradeIn && s.sale.tradeInValue > 0) {
-    const acct = await ensureTradeInAccount()
-    await recordPayment("generic", "customer", {
-      partyId: customerId, amount: s.sale.tradeInValue, paymentDate: s.saleDate, paymentMethod: "Trade-in",
-      cashAccountId: acct, reference: `Trade-in for ${s.receiptNumber}`, notes: "Value of the buyer's car taken in part payment",
-      allocations: [{ documentId: sale.genericSaleId, amount: s.sale.tradeInValue }],
-    })
-    const got = await receiveCar(s.tradeIn.vehicle, {
-      supplierName: s.sale.buyerName, supplierPhone: s.sale.buyerPhone, price: s.sale.tradeInValue,
-      amountPaid: s.sale.tradeInValue, paymentMethod: "Trade-in", cashAccountId: acct,
-      invoiceNumber: `TRADE-IN ${s.receiptNumber}`, date: s.saleDate,
-    })
-    tradeInVehicleId = got.vehicleId
-    if (got.warning) warnings.push(got.warning)
-  }
-
-  // 3. Agent commission and consignment payout: costs of this sale, owed until paid.
-  const owe = async (category: string, amount: number, to: string, what: string) => {
-    if (!(amount > 0)) return null
-    const catId = s.categories[category]
-    if (!catId) { warnings.push(`Expense category "${category}" is missing; record the ${what} by hand.`); return null }
-    const supplierId = await ensureSupplier(to)
-    const exp = await createExpense({
-      expenseDate: s.saleDate, genericExpenseCategoryId: catId, genericSupplierId: supplierId,
-      description: `${what}: ${s.car.productName} (${s.receiptNumber})`, amount, paidTo: to,
-      paymentMethod: "Credit", genericCashAccountId: null, amountPaid: 0, notes: null,
-    })
-    if (!exp) return null
-    try { await approveExpense(exp.genericExpenseId) } catch (e: any) {
-      warnings.push(`The ${what} expense #${exp.genericExpenseId} is waiting for approval (${e?.message ?? "error"}).`)
-    }
-    return exp.genericExpenseId
-  }
-  const commissionExpenseId = s.sale.agentName ? await owe(COMMISSION_CATEGORY, s.sale.commissionAmount, s.sale.agentName, "Agent commission") : null
-  const consignPayoutExpenseId = s.car.acquisition === "Consignment"
-    ? await owe(CONSIGN_PAYOUT_CATEGORY, s.consignPayout, s.car.ownerName || "Consignment owner", "Consignment payout")
-    : null
-
-  // 4. The car sale record (KYC, plan, bank, agent...). Moves the car to Reserved / Sold.
-  const { genericCarSaleId } = await saveCarSale({
-    ...s.sale, genericCarVehicleId: s.car.genericCarVehicleId, genericSaleId: sale.genericSaleId, genericCustomerId: customerId,
-    saleDate: s.saleDate, tradeInVehicleId, commissionExpenseId, consignPayoutExpenseId,
-  })
-  if (total <= 0) warnings.push("The sale total is zero.")
-  return { carSaleId: genericCarSaleId, saleId: sale.genericSaleId, warnings }
+  const warnings: string[] = []
+  if (r.balance > 0) warnings.push(`The buyer still owes ${r.balance.toLocaleString()}.`)
+  if (r.depositApplied > 0) warnings.push(`Deposit of ${r.depositApplied.toLocaleString()} applied to the sale.`)
+  // the car sale record of the first car (the cheque and the printouts hang off it)
+  const detail = await getCar(s.car.genericCarVehicleId).catch(() => null)
+  return { carSaleId: detail?.sale?.genericCarSaleId ?? 0, saleId: r.saleId, warnings }
 }
 
 /** A payment on a car sale (instalment, bank disbursement, cleared cheque) through the normal Record payment. */

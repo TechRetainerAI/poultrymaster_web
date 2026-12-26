@@ -1,11 +1,13 @@
 /** Upload a receipt image to the Next.js app (same origin). Requires Bearer auth. */
 export async function uploadExpenseReceipt(
   file: File,
-  farmId: string
+  farmId: string,
+  allowPdf = false
 ): Promise<{ success: boolean; path?: string; message?: string }> {
   const formData = new FormData()
   formData.append("file", file)
   formData.append("farmId", farmId)
+  if (allowPdf) formData.append("allowPdf", "1")
 
   const headers: Record<string, string> = { Accept: "application/json" }
   if (typeof window !== "undefined") {

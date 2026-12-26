@@ -105,6 +105,7 @@ function GenericSetupWizardContent() {
       .then(async (template) => {
         // Already templated → skip to dashboard
         if (template?.genericIndustryTemplate) {
+          invalidateGenericModules(activeFarmId ?? undefined)
           router.replace("/generic-dashboard")
           return
         }
@@ -128,8 +129,11 @@ function GenericSetupWizardContent() {
                   await saveModuleSettings({ ...rest, enableProjects: true })
                 }
               }
-              invalidateGenericModules(activeFarmId ?? undefined)
-            } catch {}
+            } catch (e: any) {
+              toast({ title: "The business type was not fully set up", description: `${e?.message ?? e}. Check it in Setup, Business Features.`, variant: "destructive" })
+            }
+            // Even after a failure part of it may be saved: the menus must read it again.
+            invalidateGenericModules(activeFarmId ?? undefined)
             router.replace("/generic-dashboard")
             return
           }
@@ -139,7 +143,7 @@ function GenericSetupWizardContent() {
         setLoading(false)
       })
       .catch(() => setLoading(false))
-  }, [activeFarmType, activeFarmId, router, searchParams])
+  }, [activeFarmType, activeFarmId, router, searchParams, toast])
 
   // Apply template and auto-configure — no manual feature selection needed
   const onApply = async () => {

@@ -157,6 +157,42 @@ export function revokeEmployeeSessions(userId: string, farmId: string) {
   return call<{ message: string }>(emp(userId, "revoke-sessions"), "POST", { farmId })
 }
 
+// --- Read-only access (734_Enock) ------------------------------------------
+// Per company. While on, the Farm API refuses every change and export by this
+// employee at that company; their Staff Page Access ticks still decide what
+// they can see and are kept, so switching it off restores them.
+
+export interface ReadOnlyState {
+  userId: string
+  farmId: string
+  farmName: string
+  readOnly: boolean
+  changedAt: string | null
+  changedBy: string | null
+  reason: string | null
+}
+
+export interface ReadOnlyChange {
+  farmId: string
+  farmName: string | null
+  readOnly: boolean | null
+  changed: boolean
+  /** Set for all companies only: why this company was not changed. */
+  error: string | null
+}
+
+export function getReadOnlyStates() {
+  return call<ReadOnlyState[]>(farmApiUrl("Iam/employees/read-only"), "GET")
+}
+
+export function setEmployeeReadOnly(userId: string, input: { farmId: string; readOnly: boolean; reason?: string | null }) {
+  return call<ReadOnlyChange>(emp(userId, "read-only"), "POST", { ...input, allCompanies: false })
+}
+
+export function setEmployeeReadOnlyAllCompanies(userId: string, input: { readOnly: boolean; reason?: string | null }) {
+  return call<ReadOnlyChange[]>(emp(userId, "read-only"), "POST", { ...input, allCompanies: true })
+}
+
 // --- Access recovery (Login API) -------------------------------------------
 
 export interface RecoveryCode {

@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios'
-import { announceRefusal } from "@/lib/iam/announce-refusal"
+import { announceRefusal, shouldAnnounceRefusal } from "@/lib/iam/announce-refusal"
 import { DEFAULT_FARM_API_ORIGIN } from '@/lib/api/default-api-hosts'
 
 export class ApiError extends Error {
@@ -80,7 +80,7 @@ class ApiClient {
         if (error.response?.status === 403 && typeof window !== "undefined") {
           window.dispatchEvent(new Event("iam:permissions-stale"))
           const m = (originalRequest?.method ?? "get").toLowerCase()
-          if (m !== "get" && m !== "head") announceRefusal(error.response.data)
+          if (shouldAnnounceRefusal(m, error.response.data)) announceRefusal(error.response.data)
         }
 
         // 401 / 403 with a session code: the same rules as every fetch

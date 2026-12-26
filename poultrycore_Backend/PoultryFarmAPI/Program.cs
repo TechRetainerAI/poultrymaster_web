@@ -176,6 +176,7 @@ builder.Services.AddScoped<IIamService>(sp => new IamService(connectionString));
 builder.Services.AddScoped<IIamDataGuard, IamDataGuard>();
 // Sessions + employee termination / suspension / rehire (migrations 636-638).
 builder.Services.AddScoped<IEmployeeAccessService>(sp => new EmployeeAccessService(connectionString));
+builder.Services.AddScoped<IReadOnlyAccessService>(sp => new ReadOnlyAccessService(connectionString));   // 734_Enock read-only employees
 builder.Services.AddHostedService<EmploymentScheduleWorker>();
 
 // Weekly observations (notes per farm + week) — migration 018
@@ -324,6 +325,7 @@ builder.Services.AddScoped<IWaterEmployeeCreditService>(sp => new WaterEmployeeC
 builder.Services.AddScoped<IGenericDeferredInventoryCostService>(sp => new GenericDeferredInventoryCostService(connectionString));   // 452
 builder.Services.AddScoped<IGenericCostingService>(sp => new GenericCostingService(connectionString));   // 555 inventory costing
 builder.Services.AddScoped<IGenericStockMovementService>(sp => new GenericStockMovementService(connectionString));   // 574 stock movements
+builder.Services.AddScoped<IGenericInventoryTrackingService>(sp => new GenericInventoryTrackingService(connectionString));   // 701 batch / serial tracking
 builder.Services.AddScoped<IGenericProjectSalesService>(sp => new GenericProjectSalesService(connectionString));   // 608-611 project sales, returns, payment splits
 builder.Services.AddScoped<IGenericInventoryVisibilityService>(sp => new GenericInventoryVisibilityService(connectionString));   // 613 inventory details, purchase project change
 builder.Services.AddScoped<IGenericCapitalAssetService>(sp => new GenericCapitalAssetService(connectionString));   // 453
@@ -522,9 +524,11 @@ builder.Services.AddScoped<IGenericSchoolService>(sp => new GenericSchoolService
 builder.Services.AddScoped<IGenericPharmacyService>(sp => new GenericPharmacyService(connectionString));   // 515
 builder.Services.AddScoped<IGenericClothingService>(sp => new GenericClothingService(connectionString));   // 528
 builder.Services.AddScoped<IGenericCarService>(sp => new GenericCarService(connectionString));               // 553
+builder.Services.AddScoped<IGenericCarDealershipService>(sp => new GenericCarDealershipService(connectionString));   // 724-727 Phase 4
 builder.Services.AddScoped<IGenericGarageService>(sp => new GenericGarageService(connectionString));         // 616
 builder.Services.AddScoped<IGenericCleaningService>(sp => new GenericCleaningService(connectionString));     // 678
 builder.Services.AddScoped<IGenericFashionService>(sp => new GenericFashionService(connectionString));       // 693
+builder.Services.AddScoped<IGenericSoftwareService>(sp => new GenericSoftwareService(connectionString));     // 735
 builder.Services.AddScoped<IGenericElectronicsService>(sp => new GenericElectronicsService(connectionString)); // 553
 builder.Services.AddScoped<IGenericWholesalerService>(sp => new GenericWholesalerService(connectionString));   // 555
 builder.Services.AddScoped<IGenericBakeryService>(sp => new GenericBakeryService(connectionString));           // 556

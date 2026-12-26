@@ -31,6 +31,8 @@ export interface CreateProductionRecordInput {
   batchNumber?: string | null
   materialsUsed?: string | null
   notes?: string | null
+  /** 715: individually tracked output -- one identifier per item made */
+  tracking?: { identifier: string }[] | null
 }
 
 function farmBase(): string {

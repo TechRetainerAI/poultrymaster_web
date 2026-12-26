@@ -31,6 +31,8 @@ import {
 } from "@/components/generic/deliveries/order-outcome-card"
 import { useFmt, useCurrency } from "@/lib/currency"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { LineTrackingControl, useLineTracking } from "@/components/generic/tracking/line-tracking-control"
+import { DriverReturnTrackingControl } from "@/components/generic/tracking/driver-return-tracking"
 
 const LOAD_STATUS: Record<string, string> = {
   Loaded: "bg-blue-100 text-blue-700",
@@ -43,6 +45,8 @@ const LOAD_STATUS: Record<string, string> = {
 
 export default function GenericDeliveryRunDetailsPage() {
   const params = useParams<{ id: string }>()
+  // 707: batches / items named on each loading line (draft runs only)
+  const lineTrk = useLineTracking("loading", Number(params?.id) || null)
   const router = useRouter()
   const { toast } = useToast()
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
@@ -68,6 +72,8 @@ export default function GenericDeliveryRunDetailsPage() {
   const [ret, setRet] = useState<DriverReturn | null>(null)
   const [retItems, setRetItems] = useState<DriverReturnItem[]>([])
   const [customerSales, setCustomerSales] = useState<DriverReturnCustomerSale[]>([])
+  // 715: which tracked items / batches came back (Draft returns can change it)
+  const retTrk = useLineTracking("driver-return", ret?.genericDriverReturnId ?? null)
   const [expenses, setExpenses] = useState<DeliveryExpense[]>([])
   const [busy, setBusy] = useState(true)
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
@@ -286,6 +292,12 @@ export default function GenericDeliveryRunDetailsPage() {
                               <TableCell className="font-medium">
                                 {it.productName ?? `Product #${it.genericProductId}`}
                                 {it.projectName && <div className="text-xs font-normal text-slate-500">{it.projectName}</div>}
+                                {it.genericVehicleLoadingItemId && it.genericProductId && (
+                                  <LineTrackingControl kind="loading" lineId={it.genericVehicleLoadingItemId}
+                                    line={lineTrk.lines[it.genericVehicleLoadingItemId]} productId={it.genericProductId}
+                                    productName={it.productName ?? "Item"} unit={it.unit || "units"} required={Number(it.quantityLoaded) || 0}
+                                    readOnly={loading.status !== "Draft"} onSaved={lineTrk.reload} />
+                                )}
                               </TableCell>
                               <TableCell className="text-xs text-slate-600">{it.loadPurpose === "Order" ? (it.notes ?? "Customer order") : "Direct sales"}</TableCell>
                               <TableCell className="text-right tabular-nums">{it.quantityLoaded}</TableCell>
@@ -394,7 +406,16 @@ export default function GenericDeliveryRunDetailsPage() {
                             <TableBody>
                               {retItems.map(ri => (
                                 <TableRow key={ri.genericDriverReturnItemId}>
-                                  <TableCell className="font-medium">{ri.productName ?? `Product #${ri.genericProductId}`}</TableCell>
+                                  <TableCell className="font-medium">
+                                    {ri.productName ?? `Product #${ri.genericProductId}`}
+                                    {ri.genericDriverReturnItemId != null && (
+                                      <DriverReturnTrackingControl loadingId={loadingId} lineId={ri.genericDriverReturnItemId}
+                                        line={retTrk.lines[ri.genericDriverReturnItemId]} productId={ri.genericProductId}
+                                        productName={ri.productName ?? `Product #${ri.genericProductId}`}
+                                        cameBack={(ri.quantityReturned ?? 0) + (ri.orderReturned ?? 0)}
+                                        editable={ret.status === "Draft"} onSaved={retTrk.reload} />
+                                    )}
+                                  </TableCell>
                                   <TableCell className="text-right tabular-nums">{ri.quantityLoaded}</TableCell>
                                   <TableCell className="text-right tabular-nums">{ri.quantitySold}</TableCell>
                                   <TableCell className="text-right tabular-nums">{ri.quantityReturned}</TableCell>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { pagesForCompanyType, viewKey, PAGE_CATALOG } from "@/lib/iam/page-catalog"
 import {
-  actionKey, defaultProfile, diffDrafts, groupForDisplay, setPageAction, setPageView, setSection, sensitiveTurnedOnBy,
+  actionKey, assignAll, defaultProfile, diffDrafts, groupForDisplay, setPageAction, setPageView, setSection, sensitiveTurnedOnBy,
 } from "@/lib/iam/page-access-editor"
 import { applyPageAccess, legacyGate } from "@/lib/iam/nav-access"
 import { featureAccessFromKeys } from "@/lib/iam/feature-shim"
@@ -53,6 +53,20 @@ describe("editor state (tests 24, 25)", () => {
     expect([...withSensitive].some((k) => k.endsWith(".approve"))).toBe(false)
   })
 
+  it("Assign all ticks every page and every action, sensitive pages only when asked", () => {
+    const generic = pagesForCompanyType("Generic")
+    const keep = new Set(["generic.finer-thing.create"])
+    const without = assignAll(keep, generic, false)
+    const withSensitive = assignAll(keep, generic, true)
+    for (const p of generic) {
+      const all = [viewKey(p), ...(p.actions ?? []).map((a) => actionKey(p, a))]
+      for (const k of all) expect(withSensitive.has(k)).toBe(true)
+      for (const k of all) expect(without.has(k)).toBe(!p.sensitive)
+    }
+    expect(without.has("generic.finer-thing.create")).toBe(true)
+    expect(keep.size).toBe(1) // the draft passed in is not changed
+  })
+
   it("keeps hundreds of ticks through a round of edits (save payload is the whole draft)", () => {
     let d = defaultProfile(poultry)
     const n = d.size
@@ -75,7 +89,7 @@ describe("menus follow page access (test 21)", () => {
   const perms = (keys: string[], pageAccess = true): UserPermissions => {
     const can = (k: string) => keys.includes(k)
     return {
-      pageAccess, isOwner: false, accessLoaded: true, can, permissionKeys: new Set(keys), isSuperuser: false,
+      pageAccess, isOwner: false, accessLoaded: true, readOnly: false, can, permissionKeys: new Set(keys), isSuperuser: false,
       canOpen: (href: string) => canOpenPath(href, { companyType: "Poultry", isOwner: false, can }),
       featureAccess: featureAccessFromKeys(can, "Poultry"), isAdmin: false, isStaff: true, isSubscriber: false,
       roles: [], canDelete: false, canEdit: true, canCreate: true, canView: true, isLoading: false,

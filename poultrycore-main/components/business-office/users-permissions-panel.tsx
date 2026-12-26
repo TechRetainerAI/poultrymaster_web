@@ -24,9 +24,9 @@ import {
   updateEmployee, type OrgEmployee, type UpdateEmployeeData,
 } from "@/lib/api/admin"
 import { getMyCompanies, type Company } from "@/lib/api/companies"
-import { getEmployeeStatuses, type EmployeeStatusRow, type EmploymentStatus } from "@/lib/api/employee-access"
+import { getEmployeeStatuses, getReadOnlyStates, type EmployeeStatusRow, type EmploymentStatus, type ReadOnlyState } from "@/lib/api/employee-access"
 import {
-  EmployeeActionsMenu, EmployeeLifecycleDialogs, StatusBadge, summarizeStatus, type LifecycleAction,
+  EmployeeActionsMenu, EmployeeLifecycleDialogs, ReadOnlyBadge, StatusBadge, summarizeStatus, type LifecycleAction,
 } from "@/components/employees/employee-lifecycle"
 import {
   blankPermissionSnapshot, cacheEmployeePermissions, resolveEmployeePermissions,
@@ -65,6 +65,9 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
   // status column and filter are then simply not shown.
   const [statuses, setStatuses] = useState<EmployeeStatusRow[] | null>(null)
   const [statusFilter, setStatusFilter] = useState<EmploymentStatus | "all">("active")
+  // 734_Enock: the Read only switch per person and company. Null when the
+  // server does not have 734 yet; the menu item and badge are then not shown.
+  const [readOnly, setReadOnly] = useState<ReadOnlyState[] | null>(null)
   const [lifecycle, setLifecycle] = useState<{ emp: OrgEmployee; action: LifecycleAction } | null>(null)
   const [manageAfterLoad, setManageAfterLoad] = useState<string | null>(null)
   useEffect(() => {
@@ -119,8 +122,9 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
   }
 
   const loadStatuses = useCallback(async () => {
-    const r = await getEmployeeStatuses()
+    const [r, ro] = await Promise.all([getEmployeeStatuses(), getReadOnlyStates()])
     setStatuses(r.ok ? (r.data ?? []) : null)
+    setReadOnly(ro.ok ? (ro.data ?? []) : null)
   }, [])
 
   async function load() {
@@ -145,6 +149,21 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
     return m
   }, [statuses])
   const rowsFor = useCallback((e: OrgEmployee) => statusByUser.get(e.id) ?? [], [statusByUser])
+
+  const readOnlyByUser = useMemo(() => {
+    const m = new Map<string, ReadOnlyState[]>()
+    for (const s of readOnly ?? []) {
+      const list = m.get(s.userId) ?? []
+      list.push(s)
+      m.set(s.userId, list)
+    }
+    return m
+  }, [readOnly])
+  /** Undefined (not []) when the server has no 734, so the menu hides the item. */
+  const readOnlyFor = useCallback(
+    (e: OrgEmployee) => (readOnly ? readOnlyByUser.get(e.id) ?? [] : undefined),
+    [readOnly, readOnlyByUser],
+  )
 
   const statusCounts = useMemo(() => {
     const c = { active: 0, suspended: 0, terminated: 0, all: employees.length }
@@ -317,6 +336,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                   ? <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">{e.adminTitle || "Admin"}</Badge>
                   : <Badge variant="secondary">Staff</Badge>}
                 {statuses && summarizeStatus(rowsFor(e)).status !== "active" && <StatusBadge rows={rowsFor(e)} />}
+                <ReadOnlyBadge states={readOnlyFor(e) ?? []} />
               </span>
             )}
             highlights={(e) => {
@@ -356,7 +376,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                   <Building2 className="h-4 w-4 mr-1.5" /> Access
                 </Button>
                 {statuses ? (
-                  <EmployeeActionsMenu compact rows={rowsFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
+                  <EmployeeActionsMenu compact rows={rowsFor(e)} readOnly={readOnlyFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
                 ) : (
                   <Button
                     variant="outline"
@@ -392,7 +412,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                     {e.isAdmin ? <Badge className="bg-orange-100 text-orange-700 hover:bg-orange-100">{e.adminTitle || "Admin"}</Badge>
                       : <Badge variant="secondary">Staff</Badge>}
                   </td>
-                  {statuses && <td className="px-4 py-3"><StatusBadge rows={rowsFor(e)} /></td>}
+                  {statuses && <td className="px-4 py-3"><span className="flex flex-wrap items-center gap-1.5"><StatusBadge rows={rowsFor(e)} /><ReadOnlyBadge states={readOnlyFor(e) ?? []} /></span></td>}
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {(e.companies || []).length === 0 ? <span className="text-xs text-slate-400">No companies</span> :
@@ -408,7 +428,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setManaged(e)}><Building2 className="h-4 w-4 mr-1.5" /> Manage access</Button>
                       {statuses ? (
-                        <EmployeeActionsMenu rows={rowsFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
+                        <EmployeeActionsMenu rows={rowsFor(e)} readOnly={readOnlyFor(e)} canDelete={mayDelete(e)} onAction={(a) => openAction(e, a)} />
                       ) : (
                         <Button
                           variant="outline"
@@ -491,6 +511,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
         person={lifecycle ? { id: lifecycle.emp.id, name: displayName(lifecycle.emp), userName: lifecycle.emp.userName } : null}
         action={lifecycle?.action ?? null}
         rows={lifecycle ? rowsFor(lifecycle.emp) : []}
+        readOnly={lifecycle ? readOnlyFor(lifecycle.emp) ?? [] : []}
         onClose={() => setLifecycle(null)}
         onChanged={() => { void load() }}
         onRehired={() => {

@@ -53,6 +53,7 @@ function r(href: string, title: string, description: string, category: ReportCat
 
 /** Every industry's own reports page. Shown only to that industry. */
 const INDUSTRY_REPORTS: Record<string, { href: string; title: string; description: string }> = {
+  SaaS:            { href: "/generic-software/reports",    title: "Software reports",    description: "Support, customer health, sales, onboarding, development, time, uptime and hosting cost." },
   Pharmacy:        { href: "/generic-pharmacy-reports",    title: "Pharmacy reports",    description: "Medicines, prescriptions, expiry and dispensing." },
   Clothing:        { href: "/generic-clothing-reports",    title: "Clothing reports",    description: "Bales, styles and shop-floor sales." },
   CarDealership:   { href: "/generic-cars/reports",        title: "Car reports",         description: "Stock of cars, sales and margins per car." },
@@ -106,6 +107,7 @@ export function reportCatalog(l: TemplateLabels): ReportEntry[] {
 
     // ---- Sales & customers
     r("/generic-reports/sales-by-product", "Sales by product", "Revenue, cost and profit per product.", "sales", { gate: products, keywords: "items best sellers margin" }),
+    r("/generic-reports/product-variants", "Product variants", "Sizes, colours and other variants: family totals, which variant sells and earns most, stock, low stock and stock age.", "sales", { gate: products, keywords: "variants family size colour attribute low stock aging deferred" }),
     r("/generic-reports/sales-by-customer", "Sales by customer", "Top customers by revenue, with what they still owe.", "sales", { gate: products, keywords: "clients" }),
     r("/generic-reports/sale-returns", "Sales returns", "Goods brought back and sales reversed, with the reason, refund and credit.", "sales", { gate: products, keywords: "refunds reversals returned goods" }),
     r("/generic-reports/discounts", "Discounts & coupons", "What discounts and coupons gave away, by product, staff member and coupon.", "sales", { keywords: "discount coupon promotion markdown" }),
@@ -120,6 +122,7 @@ export function reportCatalog(l: TemplateLabels): ReportEntry[] {
     r("/generic-reports/supplier-balance", "Supplier balance", "What is owed to suppliers, advances paid, and the net position.", "purchases", { keywords: "creditors payables vendors" }),
     r("/generic-reports/purchases-by-supplier", "Purchases by supplier", "What you bought from each supplier, how often, what is paid and what is owed.", "purchases", { keywords: "suppliers vendors buying spend" }),
     r("/generic-reports/purchases-by-product", "Purchases by product", "Quantity of each stock product bought and how its price moved.", "purchases", { gate: products, keywords: "buying price cost increase" }),
+    r("/generic-reports/additional-inventory-costs", "Additional inventory costs", "Shipping, duty, clearing and other costs added to stock: by kind, supplier or item, what is still deferred and what is owed.", "purchases", { gate: products, keywords: "landed cost freight customs duty clearing shipping" }),
     r("/generic-reports/supplier-payments", "Supplier payments", "Every payment to suppliers, paid at purchase or later, by supplier and account.", "purchases", { keywords: "vendors paid creditors cash out refunds" }),
 
     // ---- Stock

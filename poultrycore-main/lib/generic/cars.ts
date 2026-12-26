@@ -28,20 +28,25 @@ export const ACQUISITIONS: { value: CarAcquisition; label: string; hint: string 
 ]
 
 export const STATUSES: { value: CarStatus; label: string; tone: string }[] = [
+  { value: "Draft",           label: "Draft",               tone: "bg-slate-100 text-slate-600" },
+  { value: "Ordered",         label: "Ordered",             tone: "bg-sky-50 text-sky-700" },
+  { value: "AwaitingShipment",label: "Awaiting shipment",   tone: "bg-sky-50 text-sky-700" },
   { value: "InTransit",       label: "In transit",          tone: "bg-sky-100 text-sky-800" },
   { value: "AtPort",          label: "At port",             tone: "bg-sky-100 text-sky-800" },
   { value: "Clearing",        label: "Clearing",            tone: "bg-amber-100 text-amber-800" },
+  { value: "Received",        label: "Received",            tone: "bg-teal-100 text-teal-800" },
   { value: "InPrep",          label: "In prep / repairs",   tone: "bg-amber-100 text-amber-800" },
   { value: "Available",       label: "Available on lot",    tone: "bg-emerald-100 text-emerald-800" },
   { value: "Reserved",        label: "Reserved / deposit",  tone: "bg-violet-100 text-violet-800" },
   { value: "SoldPendingDvla", label: "Sold, DVLA pending",  tone: "bg-indigo-100 text-indigo-800" },
   { value: "Delivered",       label: "Delivered / closed",  tone: "bg-slate-200 text-slate-700" },
   { value: "Withdrawn",       label: "Withdrawn",           tone: "bg-slate-100 text-slate-500" },
-  { value: "Returned",        label: "Returned to owner",   tone: "bg-slate-100 text-slate-500" },
+  { value: "Returned",        label: "Returned",            tone: "bg-slate-100 text-slate-500" },
+  { value: "WrittenOff",      label: "Written off",         tone: "bg-rose-100 text-rose-700" },
 ]
 /** Stages a user may pick by hand (the sold stages follow the sale). */
 export const MANUAL_STATUSES: CarStatus[] = ["InTransit", "AtPort", "Clearing", "InPrep", "Available", "Withdrawn", "Returned"]
-export const IN_STOCK: CarStatus[] = ["InTransit", "AtPort", "Clearing", "InPrep", "Available"]
+export const IN_STOCK: CarStatus[] = ["Ordered", "AwaitingShipment", "InTransit", "AtPort", "Clearing", "Received", "InPrep", "Available"]
 
 /** Cost types, each with the expense category it is posted to (spgenericcar_setup adds them). */
 export const COST_TYPES: { value: CarCostType; label: string; category: string | null; group: "Buying" | "Import" | "Prep" | "Other" }[] = [
@@ -161,6 +166,11 @@ export function carTitle(v: Pick<CarVehicle, "yearMade" | "make" | "model" | "tr
   return [v.yearMade, v.make, v.model, v.trimLevel].filter(Boolean).join(" ")
 }
 
+/** Upper case, no spaces, without a pasted "VIN" / "Chassis no." label in front (same rule as fngenericcar_cleanvin). */
+export function cleanVin(raw: string): string {
+  return raw.replace(/\s/g, "").toUpperCase().replace(/^(VIN|CHASSIS)(NUMBER|NO)?[^A-Z0-9]*(?=[A-Z0-9-]{8,}$)/, "")
+}
+
 /** The Generic product name for a car: title + the last 6 of the chassis number, so it is unique and findable. */
 export function productNameFor(v: { yearMade?: number | null; make: string; model: string; trimLevel?: string | null; vin: string }): string {
   const tail = v.vin.replace(/\s/g, "").toUpperCase().slice(-6)
@@ -169,7 +179,7 @@ export function productNameFor(v: { yearMade?: number | null; make: string; mode
 
 /** A chassis number: 17 letters/digits for modern cars (no I, O, Q); older or local frames may be shorter. */
 export function vinProblem(raw: string): string | null {
-  const vin = raw.replace(/\s/g, "").toUpperCase()
+  const vin = cleanVin(raw)
   if (vin.length < 5) return "Enter the chassis number (VIN)."
   if (!/^[A-Z0-9-]+$/.test(vin)) return "A chassis number has only letters and digits."
   if (vin.length === 17 && /[IOQ]/.test(vin)) return "A 17-character VIN never contains I, O or Q. Check for 1 / 0."
@@ -239,6 +249,23 @@ export function buildInstalments(balance: number, count: number, firstDue: strin
   }
   return out
 }
+
+/** The stages a car on its way passes through, in order. */
+export const STAGE_ORDER = ["Ordered", "AwaitingShipment", "InTransit", "AtPort", "Clearing", "Received", "InPrep", "Available"] as const
+/** The stage after this one (the last stage stays where it is). */
+export function nextStage(s: string): string {
+  const i = (STAGE_ORDER as readonly string[]).indexOf(s)
+  return i < 0 ? "Available" : STAGE_ORDER[Math.min(i + 1, STAGE_ORDER.length - 1)]
+}
+
+/** Tax on one sale line, rounded per line like the server: inside the price, or on top of it. */
+export function lineTax(net: number, rate: number, inclusive: boolean): number {
+  if (!(rate > 0) || !(net > 0)) return 0
+  return round2(inclusive ? (net * rate) / (100 + rate) : (net * rate) / 100)
+}
+
+/** Money taken when the sale was made: it is the deposit, not an instalment (older records: the saved deposit). */
+export const paidAtSale = (s: { upfrontPaid?: number | null; deposit: number }) => s.upfrontPaid ?? s.deposit
 
 /**
  * Which instalments are paid, given what the buyer has paid on the sale in all. The money paid at

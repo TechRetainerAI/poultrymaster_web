@@ -12,6 +12,8 @@ import { NumberInput } from "@/components/ui/number-input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
+import { VariantBulkAddDialog, type BulkLine } from "@/components/generic/variant-bulk-add-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { RelatedProjectField, LineProjectButton, loadDocumentProjects } from "@/components/generic/projects/form-project-field"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
@@ -24,7 +26,7 @@ import { TransferStockDialog, type TransferPrefill } from "@/components/generic/
 import { getStockByScope, type StockByScope } from "@/lib/api/generic-stock-movements"
 import { heldElsewhere, lineScope, shortages, type Shortage } from "@/lib/generic/sale-line-scope"
 import { splitRuleMessage } from "@/lib/api/generic-project-sales"
-import { ArrowLeft, CheckCircle2, Loader2, Plus, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
+import { ArrowLeft, CheckCircle2, Loader2, Plus, Layers, ShoppingCart, X, AlertTriangle, CreditCard, RotateCcw } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { useLogout } from "@/hooks/use-logout"
@@ -57,6 +59,8 @@ import {
 import { sameUnit, unitOptionsFor } from "@/lib/generic/unit-options"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { SaleTrackingPicker, pickCount, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { getAllProductTracking, type ProductTracking } from "@/lib/api/generic-inventory-tracking"
 import { ExpenseReceiptsField, receiptItemsFromSaved, uploadPendingReceipts, type ReceiptItem } from "@/components/expense/expense-receipts-field"
 import { getSaleReceipts, setSaleReceipts } from "@/lib/api/generic"
 // The company's own currency and decimals (Generic regional settings, 587).
@@ -108,6 +112,8 @@ type Row = {
   // Line-level tax (629)
   taxRate: number
   taxAmount: number
+  /** 705: the batches / items this line sells (Batch / Serial items only). */
+  tracking?: SalePick[] | null
 }
 
 const blankRow = (): Row => ({
@@ -139,6 +145,8 @@ export default function NewGenericSalePage() {
   const [receipts, setReceipts] = useState<ReceiptItem[]>([])
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
   const [products, setProducts] = useState<GenericProduct[]>([])
+  // 705: tracking settings of Batch / Serial items
+  const [trackingOf, setTrackingOf] = useState<Record<number, ProductTracking>>({})
   const [services, setServices] = useState<GenericService[]>([])
   const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
 
@@ -209,6 +217,19 @@ export default function NewGenericSalePage() {
   const isStockLine = (r: Row) => r.itemType === "Product" && !!r.genericProductId
     && products.find((p) => p.genericProductId === r.genericProductId)?.trackInventory !== false
   const holdingsOf = useCallback((productId: number) => scopeStock.find((x) => x.productId === productId)?.scopes, [scopeStock])
+  // 705: Batch / Serial items
+  const methodOf = (r: Row) => (r.itemType === "Product" ? products.find((p) => p.genericProductId === r.genericProductId)?.trackingMethod : undefined) ?? "Quantity"
+  const trackingCell = (r: Row, idx: number) => {
+    if (r.itemType !== "Product" || !r.genericProductId || methodOf(r) === "Quantity") return null
+    const p = products.find((x) => x.genericProductId === r.genericProductId)!
+    const proj = r.projects?.length === 1 ? r.projects[0].projectId : (r.projects?.length ? null : projectId)
+    return (
+      <SaleTrackingPicker method={methodOf(r)} productId={p.genericProductId} productName={p.productName}
+        unit={p.unitOfMeasure ?? ""} required={r.quantity * (r.unitFactor || 1)} value={r.tracking}
+        settings={trackingOf[p.genericProductId]} onChange={(rows) => updateRow(idx, { tracking: rows })}
+        scope={projectsEnabled ? (proj ? { kind: "Project", projectId: proj } : { kind: "General" }) : null} />
+    )
+  }
   const unitOf = (productId?: number) => scopeStock.find((x) => x.productId === productId)?.unit
     ?? products.find((p) => p.genericProductId === productId)?.unitOfMeasure ?? "units"
   const scopeShortages = useMemo<Shortage[]>(() => {
@@ -246,6 +267,11 @@ export default function NewGenericSalePage() {
         if (cancelled) return
         setCustomers(cs)
         setProducts(ps.filter((p) => p.canSell === true || (p.canSell == null && p.itemType !== "SupplyItem")))
+        if (ps.some((p) => p.trackingMethod && p.trackingMethod !== "Quantity")) {
+          getAllProductTracking()
+            .then((ts) => setTrackingOf(Object.fromEntries(ts.filter((t) => t.settings).map((t) => [t.productId, t.settings!]))))
+            .catch(() => {})
+        }
         setServices(ss.filter((s) => s.isActive))
         setCashAccounts(as_)
         const defaultId = modules.businessSettings?.defaultCashAccountForPayments
@@ -308,6 +334,7 @@ export default function NewGenericSalePage() {
                 unitFactor: Number(i.unitFactor) || 1,
                 taxRate: Number(i.taxRate) || 0,
                 taxAmount: Number(i.taxAmount) || 0,
+                tracking: Array.isArray(i.tracking) ? i.tracking : null,
               })))
               // The sale's project / contract, line by line (a reversed sale keeps
               // its tags), so neither a repost nor an edit is left General.
@@ -469,6 +496,16 @@ export default function NewGenericSalePage() {
   const updateRow = (idx: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
+  // 721: "Add several variants" — new lines get their product once they exist, so each
+  // takes the product's price, unit and tax exactly as if picked one by one.
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [pendingPicks, setPendingPicks] = useState<{ idx: number; productId: number }[]>([])
+  const addBulk = (lines: BulkLine[]) => {
+    const keep = rows.filter((r) => r.genericProductId != null || r.genericServiceId != null || !!r.description?.trim())
+    setRows([...keep, ...lines.map((l) => ({ ...blankRow(), quantity: l.quantity }))])
+    setPendingPicks(lines.map((l, i) => ({ idx: keep.length + i, productId: l.productId })))
+  }
+
   // Auto-resolve tax for a sale line
   const resolveLineTax = useCallback(async (idx: number, itemType: string, itemId: number | undefined, taxableAmount: number) => {
     if (!farmId || !itemId || taxableAmount <= 0) {
@@ -499,7 +536,7 @@ export default function NewGenericSalePage() {
   const onPickProduct = (idx: number, productId: string) => {
     const p = products.find((x) => x.genericProductId === Number(productId))
     if (!p) {
-      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0 })
+      updateRow(idx, { genericProductId: undefined, description: "", saleUnit: "", unitFactor: 1, taxRate: 0, taxAmount: 0, tracking: null })
       return
     }
     const price = p.sellingPrice > 0 ? p.sellingPrice : rows[idx].unitPrice
@@ -511,9 +548,18 @@ export default function NewGenericSalePage() {
       unitPrice: price,
       saleUnit: p.salesUnit || p.unitOfMeasure || "",
       unitFactor: unitOptionsFor(p, conversions, companyUnits).find((o) => sameUnit(o.unit, p.salesUnit || p.unitOfMeasure))?.factor ?? 1,
+      ...(rows[idx].genericProductId !== p.genericProductId ? { tracking: null } : {}),
     })
     resolveLineTax(idx, "Product", p.genericProductId, qty * price - disc)
   }
+  useEffect(() => {
+    if (pendingPicks.length === 0 || rows.length <= Math.max(...pendingPicks.map((x) => x.idx))) return
+    const picks = pendingPicks
+    setPendingPicks([])
+    for (const x of picks) onPickProduct(x.idx, String(x.productId))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPicks, rows.length])
+
 
   const onPickService = (idx: number, serviceId: string) => {
     if (serviceId === "__new__") {
@@ -663,6 +709,25 @@ export default function NewGenericSalePage() {
     }
 
     const keptRows = rows.filter((r) => r.quantity > 0 && (r.itemType === "Service" ? r.genericServiceId : r.genericProductId))
+    // 705: approval needs the items chosen (and the batches, for items picked by hand); a draft may wait
+    if (approve) {
+      const short = keptRows.find((r) => {
+        const m = methodOf(r)
+        if (r.itemType !== "Product" || m === "Quantity") return false
+        const need = r.quantity * (r.unitFactor || 1)
+        const n = pickCount(m, r.tracking)
+        if (m === "Serial") return Math.abs(n - need) > 0.0005
+        return (n > 0 || trackingOf[r.genericProductId!]?.pickMethod === "Manual") && Math.abs(n - need) > 0.0005
+      })
+      if (short) {
+        toast({
+          title: methodOf(short) === "Serial" ? "Choose the items sold" : "Choose the batches",
+          description: `${short.description || "A line"}: ${pickCount(methodOf(short), short.tracking)} of ${short.quantity * (short.unitFactor || 1)} chosen. Save as Draft to finish later.`,
+          variant: "destructive",
+        })
+        return
+      }
+    }
     const items: GenericSaleItem[] = keptRows
       .map((r) => ({
         itemType: r.itemType,
@@ -677,6 +742,7 @@ export default function NewGenericSalePage() {
         taxRate: r.taxRate || 0,
         taxAmount: r.taxAmount || 0,
         taxInclusive,
+        tracking: r.itemType === "Product" && methodOf(r) !== "Quantity" ? (r.tracking ?? []) : null,
       }))
 
     if (items.length === 0) {
@@ -847,10 +913,16 @@ export default function NewGenericSalePage() {
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-base">Items</CardTitle>
-                  <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
-                    <Plus className="h-4 w-4 mr-1" /> Add row
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+                      <Layers className="h-4 w-4 mr-1" /> Add several variants
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setRows((rs) => [...rs, blankRow()])}>
+                      <Plus className="h-4 w-4 mr-1" /> Add row
+                    </Button>
+                  </div>
                 </CardHeader>
+                <VariantBulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} products={products} purpose="Sale" onAdd={addBulk} money={fmt} />
                 <CardContent className="p-0">
                   {/* Desktop table */}
                   <div className="hidden lg:block">
@@ -895,16 +967,7 @@ export default function NewGenericSalePage() {
                               </TableCell>
                               <TableCell>
                                 {r.itemType === "Product" ? (
-                                  <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                    <SelectTrigger className="h-8"><SelectValue placeholder="— select —" /></SelectTrigger>
-                                    <SelectContent>
-                                      {products.map((p) => (
-                                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                          {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                  <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Sale" className="h-8" showStock money={fmt} />
                                 ) : (
                                   <Select value={r.genericServiceId ? String(r.genericServiceId) : ""} onValueChange={(v) => onPickService(idx, v)}>
                                     <SelectTrigger className="h-8"><SelectValue placeholder="— select service —" /></SelectTrigger>
@@ -918,6 +981,7 @@ export default function NewGenericSalePage() {
                                     </SelectContent>
                                   </Select>
                                 )}
+                                {trackingCell(r, idx)}
                                 {isStockLine(r) ? (
                                   <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
                                     holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />
@@ -990,19 +1054,11 @@ export default function NewGenericSalePage() {
                             </Select>
                             <div className="flex-1 min-w-0">
                               {r.itemType === "Product" ? (
-                                <Select value={r.genericProductId ? String(r.genericProductId) : ""} onValueChange={(v) => onPickProduct(idx, v)}>
-                                  <SelectTrigger className="h-9"><SelectValue placeholder="— select product —" /></SelectTrigger>
-                                  <SelectContent>
-                                    {products.map((p) => (
-                                      <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>
-                                        {p.productName}{p.sku ? ` (${p.sku})` : ""}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                <VariantProductPicker products={products} value={r.genericProductId ?? null} onChange={(id) => onPickProduct(idx, String(id))} purpose="Sale" className="h-9" showStock money={fmt} />
                               ) : (
                                 <Input className="h-9" value={r.description} onChange={(e) => updateRow(idx, { description: e.target.value })} placeholder="Service description" />
                               )}
+                              {trackingCell(r, idx)}
                               {isStockLine(r) ? (
                                 <SaleLineStockScope projects={r.projects} headerProjectId={projectId} onChange={(p) => updateRow(idx, { projects: p })}
                                   holdings={holdingsOf(r.genericProductId!)} unit={unitOf(r.genericProductId)} shortage={shortageFor(idx)} onTransfer={openTransfer} />

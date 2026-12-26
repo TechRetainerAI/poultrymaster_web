@@ -238,7 +238,16 @@ namespace PoultryFarmAPIWeb.Business
                     TaxAmount = Dec(r, "taxamount"),
                     LineTotal = Dec(r, "linetotal"),
                     GenericProjectId = IntN(r, "genericprojectid"),
+                    TrackingLabels = TrackingJson(r, "trackinglabels"),   // 715
                 });
+        }
+
+        private static System.Text.Json.JsonElement? TrackingJson(System.Data.Common.DbDataReader r, string name)
+        {
+            var o = r.GetOrdinal(name);
+            if (r.IsDBNull(o)) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(r.GetString(o));
+            return doc.RootElement.Clone();
         }
 
         public async Task<List<InvoiceHistoryRow>> GetHistory(string farmId, int docId)

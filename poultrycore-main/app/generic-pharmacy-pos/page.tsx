@@ -40,9 +40,14 @@ import {
 import { describeQty, sellBlockReason, sellUnits, sellableStock } from "@/lib/generic/pharmacy"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { useAuthStore } from "@/lib/store/auth-store"
+import { printHtml } from "@/lib/generic/car-print"
+import { tillReceiptHtml } from "@/lib/generic/till-print"
+import { SaleTrackingPicker, type SalePick } from "@/components/generic/tracking/sale-tracking-picker"
+import { tillPickProblem, useTrackingMethods } from "@/components/generic/tracking/use-tracking-methods"
 const PAY_METHODS = ["Cash", "MoMo", "Bank", "Card", "Credit"]
 
-type Line = { key: number; med: Medicine; unit: string; factor: number; qty: number; price: number; directions: string; prescribed: boolean }
+type Line = { key: number; med: Medicine; unit: string; factor: number; qty: number; price: number; directions: string; prescribed: boolean; tracking?: SalePick[] | null }
 
 type Receipt = {
   saleId: number; receiptNumber: string; date: string; customer: string; paymentMethod: string
@@ -66,6 +71,8 @@ export default function PharmacyPosPage() {
 
   const [search, setSearch] = useState("")
   const [lines, setLines] = useState<Line[]>([])
+  // 715: batch / serial picks (a batch medicine without a pick follows earliest expiry)
+  const trackingOf = useTrackingMethods()
   const [customerId, setCustomerId] = useState("walk-in")
   const [walkInName, setWalkInName] = useState("")
   const [payMethod, setPayMethod] = useState("Cash")
@@ -162,6 +169,11 @@ export default function PharmacyPosPage() {
     if (!credit && !cashAccountId) { toast({ title: "Choose where the money goes", description: "Pick a cash account.", variant: "destructive" }); return }
     if (payMethod === "Cash" && received && receivedNum < total) { toast({ title: "Amount received is less than the total", variant: "destructive" }); return }
 
+    const unpicked = lines.find((l) => tillPickProblem(trackingOf[l.med.genericProductId], l.qty * l.factor, l.tracking))
+    if (unpicked) {
+      toast({ title: "Check the batches / items", description: `${unpicked.med.productName}: ${tillPickProblem(trackingOf[unpicked.med.genericProductId], unpicked.qty * unpicked.factor, unpicked.tracking)}.`, variant: "destructive" }); return
+    }
+
     setCompleting(true)
     const now = new Date()
     const stamp = `${companyToday(now).replace(/-/g, "")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`
@@ -179,6 +191,7 @@ export default function PharmacyPosPage() {
         saleUnit: l.unit,
         unitFactor: l.factor,
         notes: l.directions || null,
+        tracking: trackingOf[l.med.genericProductId] && trackingOf[l.med.genericProductId] !== "Quantity" && (l.tracking?.length ?? 0) > 0 ? l.tracking : null,
       }))
       const sale = await createSale({
         saleDate: companyToday(now),
@@ -307,6 +320,11 @@ export default function PharmacyPosPage() {
                         <div>
                           <div className="font-medium leading-tight">{l.med.productName}</div>
                           <SafetyBadges m={l.med} className="mt-0.5" />
+                          {trackingOf[l.med.genericProductId] && trackingOf[l.med.genericProductId] !== "Quantity" && (
+                            <SaleTrackingPicker method={trackingOf[l.med.genericProductId]} productId={l.med.genericProductId} productName={l.med.productName}
+                              unit={l.med.baseUnit ?? ""} required={l.qty * l.factor} value={l.tracking}
+                              onChange={(rows) => setLine(l.key, { tracking: rows })} />
+                          )}
                           {over && (
                             <div className="flex items-center gap-1 text-xs text-rose-600">
                               <AlertTriangle className="h-3 w-3" /> Only {describeQty(sellableStock(l.med), units)} can be sold
@@ -441,7 +459,7 @@ export default function PharmacyPosPage() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" /> Print</Button>
+            <Button variant="outline" onClick={() => receipt && printHtml(tillReceiptHtml({ ...receipt, notes: receipt.prescriptionId ? [`Prescription #${receipt.prescriptionId} recorded.`] : [] }, useAuthStore.getState().activeFarmName || "Pharmacy", fmt, { accent: "pharmacy", tagline: "Pharmacy", footer: "Take medicines as directed. Get well soon." }), { allowSizes: true })}><Printer className="h-4 w-4 mr-1" /> Print</Button>
             <Button onClick={() => setReceipt(null)}>Next sale</Button>
           </DialogFooter>
         </DialogContent>

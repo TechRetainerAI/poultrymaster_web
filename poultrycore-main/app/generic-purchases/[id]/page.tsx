@@ -12,7 +12,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
-  ArrowLeft, ArrowRightLeft, Briefcase, Check, Layers, Loader2, Package, Pencil, Printer, RotateCcw, Trash2, Undo2,
+  ArrowLeft, ArrowRightLeft, Briefcase, Check, Layers, Loader2, Package, PackageMinus, Pencil, Printer, RotateCcw, Trash2, Undo2,
 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -29,11 +29,13 @@ import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { RecognitionBadge, RECOGNITION_LABEL } from "@/components/generic/purchase-details-dialog"
 import { PurchaseUsageSection } from "@/components/generic/stock-movements/purchase-usage-section"
 import { ChangeCostRecognitionDialog, useCostRecognitionAccess } from "@/components/generic/cost-recognition"
+import { CancelPurchaseDialog } from "@/components/generic/cancel-purchase-dialog"
 import { ReversePurchaseDialog } from "@/components/purchases/reverse-purchase-dialog"
+import { SupplierReturnDialog, SupplierReturnsCard } from "@/components/generic/tracking/supplier-return"
 import { TransactionEffectsDialog } from "@/components/generic/inventory-costing"
 import { useFmt } from "@/lib/currency"
 import {
-  approvePurchase, cancelPurchase, getPurchase, getPurchaseFullDetails,
+  approvePurchase, getPurchase, getPurchaseFullDetails,
   type GenericPurchaseDetail, type GenericPurchaseFullDetails,
 } from "@/lib/api/generic"
 import { getUserContext } from "@/lib/api/config"
@@ -93,6 +95,9 @@ export default function GenericPurchaseDetailPage() {
   const [acting, setActing] = useState(false)
   const [effectsOpen, setEffectsOpen] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
+  // 714: return chosen goods to the supplier
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returnsRev, setReturnsRev] = useState(0)
   const [recognitionOpen, setRecognitionOpen] = useState(false)
   const [projectFor, setProjectFor] = useState<ChangeProjectTarget | null>(null)
   // Bumped when the project dialog closes, so the Project card below re-reads.
@@ -126,16 +131,7 @@ export default function GenericPurchaseDetailPage() {
     } finally { setActing(false) }
   }
 
-  const onCancel = async () => {
-    setActing(true)
-    try {
-      await cancelPurchase(id)
-      toast({ title: `Purchase #${id} cancelled.` })
-      await load()
-    } catch (e: any) {
-      toast({ title: "Cancel failed", description: e?.message ?? String(e), variant: "destructive" })
-    } finally { setActing(false) }
-  }
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   const reversed = !!(d?.reversal || p?.purchaseReversalId)
   const shownStatus = reversed ? "Reversed" : (d?.status ?? p?.status ?? "")
@@ -214,21 +210,8 @@ export default function GenericPurchaseDetailPage() {
                           </AlertDialogContent>
                         </AlertDialog>
                       )}
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="outline" disabled={acting}><Trash2 className="h-4 w-4 mr-1" />Cancel</Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Cancel this draft purchase?</AlertDialogTitle>
-                            <AlertDialogDescription>This marks the purchase as Cancelled. It has no inventory or cash impact (the purchase was never approved).</AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Keep it</AlertDialogCancel>
-                            <AlertDialogAction onClick={onCancel}>Yes, cancel</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      <Button variant="outline" disabled={acting} onClick={() => setCancelOpen(true)}><Trash2 className="h-4 w-4 mr-1" />Cancel</Button>
+                      {cancelOpen && <CancelPurchaseDialog purchaseId={id} onClose={() => setCancelOpen(false)} onCancelled={load} />}
                     </>
                   )}
                   {d.status === "Approved" && !reversed && (
@@ -241,6 +224,11 @@ export default function GenericPurchaseDetailPage() {
                       {recAccess.view && (
                         <Button variant="outline" onClick={() => setRecognitionOpen(true)}>
                           <ArrowRightLeft className="h-4 w-4 mr-1" /> Cost recognition
+                        </Button>
+                      )}
+                      {canApprove && (
+                        <Button variant="outline" onClick={() => setReturnOpen(true)}>
+                          <PackageMinus className="h-4 w-4 mr-1" /> Return to supplier
                         </Button>
                       )}
                       <Button variant="outline" onClick={() => setReverseOpen(true)}>
@@ -410,7 +398,10 @@ export default function GenericPurchaseDetailPage() {
 
                 {/* ---- 574: what happened to the stock ---- */}
                 {(d.status === "Approved" || reversed) && (
+                  <>
                   <Card><CardContent className="p-4"><PurchaseUsageSection purchaseId={id} /></CardContent></Card>
+                  <SupplierReturnsCard purchaseId={id} refreshKey={returnsRev} canApprove={canApprove} onChanged={() => void load()} />
+                  </>
                 )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -484,6 +475,8 @@ export default function GenericPurchaseDetailPage() {
             onOpenChange={(o) => { if (!o) { setProjectFor(null); setProjectRev((n) => n + 1); void load() } }} />
           <ChangeCostRecognitionDialog purchaseId={recognitionOpen ? id : null} open={recognitionOpen}
             onOpenChange={(o) => { if (!o) { setRecognitionOpen(false); void load() } }} />
+          <SupplierReturnDialog purchaseId={id} open={returnOpen} onOpenChange={setReturnOpen}
+            onDone={() => { setReturnsRev((n) => n + 1); void load() }} />
           <ReversePurchaseDialog
             open={reverseOpen}
             module="generic"

@@ -25,11 +25,13 @@ namespace PoultryFarmAPIWeb.Controllers
     public class IamController : ControllerBase
     {
         private readonly IIamService _service;
+        private readonly IReadOnlyAccessService _readOnly;
         private readonly ILogger<IamController> _logger;
 
-        public IamController(IIamService service, ILogger<IamController> logger)
+        public IamController(IIamService service, IReadOnlyAccessService readOnly, ILogger<IamController> logger)
         {
             _service = service;
+            _readOnly = readOnly;
             _logger = logger;
         }
 
@@ -74,7 +76,9 @@ namespace PoultryFarmAPIWeb.Controllers
             try
             {
                 var status = await _service.GetMembershipAsync(callerId, farmId.Trim());
-                return Ok(new { farmId = farmId.Trim(), status });
+                // 734_Enock: a read-only employee may not write files either.
+                var readOnly = status != "owner" && (await _readOnly.GetReadOnlyFarmsAsync(callerId)).Contains(farmId.Trim());
+                return Ok(new { farmId = farmId.Trim(), status, readOnly });
             }
             catch (PostgresException ex)
             {
@@ -132,7 +136,10 @@ namespace PoultryFarmAPIWeb.Controllers
                     }
                 }
 
-                return Ok(await _service.GetEffectivePermissionsAsync(targetId, scopeFarmId));
+                var effective = await _service.GetEffectivePermissionsAsync(targetId, scopeFarmId);
+                if (!string.IsNullOrWhiteSpace(scopeFarmId))
+                    effective.ReadOnly = (await _readOnly.GetReadOnlyFarmsAsync(targetId)).Contains(scopeFarmId);
+                return Ok(effective);
             }
             catch (PostgresException ex)
             {

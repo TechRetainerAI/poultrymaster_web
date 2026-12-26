@@ -1,0 +1,83 @@
+"use client"
+
+// Pieces shared by the leads, quotes, resellers and win-back pages (migration 738).
+
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
+import { CalendarClock } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
+import { Pill } from "@/components/generic/software/software-shell"
+import { getSalesLookups, type Demo, type Lead, type Quote, type SalesLookups } from "@/lib/api/generic-software-sales"
+import { DEMO_RESULTS, followUpOf, isOpenLead, leadStageOf, QUOTE_STAGES, totalsText, type LeadStage, type QuoteStage } from "@/lib/generic/software-sales"
+import { fmtMoney } from "@/lib/currency"
+import { addDaysIso, companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
+import { cn } from "@/lib/utils"
+
+export function useSalesLookups(): { sales: SalesLookups | null; reload: () => void } {
+  const [sales, setSales] = useState<SalesLookups | null>(null)
+  const { toast } = useToast()
+  const reload = useCallback(() => {
+    getSalesLookups().then(setSales).catch((e) => toast({ title: "Could not load the lists", description: e?.message, variant: "destructive" }))
+  }, [toast])
+  useEffect(() => { reload() }, [reload])
+  return { sales, reload }
+}
+
+export const LeadBadge = ({ stage }: { stage: LeadStage }) => <Pill tone={leadStageOf(stage).tone}>{leadStageOf(stage).label}</Pill>
+export const QuoteBadge = ({ stage }: { stage: QuoteStage }) => <Pill tone={QUOTE_STAGES[stage].tone}>{QUOTE_STAGES[stage].label}</Pill>
+export const DemoBadge = ({ demo }: { demo: Demo }) => <Pill tone={DEMO_RESULTS[demo.result].tone}>{DEMO_RESULTS[demo.result].label}</Pill>
+
+/** "Call Mrs Addo, late since 20 Dec" */
+export function NextStep({ lead }: { lead: Pick<Lead, "nextStep" | "followUpDate" | "stage"> }) {
+  if (!isOpenLead(lead.stage)) return null
+  const today = companyToday(), f = followUpOf(lead.followUpDate, today, addDaysIso(today, 7)), on = fmtBusinessDate(lead.followUpDate, { day: "numeric", month: "short" })
+  if (f === "None" && !lead.nextStep) return <span className="text-xs text-amber-700">No next step yet</span>
+  return (
+    <span className={cn("inline-flex items-start gap-1 text-xs", f === "Late" ? "font-medium text-rose-700" : f === "Today" ? "font-medium text-amber-800" : "text-slate-600")}>
+      <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span className="min-w-0 break-words">{lead.nextStep || "Follow up"}{f === "Late" ? `, late since ${on}` : f === "Today" ? ", today" : f === "None" ? ", no date yet" : `, ${on}`}</span>
+    </span>
+  )
+}
+
+export function LeadRows({ list, empty }: { list: Lead[]; empty: string }) {
+  if (list.length === 0) return <p className="text-sm text-slate-500">{empty}</p>
+  return (
+    <ul className="divide-y">
+      {list.map((l) => (
+        <li key={l.leadId}>
+          <Link href={`/generic-software/leads/${l.leadId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:bg-slate-50">
+            <span className="font-medium text-violet-700">{l.number}</span>
+            <span className="min-w-[160px] flex-1">
+              <span className="break-words text-slate-900">{l.company}</span>
+              <span className="block text-xs text-slate-500">{[l.productName, l.staffName ?? "Nobody yet", l.stage === "Lost" && l.lostReason, l.closedOn && fmtBusinessDate(l.closedOn)].filter(Boolean).join(", ")}</span>
+              <NextStep lead={l} />
+            </span>
+            {l.expectedValue != null && <span className="tabular-nums text-slate-700">{fmtMoney(l.expectedValue)}</span>}
+            <LeadBadge stage={l.stage} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function QuoteRows({ list, showFor = true, empty }: { list: Quote[]; showFor?: boolean; empty: string }) {
+  if (list.length === 0) return <p className="text-sm text-slate-500">{empty}</p>
+  return (
+    <ul className="divide-y">
+      {list.map((q) => (
+        <li key={q.quoteId}>
+          <Link href={`/generic-software/quotes/${q.quoteId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm hover:bg-slate-50">
+            <span className="font-medium text-violet-700">{q.number}{q.version > 1 ? ` v${q.version}` : ""}</span>
+            <span className="min-w-[160px] flex-1">
+              <span className="break-words text-slate-900">{showFor ? `${q.for}: ${q.title}` : q.title}</span>
+              <span className="block text-xs text-slate-500">{[totalsText(q.totals, fmtMoney), q.validUntil && (q.stage === "Sent" || q.stage === "Expired") && `valid until ${fmtBusinessDate(q.validUntil)}`, q.billed && "billed"].filter(Boolean).join(", ")}</span>
+            </span>
+            <QuoteBadge stage={q.stage} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}

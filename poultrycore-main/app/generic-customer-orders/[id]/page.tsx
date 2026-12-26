@@ -27,6 +27,7 @@ import { useFmt } from "@/lib/currency"
 import { getProfile } from "@/lib/api/generic"
 import { printDocuments, customerOrderDoc } from "@/lib/generic/delivery-documents"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
+import { LineTrackingControl, useLineTracking } from "@/components/generic/tracking/line-tracking-control"
 
 const STATUS_COLORS: Record<string, string> = {
   Draft: "bg-slate-100 text-slate-700",
@@ -58,6 +59,8 @@ export default function CustomerOrderDetailPage() {
   const [newNote, setNewNote] = useState("")
   const [customerHistory, setCustomerHistory] = useState<any>(null)
   const [busy, setBusy] = useState(true)
+  // 707: individually tracked items chosen (and reserved) on each line
+  const lineTrk = useLineTracking("order", Number(params?.id) || null)
 
   useEffect(() => {
     if (activeFarmType === null || activeFarmType === undefined) return
@@ -221,6 +224,12 @@ export default function CustomerOrderDetailPage() {
                         <TableCell className="font-medium">
                           {i.productName || i.description || "—"}
                           {i.projectName && <div className="text-xs font-normal text-slate-500">{i.projectName}</div>}
+                          {i.genericProductId && (
+                            <LineTrackingControl kind="order" lineId={i.genericCustomerOrderItemId} line={lineTrk.lines[i.genericCustomerOrderItemId]}
+                              productId={i.genericProductId} productName={i.productName || i.description || "Item"} unit={i.salesUnit || "units"}
+                              required={i.remainingQuantity} readOnly={!["Draft", "Confirmed"].includes(order.orderStatus)}
+                              onSaved={() => { lineTrk.reload(); void loadData() }} />
+                          )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{i.orderedQuantity}</TableCell>
                         <TableCell className="text-right tabular-nums">{gh(i.agreedUnitPrice)}</TableCell>

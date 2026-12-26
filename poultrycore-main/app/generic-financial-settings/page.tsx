@@ -17,6 +17,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { usePermissions } from "@/hooks/use-permissions"
 import { CostingSettingsPanel } from "@/components/generic/inventory-costing"
 import { AdjustmentApprovalSetting } from "@/components/generic/stock-movements/adjustment-approval-setting"
+import { BooksLockSetting, DeferExtraCostsSetting } from "@/components/generic/inventory-costs/inventory-cost-settings"
 
 export default function GenericFinancialSettingsPage() {
   const router = useRouter()
@@ -52,6 +53,8 @@ export default function GenericFinancialSettingsPage() {
               <>
                 <CostingSettingsPanel canEdit={canEdit} />
                 <AdjustmentApprovalSetting canEdit={canEdit} />
+                <DeferExtraCostsSetting canEdit={canEdit} />
+                <BooksLockSetting canEdit={permissions.isAdmin || permissions.can("generic.setup.edit")} />
               </>
             )}
           </div>

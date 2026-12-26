@@ -394,3 +394,22 @@ export const WEIGH_IN_DELETE_REASONS: readonly ReasonOption[] = [
   opt("Test or training entry"),
   opt("Other"),
 ]
+
+/** 734: why an employee is switched to read-only at a company (optional). */
+export const READ_ONLY_ON_REASONS: readonly ReasonOption[] = [
+  opt("Auditor or accountant review"),
+  opt("Owner or investor viewing"),
+  opt("Training: watching before entering"),
+  opt("On leave but still informed"),
+  opt("Under review"),
+  opt("Other"),
+]
+
+/** 734: why read-only is switched off again (optional). */
+export const READ_ONLY_OFF_REASONS: readonly ReasonOption[] = [
+  opt("Review finished"),
+  opt("Training finished"),
+  opt("Back to normal duties"),
+  opt("Switched on by mistake"),
+  opt("Other"),
+]

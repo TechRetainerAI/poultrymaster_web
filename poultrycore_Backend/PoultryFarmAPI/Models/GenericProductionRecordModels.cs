@@ -19,6 +19,8 @@ namespace PoultryFarmAPIWeb.Models
         public string? ReversedBy { get; set; }
         public DateTime? ReversedAt { get; set; }
         public DateTime CreatedAt { get; set; }
+        // 715: serialized output -- one entry per item made: [{"identifier":"SN-1"}, ...]
+        public System.Text.Json.JsonElement? Tracking { get; set; }
     }
 
     public class GenericProductionRecordCreateInput
@@ -31,6 +33,7 @@ namespace PoultryFarmAPIWeb.Models
         public string? BatchNumber { get; set; }
         public string? MaterialsUsed { get; set; }
         public string? Notes { get; set; }
+        public System.Text.Json.JsonElement? Tracking { get; set; }   // 715
     }
 
     public class GenericProductionRecordReverseInput

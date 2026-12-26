@@ -528,6 +528,42 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/cars/report"] = "generic.inventory",
             ["generic-company/cars/sales"] = "generic.sales",
             ["generic-company/cars/cheques"] = "generic.sales",
+            // Phase 4 (724-727): the dealership on the Generic engine. Buying, receiving, stages, shipments,
+            // inspections, preparation, availability, write-offs, project moves and reports sit with Inventory;
+            // the counter, quotations, reservations, trade-ins and customer returns with Sales (".../release",
+            // ".../confirm" are approve actions); deposits with Customer Payments; owner settlements with
+            // Supplier Payments; vehicle expenses with Expenses. Reads of the overview, models and lists are
+            // member-level. Cost / profit and price or release overrides are checked again in the controller.
+            ["generic-company/cars/enabled"] = "~generic.setup",
+            ["generic-company/cars/reconcile"] = "generic.inventory",
+            ["generic-company/cars/models"] = "~generic.products",
+            ["generic-company/cars/acquire"] = "generic.inventory",
+            ["generic-company/cars/receive"] = "generic.inventory",
+            ["generic-company/cars/vehicles/stage"] = "generic.inventory",
+            ["generic-company/cars/shipments"] = "~generic.inventory",
+            ["generic-company/cars/vehicles/inspections"] = "generic.inventory",
+            ["generic-company/cars/vehicles/prep-tasks"] = "generic.inventory",
+            ["generic-company/cars/legacy"] = "~generic.setup",
+            ["generic-company/cars/reservations"] = "~generic.sales",
+            ["generic-company/cars/reservations/deposit"] = "generic.payments",
+            ["generic-company/cars/sell"] = "generic.sales",
+            ["generic-company/cars/quotes"] = "generic.sales",
+            ["generic-company/cars/sales/trade-ins"] = "generic.sales",
+            ["generic-company/cars/trade-ins"] = "generic.sales",
+            ["generic-company/cars/vehicles/release"] = "generic.sales",
+            ["generic-company/cars/consignments"] = "~generic.inventory",
+            ["generic-company/cars/consignments/sell"] = "generic.sales",
+            ["generic-company/cars/consignments/settle"] = "generic.supplier-payments",
+            ["generic-company/cars/expenses"] = "generic.expenses",
+            ["generic-company/cars/vehicles/availability"] = "generic.inventory",
+            ["generic-company/cars/vehicles/write-off"] = "generic.inventory",
+            ["generic-company/cars/vehicles/customer-return"] = "generic.sales",
+            ["generic-company/cars/vehicles/transfer-project"] = "generic.inventory",
+            ["generic-company/cars/vehicles/profit"] = "~generic.products",
+            ["generic-company/cars/overview"] = "~generic.products",
+            ["generic-company/cars/dashboard"] = "~generic.products",   // the older 553 dashboard
+            ["generic-company/cars/reports"] = "generic.inventory",
+            ["generic-company/cars/permissions"] = "~generic.products",
             // Auto repair garage job cards (616). The board, vehicles and job cards are read by every
             // member ("~"); billing and taking money sit with Sales, the report with Inventory (like cars).
             ["generic-company/garage/settings"] = "~generic.setup",
@@ -561,6 +597,57 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/fashion/orders/deliver"] = "generic.sales",
             ["generic-company/fashion/orders/cancel"] = "generic.sales",
             ["generic-company/fashion/reports"] = "generic.inventory",
+            // Software company (735): forms and lists are read by every member ("~"); a client's
+            // bills need Invoices; everything about clients and tickets is changed with Customers.
+            ["generic-company/software/settings"] = "~generic.setup",
+            ["generic-company/software/lookups"] = "~generic.customers",
+            ["generic-company/software/products"] = "~generic.products",
+            ["generic-company/software/clients"] = "generic.customers",
+            ["generic-company/software/clients/money"] = "generic.invoices",
+            ["generic-company/software/tickets"] = "generic.customers",
+            ["generic-company/software/answers"] = "generic.customers",
+            ["generic-company/software/articles"] = "~generic.customers",
+            // 736: agreements with staff and contractors follow Staff, everything else Customers.
+            ["generic-company/software/checklists"] = "~generic.customers",
+            ["generic-company/software/onboardings"] = "generic.customers",
+            ["generic-company/software/licences"] = "generic.customers",
+            ["generic-company/software/agreements"] = "generic.customers",
+            ["generic-company/software/staff-agreements"] = "generic.staff",
+            // 737: the board, releases and a person's own hours follow Projects; everybody's hours Staff;
+            // rates and costs Payroll; change requests Customers, their bill and money Sales.
+            ["generic-company/software/work-lookups"] = "~generic.projects",
+            ["generic-company/software/board"] = "generic.projects",
+            ["generic-company/software/sprints"] = "generic.projects",
+            ["generic-company/software/releases"] = "generic.projects",
+            ["generic-company/software/time"] = "generic.projects",
+            ["generic-company/software/time/team"] = "generic.staff",
+            ["generic-company/software/time/costs"] = "generic.payroll",
+            ["generic-company/software/time/rates"] = "generic.payroll",
+            ["generic-company/software/changes"] = "generic.customers",
+            ["generic-company/software/changes/bill"] = "generic.sales",
+            ["generic-company/software/changes/pay"] = "generic.sales",
+            // 738: leads, resellers, the win-back list and quotes follow Customers; paying commission is an
+            // expense, a project made from a quote needs Projects and its bill Sales.
+            ["generic-company/software/sales-lookups"] = "~generic.customers",
+            ["generic-company/software/leads"] = "generic.customers",
+            ["generic-company/software/resellers"] = "generic.customers",
+            ["generic-company/software/commissions"] = "generic.customers",
+            ["generic-company/software/commissions/pay"] = "generic.expenses",
+            ["generic-company/software/win-back"] = "generic.customers",
+            ["generic-company/software/quotes"] = "generic.customers",
+            ["generic-company/software/quotes/project"] = "generic.projects",
+            ["generic-company/software/quotes/bill"] = "generic.sales",
+            // 739: hosting is what the company pays, so it follows Expenses; the outage log Customers. Every report
+            // follows the pages it reads: the board Projects, hours Staff, hosting cost Expenses, the rest Customers.
+            ["generic-company/software/hosting"] = "generic.expenses",
+            ["generic-company/software/outages"] = "generic.customers",
+            ["generic-company/software/reports"] = "generic.customers",
+            ["generic-company/software/reports/development"] = "generic.projects",
+            ["generic-company/software/reports/time"] = "generic.staff",
+            ["generic-company/software/reports/hosting"] = "generic.expenses",
+            ["generic-company/software/overview"] = "generic.customers",
+            ["generic-company/software/overview/work"] = "generic.projects",
+            ["generic-company/software/overview/hosting"] = "generic.expenses",
             // The balance endpoints sit one segment down from the older
             // customer-payments document routes, which already exist and mean
             // something else. Both prefixes are mapped so neither lands in the
@@ -752,9 +839,23 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/supplier-credits"] = "generic.supplier-credits",
             ["generic-company/supplier-payments"] = "generic.supplier-payments",
             ["generic-company/deferred-costs"] = "generic.deferred-costs",
+            ["generic-company/inventory-costs"] = "generic.deferred-costs",   // 717: additional inventory costs (post = create, reverse)
+            ["generic-company/inventory-costs/settings"] = "~generic.inventory-costing",   // 719: defer extra costs on expensed stock
+            ["generic-company/inventory-costs/expense-links"] = "~generic.expenses",   // 720: link an expense to stock (profitability only; change = expenses edit)
+            // 721/722: product families, attributes and variants are product setup (members read, so every
+            // product picker can search them); the variant report is a report; an exchange is a sale.
+            ["generic-company/product-attributes"] = "~generic.products",
+            ["generic-company/product-families"] = "~generic.products",
+            ["generic-company/product-variants"] = "~generic.products",
+            ["generic-company/product-search"] = "~generic.products",
+            ["generic-company/variant-report"] = "generic.reports",
+            ["generic-company/books-lock"] = "~generic.setup",   // 717: lock date (reads: members; change = setup edit)
             ["generic-company/costing"] = "generic.inventory-costing",   // 555: cost layers + costing method
             ["generic-company/costing/recognition-adjustments"] = "generic.cost-recognition",   // 565
             ["generic-company/stock-movements"] = "generic.stock",   // 574: manual movements, preview, reverse
+            ["generic-company/inventory-tracking"] = "~generic.inventory",   // 701: batches / serialized items (reads: members)
+            ["generic-company/inventory-tracking/costs"] = "generic.inventory-costing",   // 701: acquisition cost + profit per batch / item
+            ["generic-company/inventory-tracking/identifiers"] = "member",   // 704: duplicate-identifier check (a read sent as POST for long lists)
             ["generic-company/deliveries"] = "generic.deliveries",
             ["generic-company/drivers"] = "~generic.drivers",
             ["generic-company/routes"] = "~generic.drivers",
@@ -983,6 +1084,39 @@ namespace PoultryFarmAPIWeb.Filters
             }
 
             return new Requirement(false, $"{resource}.{action}");
+        }
+
+        /// <summary>
+        /// Writes a read-only employee (734_Enock) may still make, because they
+        /// change no business record: chat, ending their own sessions, an
+        /// announcement read receipt, the browser's activity-log entry, page-load
+        /// housekeeping, personal quick links, and reads sent as POST. Matched on
+        /// whole segments, like <see cref="IsExempt"/>.
+        /// </summary>
+        private static readonly string[] ReadOnlyAllowedWrites =
+        {
+            "chat", "iam/sessions", "announcements/receipt", "auditlogs", "userquicklinks",
+            "test", "weatherforecast", "restaurant/public", "activitychecks",
+            "poultry/products/ensure-byproducts", "poultry/products/ensure-defaults", "poultry/products/ensure-default-egg",
+            "generic-company/inventory-tracking/identifiers", "transaction-impact",
+        };
+
+        /// <summary>
+        /// Would this request change something a read-only employee may not?
+        /// Uses the same action as the permission check (export, reverse and
+        /// approve from the route words, otherwise the verb), so read-only bites
+        /// exactly where a staff member with only "view" ticked is refused, plus
+        /// every export. Exempt and unmapped routes count their writes too.
+        /// </summary>
+        public static bool IsReadOnlyChange(string normalizedRoute, string httpMethod)
+        {
+            if (string.IsNullOrEmpty(normalizedRoute)) return false;
+            if (normalizedRoute.StartsWith("platform", StringComparison.OrdinalIgnoreCase)) return false;  // operator consoles, not company data
+            if (ReadOnlyAllowedWrites.Any(a =>
+                    normalizedRoute.Equals(a, StringComparison.OrdinalIgnoreCase) ||
+                    normalizedRoute.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            return ResolveAction(httpMethod, normalizedRoute) != "view";
         }
 
         /// <summary>Strip the member-read marker, for callers that only want the resource.</summary>

@@ -13,6 +13,8 @@
 // Phase 1 records ONE product per entry. The API and schema are header+items, so
 // adding more lines later is additive and needs no migration.
 
+import { VariantProductPicker } from "@/components/generic/variant-product-picker"
+import { LineTrackingControl, useLineTracking } from "@/components/generic/tracking/line-tracking-control"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
@@ -633,15 +635,8 @@ export default function GenericInternalUsePage() {
                            hint={selectedProduct
                              ? `${onHandBase.toLocaleString()} ${baseUnitLabel.toLowerCase()} in stock`
                              : undefined}>
-                  <Select value={String(form.genericProductId || "")}
-                          onValueChange={(v) => set("genericProductId", Number(v))}>
-                    <SelectTrigger><SelectValue placeholder="Pick a product" /></SelectTrigger>
-                    <SelectContent>
-                      {products.map((p) => (
-                        <SelectItem key={p.genericProductId} value={String(p.genericProductId)}>{p.productName}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <VariantProductPicker products={products} value={form.genericProductId || null}
+                          onChange={(id) => set("genericProductId", id)} purpose="Stock" placeholder="Pick a product" />
                 </FormField>
               )}
 
@@ -817,6 +812,7 @@ export default function GenericInternalUsePage() {
                     {gh(viewTarget.totalCostValue ?? 0)}
                   </span>
                 </div>
+                {viewTarget.genericInternalUsageId && <InternalUseTracking record={viewTarget} />}
               </DetailCard>
 
               <DetailCard title="Who and why">
@@ -1088,5 +1084,17 @@ function SummaryRow({
         {note && <span className={cn("block text-[11px]", danger ? "text-red-500" : "text-slate-500")}>{note}</span>}
       </dd>
     </div>
+  )
+}
+
+/** 707: the batches / items a batch- or serial-tracked line uses (drafts can change them) */
+function InternalUseTracking({ record }: { record: any }) {
+  const { lines, reload } = useLineTracking("internal-use", record.genericInternalUsageId)
+  const line = record.items?.[0]
+  if (!line?.genericInternalUsageItemId || !line.genericProductId) return null
+  return (
+    <LineTrackingControl kind="internal-use" lineId={line.genericInternalUsageItemId} line={lines[line.genericInternalUsageItemId]}
+      productId={line.genericProductId} productName={line.productName ?? "Item"} unit={line.entryUnit || "units"}
+      required={Number(line.stockQuantity) || 0} readOnly={record.status !== "Draft"} onSaved={reload} />
   )
 }

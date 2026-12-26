@@ -159,6 +159,8 @@ namespace PoultryFarmAPIWeb.Models
 
         /// <summary>Cost recognition policy: EXPENSE_AT_PURCHASE or DEFERRED (migration 572).</summary>
         public string? RecognitionPolicy { get; set; }
+        // 701: Quantity (default) | Batch | Serial. Changed through inventory-tracking/products/{id}, never through the product form.
+        public string TrackingMethod { get; set; } = "Quantity";
     }
 
     public class GenericProductLowStockRowModel
