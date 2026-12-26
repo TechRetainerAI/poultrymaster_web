@@ -367,6 +367,8 @@ builder.Services.AddHostedService<PlatformBillingWorker>();
 builder.Services.AddScoped<IPoultryFinancialSettingsService>(sp => new PoultryFinancialSettingsService(connectionString));
 // Company time (298). Cross-vertical on purpose: one company, one business day.
 builder.Services.AddScoped<ICompanyTimeService>(sp => new CompanyTimeService(connectionString));
+// Company logo (743): printed on every company type's receipts and invoices.
+builder.Services.AddScoped<ICompanyLogoService>(sp => new CompanyLogoService(connectionString));
 builder.Services.AddScoped<IGenericRegionalSettingsService>(sp => new GenericRegionalSettingsService(connectionString));
 builder.Services.AddScoped<IGenericTaxConfigService>(sp => new GenericTaxConfigService(connectionString));
 builder.Services.AddScoped<IGenericVehicleService>(sp => new GenericVehicleService(connectionString));

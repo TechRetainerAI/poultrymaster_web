@@ -3,6 +3,7 @@
 // Quick Sale / POS + Sales History — combines the fast checkout screen with the
 // sales history list, mirroring how generic-inventory combines Items/Purchases/Adjustments.
 
+import { CompanyLogo } from "@/components/company/company-logo"
 import { VariantProductPicker, useVariantMap } from "@/components/generic/variant-product-picker"
 import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -1077,6 +1078,7 @@ function GenericPosPageInner() {
             <div id="pos-receipt" className="space-y-3 text-sm">
               {/* Receipt header */}
               <div className="text-center border-b pb-3">
+                <CompanyLogo kind="roll" withName />
                 <h2 className="text-lg font-bold text-slate-900">SALES RECEIPT</h2>
                 <p className="text-xs text-slate-500 mt-1">Receipt: {receipt.receiptNumber}</p>
                 <p className="text-xs text-slate-500">Date: {receipt.date}</p>

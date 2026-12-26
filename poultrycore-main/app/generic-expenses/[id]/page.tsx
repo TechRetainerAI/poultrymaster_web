@@ -7,6 +7,7 @@
 
 export const dynamic = "force-dynamic"
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -181,6 +182,7 @@ export default function GenericExpenseDetailPage() {
             <ArrowLeft className="h-3 w-3 mr-1" /> Back to expenses
           </Link>
 
+          <PrintLogoHeader />
           {loading && !e ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
           ) : !e ? (

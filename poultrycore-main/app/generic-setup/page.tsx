@@ -1,5 +1,6 @@
 "use client"
 
+import { CompanyLogoField } from "@/components/settings/company-logo-field"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -370,6 +371,8 @@ export default function GenericSetupPage() {
                     <ReportDefaultPeriodsField className="mt-6 border-t border-slate-100 pt-6" />
                   </CardContent>
                 </Card>
+
+                <Card><CardContent className="pt-6"><CompanyLogoField /></CardContent></Card>
 
                 {/* ---- notes --------------------------------------------- */}
                 <Card>

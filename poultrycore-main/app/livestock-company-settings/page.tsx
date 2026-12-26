@@ -4,6 +4,7 @@
 // business is and how to reach it (migration 467), its currency, and its
 // business time zone. Owner/admin can change it; everyone else sees it.
 
+import { CompanyLogoField } from "@/components/settings/company-logo-field"
 import { useEffect, useMemo, useState } from "react"
 import { Building2, Loader2, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -100,6 +101,7 @@ export default function LivestockCompanySettingsPage() {
                 <Input id="cs-town" value={form.mainLocation ?? ""} disabled={ro} onChange={(e) => set("mainLocation", e.target.value)} /></div>
               <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cs-addr">Farm site address</Label>
                 <Input id="cs-addr" value={form.siteAddress ?? ""} disabled={ro} onChange={(e) => set("siteAddress", e.target.value)} /></div>
+              <CompanyLogoField className="sm:col-span-2 lg:col-span-4" />
             </CardContent>
           </Card>
 

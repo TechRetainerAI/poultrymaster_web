@@ -3,6 +3,7 @@
 // Generic Tax Management (migration 628-631).
 // Full operational tax visibility with 8 tabs.
 
+import { logoAndNameHtml } from "@/lib/company/logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -330,7 +331,7 @@ export default function GenericTaxManagementPage() {
             @media print{body{padding:20px} .no-print{display:none}}
           </style></head><body>
             <div class="header">
-              <h1>VAT INVOICE</h1>
+              ${logoAndNameHtml()}<h1>VAT INVOICE</h1>
               <h2>Tax ${payType} Documentation</h2>
             </div>
             <div class="details">
@@ -1287,7 +1288,7 @@ export default function GenericTaxManagementPage() {
                                             @media print{body{padding:20px} .no-print{display:none}}
                                           </style></head><body>
                                             <div class="header">
-                                              <h1>TAX PAYMENT VOUCHER</h1>
+                                              ${logoAndNameHtml()}<h1>TAX PAYMENT VOUCHER</h1>
                                               <h2>Internal Settlement Record</h2>
                                               <div class="voucher-no">Voucher No: ${voucherNo}</div>
                                             </div>

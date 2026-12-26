@@ -8,6 +8,7 @@
 // scoped `.inv-*` classes, inline styles for screen preview, and a separate
 // print stylesheet that the print handler injects.
 
+import { CompanyLogo } from "@/components/company/company-logo"
 import type { InvoiceDocumentDetail, InvoiceSaleLineRow } from "@/lib/api/generic-invoice-documents"
 import { trackingLabelText } from "@/lib/api/generic"
 
@@ -188,6 +189,7 @@ export function GenericInvoiceDocument({ invoice, lines, company, formatMoney }:
         {/* Header */}
         <div className="inv-head">
           <div>
+            <CompanyLogo kind="plate" />
             <h1 className="inv-brand-name">{company.name}</h1>
             {company.address && <p className="inv-brand-meta">{company.address}</p>}
             {company.phone && <p className="inv-brand-meta">Tel {company.phone}</p>}

@@ -1,5 +1,6 @@
 "use client"
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { ProjectAssignmentCard } from "@/components/generic/projects/project-assignment-card"
 import { SaleReceiptsCard } from "@/components/generic/sales/sale-receipts-card"
@@ -242,6 +243,7 @@ export default function GenericSaleDetailPage() {
             <ArrowLeft className="h-3 w-3 mr-1" /> Back to sales
           </Link>
 
+          <PrintLogoHeader />
           {loading ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
           ) : !sale ? (

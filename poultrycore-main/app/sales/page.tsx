@@ -1,5 +1,6 @@
 "use client"
 
+import { printWhenReady } from "@/lib/company/logo"
 import { isBroilerBatch, isBroilerFlock, shouldSwitchToChicken, BROILER_SALE_PRODUCT } from "@/lib/poultry/flock-type"
 import { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { parseDateParam } from "@/lib/utils/date-param"
@@ -1708,9 +1709,7 @@ export default function SalesPage() {
       </html>
     `)
     printWindow.document.close()
-    printWindow.focus()
-    printWindow.print()
-    printWindow.close()
+    void printWhenReady(printWindow, { close: true })
   }
 
   const handleLogout = () => {

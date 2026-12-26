@@ -1,4 +1,5 @@
 "use client"
+import { logoAndNameHtml, printWhenReady } from "@/lib/company/logo"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -94,7 +95,7 @@ export default function HotelRestaurantPage() {
       .total-row td { font-size: 14px; font-weight: 700; padding-top: 8px; }
       @media print { body { margin: 0; padding: 10px; } }
     </style></head><body>
-      <div class="center bold" style="font-size:16px;margin-bottom:4px">RESTAURANT</div>
+      ${logoAndNameHtml()}<div class="center bold" style="font-size:16px;margin-bottom:4px">RESTAURANT</div>
       <div class="center" style="font-size:10px;color:#64748b">${now.toLocaleDateString()} ${now.toLocaleTimeString()}</div>
       <div class="divider"></div>
       <table>
@@ -120,7 +121,7 @@ export default function HotelRestaurantPage() {
       <div class="center" style="font-size:10px;color:#94a3b8;margin-top:8px">Thank you for dining with us!</div>
     </body></html>`)
     w.document.close()
-    w.print()
+    void printWhenReady(w)
   }
 
   async function handleCreateOrder() {

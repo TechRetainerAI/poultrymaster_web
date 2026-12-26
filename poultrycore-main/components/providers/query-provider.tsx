@@ -7,6 +7,8 @@ import { useFarmSettingsStore } from '@/lib/currency'
 import { getCompanyReportDefaults, getCompanyTimeContext } from '@/lib/api/company-time'
 import { cacheReportDefaults } from '@/lib/reports/report-period-defaults'
 import { cacheCompanyTimeZone } from '@/lib/utils/company-datetime'
+import { cacheCompanyLogo } from '@/lib/company/logo'
+import { fetchCompanyLogo } from '@/lib/api/company-logo'
 import { loadGenericRegional } from '@/lib/regional/generic-regional'
 
 interface QueryProviderProps {
@@ -62,6 +64,15 @@ export function QueryProvider({ children }: QueryProviderProps) {
     return () => {
       cancelled = true
     }
+  }, [activeFarmId])
+
+  // The company logo (migration 743), for receipts and invoices. Cached like the zone:
+  // the print helpers are plain functions. If it fails, papers print without a logo.
+  useEffect(() => {
+    if (!activeFarmId) return
+    fetchCompanyLogo(activeFarmId)
+      .then((logo) => cacheCompanyLogo(activeFarmId, logo))
+      .catch(() => {})
   }, [activeFarmId])
 
   // The period this company's reports open on (migration 690). Cached for the

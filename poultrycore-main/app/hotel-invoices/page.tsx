@@ -1,4 +1,6 @@
 "use client"
+import { CompanyLogo } from "@/components/company/company-logo"
+import { printWhenReady } from "@/lib/company/logo"
 import { useEffect, useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -36,7 +38,7 @@ export default function HotelInvoicesPage() {
     win.document.write(printRef.current.innerHTML)
     win.document.write("</body></html>")
     win.document.close()
-    win.print()
+    void printWhenReady(win)
   }
 
   return (
@@ -71,6 +73,7 @@ export default function HotelInvoicesPage() {
               <div className="header border-b-2 border-violet-600 pb-4 mb-6">
                 <div className="flex justify-between items-start">
                   <div>
+                    <CompanyLogo />
                     <h1 className="text-2xl font-bold text-violet-700">{activeFarmName}</h1>
                     <p className="text-sm text-slate-500">Hotel Management System</p>
                   </div>

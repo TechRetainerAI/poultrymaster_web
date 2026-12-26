@@ -8,6 +8,7 @@
 //   Issued → Void, Print, Download
 //   Voided → View only (read-only history)
 
+import { printWhenReady } from "@/lib/company/logo"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -149,8 +150,7 @@ export default function InvoiceDocumentDetailPage() {
     if (!w) return
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${invoice?.invoiceNumber ?? "Invoice"}</title><style>${GENERIC_INVOICE_PRINT_STYLES}</style></head><body>${printRef.current.innerHTML}</body></html>`)
     w.document.close()
-    // Let styles render before triggering print
-    setTimeout(() => { w.print() }, 300)
+    void printWhenReady(w)
   }
 
   const onDownload = () => {

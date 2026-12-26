@@ -1,5 +1,7 @@
 "use client"
 
+import { CompanyLogo } from "@/components/company/company-logo"
+import { printWhenReady } from "@/lib/company/logo"
 import { companyDaysFromToday, companyToday } from "@/lib/regional/business-time"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -316,6 +318,7 @@ export default function HotelBookingsPage() {
                     <div className="space-y-4 text-sm">
                       {/* Hotel Header */}
                       <div className="text-center border-b pb-3">
+                        <div className="flex justify-center"><CompanyLogo /></div>
                         <h2 className="text-lg font-bold text-violet-700">{hotelProfile?.hotelName ?? "Hotel"}</h2>
                         {hotelProfile?.address && <p className="text-xs text-slate-500">{hotelProfile.address}{hotelProfile.city ? `, ${hotelProfile.city}` : ""}{hotelProfile.country ? `, ${hotelProfile.country}` : ""}</p>}
                         {hotelProfile?.phone && <p className="text-xs text-slate-500">Tel: {hotelProfile.phone}{hotelProfile.email ? ` | ${hotelProfile.email}` : ""}</p>}
@@ -395,7 +398,7 @@ export default function HotelBookingsPage() {
                   win.document.write(el.innerHTML.replace(/class="[^"]*"/g, "").replace(/<svg[^>]*>.*?<\/svg>/g, ""))
                   win.document.write("</body></html>")
                   win.document.close()
-                  setTimeout(() => { win.print() }, 300)
+                  void printWhenReady(win)
                 }}>
                   <Printer className="h-4 w-4 mr-1" /> Print
                 </Button>

@@ -6,6 +6,7 @@
 // order, a delivery note and an invoice from the same company look like a set.
 // All values are escaped: names, addresses and notes are typed by users.
 
+import { logoHtml, printWhenReady } from "@/lib/company/logo"
 import { GENERIC_INVOICE_DOC_STYLES, type InvoiceCompanyInfo } from "@/components/generic/generic-invoice-document"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 import type { CustomerOrder, CustomerOrderItem, DeliveryAssignment, DeliveryAssignmentItem } from "@/lib/api/generic-customer-orders"
@@ -56,8 +57,7 @@ export function printDocuments(title: string, pages: string[]): boolean {
   if (!w) return false
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_STYLES}</style></head><body>${pages.join("")}</body></html>`)
   w.document.close()
-  w.focus()
-  setTimeout(() => { w.print() }, 300)
+  void printWhenReady(w)
   return true
 }
 
@@ -65,7 +65,7 @@ function shell(company: DocCompany, docType: string, docNo: string, badge: strin
   const meta = [company.address, company.phone, company.email].filter(Boolean).map(m => `<p class="inv-brand-meta">${esc(m)}</p>`).join("")
   return `<div class="doc-page"><div class="inv-shell">
     <div class="inv-head">
-      <div><p class="inv-brand-name">${esc(company.name)}</p>${meta}</div>
+      <div>${logoHtml("plate")}<p class="inv-brand-name">${esc(company.name)}</p>${meta}</div>
       <div class="inv-head-doc"><p class="inv-doc-type">${esc(docType)}</p><p class="inv-no">${esc(docNo)}</p>
         ${badge ? `<span class="inv-badge inv-badge-draft">${esc(badge)}</span>` : ""}</div>
     </div>${body}</div></div>`
