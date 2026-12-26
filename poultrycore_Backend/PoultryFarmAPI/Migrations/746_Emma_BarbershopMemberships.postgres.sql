@@ -65,7 +65,7 @@ BEGIN RETURN COALESCE((SELECT json_agg(row_to_json(r)) FROM (
   SELECT m.*, p.planname, p.price as planprice, p.visitlimit, p.perioddays,
          c.customername, c.phonenumber,
          CASE WHEN m.enddate < CURRENT_DATE THEN 'Expired'
-              WHEN m.visitlimit IS NOT NULL AND m.visitsused >= p.visitlimit THEN 'Exhausted'
+              WHEN p.visitlimit IS NOT NULL AND m.visitsused >= p.visitlimit THEN 'Exhausted'
               ELSE m.status END as effectivestatus,
          CASE WHEN p.visitlimit IS NOT NULL THEN p.visitlimit - m.visitsused ELSE NULL END as visitsremaining
   FROM genericbarbershopmemberships m
