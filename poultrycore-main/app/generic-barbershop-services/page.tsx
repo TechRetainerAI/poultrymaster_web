@@ -89,7 +89,7 @@ function Content() {
   const filtered = data.filter((s) => { const q = search.toLowerCase(); return (!q || s.servicename.toLowerCase().includes(q)) && (filterCat === "all" || s.category === filterCat) })
 
   return (
-    <BarbershopShell title="Services & Pricing" wide subtitle="Define your barbershop services with pricing and duration" actions={
+    <BarbershopShell title="Services & Pricing" subtitle="Define your barbershop services with pricing and duration" actions={
       <div className="flex gap-2">
         {unlinkedGenericServices.length > 0 && <Button variant="outline" onClick={() => setImportDialogOpen(true)}><ArrowDownToLine className="h-4 w-4 mr-1" /> Import ({unlinkedGenericServices.length})</Button>}
         {isAdmin && <Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Service</Button>}

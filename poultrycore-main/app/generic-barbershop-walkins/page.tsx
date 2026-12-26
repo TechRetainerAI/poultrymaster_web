@@ -1,7 +1,7 @@
 "use client"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ArrowRight, ShoppingCart, CheckCircle2 } from "lucide-react"
+import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,7 +15,10 @@ import {
   type BarbershopWalkin, type BarbershopService, type BarbershopAppointment,
   getWalkins, createWalkin, updateWalkin, getServices, getAppointments, updateAppointment,
 } from "@/lib/api/generic-barbershop"
-import { getCustomers, createSale, approveSale, type GenericCustomer } from "@/lib/api/generic"
+import { getCustomers, getStaff, createSale, approveSale, createCustomerPayment, approveCustomerPayment, getCashAccounts, type GenericCustomer, type GenericCashAccount, type GenericStaff } from "@/lib/api/generic"
+import { resolveTax } from "@/lib/api/generic-tax"
+import { useGenericModules } from "@/hooks/use-generic-modules"
+import { useAuthStore } from "@/lib/store/auth-store"
 import { CustomerPicker } from "@/components/generic/customer-picker"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
@@ -26,15 +29,21 @@ const walkinStatusColor: Record<string, string> = { Waiting: "bg-amber-100 text-
 const apptStatusColor: Record<string, string> = { Scheduled: "bg-blue-100 text-blue-800", InProgress: "bg-amber-100 text-amber-800", Completed: "bg-green-100 text-green-800", Cancelled: "bg-slate-100 text-slate-600", NoShow: "bg-red-100 text-red-800" }
 
 type Tab = "waiting" | "appointments"
+type DoneLine = { serviceId: number | null; name: string; price: string; taxRate: number; taxAmount: number }
+const PAY_METHODS = ["Cash", "MoMo", "Card", "Mixed"] as const
 
 function Content() {
   const router = useRouter()
   const { toast } = useToast(); const fmt = useFmt()
+  const farmId = useAuthStore((s) => s.activeFarmId) ?? ""
+  const modules = useGenericModules()
   const [loading, setLoading] = useState(true)
   const [walkins, setWalkins] = useState<BarbershopWalkin[]>([])
   const [appointments, setAppointments] = useState<BarbershopAppointment[]>([])
   const [services, setServices] = useState<BarbershopService[]>([])
   const [customers, setCustomers] = useState<GenericCustomer[]>([])
+  const [cashAccounts, setCashAccounts] = useState<GenericCashAccount[]>([])
+  const [staff, setStaff] = useState<GenericStaff[]>([])
   const [tab, setTab] = useState<Tab>("waiting")
 
   // Check-in dialog
@@ -44,24 +53,29 @@ function Content() {
   const [form, setForm] = useState({ genericcustomerid: "", customername: "", serviceid: "", chairnumber: "", amountcharged: "0", tip: "0", notes: "" })
   const [saving, setSaving] = useState(false)
 
-  // "Done & auto record sale" confirmation dialog
+  // "Finish and Record Sale" confirmation dialog
   const [doneDialogOpen, setDoneDialogOpen] = useState(false)
   const [doneTarget, setDoneTarget] = useState<{ type: "walkin"; item: BarbershopWalkin } | { type: "appointment"; item: BarbershopAppointment } | null>(null)
-  const [doneFinalAmount, setDoneFinalAmount] = useState("")
+  const [doneLines, setDoneLines] = useState<DoneLine[]>([])
   const [doneTip, setDoneTip] = useState("")
   const [doneNotes, setDoneNotes] = useState("")
+  const [donePaymentMethod, setDonePaymentMethod] = useState("Cash")
+  const [doneBarber, setDoneBarber] = useState("")
   const [doneSaving, setDoneSaving] = useState(false)
+  const [doneTaxLoading, setDoneTaxLoading] = useState(false)
 
   const today = companyToday()
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [w, a, s, c] = await Promise.all([getWalkins(), getAppointments(), getServices(), getCustomers()])
+      const [w, a, s, c, ca, st] = await Promise.all([getWalkins(), getAppointments(), getServices(), getCustomers(), getCashAccounts(), getStaff()])
       setWalkins(w)
       setAppointments(a)
       setServices(s)
       setCustomers(c)
+      setCashAccounts(ca)
+      setStaff(st.filter((x) => x.isActive && !x.isDeleted))
     } catch (e: any) { toast({ title: "Could not load", description: e?.message, variant: "destructive" }) }
     finally { setLoading(false) }
   }, [toast])
@@ -131,7 +145,63 @@ function Content() {
     catch (e: any) { toast({ title: "Error", description: e?.message, variant: "destructive" }) }
   }
 
-  // Open the "Done & auto record sale" confirmation popup
+  // Resolve tax for a single done-line and update it in place
+  const resolveLineTax = useCallback(async (line: DoneLine): Promise<DoneLine> => {
+    if (!farmId || !line.serviceId || (parseFloat(line.price) || 0) <= 0) return { ...line, taxRate: 0, taxAmount: 0 }
+    try {
+      const res = await resolveTax(farmId, { transactionType: "Sale", itemType: "Service", itemId: line.serviceId })
+      if (res.resolvedMode === "NotConfigured" || res.resolvedMode === "None" || res.resolvedRate === 0) return { ...line, taxRate: 0, taxAmount: 0 }
+      const amount = parseFloat(line.price) || 0
+      const rate = res.resolvedRate
+      const tax = res.taxInclusive
+        ? Math.round((amount - amount / (1 + rate / 100)) * 100) / 100
+        : Math.round(amount * rate / 100 * 100) / 100
+      return { ...line, taxRate: rate, taxAmount: tax }
+    } catch { return { ...line, taxRate: 0, taxAmount: 0 } }
+  }, [farmId])
+
+  // Resolve taxes for all lines
+  const resolveAllLineTaxes = useCallback(async (lines: DoneLine[]) => {
+    setDoneTaxLoading(true)
+    try {
+      const resolved = await Promise.all(lines.map(resolveLineTax))
+      setDoneLines(resolved)
+    } finally { setDoneTaxLoading(false) }
+  }, [resolveLineTax])
+
+  // Add a service line
+  const addDoneLine = () => setDoneLines((ls) => [...ls, { serviceId: null, name: "", price: "0", taxRate: 0, taxAmount: 0 }])
+
+  // Update a service line (pick from service list)
+  const updateDoneLineService = (idx: number, serviceIdStr: string) => {
+    const svc = services.find((s) => String(s.id) === serviceIdStr)
+    setDoneLines((ls) => {
+      const copy = [...ls]
+      copy[idx] = { serviceId: svc?.id ?? null, name: svc?.servicename ?? "", price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
+      resolveAllLineTaxes(copy)
+      return copy
+    })
+  }
+
+  // Update a line's price
+  const updateDoneLinePrice = (idx: number, price: string) => {
+    setDoneLines((ls) => {
+      const copy = [...ls]
+      copy[idx] = { ...copy[idx], price }
+      return copy
+    })
+  }
+
+  // Remove a line
+  const removeDoneLine = (idx: number) => setDoneLines((ls) => ls.filter((_, i) => i !== idx))
+
+  // Computed totals
+  const doneSubtotal = doneLines.reduce((s, l) => s + (parseFloat(l.price) || 0), 0)
+  const doneTipNum = parseFloat(doneTip) || 0
+  const doneTotalTax = doneLines.reduce((s, l) => s + l.taxAmount, 0)
+  const doneGrandTotal = doneSubtotal + doneTipNum + doneTotalTax
+
+  // Open the "Finish and Record Sale" confirmation popup
   const openDonePopup = (target: typeof doneTarget) => {
     if (!target) return
     const item = target.item
@@ -139,34 +209,66 @@ function Content() {
       ? ((item as BarbershopWalkin).amountcharged ?? (item as BarbershopWalkin).serviceprice ?? 0)
       : ((item as BarbershopAppointment).serviceprice ?? 0)
     const tip = target.type === "walkin" ? (item as BarbershopWalkin).tip ?? 0 : 0
+    const serviceId = ("serviceid" in item ? item.serviceid : null) ?? null
+    const serviceName = ("servicename" in item ? item.servicename : null) ?? "Barbershop service"
+    const firstLine: DoneLine = { serviceId, name: serviceName, price: String(price), taxRate: 0, taxAmount: 0 }
     setDoneTarget(target)
-    setDoneFinalAmount(String(price))
+    setDoneLines([firstLine])
     setDoneTip(String(tip))
     setDoneNotes("")
+    setDonePaymentMethod("Cash")
+    setDoneBarber("")
     setDoneDialogOpen(true)
+    resolveAllLineTaxes([firstLine])
   }
 
-  // Execute "Done & auto record sale": mark done + create + approve sale
+  // Execute "Finish and Record Sale": mark done + create + approve sale + post payment
   const executeDoneAndRecord = async () => {
-    if (!doneTarget) return
+    if (!doneTarget || doneLines.length === 0) return
     setDoneSaving(true)
     try {
-      const amount = parseFloat(doneFinalAmount) || 0
-      const tip = parseFloat(doneTip) || 0
       const item = doneTarget.item
+      const barberStaff = doneBarber && doneBarber !== "__none__" ? staff.find((s) => String(s.genericStaffId) === doneBarber) : null
+      const barberLabel = barberStaff ? `${barberStaff.firstName} ${barberStaff.lastName}`.trim() : ""
 
       // 1. Mark as completed
       if (doneTarget.type === "walkin") {
-        await updateWalkin(item.id, { status: "Completed", amountcharged: amount, tip } as any)
+        await updateWalkin(item.id, { status: "Completed", amountcharged: doneSubtotal, tip: doneTipNum } as any)
       } else {
         await updateAppointment(item.id, { status: "Completed" } as any)
       }
 
-      // 2. Auto-record the sale
+      // 2. Build sale
       const customerId = item.genericcustomerid ?? null
       const customerName = ("customerNameLinked" in item ? item.customerNameLinked : null) ?? ("customername" in item ? item.customername : null) ?? ""
-      const serviceName = ("servicename" in item ? item.servicename : null) ?? "Barbershop service"
       const chairNo = ("chairnumber" in item ? item.chairnumber : null)
+
+      const defaultAccId = modules.businessSettings?.defaultCashAccountForPayments
+      const defaultAccount = defaultAccId ? cashAccounts.find((a) => a.genericCashAccountId === defaultAccId && a.isActive) : null
+      const cashAccount = defaultAccount ?? cashAccounts.find((a) => a.isActive)
+
+      const notesParts: string[] = []
+      if (doneNotes) notesParts.push(doneNotes)
+      else {
+        const svcNames = doneLines.map((l) => l.name).filter(Boolean).join(", ")
+        notesParts.push(`Barbershop: ${svcNames || "service"}`)
+      }
+      if (chairNo) notesParts.push(`Chair ${chairNo}`)
+      if (barberLabel) notesParts.push(`Barber: ${barberLabel}`)
+      if (doneTipNum > 0) notesParts.push(`Tip: ${doneTipNum}`)
+
+      // Build sale items — one per service line, plus a tip line if present
+      const saleItems = doneLines.map((l) => ({
+        itemType: "Service" as const,
+        description: l.name || "Barbershop service",
+        quantity: 1,
+        unitPrice: parseFloat(l.price) || 0,
+        discountAmount: 0,
+        ...(l.taxRate > 0 ? { taxRate: l.taxRate, taxAmount: l.taxAmount } : {}),
+      }))
+      if (doneTipNum > 0) {
+        saleItems.push({ itemType: "Service" as const, description: "Tip", quantity: 1, unitPrice: doneTipNum, discountAmount: 0 })
+      }
 
       const saleResult = await createSale({
         saleDate: today,
@@ -174,25 +276,39 @@ function Content() {
         salesType: "Walk-in",
         salesChannel: "Barbershop",
         headerDiscountAmount: 0,
-        taxAmount: 0,
-        amountPaid: amount + tip,
-        paymentMethod: "Cash",
-        notes: doneNotes || `Barbershop: ${serviceName}${chairNo ? ` (Chair ${chairNo})` : ""}${tip > 0 ? ` · Tip: ${tip}` : ""}`,
-        items: [{
-          itemType: "Service" as const,
-          description: serviceName,
-          quantity: 1,
-          unitPrice: amount + tip,
-          discountAmount: 0,
-        }],
+        taxAmount: doneTotalTax,
+        amountPaid: doneGrandTotal,
+        paymentMethod: donePaymentMethod,
+        genericCashAccountId: cashAccount?.genericCashAccountId,
+        notes: notesParts.join(" · "),
+        items: saleItems,
       })
 
       // 3. Auto-approve the sale
-      if (saleResult?.genericSaleId) {
-        await approveSale(saleResult.genericSaleId).catch(() => {})
+      const saleId = saleResult?.genericSaleId
+      if (saleId) {
+        await approveSale(saleId).catch(() => {})
+
+        // 4. Post customer payment
+        if (customerId) {
+          try {
+            const payment = await createCustomerPayment({
+              genericCustomerId: customerId,
+              amount: doneGrandTotal,
+              paymentMethod: donePaymentMethod,
+              genericCashAccountId: cashAccount?.genericCashAccountId,
+              linkedSaleId: saleId,
+              paymentDate: today,
+              notes: `Barbershop sale #${saleId}${barberLabel ? ` (${barberLabel})` : ""}`,
+            })
+            if (payment?.genericCustomerPaymentId) {
+              await approveCustomerPayment(payment.genericCustomerPaymentId).catch(() => {})
+            }
+          } catch { /* best-effort */ }
+        }
       }
 
-      toast({ title: "Done & sale recorded", description: `${customerName || "Customer"} — ${fmt(amount)}${tip > 0 ? ` + ${fmt(tip)} tip` : ""}` })
+      toast({ title: "Sale recorded", description: `${customerName || "Customer"} — ${fmt(doneSubtotal + doneTipNum)}${doneTotalTax > 0 ? ` + ${fmt(doneTotalTax)} tax` : ""}` })
       setDoneDialogOpen(false)
       load()
     } catch (e: any) {
@@ -229,7 +345,7 @@ function Content() {
   }
 
   return (
-    <BarbershopShell title="Reception Area" wide subtitle="Check in and manage today's customers">
+    <BarbershopShell title="Reception Area" subtitle="Check in and manage today's customers">
       {/* Stats cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-lg border bg-white p-3">
@@ -294,20 +410,20 @@ function Content() {
                 <>
                   <Button size="sm" variant="outline" onClick={() => setWalkinStatus(w, "InChair")}>Start</Button>
                   <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "walkin", item: w })}>
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Finish and Record Sale
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => fullRecordSale(w)}>
-                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record Full Sale
                   </Button>
                 </>
               )}
               {w.status === "InChair" && (
                 <>
                   <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "walkin", item: w })}>
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Finish and Record Sale
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => fullRecordSale(w)}>
-                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record Full Sale
                   </Button>
                 </>
               )}
@@ -346,10 +462,10 @@ function Content() {
               {a.status === "InProgress" && (
                 <>
                   <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={() => openDonePopup({ type: "appointment", item: a })}>
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Done & record sale
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Finish and Record Sale
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => fullRecordSaleAppt(a)}>
-                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record sale (full)
+                    <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Record Full Sale
                   </Button>
                 </>
               )}
@@ -432,39 +548,114 @@ function Content() {
         </DialogContent>
       </Dialog>
 
-      {/* "Done & auto record sale" Confirmation Dialog */}
+      {/* Finish and Record Sale Dialog */}
       <Dialog open={doneDialogOpen} onOpenChange={setDoneDialogOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirm final price</DialogTitle>
+            <DialogTitle>Finish and Record Sale</DialogTitle>
             <DialogDescription>
-              The service price is pre-filled. Edit it if extra services were added (hair wash, waves, etc.). This will mark the customer as done and auto-record the sale.
+              Add all services performed. The first service is pre-filled from check-in.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {/* Service lines */}
             <div>
-              <Label>Final amount</Label>
-              <Input type="number" step="0.01" value={doneFinalAmount} onChange={(e) => setDoneFinalAmount(e.target.value)} />
+              <div className="flex items-center justify-between mb-1.5">
+                <Label>Services</Label>
+                <button type="button" onClick={addDoneLine} className="flex items-center gap-1 text-xs text-amber-700 hover:text-amber-800 font-medium">
+                  <Plus className="h-3 w-3" /> Add service
+                </button>
+              </div>
+              <div className="space-y-2">
+                {doneLines.map((line, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <Select value={line.serviceId ? String(line.serviceId) : ""} onValueChange={(v) => updateDoneLineService(idx, v)}>
+                      <SelectTrigger className="flex-1 h-8 text-sm"><SelectValue placeholder="Pick service..." /></SelectTrigger>
+                      <SelectContent>{services.filter((s) => s.isactive).map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.servicename}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <Input type="number" step="0.01" className="w-24 h-8 text-sm text-right" value={line.price}
+                      onChange={(e) => updateDoneLinePrice(idx, e.target.value)}
+                      onBlur={() => resolveAllLineTaxes(doneLines)}
+                    />
+                    {doneLines.length > 1 && (
+                      <button type="button" onClick={() => removeDoneLine(idx)} className="text-slate-400 hover:text-red-500 transition">
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
+
+            {/* Tip, Payment method, Barber — compact row */}
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-xs">Tip</Label>
+                <Input type="number" step="0.01" className="h-8 text-sm" value={doneTip} onChange={(e) => setDoneTip(e.target.value)} placeholder="0" />
+              </div>
+              <div>
+                <Label className="text-xs">Payment</Label>
+                <Select value={donePaymentMethod} onValueChange={setDonePaymentMethod}>
+                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>{PAY_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs">Barber</Label>
+                <Select value={doneBarber} onValueChange={setDoneBarber}>
+                  <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Optional" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {staff.map((s) => <SelectItem key={s.genericStaffId} value={String(s.genericStaffId)}>{s.firstName} {s.lastName}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Notes */}
             <div>
-              <Label>Tip (optional)</Label>
-              <Input type="number" step="0.01" value={doneTip} onChange={(e) => setDoneTip(e.target.value)} />
+              <Label className="text-xs">Notes (optional)</Label>
+              <Input className="h-8 text-sm" value={doneNotes} onChange={(e) => setDoneNotes(e.target.value)} placeholder="Extra comments..." />
             </div>
-            <div>
-              <Label>Notes (optional)</Label>
-              <Input value={doneNotes} onChange={(e) => setDoneNotes(e.target.value)} placeholder="Extra services, comments..." />
-            </div>
-            {(parseFloat(doneFinalAmount) || 0) > 0 && (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                Total: <strong>{fmt((parseFloat(doneFinalAmount) || 0) + (parseFloat(doneTip) || 0))}</strong>
-                {(parseFloat(doneTip) || 0) > 0 && <span className="text-emerald-600"> (includes {fmt(parseFloat(doneTip))} tip)</span>}
+
+            {/* Totals */}
+            {doneSubtotal > 0 && (
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 space-y-0.5">
+                {doneLines.length > 1 && doneLines.map((l, i) => (
+                  <div key={i} className="flex justify-between text-xs text-slate-600">
+                    <span>{l.name || "Service"}</span>
+                    <span>{fmt(parseFloat(l.price) || 0)}{l.taxAmount > 0 ? ` +${fmt(l.taxAmount)}` : ""}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>{fmt(doneSubtotal)}</span>
+                </div>
+                {doneTipNum > 0 && (
+                  <div className="flex justify-between text-xs text-emerald-600">
+                    <span>Tip</span>
+                    <span>{fmt(doneTipNum)}</span>
+                  </div>
+                )}
+                {doneTaxLoading ? (
+                  <div className="flex justify-between text-xs text-slate-500"><span>Tax</span><span>calculating...</span></div>
+                ) : doneTotalTax > 0 && (
+                  <div className="flex justify-between text-xs text-slate-600">
+                    <span>Tax</span>
+                    <span>{fmt(doneTotalTax)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-semibold border-t border-emerald-200 pt-1 mt-1">
+                  <span>Total</span>
+                  <span>{fmt(doneGrandTotal)}</span>
+                </div>
               </div>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDoneDialogOpen(false)}>Cancel</Button>
-            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={executeDoneAndRecord} disabled={doneSaving}>
-              {doneSaving ? "Recording..." : "Confirm & record sale"}
+            <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={executeDoneAndRecord} disabled={doneSaving || doneLines.length === 0}>
+              {doneSaving ? "Recording..." : "Finish and Record Sale"}
             </Button>
           </DialogFooter>
         </DialogContent>

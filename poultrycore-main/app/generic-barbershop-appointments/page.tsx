@@ -127,7 +127,7 @@ function Content() {
   const freeSlots = TIME_SLOTS.length - bookedSlots.size
 
   return (
-    <BarbershopShell title="Appointments" wide subtitle="Schedule and manage customer appointments" actions={<Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Appointment</Button>}>
+    <BarbershopShell title="Appointments" subtitle="Schedule and manage customer appointments" actions={<Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Appointment</Button>}>
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
