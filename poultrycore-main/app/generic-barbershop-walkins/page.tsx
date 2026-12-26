@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label"
 import {
   type BarbershopWalkin, type BarbershopService, type BarbershopAppointment, type BarbershopLoyalty, type BarbershopMembershipCheck,
   getWalkins, createWalkin, updateWalkin, getServices, getAppointments, updateAppointment,
-  getLoyalty, incrementLoyalty, checkMembership, useMembershipVisit,
+  getLoyalty, incrementLoyalty, redeemLoyalty, checkMembership, useMembershipVisit,
 } from "@/lib/api/generic-barbershop"
 import { getCustomers, getStaff, getProducts, createSale, approveSale, createCustomerPayment, approveCustomerPayment, getCashAccounts, type GenericCustomer, type GenericCashAccount, type GenericStaff, type GenericProduct } from "@/lib/api/generic"
 import { resolveTax } from "@/lib/api/generic-tax"
@@ -67,6 +67,8 @@ function Content() {
   const [doneTaxLoading, setDoneTaxLoading] = useState(false)
   const [doneLoyalty, setDoneLoyalty] = useState<BarbershopLoyalty | null>(null)
   const [doneMembership, setDoneMembership] = useState<BarbershopMembershipCheck | null>(null)
+  const [rewardApplied, setRewardApplied] = useState(false)
+  const [membershipApplied, setMembershipApplied] = useState(false)
 
   const today = companyToday()
 
@@ -263,6 +265,30 @@ function Content() {
   // Remove a line
   const removeDoneLine = (idx: number) => setDoneLines((ls) => ls.filter((_, i) => i !== idx))
 
+  // Apply loyalty reward: zero out first service or apply discount %
+  const applyReward = () => {
+    if (!doneLoyalty || !doneLoyalty.rewardearned || rewardApplied) return
+    const discountPct = doneLoyalty.discountpercent ?? 100
+    setDoneLines((ls) => {
+      if (ls.length === 0) return ls
+      const copy = [...ls]
+      const original = parseFloat(copy[0].price) || 0
+      const discounted = discountPct >= 100 ? 0 : Math.round(original * (1 - discountPct / 100) * 100) / 100
+      copy[0] = { ...copy[0], price: String(discounted) }
+      return copy
+    })
+    setRewardApplied(true)
+    toast({ title: "Reward applied!", description: discountPct >= 100 ? "First service is free" : `${discountPct}% discount applied to first service` })
+  }
+
+  // Apply membership: zero out all service lines (covered by plan)
+  const applyMembership = () => {
+    if (!doneMembership?.isValid || membershipApplied) return
+    setDoneLines((ls) => ls.map((l) => l.itemType === "Service" ? { ...l, price: "0" } : l))
+    setMembershipApplied(true)
+    toast({ title: "Membership applied!", description: `Services covered by ${doneMembership.planname}` })
+  }
+
   // Computed totals
   const doneSubtotal = doneLines.reduce((s, l) => s + (parseFloat(l.price) || 0), 0)
   const doneTipNum = parseFloat(doneTip) || 0
@@ -288,6 +314,8 @@ function Content() {
     setDoneBarber("")
     setDoneLoyalty(null)
     setDoneMembership(null)
+    setRewardApplied(false)
+    setMembershipApplied(false)
     setDoneDialogOpen(true)
     resolveAllLineTaxes([firstLine])
     // Fetch loyalty + membership status for linked customer
@@ -385,18 +413,22 @@ function Content() {
         }
       }
 
-      // 5. Increment loyalty visit count
+      // 5. Loyalty: increment visit + auto-redeem if reward was applied
       if (customerId) {
         try {
           const loyaltyResult = await incrementLoyalty(customerId)
-          if (loyaltyResult?.rewardearned) {
-            toast({ title: "Reward earned!", description: `${customerName || "Customer"} earned a reward after ${loyaltyResult.totalvisits} visits!` })
+          if (loyaltyResult?.rewardearned && !rewardApplied) {
+            toast({ title: "Reward earned!", description: `${customerName || "Customer"} earned a reward after ${loyaltyResult.totalvisits} visits! It will be available on their next checkout.` })
           }
-        } catch { /* loyalty is best-effort */ }
+        } catch { /* best-effort */ }
+        // Redeem the reward if it was applied to this sale
+        if (rewardApplied) {
+          try { await redeemLoyalty(customerId) } catch { /* best-effort */ }
+        }
       }
 
-      // 6. Use membership visit if applicable
-      if (doneMembership?.hasMembership && doneMembership.isValid && doneMembership.membershipId) {
+      // 6. Use membership visit if membership was applied
+      if (membershipApplied && doneMembership?.membershipId) {
         try { await useMembershipVisit(doneMembership.membershipId) } catch { /* best-effort */ }
       }
 
@@ -720,25 +752,34 @@ function Content() {
               </div>
             )}
 
-            {/* Loyalty status */}
+            {/* Loyalty reward */}
             {doneLoyalty && doneLoyalty.loyaltyactive && (
-              <div className={cn("rounded-md px-3 py-2 text-sm", doneLoyalty.rewardearned ? "border border-amber-300 bg-amber-50" : "border border-slate-200 bg-slate-50")}>
+              <div className={cn("rounded-md px-3 py-2 text-sm", doneLoyalty.rewardearned && !rewardApplied ? "border-2 border-amber-400 bg-amber-50" : "border border-slate-200 bg-slate-50")}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <Star className="h-3.5 w-3.5 text-amber-500" />
                     <span className="font-medium text-xs">{doneLoyalty.totalvisits} visits</span>
-                    <span className="text-xs text-slate-500">· {doneLoyalty.visitsremaining} to next reward</span>
+                    {!doneLoyalty.rewardearned && <span className="text-xs text-slate-500">· {doneLoyalty.visitsremaining} to next reward</span>}
                   </div>
-                  {doneLoyalty.rewardearned && (
-                    <Badge className="bg-amber-500 text-white text-[10px]">Reward ready!</Badge>
+                  {doneLoyalty.rewardearned && !rewardApplied && (
+                    <Button size="sm" className="h-6 bg-amber-600 hover:bg-amber-700 text-[11px] px-2" onClick={applyReward}>
+                      <Star className="h-3 w-3 mr-1" /> Apply Reward
+                    </Button>
                   )}
+                  {rewardApplied && <Badge className="bg-amber-500 text-white text-[10px]">Reward applied!</Badge>}
                 </div>
+                {doneLoyalty.rewardearned && !rewardApplied && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    {(doneLoyalty.discountpercent ?? 100) >= 100 ? "Free service available!" : `${doneLoyalty.discountpercent}% discount available!`}
+                    {doneLoyalty.rewarddescription ? ` — ${doneLoyalty.rewarddescription}` : ""}
+                  </p>
+                )}
               </div>
             )}
 
-            {/* Membership status */}
+            {/* Membership */}
             {doneMembership?.hasMembership && (
-              <div className={cn("rounded-md px-3 py-2 text-sm", doneMembership.isValid ? "border border-emerald-300 bg-emerald-50" : "border border-slate-200 bg-slate-50")}>
+              <div className={cn("rounded-md px-3 py-2 text-sm", doneMembership.isValid && !membershipApplied ? "border-2 border-emerald-400 bg-emerald-50" : "border border-slate-200 bg-slate-50")}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <CreditCard className="h-3.5 w-3.5 text-emerald-600" />
@@ -747,14 +788,16 @@ function Content() {
                       <span className="text-xs text-slate-500">· {doneMembership.visitsremaining} visits left</span>
                     )}
                   </div>
-                  {doneMembership.isValid ? (
-                    <Badge className="bg-emerald-500 text-white text-[10px]">Covered</Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[10px] text-slate-500">Expired</Badge>
+                  {doneMembership.isValid && !membershipApplied && (
+                    <Button size="sm" className="h-6 bg-emerald-600 hover:bg-emerald-700 text-[11px] px-2" onClick={applyMembership}>
+                      <CreditCard className="h-3 w-3 mr-1" /> Use Membership
+                    </Button>
                   )}
+                  {membershipApplied && <Badge className="bg-emerald-500 text-white text-[10px]">Membership used!</Badge>}
+                  {!doneMembership.isValid && <Badge variant="outline" className="text-[10px] text-slate-500">Expired</Badge>}
                 </div>
-                {doneMembership.isValid && doneMembership.enddate && (
-                  <p className="text-[11px] text-emerald-600 mt-0.5">Valid until {new Date(doneMembership.enddate).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</p>
+                {doneMembership.isValid && doneMembership.enddate && !membershipApplied && (
+                  <p className="text-[11px] text-emerald-600 mt-0.5">Valid until {new Date(doneMembership.enddate).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })} — tap to cover services</p>
                 )}
               </div>
             )}
