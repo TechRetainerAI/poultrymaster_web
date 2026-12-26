@@ -1,7 +1,7 @@
 "use client"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X, History, Timer, Layers, Package, DollarSign, Star, Monitor } from "lucide-react"
+import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X, History, Timer, Layers, Package, DollarSign, Star, Monitor, CreditCard } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,9 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import {
-  type BarbershopWalkin, type BarbershopService, type BarbershopAppointment, type BarbershopLoyalty,
+  type BarbershopWalkin, type BarbershopService, type BarbershopAppointment, type BarbershopLoyalty, type BarbershopMembershipCheck,
   getWalkins, createWalkin, updateWalkin, getServices, getAppointments, updateAppointment,
-  getLoyalty, incrementLoyalty,
+  getLoyalty, incrementLoyalty, checkMembership, useMembershipVisit,
 } from "@/lib/api/generic-barbershop"
 import { getCustomers, getStaff, getProducts, createSale, approveSale, createCustomerPayment, approveCustomerPayment, getCashAccounts, type GenericCustomer, type GenericCashAccount, type GenericStaff, type GenericProduct } from "@/lib/api/generic"
 import { resolveTax } from "@/lib/api/generic-tax"
@@ -66,6 +66,7 @@ function Content() {
   const [doneSaving, setDoneSaving] = useState(false)
   const [doneTaxLoading, setDoneTaxLoading] = useState(false)
   const [doneLoyalty, setDoneLoyalty] = useState<BarbershopLoyalty | null>(null)
+  const [doneMembership, setDoneMembership] = useState<BarbershopMembershipCheck | null>(null)
 
   const today = companyToday()
 
@@ -286,11 +287,15 @@ function Content() {
     setDonePaymentMethod("Cash")
     setDoneBarber("")
     setDoneLoyalty(null)
+    setDoneMembership(null)
     setDoneDialogOpen(true)
     resolveAllLineTaxes([firstLine])
-    // Fetch loyalty status for linked customer
+    // Fetch loyalty + membership status for linked customer
     const custId = item.genericcustomerid
-    if (custId) getLoyalty(custId).then(setDoneLoyalty).catch(() => {})
+    if (custId) {
+      getLoyalty(custId).then(setDoneLoyalty).catch(() => {})
+      checkMembership(custId).then(setDoneMembership).catch(() => {})
+    }
   }
 
   // Execute "Finish and Record Sale": mark done + create + approve sale + post payment
@@ -388,6 +393,11 @@ function Content() {
             toast({ title: "Reward earned!", description: `${customerName || "Customer"} earned a reward after ${loyaltyResult.totalvisits} visits!` })
           }
         } catch { /* loyalty is best-effort */ }
+      }
+
+      // 6. Use membership visit if applicable
+      if (doneMembership?.hasMembership && doneMembership.isValid && doneMembership.membershipId) {
+        try { await useMembershipVisit(doneMembership.membershipId) } catch { /* best-effort */ }
       }
 
       toast({ title: "Sale recorded", description: `${customerName || "Customer"} — ${fmt(doneSubtotal + doneTipNum)}${doneTotalTax > 0 ? ` + ${fmt(doneTotalTax)} tax` : ""}` })
@@ -723,6 +733,29 @@ function Content() {
                     <Badge className="bg-amber-500 text-white text-[10px]">Reward ready!</Badge>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Membership status */}
+            {doneMembership?.hasMembership && (
+              <div className={cn("rounded-md px-3 py-2 text-sm", doneMembership.isValid ? "border border-emerald-300 bg-emerald-50" : "border border-slate-200 bg-slate-50")}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <CreditCard className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="font-medium text-xs">{doneMembership.planname}</span>
+                    {doneMembership.visitsremaining != null && (
+                      <span className="text-xs text-slate-500">· {doneMembership.visitsremaining} visits left</span>
+                    )}
+                  </div>
+                  {doneMembership.isValid ? (
+                    <Badge className="bg-emerald-500 text-white text-[10px]">Covered</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px] text-slate-500">Expired</Badge>
+                  )}
+                </div>
+                {doneMembership.isValid && doneMembership.enddate && (
+                  <p className="text-[11px] text-emerald-600 mt-0.5">Valid until {new Date(doneMembership.enddate).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</p>
+                )}
               </div>
             )}
 
