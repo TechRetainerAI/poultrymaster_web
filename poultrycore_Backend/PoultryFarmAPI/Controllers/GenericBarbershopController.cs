@@ -35,5 +35,24 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpGet("dashboard")] public async Task<ActionResult> GetDashboard(string farmId) => await Guard(farmId) ?? Json(await _svc.GetDashboardAsync(farmId));
         [HttpGet("report")] public async Task<ActionResult> GetReport(string farmId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         { var g = await Guard(farmId); if (g is not null) return g; var z = (to ?? (await this.CompanyTodayAsync(farmId))).Date; var a = (from ?? z.AddDays(-30)).Date; return Json(await _svc.GetReportAsync(farmId, a, z)); }
+
+        // 745: Loyalty
+        [HttpGet("loyalty/{customerId:int}")] public async Task<ActionResult> GetLoyalty(string farmId, int customerId) => await Guard(farmId) ?? Json(await _svc.GetLoyaltyAsync(farmId, customerId));
+        [HttpPost("loyalty/{customerId:int}/increment")] public async Task<ActionResult> IncrementLoyalty(string farmId, int customerId) { var g = await Guard(farmId); if (g is not null) return g; return Ok(Json(await _svc.IncrementLoyaltyAsync(farmId, customerId))); }
+        [HttpPost("loyalty/{customerId:int}/redeem")] public async Task<ActionResult> RedeemLoyalty(string farmId, int customerId) { var g = await Guard(farmId); if (g is not null) return g; await _svc.RedeemLoyaltyAsync(farmId, customerId); return NoContent(); }
+        [HttpGet("loyalty/settings")] public async Task<ActionResult> GetLoyaltySettings(string farmId) => await Guard(farmId) ?? Json(await _svc.GetLoyaltySettingsAsync(farmId));
+        [HttpPost("loyalty/settings")] public async Task<ActionResult> SaveLoyaltySettings(string farmId, [FromBody] JsonElement body) { var g = await Guard(farmId); if (g is not null) return g; return Ok(new { id = await _svc.SaveLoyaltySettingsAsync(farmId, body) }); }
+        [HttpGet("loyalty")] public async Task<ActionResult> GetLoyaltyList(string farmId) => await Guard(farmId) ?? Json(await _svc.GetLoyaltyListAsync(farmId));
+
+        // 746: Memberships
+        [HttpGet("membership-plans")] public async Task<ActionResult> GetMembershipPlans(string farmId) => await Guard(farmId) ?? Json(await _svc.GetMembershipPlansAsync(farmId));
+        [HttpPost("membership-plans")] public async Task<ActionResult> CreateMembershipPlan(string farmId, [FromBody] JsonElement body) { var g = await Guard(farmId); if (g is not null) return g; return Ok(new { id = await _svc.SaveMembershipPlanAsync(farmId, null, body) }); }
+        [HttpPut("membership-plans/{id:int}")] public async Task<ActionResult> UpdateMembershipPlan(string farmId, int id, [FromBody] JsonElement body) { var g = await Guard(farmId); if (g is not null) return g; await _svc.SaveMembershipPlanAsync(farmId, id, body); return NoContent(); }
+        [HttpDelete("membership-plans/{id:int}")] public async Task<ActionResult> DeleteMembershipPlan(string farmId, int id) { var g = await Guard(farmId); if (g is not null) return g; await _svc.DeleteMembershipPlanAsync(farmId, id); return NoContent(); }
+        [HttpGet("memberships")] public async Task<ActionResult> GetMemberships(string farmId) => await Guard(farmId) ?? Json(await _svc.GetMembershipsAsync(farmId));
+        [HttpPost("memberships")] public async Task<ActionResult> CreateMembership(string farmId, [FromBody] JsonElement body) { var g = await Guard(farmId); if (g is not null) return g; return Ok(new { id = await _svc.SaveMembershipAsync(farmId, null, body) }); }
+        [HttpPut("memberships/{id:int}")] public async Task<ActionResult> UpdateMembership(string farmId, int id, [FromBody] JsonElement body) { var g = await Guard(farmId); if (g is not null) return g; await _svc.SaveMembershipAsync(farmId, id, body); return NoContent(); }
+        [HttpGet("memberships/check/{customerId:int}")] public async Task<ActionResult> CheckMembership(string farmId, int customerId) => await Guard(farmId) ?? Json(await _svc.CheckMembershipAsync(farmId, customerId));
+        [HttpPost("memberships/{id:int}/use-visit")] public async Task<ActionResult> UseMembershipVisit(string farmId, int id) { var g = await Guard(farmId); if (g is not null) return g; await _svc.UseMembershipVisitAsync(farmId, id); return NoContent(); }
     }
 }
