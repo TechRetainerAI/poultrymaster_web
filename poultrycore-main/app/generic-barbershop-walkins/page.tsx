@@ -1,7 +1,7 @@
 "use client"
-import { Suspense, useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X } from "lucide-react"
+import { Plus, Armchair, CalendarCheck, UserCheck, Clock, ShoppingCart, CheckCircle2, X, History, Timer, Layers } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -91,6 +91,51 @@ function Content() {
   const completed = walkins.filter((w) => w.status === "Completed").length
   const todayApptCount = todayAppts.length
   const bookedSlots = todayAppts.filter((a) => a.status === "Scheduled" || a.status === "InProgress").length
+
+  // Estimated wait time: avg service duration × waiting count
+  const avgDuration = useMemo(() => {
+    const active = services.filter((s) => s.isactive && s.duration > 0)
+    return active.length > 0 ? Math.round(active.reduce((s, x) => s + x.duration, 0) / active.length) : 20
+  }, [services])
+  const estWaitMin = waiting * avgDuration
+
+  // Customer history: completed walkins grouped by customer
+  const customerHistory = useMemo(() => {
+    const map = new Map<number, BarbershopWalkin[]>()
+    for (const w of walkins) {
+      if (w.status === "Completed" && w.genericcustomerid) {
+        const list = map.get(w.genericcustomerid) ?? []
+        list.push(w)
+        map.set(w.genericcustomerid, list)
+      }
+    }
+    // Sort each list by date desc and keep last 5
+    for (const [k, v] of map) map.set(k, v.sort((a, b) => b.createdat.localeCompare(a.createdat)).slice(0, 5))
+    return map
+  }, [walkins])
+
+  // Get history for a customer ID
+  const getHistory = (customerId: number | null | undefined) => customerId ? customerHistory.get(customerId) ?? [] : []
+
+  // Service bundles: services with category "Bundle" that have component IDs in description
+  const bundles = useMemo(() => {
+    return services.filter((s) => s.isactive && s.category === "Bundle")
+  }, [services])
+
+  // Expand a bundle into component service lines
+  const expandBundle = (bundle: BarbershopService): DoneLine[] => {
+    try {
+      const parsed = JSON.parse(bundle.description ?? "{}")
+      const ids: number[] = parsed.services ?? []
+      if (ids.length === 0) return [{ serviceId: bundle.id, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
+      return ids.map((id) => {
+        const svc = services.find((s) => s.id === id)
+        return { serviceId: svc?.id ?? null, name: svc?.servicename ?? bundle.servicename, price: String(svc?.price ?? 0), taxRate: 0, taxAmount: 0 }
+      })
+    } catch {
+      return [{ serviceId: bundle.id, name: bundle.servicename, price: String(bundle.price), taxRate: 0, taxAmount: 0 }]
+    }
+  }
 
   // Open check-in dialog
   const openCheckIn = () => {
@@ -347,7 +392,7 @@ function Content() {
   return (
     <BarbershopShell title="Reception Area" subtitle="Check in and manage today's customers">
       {/* Stats cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
         <div className="rounded-lg border bg-white p-3">
           <p className="text-xs text-slate-500">Waiting</p>
           <p className="text-lg font-semibold text-amber-600">{waiting}</p>
@@ -367,6 +412,10 @@ function Content() {
         <div className="rounded-lg border bg-white p-3">
           <p className="text-xs text-slate-500">Booked Slots</p>
           <p className="text-lg font-semibold text-purple-600">{bookedSlots}</p>
+        </div>
+        <div className="rounded-lg border bg-white p-3">
+          <div className="flex items-center gap-1 text-xs text-slate-500"><Timer className="h-3 w-3" /> Est. Wait</div>
+          <p className="text-lg font-semibold text-orange-600">{waiting === 0 ? "No wait" : `~${estWaitMin} min`}</p>
         </div>
       </div>
 
@@ -390,14 +439,20 @@ function Content() {
         loading ? <div className="h-32 animate-pulse rounded-lg bg-slate-200" />
         : walkins.length === 0
         ? <div className="rounded-lg border bg-white p-8 text-center"><Armchair className="mx-auto h-10 w-10 text-slate-300" /><p className="mt-2 text-sm text-slate-500">No customers in the queue.</p></div>
-        : <div className="space-y-2">{walkins.map((w) => (
-          <div key={w.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3">
+        : <div className="space-y-2">{walkins.map((w) => {
+          const waitingList = walkins.filter((x) => x.status === "Waiting")
+          const posInQueue = w.status === "Waiting" ? waitingList.indexOf(w) + 1 : 0
+          const history = getHistory(w.genericcustomerid)
+          return (
+          <div key={w.id} className="rounded-lg border bg-white p-3 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-medium">{(w.customerNameLinked ?? w.customername) || "Customer"}</span>
                 {w.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}
                 <Badge className={walkinStatusColor[w.status] ?? ""}>{w.status}</Badge>
                 {w.chairnumber && <span className="text-xs text-slate-500">Chair {w.chairnumber}</span>}
+                {posInQueue > 0 && <span className="text-xs text-orange-600 font-medium">#{posInQueue} · ~{posInQueue * avgDuration} min</span>}
               </div>
               <p className="text-xs text-slate-500">{w.servicename ?? "Service"} · {new Date(w.starttime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
             </div>
@@ -429,7 +484,20 @@ function Content() {
               )}
             </div>
           </div>
-        ))}</div>
+            {/* Customer history (shown for linked customers) */}
+            {history.length > 0 && (
+              <div className="flex items-start gap-1.5 pl-1">
+                <History className="h-3 w-3 text-slate-400 mt-0.5 shrink-0" />
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                  {history.map((h) => (
+                    <span key={h.id}>{h.servicename} · {fmt(h.amountcharged)} · {new Date(h.createdat).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        )}</div>
       )}
 
       {/* TAB: Today's Appointments */}
@@ -527,6 +595,21 @@ function Content() {
               </div>
             )}
 
+            {/* Customer visit history */}
+            {form.genericcustomerid && form.genericcustomerid !== "__none__" && getHistory(parseInt(form.genericcustomerid)).length > 0 && (
+              <div className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2">
+                <div className="flex items-center gap-1 text-xs font-medium text-blue-700 mb-1"><History className="h-3 w-3" /> Recent visits</div>
+                <div className="space-y-0.5">
+                  {getHistory(parseInt(form.genericcustomerid)).map((h) => (
+                    <div key={h.id} className="flex justify-between text-[11px] text-blue-600">
+                      <span>{h.servicename ?? "Service"}</span>
+                      <span>{fmt(h.amountcharged)} · {new Date(h.createdat).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <Label>Service</Label>
               <Select value={form.serviceid} onValueChange={(v) => { const svc = services.find((s) => String(s.id) === v); setForm((f) => ({ ...f, serviceid: v, amountcharged: svc ? String(svc.price) : f.amountcharged })) }}>
@@ -558,6 +641,36 @@ function Content() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {/* Customer history in done dialog */}
+            {doneTarget && doneTarget.item.genericcustomerid && getHistory(doneTarget.item.genericcustomerid).length > 0 && (
+              <div className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2">
+                <div className="flex items-center gap-1 text-xs font-medium text-blue-700 mb-1"><History className="h-3 w-3" /> Recent visits</div>
+                <div className="space-y-0.5">
+                  {getHistory(doneTarget.item.genericcustomerid).map((h) => (
+                    <div key={h.id} className="flex justify-between text-[11px] text-blue-600">
+                      <span>{h.servicename ?? "Service"}</span>
+                      <span>{fmt(h.amountcharged)} · {new Date(h.createdat).toLocaleDateString([], { month: "short", day: "numeric" })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Quick bundles */}
+            {bundles.length > 0 && (
+              <div>
+                <div className="flex items-center gap-1 mb-1.5"><Layers className="h-3.5 w-3.5 text-amber-600" /><Label className="text-xs">Quick bundles</Label></div>
+                <div className="flex flex-wrap gap-1.5">
+                  {bundles.map((b) => (
+                    <button key={b.id} type="button" onClick={() => { const lines = expandBundle(b); setDoneLines(lines); resolveAllLineTaxes(lines) }}
+                      className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 transition">
+                      {b.servicename} — {fmt(b.price)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Service lines */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -571,7 +684,7 @@ function Content() {
                   <div key={idx} className="flex items-center gap-2">
                     <Select value={line.serviceId ? String(line.serviceId) : ""} onValueChange={(v) => updateDoneLineService(idx, v)}>
                       <SelectTrigger className="flex-1 h-8 text-sm"><SelectValue placeholder="Pick service..." /></SelectTrigger>
-                      <SelectContent>{services.filter((s) => s.isactive).map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.servicename}</SelectItem>)}</SelectContent>
+                      <SelectContent>{services.filter((s) => s.isactive && s.category !== "Bundle").map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.servicename}</SelectItem>)}</SelectContent>
                     </Select>
                     <Input type="number" step="0.01" className="w-24 h-8 text-sm text-right" value={line.price}
                       onChange={(e) => updateDoneLinePrice(idx, e.target.value)}
