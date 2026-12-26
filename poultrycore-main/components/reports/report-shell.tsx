@@ -15,6 +15,7 @@
  * contains just the report.
  */
 
+import { PrintLogo } from "@/components/company/company-logo"
 import { ReactNode, useEffect, useState } from "react"
 import Link from "next/link"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -300,6 +301,7 @@ export function ReportShell({
             )}
             {isReport && (
             <header className="mb-4 border-b border-slate-200 pb-4 print:pb-3">
+              <PrintLogo />
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">{farmName ?? "—"}</div>

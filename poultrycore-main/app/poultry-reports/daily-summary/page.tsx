@@ -12,6 +12,7 @@
  * sidebar and header are dropped with `print:hidden`.
  */
 
+import { PrintLogo } from "@/components/company/company-logo"
 import { useEffect, useState } from "react"
 import { EGGS_PER_CRATE } from "@/lib/production/production-record-calc"
 import { useRouter } from "next/navigation"
@@ -189,6 +190,7 @@ export default function PoultryDailyBusinessSummaryPage() {
 
           <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 print:border-0 print:p-0">
             <header className="mb-4 border-b pb-4 print:pb-3">
+              <PrintLogo />
               <h1 className="text-2xl font-semibold text-slate-900">Daily Business Summary</h1>
               <div className="text-sm text-slate-500 mt-1">
                 <div><span className="font-medium">Company:</span> {farmName ?? "—"}</div>

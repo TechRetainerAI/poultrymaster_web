@@ -1,5 +1,6 @@
 "use client"
 
+import { CompanyLogoField } from "@/components/settings/company-logo-field"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -225,6 +226,7 @@ export default function PoultryCompanySetupPage() {
                     <CurrencySelect id="default-currency" value={form.defaultCurrency ?? "GHC"}
                       onChange={(o) => setForm((f) => ({ ...f, defaultCurrency: o.code }))} /></div>
                   <CompanyTimeZoneField />
+                  <CompanyLogoField className="md:col-span-2" />
                   <ReportDefaultPeriodsField className="md:col-span-2" />
 
                   <div><Label>Eggs per crate</Label>

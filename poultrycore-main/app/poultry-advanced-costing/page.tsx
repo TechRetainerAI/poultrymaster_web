@@ -7,6 +7,7 @@
 // stock movement or the P&L: every figure is built from the existing records
 // plus the feature's own allocation decisions.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, Bird, Download, Egg, History, LayoutDashboard, Printer, Scale, Layers, ListTree, Loader2, Settings2, Sparkles, Sprout, Users } from "lucide-react"
@@ -161,6 +162,7 @@ export default function AdvancedFlockCostingPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <DashboardHeader />
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-16 sm:p-6 lg:pb-6">
+          <PrintLogoHeader />
           <div className="space-y-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100"><Sprout className="h-5 w-5 text-emerald-700" /></div>

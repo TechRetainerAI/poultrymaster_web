@@ -8,6 +8,8 @@
 // renders its own buttons; the Invoice button is built in, printing the sale
 // (with line items when the module can load them).
 
+import { CompanyLogo } from "@/components/company/company-logo"
+import { printWhenReady } from "@/lib/company/logo"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -226,7 +228,7 @@ export function ModuleSalesView<T>(p: Props<T>) {
       .muted{color:#64748b;font-size:12px} h2{margin:0}
     </style></head><body>${html}</body></html>`)
     win.document.close()
-    win.print()
+    void printWhenReady(win)
   }
 
   const invoiceButton = (item: T, row: ModuleSaleRow, icon = false) => icon ? (
@@ -521,7 +523,7 @@ export function ModuleSalesView<T>(p: Props<T>) {
           {invoiceFor && (
             <div ref={invoiceRef} className="space-y-3 text-sm">
               <div className="flex items-start justify-between gap-4">
-                <div><h2 className="text-lg font-bold">{farmName}</h2><div className="muted text-xs text-slate-500">Invoice</div></div>
+                <div><CompanyLogo /><h2 className="text-lg font-bold">{farmName}</h2><div className="muted text-xs text-slate-500">Invoice</div></div>
                 <div className="text-right">
                   <div className="font-semibold">{invoiceFor.row.reference}</div>
                   <div className="muted text-xs text-slate-500">{formatDateShort(invoiceFor.row.date)}</div>

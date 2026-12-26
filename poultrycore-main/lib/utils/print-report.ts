@@ -1,3 +1,5 @@
+import { logoHtml } from "@/lib/company/logo"
+
 /**
  * Professional print report — opens a new window with branded, print-ready HTML.
  */
@@ -66,6 +68,7 @@ export function printReport(config: PrintReportConfig) {
   <!-- Header -->
   <div style="padding:24px 28px 16px;display:flex;justify-content:space-between;align-items:flex-start">
     <div>
+      ${logoHtml("header")}
       <h1 style="font-size:26px;color:#6d28d9;font-weight:800;margin:0;letter-spacing:-0.02em">${config.hotelName}</h1>
       ${contact ? `<div style="font-size:10px;color:#94a3b8;margin-top:3px">${contact}</div>` : ""}
     </div>

@@ -1,4 +1,5 @@
 "use client"
+import { logoHtml, printWhenReady } from "@/lib/company/logo"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -38,7 +39,7 @@ export default function HotelGuestFolioPage() {
     const w = window.open("", "_blank")
     if (!w) return
     w.document.write(`<!DOCTYPE html><html><head><style>body{font-family:sans-serif;margin:40px;color:#1e293b}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}th{background:#f8fafc;font-size:12px}h1{color:#7c3aed;margin:0}h2{font-size:14px;color:#64748b;margin:16px 0 8px}.summary{background:#f8fafc;padding:16px;border-radius:8px;margin:16px 0}.header{text-align:center;border-bottom:2px solid #7c3aed;padding-bottom:16px;margin-bottom:24px}@media print{body{margin:20px}}</style></head><body>
-      <div class="header"><h1>${h.name}</h1><p style="color:#64748b">${h.address}<br>${h.phone} | ${h.email}</p></div>
+      <div class="header">${logoHtml("header")}<h1>${h.name}</h1><p style="color:#64748b">${h.address}<br>${h.phone} | ${h.email}</p></div>
       <h2 style="font-size:18px;color:#1e293b">Guest Folio / Statement</h2>
       <table><tr><td><strong>Guest:</strong> ${b.firstname} ${b.lastname}</td><td><strong>Ref:</strong> ${b.bookingref}</td></tr><tr><td><strong>Room:</strong> ${b.roomnumber ?? "—"} (${b.roomtypename})</td><td><strong>Status:</strong> ${b.status}</td></tr><tr><td><strong>Check-in:</strong> ${(b.checkindate ?? "").slice(0,10)}</td><td><strong>Check-out:</strong> ${(b.checkoutdate ?? "").slice(0,10)}</td></tr></table>
       <h2>Charges</h2><table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th style="text-align:right">Qty</th><th style="text-align:right">Rate</th><th style="text-align:right">Total</th></tr></thead><tbody><tr><td>${(b.checkindate ?? "").slice(0,10)}</td><td>Room</td><td>${b.roomtypename} (${Math.max(1, Math.ceil((new Date(b.checkoutdate).getTime() - new Date(b.checkindate).getTime()) / 86400000))} nights)</td><td style="text-align:right">1</td><td style="text-align:right">${Number(b.nightlyrate ?? 0).toFixed(2)}</td><td style="text-align:right;font-weight:600">${Number(b.totalamount ?? 0).toFixed(2)}</td></tr>${chargeRows}</tbody></table>
@@ -46,7 +47,7 @@ export default function HotelGuestFolioPage() {
       <div class="summary"><table style="margin:0"><tr><td>Room Total</td><td style="text-align:right">${s.roomTotal.toFixed(2)}</td></tr><tr><td>Additional Charges</td><td style="text-align:right">${s.chargesTotal.toFixed(2)}</td></tr><tr style="font-weight:700;font-size:16px"><td>Grand Total</td><td style="text-align:right">${s.grandTotal.toFixed(2)}</td></tr><tr><td>Total Paid</td><td style="text-align:right;color:#059669">${s.paymentsTotal.toFixed(2)}</td></tr><tr style="font-weight:700;font-size:18px"><td>Balance Due</td><td style="text-align:right;color:${s.balance <= 0 ? '#059669' : '#dc2626'}">${s.balance.toFixed(2)}</td></tr></table></div>
       <p style="text-align:center;color:#94a3b8;font-size:12px;margin-top:24px">Thank you for staying at ${h.name}</p>
     </body></html>`)
-    w.document.close(); w.print()
+    w.document.close(); void printWhenReady(w)
   }
 
   return (

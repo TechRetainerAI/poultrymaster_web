@@ -1,5 +1,7 @@
 "use client"
 
+import { CompanyLogo } from "@/components/company/company-logo"
+import { drawPdfLogo, printWhenReady } from "@/lib/company/logo"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -54,6 +56,7 @@ export default function RestaurantPOSPage() {
   const [activeOrderItems, setActiveOrderItems] = useState<OrderItem[]>([])
   const [payDialogOpen, setPayDialogOpen] = useState(false)
   const [receiptTemplate, setReceiptTemplate] = useState<ReceiptTemplate | null>(null)
+  const showLogo = receiptTemplate?.showLogo !== false // the receipt template's own switch
   const [receiptDialogOpen, setReceiptDialogOpen] = useState(false)
   // `amount` is what the customer handed over; `change` what went back. Only the
   // part applied to the bill is recorded as a payment (migration 323).
@@ -152,7 +155,7 @@ export default function RestaurantPOSPage() {
     win.document.write(content.innerHTML)
     win.document.write("</body></html>")
     win.document.close()
-    win.print()
+    void printWhenReady(win)
   }
 
   function downloadInvoice() {
@@ -163,6 +166,7 @@ export default function RestaurantPOSPage() {
     let y = 15
 
     // Header
+    if (showLogo) y = drawPdfLogo(doc, y)
     doc.setFontSize(16)
     doc.setFont("helvetica", "bold")
     doc.text(activeFarmName, pageW / 2, y, { align: "center" }); y += 7
@@ -236,6 +240,7 @@ export default function RestaurantPOSPage() {
       const doc = new jsPDF({ format: "a5", unit: "mm" })
       const pageW = doc.internal.pageSize.getWidth()
       let y = 15
+      if (showLogo) y = drawPdfLogo(doc, y)
       doc.setFontSize(16); doc.setFont("helvetica", "bold")
       // Same header the PRINTED receipt builds above: the active company name, then
       // the configured header line. `receiptTemplate.restaurantName` used to be read
@@ -493,6 +498,7 @@ export default function RestaurantPOSPage() {
             <>
               <div id="receipt-content" className="font-mono text-xs p-4 bg-white border rounded-lg">
                 <div className="center" style={{textAlign:"center"}}>
+                  {showLogo && <CompanyLogo kind="roll" />}
                   <h2 style={{margin:0,fontSize:"16px",fontWeight:"bold"}}>{activeFarmName}</h2>
                   {receiptTemplate?.headerText && <p style={{margin:"2px 0",fontSize:"10px"}}>{receiptTemplate.headerText}</p>}
                   <p style={{margin:"4px 0",fontSize:"10px"}}>{receiptOrder.order.createdAt ? new Date(receiptOrder.order.createdAt).toLocaleString() : new Date().toLocaleString()}</p>

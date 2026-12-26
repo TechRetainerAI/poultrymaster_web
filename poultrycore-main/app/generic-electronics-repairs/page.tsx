@@ -1,5 +1,6 @@
 "use client"
 
+import { logoAndNameHtml } from "@/lib/company/logo"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import {
   Plus, Search, Wrench, Trash2, Pencil, ChevronDown, ChevronUp,
@@ -207,7 +208,7 @@ function Repairs() {
       .label{color:#666;width:40%}.divider{border-top:1px dashed #999;margin:10px 0}
       .footer{text-align:center;font-size:11px;color:#888;margin-top:16px}
       @media print{button{display:none}}</style></head><body>
-      <h2>REPAIR RECEIPT</h2>
+      ${logoAndNameHtml()}<h2>REPAIR RECEIPT</h2>
       <div class="ticket">${esc(r.ticketnumber) || "---"}</div>
       <table>
         <tr><td class="label">Device:</td><td><strong>${esc(r.devicename)}</strong></td></tr>
