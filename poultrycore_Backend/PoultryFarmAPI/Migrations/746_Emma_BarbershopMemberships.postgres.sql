@@ -116,7 +116,10 @@ BEGIN
   FROM genericbarbershopmemberships m
   JOIN genericbarbershopmembershipplans p ON p.id=m.planid
   WHERE m.farmid=_f AND m.genericcustomerid=_cid AND m.status='Active' AND m.enddate >= CURRENT_DATE
-  ORDER BY m.enddate DESC LIMIT 1;
+  ORDER BY
+    CASE WHEN p.visitlimit IS NULL OR m.visitsused < p.visitlimit THEN 0 ELSE 1 END,
+    m.id DESC
+  LIMIT 1;
 
   IF _r IS NULL THEN
     _r := json_build_object('hasMembership', FALSE);
