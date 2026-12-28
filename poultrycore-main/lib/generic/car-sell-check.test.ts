@@ -25,6 +25,10 @@ describe("carSellCheck", () => {
   it("a sold car shows no reasons", () => {
     expect(carSellCheck({ ...base, status: "SoldPendingDvla", sellable: false })).toMatchObject({ canSell: false, sold: true, blocks: [] })
   })
+  it("a car that was sold and came back can be sold again, though its old sale is on record", () => {
+    expect(carSellCheck({ ...base, sale: { genericSaleId: 1 } })).toMatchObject({ canSell: true, sold: false })
+    expect(carSellCheck({ ...base, sale: { genericSaleId: 1 }, linked: false }).sold).toBe(true)
+  })
   it("a reserved car with its reservation can be sold to that customer", () => {
     expect(carSellCheck({ ...base, status: "Reserved", sellable: false, reservation: { reservationId: 1 } }).canSell).toBe(true)
   })

@@ -12,7 +12,7 @@
 // It saves a normal Generic sale (so cash, the customer's balance and P&L are right) plus the
 // car sale record, then opens the car's page to print the invoice, agreement and gate pass.
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Car, HandCoins, Loader2, Search, X } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
+import { isSoldNow } from "@/lib/generic/car-sell-check"
 import { CarShell, F, StatusBadge, Warnings } from "@/components/generic/cars/car-shell"
 import { Section, VehicleFields, emptyVehicle, type VehicleForm } from "@/components/generic/cars/vehicle-fields"
 import { useCarSettings } from "@/components/generic/cars/use-car-settings"
@@ -71,6 +72,20 @@ function SellCar() {
   const [hasTrade, setHasTrade] = useState(false)
   const [tradeValue, setTradeValue] = useState("")
   const [trade, setTrade] = useState<VehicleForm>({ ...emptyVehicle(), acquisition: "TradeIn", condition: "GhanaUsed" })
+  // 747: the trade-in car is normally the buyer's own, so its owner follows the buyer until it is typed over
+  const lastOwner = useRef({ ownerName: "", ownerPhone: "", ownerGhanaCard: "", ownerAddress: "" })
+  useEffect(() => {
+    const next = { ownerName: ((buyerType === "Company" && buyer.companyName) || buyer.name).trim(), ownerPhone: buyer.phone, ownerGhanaCard: buyer.ghanaCard, ownerAddress: buyer.address }
+    const prev = lastOwner.current
+    lastOwner.current = next
+    setTrade((t) => {
+      // somebody else's name was typed: their details stay as they are
+      if ((t.ownerName ?? "").trim() !== prev.ownerName) return t
+      const out = { ...t }
+      for (const k of ["ownerName", "ownerPhone", "ownerGhanaCard", "ownerAddress"] as const) if ((t[k] ?? "") === prev[k]) out[k] = next[k]
+      return out
+    })
+  }, [buyer, buyerType])
   // payment
   const [plan, setPlan] = useState<CarPaymentPlan>("Full")
   const [deposit, setDeposit] = useState("")
@@ -104,7 +119,7 @@ function SellCar() {
         setCanSeeCost(s.canSeeCost); setCategories(s.categories)
         // Phase 4: the server says which cars may be sold now (stage, availability, documents); a car
         // reserved for a customer is sold to that customer; consignment cars sell from Consignment.
-        setCars(list.filter((c) => c.ownership !== "Consignment" && !c.sale
+        setCars(list.filter((c) => c.ownership !== "Consignment" && !isSoldNow(c)
           && ((c.sellable ?? IN_STOCK.includes(c.status)) || (c.status === "Reserved" && !!c.reservation))))
         const active = acc.filter((a) => a.isActive && a.accountName !== "Trade-ins (no cash)")
         setAccounts(active); if (active[0]) setAccountId(String(active[0].genericCashAccountId))

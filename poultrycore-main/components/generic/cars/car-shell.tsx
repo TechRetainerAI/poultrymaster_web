@@ -12,6 +12,7 @@ import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useLogout } from "@/hooks/use-logout"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { cn } from "@/lib/utils"
 import { ModuleShortcuts } from "@/components/generic/module-shortcuts"
@@ -44,12 +45,15 @@ export function carPagesFor(s: CarSettings | null) {
   })
 }
 
-export function CarShell({ title, subtitle, actions, children }: {
+export function CarShell({ title, subtitle, actions, children, wide }: {
   title: string
   subtitle?: string
   actions?: ReactNode
   children: ReactNode
+  /** Use the whole screen width (reports with many columns). */
+  wide?: boolean
 }) {
+  const { canOpen } = usePermissions()
   const router = useRouter()
   const pathname = usePathname()
   const logout = useLogout()
@@ -67,7 +71,7 @@ export function CarShell({ title, subtitle, actions, children }: {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <DashboardHeader />
         <main className="flex-1 overflow-auto p-4 md:p-6">
-          <div className="mx-auto max-w-7xl space-y-4">
+          <div className={cn("mx-auto space-y-4", !wide && "max-w-7xl")}>
             <div className="flex flex-wrap items-center gap-3">
               <button onClick={() => router.back()} className="rounded-full p-1 hover:bg-slate-200 transition" title="Go back">
                 <ArrowLeft className="w-5 h-5 text-slate-600" />
@@ -80,7 +84,7 @@ export function CarShell({ title, subtitle, actions, children }: {
             </div>
 
             <nav className="flex gap-1 overflow-x-auto rounded-lg border bg-white p-1" aria-label="Car dealership pages">
-              {carPagesFor(settings).map((p) => {
+              {carPagesFor(settings).filter((p) => canOpen(p.href)).map((p) => {
                 const Icon = p.icon
                 const active = pathname === p.href
                 return (
@@ -127,7 +131,13 @@ export function CarShell({ title, subtitle, actions, children }: {
   )
 }
 
-export function StatusBadge({ status }: { status: CarStatus }) {
+/** A car's stage. One marked unavailable never reads "Available on lot": it says Unavailable (747);
+ *  at any other stage the badge keeps the stage and Unavailable is written under it. */
+export function StatusBadge({ status, availability }: { status: CarStatus; availability?: string | null }) {
+  if (availability === "Unavailable") {
+    const off = <span className="inline-flex whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800">Unavailable</span>
+    return status === "Available" ? off : <span className="inline-flex flex-wrap items-center gap-1"><StatusBadge status={status} />{off}</span>
+  }
   const s = STATUSES.find((x) => x.value === status)
   return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", s?.tone ?? "bg-slate-100")}>{s?.label ?? status}</span>
 }

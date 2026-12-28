@@ -36,11 +36,15 @@ export interface AcquireVehicle {
   sourceCountry?: string | null; originCity?: string | null; blNumber?: string | null; vesselName?: string | null; containerNo?: string | null
   eta?: string | null; destinationPort?: string | null; shipmentId?: number | null; notes?: string | null
   taxMode?: string | null; taxRate?: number | null; discount?: number | null
+  /** 747: who sold it to us, and the papers handed over */
+  owner?: Json | null; papers?: Json | null
 }
 export interface AcquireInput {
   supplier?: { name: string; phone?: string | null } | null; supplierId?: number | null
   purchaseDate?: string; invoiceNumber?: string | null; amountPaid?: number; paymentMethod?: string | null; cashAccountId?: number | null
   receiptUrl?: string | null; notes?: string | null; projects?: Json | null; vehicles: AcquireVehicle[]
+  /** 750: yes, we sold this car before and are buying it back */
+  buyBack?: boolean
 }
 export interface AcquireResult { approved: boolean; purchaseId: number; supplierId: number; vehicles: { vin: string; status: string; unitId: number; vehicleId: number; stockNumber: string }[] }
 export const acquireCars = (b: AcquireInput) => send<AcquireResult>("POST", "/acquire", withKey(b as unknown as Json))
@@ -81,6 +85,8 @@ export interface CarReservation {
   agreedPrice: number | null; askingPrice: number | null; depositRequired: number | null; depositPaid: number; depositLeft: number
   depositHandling: string | null; closeReason: string | null; salesperson: string | null
   saleId: number | null; refundId: number | null; retainedSaleId: number | null; notes: string | null
+  /** 748: how the deposit was split when the reservation ended (depositLeft = still the customer's credit) */
+  refundedAmount?: number; refundAccount?: string | null; retainedAmount?: number; retainedReceipt?: string | null
   payments: Json[]
 }
 export const getCarReservations = (status?: string) => send<CarReservation[]>("GET", `/reservations${qs({ status })}`)
@@ -88,7 +94,7 @@ export const reserveCar = (b: Json) => send<Json>("POST", "/reservations", withK
 export const addReservationDeposit = (id: number, b: { amount: number; cashAccountId: number; paymentMethod?: string; date?: string; reference?: string | null }) =>
   send<Json>("POST", `/reservations/${id}/deposit`, withKey(b))
 export const cancelReservation = (id: number, b: { handling: "Refund" | "Retain" | "Keep"; reason?: string; refundAmount?: number; retainAmount?: number; cashAccountId?: number | null; paymentMethod?: string }) =>
-  send<Json>("POST", `/reservations/${id}/cancel`, withKey(b))
+  send<{ refunded: number; retained: number; keptAsCredit: number }>("POST", `/reservations/${id}/cancel`, withKey(b))
 export const expireReservations = () => send<{ expired: number }>("POST", "/reservations/expire", {})
 
 // ---- Car Sales Counter --------------------------------------------------------------------------------------
@@ -138,6 +144,8 @@ export interface CarConsignment {
   agreementUrl: string | null; notes: string | null; returnedDate: string | null; returnReason: string | null
   saleId: number | null; salePrice: number | null; commissionEarned: number | null; costsRecovered: number | null; ownerShare: number | null
   ownerStillOwed: number | null; buyerStillOwes: number | null
+  /** 748: costs charged to the owner, not yet recovered or billed; and the bill made when the car went back */
+  ownerCostsDue?: number; ownerBill?: { saleId: number; receiptNumber: string | null; total: number; balance: number } | null
   costs: { expenseId: number; date: string; description: string; amount: number; chargeToOwner: boolean; recovered: boolean }[] | null
 }
 export const getConsignments = (status?: string) => send<CarConsignment[]>("GET", `/consignments${qs({ status })}`)
@@ -146,7 +154,8 @@ export const addConsignmentCost = (id: number, b: Json) => send<Json>("POST", `/
 export const sellConsignment = (id: number, b: Json) => send<Json>("POST", `/consignments/${id}/sell`, withKey(b))
 export const settleConsignment = (id: number, b: { amount: number; cashAccountId: number; paymentMethod?: string; date?: string }) =>
   send<Json>("POST", `/consignments/${id}/settle`, withKey(b))
-export const returnConsignment = (id: number, b: { reason: string; date?: string; billOwner?: boolean }) => send<Json>("POST", `/consignments/${id}/return`, b)
+export const returnConsignment = (id: number, b: { reason: string; date?: string; billOwner?: boolean }) =>
+  send<{ billedToOwner: number; saleId: number | null; receiptNumber?: string | null }>("POST", `/consignments/${id}/return`, b)
 
 // ---- vehicle expenses, availability, write-off, return, project transfer -------------------------------------------
 export interface CarExpenseInput {
@@ -159,7 +168,7 @@ export const setCarAvailability = (id: number, b: { unavailable: boolean; reason
   send<Json>("POST", `/vehicles/${id}/availability`, b)
 export const writeOffCar = (id: number, b: { reasonCode: string; reason: string; condition?: string | null; damage?: string | null; date?: string; documentUrl?: string | null }) =>
   send<Json>("POST", `/vehicles/${id}/write-off`, withKey(b))
-export const returnCarFromCustomer = (id: number, b: { reason: string; handling: "Credit" | "Refund"; cashAccountId?: number | null; condition?: string; date?: string; afterRelease?: boolean }) =>
+export const returnCarFromCustomer = (id: number, b: { reason: string; handling: "Credit" | "Refund"; cashAccountId?: number | null; condition?: string; damage?: string | null; date?: string; afterRelease?: boolean }) =>
   send<Json>("POST", `/vehicles/${id}/customer-return`, withKey(b))
 export const transferCarProject = (id: number, b: { toProjectId: number | null; reason: string; date?: string }) =>
   send<Json>("POST", `/vehicles/${id}/transfer-project`, withKey(b))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   buildInstalments, commissionFor, consignPayoutFor, ghanaCardProblem, importWarnings, instalmentState,
-  cleanVin, lineTax, localBuyWarnings, nextStage, paidAtSale, productNameFor, splitCost, toCedis, vinProblem,
+  cleanVin, distinctText, lineTax, localBuyWarnings, nextStage, paidAtSale, productNameFor, sameText, splitCost, toCedis, vinProblem,
 } from "./cars"
 
 describe("tester fixes (735)", () => {
@@ -99,5 +99,12 @@ describe("small rules", () => {
   })
   it("names the product with the VIN tail", () => {
     expect(productNameFor({ yearMade: 2018, make: "Toyota", model: "Corolla", vin: "jtd br32e3 30012345" })).toBe("2018 Toyota Corolla · 012345")
+  })
+})
+
+describe("distinctText", () => {
+  it("lists KIA, Kia and \"kia \" once, in the spelling used most", () => {
+    expect(distinctText(["Kia", "KIA", "Kia", "kia ", null, "", "Ford"])).toEqual(["Ford", "Kia"])
+    expect(sameText(" LE", "le")).toBe(true)
   })
 })

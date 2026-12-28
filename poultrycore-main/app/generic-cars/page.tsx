@@ -21,8 +21,10 @@ import { useCarSettings } from "@/components/generic/cars/use-car-settings"
 import { getUserContext } from "@/lib/api/config"
 import { getCarSetup, getCars, unitCostsOf, type CarVehicle } from "@/lib/api/generic-cars"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
+import { isSoldNow } from "@/lib/generic/car-sell-check"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
-import { ACQUISITIONS, CONDITIONS, STATUSES, carTitle, labelOf } from "@/lib/generic/cars"
+import { ACQUISITIONS, CONDITIONS, STATUSES, carTitle, distinctText, labelOf, sameText } from "@/lib/generic/cars"
 import { toReceiptViewUrl } from "@/lib/utils/expense-receipt"
 import { cn } from "@/lib/utils"
 
@@ -82,9 +84,9 @@ function CarStock() {
   }, [cars, slowDays])
 
   const opts = useMemo(() => {
-    const u = (xs: (string | number | null | undefined)[]) => Array.from(new Set(xs.filter((x) => x !== null && x !== undefined && x !== "").map(String))).sort()
+    const u = distinctText
     return {
-      make: u(cars.map((c) => c.make)), model: u(cars.filter((c) => f.make === "all" || c.make === f.make).map((c) => c.model)),
+      make: u(cars.map((c) => c.make)), model: u(cars.filter((c) => f.make === "all" || sameText(c.make, f.make)).map((c) => c.model)),
       year: u(cars.map((c) => c.yearMade)).reverse(), trim: u(cars.map((c) => c.trimLevel)), supplier: u(cars.map((c) => c.supplierName)),
       shipment: u(cars.map((c) => c.shipmentRef)), location: u(cars.map((c) => c.location)),
     }
@@ -106,15 +108,15 @@ function CarStock() {
       if (f.stage !== "all" && !f.stage.split(",").includes(c.status)) return false
       if (f.alert === "docs" && !(c.missingDocs?.length)) return false
       if (f.alert === "release" && !(SOLD.includes(c.status) && c.status !== "Delivered")) return false
-      if (f.make !== "all" && c.make !== f.make) return false
-      if (f.model !== "all" && c.model !== f.model) return false
+      if (f.make !== "all" && !sameText(c.make, f.make)) return false
+      if (f.model !== "all" && !sameText(c.model, f.model)) return false
       if (f.year !== "all" && String(c.yearMade) !== f.year) return false
-      if (f.trim !== "all" && c.trimLevel !== f.trim) return false
+      if (f.trim !== "all" && !sameText(c.trimLevel, f.trim)) return false
       if (f.condition !== "all" && c.condition !== f.condition) return false
       if (f.acquisition !== "all" && c.acquisition !== f.acquisition) return false
-      if (f.supplier !== "all" && c.supplierName !== f.supplier) return false
-      if (f.shipment !== "all" && c.shipmentRef !== f.shipment) return false
-      if (f.location !== "all" && c.location !== f.location) return false
+      if (f.supplier !== "all" && !sameText(c.supplierName, f.supplier)) return false
+      if (f.shipment !== "all" && !sameText(c.shipmentRef, f.shipment)) return false
+      if (f.location !== "all" && !sameText(c.location, f.location)) return false
       if (f.project !== "all") {
         const pid = unitCostsOf(c)?.projectId ?? null
         if (f.project === "general" ? pid != null : String(pid) !== f.project) return false
@@ -134,6 +136,11 @@ function CarStock() {
   const pageRows = shown.slice(page * PAGE, page * PAGE + PAGE)
   const anyFilter = Object.entries(f).some(([k, v]) => (k === "alert" ? v !== "" : v !== "all" && v !== ""))
   const farmId = getUserContext().farmId ?? null
+  const { canOpen } = usePermissions()
+  const maySell = canOpen("/generic-cars/sell")
+  const mayBuy = canOpen("/generic-cars/buy")
+  // `sellable` is the server's answer: a car that was sold and came back keeps its old sale on record but can be sold again
+  const showSell = (c: CarVehicle) => maySell && (c.sellable || c.status === "Reserved") && c.ownership !== "Consignment" && !isSoldNow(c)
 
   const tiles: { key: Show; label: string; value: string | number }[] = [
     { key: "owned", label: "Total owned", value: kpi.owned },
@@ -147,8 +154,8 @@ function CarStock() {
   return (
     <CarShell title="Vehicle stock" subtitle="Every car, from the ship to the buyer's hands"
       actions={<>
-        <Button asChild variant="outline"><Link href="/generic-cars/sell"><HandCoins className="h-4 w-4 mr-1" /> Sell a car</Link></Button>
-        <Button asChild><Link href="/generic-cars/buy"><PackagePlus className="h-4 w-4 mr-1" /> Acquire vehicle</Link></Button>
+        {maySell && <Button asChild variant="outline"><Link href="/generic-cars/sell"><HandCoins className="h-4 w-4 mr-1" /> Sell a car</Link></Button>}
+        {mayBuy && <Button asChild><Link href="/generic-cars/buy"><PackagePlus className="h-4 w-4 mr-1" /> Acquire vehicle</Link></Button>}
       </>}>
       <div className={`grid gap-3 grid-cols-2 md:grid-cols-4 ${canSeeCost ? "xl:grid-cols-8" : "xl:grid-cols-6"}`}>
         {tiles.map((t) => (
@@ -213,7 +220,8 @@ function CarStock() {
             {pageRows.map((c) => {
               const photo = toReceiptViewUrl(c.photoUrl, farmId)
               return (
-                <Link key={c.genericCarVehicleId} href={`/generic-cars/${c.genericCarVehicleId}`} className="overflow-hidden rounded-lg border bg-white transition hover:shadow">
+                <div key={c.genericCarVehicleId} className="flex flex-col overflow-hidden rounded-lg border bg-white transition hover:shadow" data-testid="car-card">
+                <Link href={`/generic-cars/${c.genericCarVehicleId}`} className="block flex-1">
                   <div className="grid h-36 place-items-center bg-slate-100">
                     {photo ? <img src={photo} alt={carTitle(c)} className="h-full w-full object-cover" /> : <div className="text-center text-xs text-slate-400"><Car className="mx-auto h-8 w-8" />No photo yet</div>}
                   </div>
@@ -225,10 +233,17 @@ function CarStock() {
                         {canSeeCost && <div className="text-slate-500">Cost {costOf(c) != null ? fmt(costOf(c)!) : "—"}</div>}
                         <div className="font-semibold text-slate-900">{c.askingPrice != null ? fmt(c.askingPrice) : "No price"}</div>
                       </div>
-                      <StatusBadge status={c.status} />
+                      <StatusBadge status={c.status} availability={c.availability} />
                     </div>
+                    {c.availability === "Unavailable" && c.unavailableReason && <div className="truncate text-[11px] text-rose-700" title={c.unavailableReason}>{c.unavailableReason}</div>}
                   </div>
                 </Link>
+                {showSell(c) && (
+                  <div className="border-t p-2">
+                    <Button size="sm" variant="outline" className="w-full" asChild><Link href={`/generic-cars/sell?car=${c.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" />{c.status === "Reserved" ? "Sell to the customer" : "Sell"}</Link></Button>
+                  </div>
+                )}
+                </div>
               )
             })}
           </div>
@@ -253,7 +268,7 @@ function CarStock() {
                     <tr key={c.genericCarVehicleId} className="border-t hover:bg-slate-50">
                       <td className="px-3 py-2">
                         <Link href={`/generic-cars/${c.genericCarVehicleId}`} className="font-medium text-indigo-700 hover:underline">{carTitle(c)}</Link>
-                        <div className="text-xs text-slate-500">{labelOf(ACQUISITIONS, c.acquisition)}{c.ownership === "Consignment" ? " · owner's car" : ""}{c.reservation ? ` · for ${c.reservation.customerName}` : ""}{c.sale ? ` · sold to ${c.sale.buyerName}` : ""}</div>
+                        <div className="text-xs text-slate-500">{labelOf(ACQUISITIONS, c.acquisition)}{c.ownership === "Consignment" ? " · owner's car" : ""}{c.reservation ? ` · for ${c.reservation.customerName}` : ""}{c.sale ? (isSoldNow(c) ? ` · sold to ${c.sale.buyerName}` : ` · bought back (sold to ${c.sale.buyerName} on ${c.sale.saleDate})`) : ""}</div>
                       </td>
                       <td className="px-3 py-2 font-mono text-xs">{c.vin}<div className="text-slate-500">{c.stockNumber}{c.plateNo ? ` · ${c.plateNo}` : ""}</div></td>
                       <td className="px-3 py-2">{c.yearMade ?? "—"}</td>
@@ -266,9 +281,9 @@ function CarStock() {
                       <td className={cn("px-3 py-2 text-right", c.daysInStock > slowDays && owned(c) && "font-medium text-rose-600")}>{c.daysInStock}</td>
                       <td className="px-3 py-2">{c.location ?? "—"}</td>
                       {projectsOn && <td className="px-3 py-2 text-xs">{pid ? projects.find((p) => p.projectId === pid)?.label ?? `#${pid}` : "General"}</td>}
-                      <td className="px-3 py-2"><StatusBadge status={c.status} />{c.availability === "Unavailable" && <div className="text-[11px] text-rose-600">Unavailable</div>}</td>
+                      <td className="px-3 py-2"><StatusBadge status={c.status} availability={c.availability} />{c.availability === "Unavailable" && c.unavailableReason && <div className="max-w-[180px] truncate text-[11px] text-slate-500" title={c.unavailableReason}>{c.unavailableReason}</div>}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
-                        {(c.sellable || c.status === "Reserved") && c.ownership !== "Consignment" && !c.sale && (
+                        {showSell(c) && (
                           <Button size="sm" variant="outline" asChild><Link href={`/generic-cars/sell?car=${c.genericCarVehicleId}`}>{c.status === "Reserved" ? "Sell to the customer" : "Sell"}</Link></Button>
                         )}
                       </td>

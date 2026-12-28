@@ -22,6 +22,7 @@ import { FileText, HandCoins, Loader2, Plus, Printer, Save, Trash2, Undo2, Uploa
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { CarShell, F, StatusBadge, Warnings } from "@/components/generic/cars/car-shell"
 import { useCarSettings } from "@/components/generic/cars/use-car-settings"
@@ -38,7 +39,7 @@ import {
 import { payOnCarSale, postCarCost } from "@/lib/generic/car-actions"
 import { ActDialog, CarActions, PrepTab, ProfitPanel, ReleasePanel, UnitCostsPanel } from "@/components/generic/cars/car-dealer-panels"
 import { agreementHtml, gatePassHtml, invoiceHtml, printHtml } from "@/lib/generic/car-print"
-import { carSellCheck } from "@/lib/generic/car-sell-check"
+import { carSellCheck, isSoldNow } from "@/lib/generic/car-sell-check"
 import {
   COST_TYPES, CURRENCIES, DOC_TYPES, GATE_PASS_DOCS, IN_STOCK, MANUAL_STATUSES, STATUSES, carTitle,
   instalmentState, labelOf, paidAtSale, round2, splitCost, toCedis,
@@ -74,6 +75,7 @@ function CarFile() {
   const [busy, setBusy] = useState(false)
   // the Dealership settings' sell stages: "Sell this car" shows only when the counter will accept the car
   const sellSettings = useCarSettings()
+  const { canOpen } = usePermissions()
 
   const load = useCallback(async () => {
     try {
@@ -100,7 +102,7 @@ function CarFile() {
     { key: "costs", label: canSeeCost ? `Costs · ${fmt(car.landedCost ?? 0)}` : "Costs" },
     ...(car.linked ? [{ key: "prep" as Tab, label: `Inspection & prep${car.openPrepTasks ? ` (${car.openPrepTasks})` : ""}` }] : []),
     ...(car.linked && canSeeCost ? [{ key: "profit" as Tab, label: "Profitability" }] : []),
-    { key: "sale", label: car.sale ? `Sale · ${car.sale.balance > 0 ? `owes ${fmt(car.sale.balance)}` : "paid"}` : "Sale" },
+    { key: "sale", label: car.sale && !isSoldNow(car) ? "Earlier sale" : car.sale ? `Sale · ${car.sale.balance > 0 ? `owes ${fmt(car.sale.balance)}` : "paid"}` : "Sale" },
     { key: "dvla", label: `DVLA ${car.dvlaDone}/${car.dvlaSteps}` },
     { key: "documents", label: `Documents (${car.documentCount})` },
   ]
@@ -108,12 +110,18 @@ function CarFile() {
   return (
     <CarShell title={carTitle(car)} subtitle={`${car.stockNumber} · Chassis ${car.vin}${car.plateNo ? ` · ${car.plateNo}` : ""}`}
       actions={<>
-        <StatusBadge status={car.status} />
-        {carSellCheck(car, sellSettings?.sellStages).canSell && (
+        <StatusBadge status={car.status} availability={car.availability} />
+        {canOpen("/generic-cars/sell") && carSellCheck(car, sellSettings?.sellStages).canSell && (
           <Button asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>
         )}
       </>}>
       <CarActions car={car} accounts={accounts} run={run} fmt={fmt} />
+      {car.availability === "Unavailable" && (car.unavailableReason || car.damage) && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900" data-testid="car-unavailable-note">
+          {car.unavailableReason && <div><b>Why it is unavailable:</b> {car.unavailableReason}</div>}
+          {car.damage && <div><b>Damage:</b> {car.damage}</div>}
+        </div>
+      )}
       <NotReadyToSell car={car} sellStages={sellSettings?.sellStages} />
       <div className="flex gap-1 overflow-x-auto border-b">
         {tabs.map((t) => (
@@ -146,7 +154,7 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
   const [v, setV] = useState<VehicleForm>(car)
   useEffect(() => setV(car), [car])
   const set = (p: Partial<VehicleForm>) => setV((x) => ({ ...x, ...p }))
-  const sold = !!car.sale
+  const sold = isSoldNow(car)
   const farmId = getUserContextFarmId()
   const photo = toReceiptViewUrl(car.photoUrl, farmId)
   const [askDelete, setAskDelete] = useState(false)
@@ -437,8 +445,16 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
     return pid
   }
 
+  const again = !isSoldNow(car)   // sold before and ours again: this is history, nothing is left to hand over or cancel
   return (
     <div className="space-y-4">
+      {again && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="earlier-sale">
+          <span className="flex-1">This is an earlier sale. The car was bought again{car.purchaseDate ? ` on ${car.purchaseDate}` : ""} and is in stock now. If that purchase was a mistake, reverse it on the{" "}
+            <Link className="underline" href="/generic-purchases">Purchases page</Link>: the car then goes back to being sold to {s.buyerName}.</span>
+          {carSellCheck(car, carSettings?.sellStages).canSell && <Button size="sm" asChild><Link href={`/generic-cars/sell?car=${car.genericCarVehicleId}`}><HandCoins className="h-4 w-4 mr-1" /> Sell this car</Link></Button>}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Section title="Buyer">
           <div className="text-sm space-y-0.5">
@@ -621,10 +637,10 @@ function SaleTab({ car, canSeeCost, accounts, busy, run, fmt, business }: {
           <Button variant="outline" disabled={busy} onClick={() => run("Could not save", () => updateCarSale(s.genericCarSaleId, { gatePass: gate, receivedBy }), "Checklist saved")}>Save checklist</Button>
         </div>
         {/* Phase 4: handing over goes through the release rules (fully paid, approval, documents). */}
-        {!s.deliveredDate && <ReleasePanel car={car} run={run} gatePass={gate} receivedBy={receivedBy} />}
+        {!s.deliveredDate && !again && <ReleasePanel car={car} run={run} gatePass={gate} receivedBy={receivedBy} />}
       </Section>
 
-      {car.linked ? (
+      {again ? null : car.linked ? (
         <Section title="Cancel this sale">
           <p className="text-sm text-slate-500">
             Use <b>Buyer returns the car</b> above: the sale line is returned, the car comes back into stock at the same cost and

@@ -179,7 +179,7 @@ export default function ImportationPage() {
                   <tr key={c.genericCarVehicleId} className="border-t">
                     <td className="px-3 py-2"><Checkbox checked={picked.includes(c.genericCarVehicleId)} onCheckedChange={() => toggle(c.genericCarVehicleId)} /></td>
                     <td className="px-3 py-2"><Link href={`/generic-cars/${c.genericCarVehicleId}?tab=prep`} className="font-medium text-indigo-700 hover:underline">{carTitle(c)}</Link><div className="font-mono text-xs text-slate-500">{c.vin}</div></td>
-                    <td className="px-3 py-2"><StatusBadge status={c.status} /></td>
+                    <td className="px-3 py-2"><StatusBadge status={c.status} availability={c.availability} /></td>
                     <td className="px-3 py-2">{c.inspected ? "Yes" : <span className="text-amber-700">Not yet</span>}</td>
                     <td className="px-3 py-2">{c.openPrepTasks ?? 0}</td>
                     <td className="px-3 py-2 text-xs">{(c.missingDocs ?? []).join(", ") || "—"}</td>

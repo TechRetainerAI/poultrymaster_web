@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Loader2, Save } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
@@ -156,7 +157,9 @@ export default function BuyCarPage() {
     return out
   }, [v, isConsign, isImport, supplierName, priceNum, paidNum, accountId, accounts, fmt])
 
-  async function save() {
+  // 750: the chassis number is a car we sold and handed over; the server asks before it is bought back
+  const [soldBefore, setSoldBefore] = useState<string | null>(null)
+  async function save(buyBack = false) {
     if (problems.length) { toast({ title: "Not yet", description: problems[0], variant: "destructive" }); return }
     setSaving(true)
     try {
@@ -164,7 +167,7 @@ export default function BuyCarPage() {
         supplierName: supplierName.trim(), supplierPhone: v.acquisition === "LocalPurchase" ? v.ownerPhone : null,
         price: priceNum, amountPaid: paidNum, paymentMethod: method,
         cashAccountId: paidNum > 0 ? Number(accountId) : null, invoiceNumber: invoice || null, date: dateBought,
-      }, { projects: projectId !== "general" ? { projectId: Number(projectId) } : null })
+      }, { projects: projectId !== "general" ? { projectId: Number(projectId) } : null, buyBack })
       clearDraft(); done.current = true
       if (res.todo.length > 0) {
         // Saved, but a later step did not go through: say so in green, with what is left to do.
@@ -179,13 +182,14 @@ export default function BuyCarPage() {
       }
       router.push(`/generic-cars/${res.vehicleId}`)
     } catch (e: any) {
+      if (!buyBack && /buying it back/i.test(e?.message ?? "")) { setSoldBefore(e.message); return }
       toast({ title: "Could not record the car", description: e?.message, variant: "destructive" })
     } finally { setSaving(false) }
   }
 
   return (
     <CarShell title="Buy / receive a car" subtitle="Record a car coming into stock"
-      actions={<Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />} Save car</Button>}>
+      actions={<Button onClick={() => save()} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />} Save car</Button>}>
 
       {restored && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900" data-testid="buy-draft-restored">
@@ -193,6 +197,16 @@ export default function BuyCarPage() {
           <Button size="sm" variant="outline" className="bg-white" onClick={() => { clearDraft(); window.location.reload() }}>Clear and start again</Button>
         </div>
       )}
+      <Dialog open={soldBefore != null} onOpenChange={(o) => { if (!o) setSoldBefore(null) }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>You sold this car before</DialogTitle>
+            <DialogDescription>{soldBefore} It comes back into stock at the new price; the earlier sale stays on record.</DialogDescription></DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSoldBefore(null)}>No, check the chassis number</Button>
+            <Button onClick={() => { setSoldBefore(null); save(true) }}>Yes, buy it back</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Section title="How is this car coming in?">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {modes.map((m) => {
@@ -285,7 +299,7 @@ export default function BuyCarPage() {
         <p className="text-sm text-slate-500">Still needed: {problems.join(" ")}</p>
       )}
       <div className="flex justify-end">
-        <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />} Save car</Button>
+        <Button onClick={() => save()} disabled={saving}>{saving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Save className="h-4 w-4 mr-1" />} Save car</Button>
       </div>
     </CarShell>
   )

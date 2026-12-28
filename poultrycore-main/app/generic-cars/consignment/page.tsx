@@ -17,12 +17,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { HandCoins, Loader2, PackagePlus, Search } from "lucide-react"
+import { ToastAction } from "@/components/ui/toast"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { CarShell, F } from "@/components/generic/cars/car-shell"
 import { useCarPermissions } from "@/components/generic/cars/car-dealer-panels"
 import { getCashAccounts, type GenericCashAccount } from "@/lib/api/generic"
 import { addConsignmentCost, getConsignments, returnConsignment, sellConsignment, settleConsignment, type CarConsignment } from "@/lib/api/generic-car-dealer"
+import { consignmentIsOpen, ownerOwesUs } from "@/lib/generic/car-money-status"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
@@ -51,10 +53,11 @@ export default function ConsignmentPage() {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return list.filter((c) => (status === "all" || (status === "open" ? ["Active", "Sold"].includes(c.status) : c.status === status))
+    return list.filter((c) => (status === "all" || (status === "open" ? consignmentIsOpen(c) : c.status === status))
       && (!s || [c.consignmentNumber, c.ownerName, c.ownerPhone, c.vin, c.vehicle, c.stockNumber].some((x) => (x ?? "").toLowerCase().includes(s))))
   }, [list, q, status])
   const owed = list.reduce((a, c) => a + (c.ownerStillOwed ?? 0), 0)
+  const owedByOwners = list.reduce((a, c) => a + ownerOwesUs(c), 0)
   const onLot = list.filter((c) => c.status === "Active").length
 
   return (
@@ -62,18 +65,19 @@ export default function ConsignmentPage() {
       actions={<Button asChild><Link href="/generic-cars/buy?mode=Consignment"><PackagePlus className="h-4 w-4 mr-1" /> Take in a consignment car</Link></Button>}>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Kpi k="On the lot for owners" v={onLot} />
-        <Kpi k="Owed to owners now" v={fmt(owed)} />
+        <Kpi k="We owe owners" v={fmt(owed)} />
+        <Kpi k="Owners owe us" v={fmt(owedByOwners)} />
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-white p-3">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" />
           <Input className="pl-8" placeholder="Owner, phone, VIN, CNS no." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="w-48">
+        <div className="w-60">
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="open">On the lot or not settled</SelectItem>
+              <SelectItem value="open">On the lot or money owed</SelectItem>
               {["Active", "Sold", "Settled", "Returned", "all"].map((s) => <SelectItem key={s} value={s}>{s === "all" ? "All" : s}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -86,7 +90,7 @@ export default function ConsignmentPage() {
             <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>
               <th className="px-3 py-2">Consignment</th><th className="px-3 py-2">Car</th><th className="px-3 py-2">Owner</th><th className="px-3 py-2">Terms</th>
               <th className="px-3 py-2 text-right">Asking / minimum</th><th className="px-3 py-2 text-right">Sold for</th><th className="px-3 py-2 text-right">Owner&apos;s share</th>
-              <th className="px-3 py-2 text-right">Still owed to owner</th><th className="px-3 py-2">Status</th><th />
+              <th className="px-3 py-2 text-right">Still owed</th><th className="px-3 py-2">Status</th><th />
             </tr></thead>
             <tbody>
               {shown.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-slate-400">No consignment cars.</td></tr>}
@@ -95,12 +99,21 @@ export default function ConsignmentPage() {
                   <td className="px-3 py-2 font-medium">{c.consignmentNumber}<div className="text-xs text-slate-500">{c.startDate}{c.daysOnLot != null ? ` · ${c.daysOnLot} days` : ""}</div></td>
                   <td className="px-3 py-2"><Link className="text-indigo-700 hover:underline" href={`/generic-cars/${c.vehicleId}`}>{c.vehicle}</Link><div className="font-mono text-xs text-slate-500">{c.vin}</div></td>
                   <td className="px-3 py-2">{c.ownerName}<div className="text-xs text-slate-500">{c.ownerPhone ?? ""}</div></td>
-                  <td className="px-3 py-2 text-xs">{c.treatment}<br />{c.commissionType === "Percent" ? `${c.commissionRate}% commission` : c.commissionType === "Flat" ? `${fmt(c.commissionAmount ?? 0)} fee` : `Owner wants ${fmt(c.ownerPrice ?? 0)}`}<br />Costs: {c.costResponsibility === "Owner" ? "owner pays" : "we pay"}</td>
+                  <td className="px-3 py-2 text-xs">{c.treatment}<br />{c.commissionType === "Percent" ? `${c.commissionRate}% commission` : c.commissionType === "Flat" ? `${fmt(c.commissionAmount ?? 0)} fee` : `Owner wants ${fmt(c.ownerPrice ?? 0)}`}<br />{c.costResponsibility === "Owner" ? "Costs: we pay first, owner pays us back" : "Costs: ours, unless charged to the owner"}</td>
                   <td className="px-3 py-2 text-right">{c.askingPrice != null ? fmt(c.askingPrice) : "—"}<div className="text-xs text-slate-500">{c.minimumPrice != null ? `min ${fmt(c.minimumPrice)}` : ""}</div></td>
                   <td className="px-3 py-2 text-right">{c.salePrice != null ? fmt(c.salePrice) : "—"}{c.commissionEarned != null && <div className="text-xs text-emerald-700">ours {fmt((c.commissionEarned ?? 0) + (c.costsRecovered ?? 0))}</div>}</td>
                   <td className="px-3 py-2 text-right">{c.ownerShare != null ? fmt(c.ownerShare) : "—"}</td>
-                  <td className="px-3 py-2 text-right">{c.ownerStillOwed != null ? fmt(c.ownerStillOwed) : "—"}{(c.buyerStillOwes ?? 0) > 0 && <div className="text-xs text-rose-600">buyer owes {fmt(c.buyerStillOwes ?? 0)}</div>}</td>
-                  <td className="px-3 py-2"><span className={cn("rounded-full px-2 py-0.5 text-xs", TONE[c.status] ?? "bg-slate-100")}>{c.status}</span></td>
+                  <td className="px-3 py-2 text-right" data-testid="still-owed">
+                    {(c.ownerStillOwed ?? 0) > 0 && <div>we owe owner {fmt(c.ownerStillOwed ?? 0)}</div>}
+                    {(c.ownerCostsDue ?? 0) > 0 && <div className="text-amber-700">owner owes us {fmt(c.ownerCostsDue ?? 0)}
+                      <div className="text-xs">{c.status === "Returned" ? "costs charged to them, not billed" : "costs charged to them; taken from the sale, or billed if the car goes back"}</div></div>}
+                    {c.ownerBill && c.ownerBill.balance > 0 && <div className="text-amber-700">owner owes us {fmt(c.ownerBill.balance)}</div>}
+                    {ownerOwesUs(c) <= 0 && !((c.ownerStillOwed ?? 0) > 0) && !((c.buyerStillOwes ?? 0) > 0) && fmt(0)}
+                    {c.ownerBill && <Link className="text-xs text-indigo-700 hover:underline" href={`/generic-sales/${c.ownerBill.saleId}`}>bill {c.ownerBill.receiptNumber ?? `#${c.ownerBill.saleId}`}{c.ownerBill.balance > 0 ? "" : " (paid)"}</Link>}
+                    {(c.buyerStillOwes ?? 0) > 0 && <div className="text-xs text-rose-600">buyer owes {fmt(c.buyerStillOwes ?? 0)}</div>}
+                  </td>
+                  <td className="px-3 py-2"><span className={cn("rounded-full px-2 py-0.5 text-xs", TONE[c.status] ?? "bg-slate-100")}>{c.status}</span>
+                    {c.status === "Returned" && c.returnReason && <div className="max-w-[180px] text-[11px] text-slate-500">{c.returnReason}</div>}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
                     {c.status === "Active" && (<>
                       <Button size="sm" onClick={() => setDlg({ kind: "sell", c })}><HandCoins className="h-4 w-4 mr-1" />Sell</Button>
@@ -119,7 +132,7 @@ export default function ConsignmentPage() {
       {dlg?.kind === "sell" && <SellDialog c={dlg.c} accounts={accounts} fmt={fmt} onClose={() => setDlg(null)} onDone={load} />}
       {dlg?.kind === "cost" && <CostDialog c={dlg.c} accounts={accounts} onClose={() => setDlg(null)} onDone={load} />}
       {dlg?.kind === "settle" && <SettleDialog c={dlg.c} accounts={accounts} fmt={fmt} onClose={() => setDlg(null)} onDone={load} />}
-      {dlg?.kind === "return" && <ReturnDialog c={dlg.c} onClose={() => setDlg(null)} onDone={load} />}
+      {dlg?.kind === "return" && <ReturnDialog c={dlg.c} fmt={fmt} onClose={() => setDlg(null)} onDone={load} />}
     </CarShell>
   )
 }
@@ -131,9 +144,9 @@ function Kpi({ k, v }: { k: string; v: string | number }) {
 function useAct(onClose: () => void, onDone: () => void) {
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
-  const act = async (what: string, fn: () => Promise<unknown>, ok: string) => {
+  const act = async <T,>(what: string, fn: () => Promise<T>, ok: string, done?: (r: T) => Parameters<typeof toast>[0]) => {
     setBusy(true)
-    try { await fn(); toast({ title: ok }); onClose(); onDone() }
+    try { const r = await fn(); toast(done ? done(r) : { title: ok }); onClose(); onDone() }
     catch (e: any) { toast({ title: what, description: e?.message, variant: "destructive" }) }
     finally { setBusy(false) }
   }
@@ -249,7 +262,7 @@ function SettleDialog({ c, accounts, fmt, onClose, onDone }: { c: CarConsignment
   )
 }
 
-function ReturnDialog({ c, onClose, onDone }: { c: CarConsignment; onClose: () => void; onDone: () => void }) {
+function ReturnDialog({ c, fmt, onClose, onDone }: { c: CarConsignment; fmt: (n: number) => string; onClose: () => void; onDone: () => void }) {
   const { busy, act } = useAct(onClose, onDone)
   const [reason, setReason] = useState("")
   const [bill, setBill] = useState(true)
@@ -260,10 +273,13 @@ function ReturnDialog({ c, onClose, onDone }: { c: CarConsignment; onClose: () =
         <DialogHeader><DialogTitle>Return {c.vehicle} to {c.ownerName}</DialogTitle>
           <DialogDescription>The car goes back unsold. Nothing leaves our stock because it was never ours.</DialogDescription></DialogHeader>
         <F label="Why *"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></F>
-        {charged.length > 0 && <label className="flex items-center gap-2 text-sm"><Checkbox checked={bill} onCheckedChange={(x) => setBill(x === true)} /> Bill the owner for the {charged.length} cost{charged.length > 1 ? "s" : ""} charged to them</label>}
+        {charged.length > 0 && <label className="flex items-center gap-2 text-sm"><Checkbox checked={bill} onCheckedChange={(x) => setBill(x === true)} /> Bill the owner {fmt(charged.reduce((a, x) => a + x.amount, 0))} for: {charged.map((x) => x.description.replace(` — ${c.consignmentNumber}`, "")).join(", ")}</label>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || !reason.trim()} onClick={() => act("Could not return the car", () => returnConsignment(c.consignmentId, { reason, billOwner: bill, date: companyToday() }), "Car returned to its owner")}>Return the car</Button>
+          <Button disabled={busy || !reason.trim()} onClick={() => act("Could not return the car", () => returnConsignment(c.consignmentId, { reason, billOwner: bill, date: companyToday() }), "Car returned to its owner", (r) => r?.saleId
+            ? { title: "Car returned to its owner", description: `${c.ownerName} was billed ${fmt(r.billedToOwner)} on ${r.receiptNumber ?? `sale #${r.saleId}`}. It stays in this list until it is paid.`,
+                action: <ToastAction altText="Open the bill" asChild><Link href={`/generic-sales/${r.saleId}`}>Open the bill</Link></ToastAction> }
+            : { title: "Car returned to its owner" })}>Return the car</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

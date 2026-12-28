@@ -247,13 +247,13 @@ export default function GenericDashboardPage() {
                     <CardTitle className="text-xs uppercase tracking-wide text-slate-500">This week (last 7 days)</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    {showMoney && <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                       <KV label="Sales"           value={fmtMoney(week!.weekSales)} />
                       <KV label="Expenses"        value={fmtMoney(week!.weekExpenses)} />
                       <KV label="Purchases paid"  value={fmtMoney(week!.weekPurchasesPaid)} />
                       <KV label="Gross profit"    value={fmtMoney(week!.weekGrossProfit)} valueClass="text-emerald-700" />
-                    </div>
-                    <hr className="my-4" />
+                    </div>}
+                    {showMoney && <hr className="my-4" />}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <div className="text-xs text-slate-500">Top selling</div>
@@ -268,7 +268,7 @@ export default function GenericDashboardPage() {
                           )}
                         </div>
                       </div>
-                      <div>
+                      {showMoney && <div>
                         <div className="text-xs text-slate-500">Top expense</div>
                         <div>
                           {week!.topExpenseCategory ? (
@@ -280,12 +280,12 @@ export default function GenericDashboardPage() {
                             <span className="text-slate-500">No expenses this week.</span>
                           )}
                         </div>
-                      </div>
+                      </div>}
                     </div>
                   </CardContent>
                 </Card>
 
-                <Card>
+                {showMoney && <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-xs uppercase tracking-wide text-slate-500 flex items-center gap-2">
                       <Wallet className="h-4 w-4" /> Cash accounts
@@ -310,7 +310,7 @@ export default function GenericDashboardPage() {
                       </ul>
                     )}
                   </CardContent>
-                </Card>
+                </Card>}
               </div>
 
               {/* Electronics shop widgets */}

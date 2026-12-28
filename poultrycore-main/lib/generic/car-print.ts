@@ -4,6 +4,7 @@
 // The agreement is a plain template the dealer should have their lawyer check before relying on it.
 
 import type { CarVehicle } from "@/lib/api/generic-cars"
+import type { CarQuote } from "@/lib/api/generic-car-dealer"
 import { CONDITIONS, GATE_PASS_DOCS, carTitle, labelOf, paidAtSale, round2 } from "./cars"
 import { esc, kvTable, paperHeader, paperPage, parties, totalsBox, noteBlock, type PaperAccent, type PaperHead } from "./paper"
 import { showPrintPreview, type PrintPreviewOptions } from "./print-preview"
@@ -72,6 +73,18 @@ export function invoiceHtml(c: CarVehicle, business: string, fmt: (n: number) =>
     ${extras.warrantyText ? `<h2>Warranty</h2>${noteBlock(extras.warrantyText)}` : ""}
     <p class="muted" style="margin-top:16px">Registration / transfer at DVLA: ${s.registrationBy === "Buyer" ? "done by the buyer" : "handled by the dealer"}.</p>
     <div class="sign"><div>For ${esc(business)}</div><div>Buyer</div></div>`)
+}
+
+/** A quotation, before anything is sold: what the customer is offered and until when. */
+export function quotationHtml(q: CarQuote, business: string, fmt: (n: number) => string): string {
+  const cars = q.vehicles.map((v) => `<tr><td>${esc(v.vehicle)}<br><span class="muted">VIN ${esc(v.vin)} · ${esc(v.stockNumber)}</span></td><td class="r">${esc(fmt(v.price))}</td></tr>`).join("")
+  return page(`Quotation ${q.quoteNumber}`, `${header(business, "Vehicle quotation", q.quoteNumber, q.quoteDate ?? companyToday(),
+      q.expiryDate ? { text: q.expired ? `Expired ${day(q.expiryDate)}` : `Valid until ${day(q.expiryDate)}`, tone: q.expired ? "due" : "paid" } : undefined)}
+    ${parties([{ label: "Prepared for", html: `<b>${esc(q.customerName ?? "Customer")}</b>` }])}
+    <h2>Vehicles</h2><table class="grid"><tr><th>Vehicle</th><th class="r">Price</th></tr>${cars}</table>
+    ${totalsBox([["Total", fmt(q.total), "grand"], ...((q.taxAmount ?? 0) > 0 ? [["Tax in the total", fmt(q.taxAmount!)] as [string, string]] : [])])}
+    <p class="muted" style="margin-top:16px">This is a quotation, not a sale: the car is not held until a deposit is taken or the sale is confirmed.</p>
+    <div class="sign"><div>For ${esc(business)}</div><div>Customer</div></div>`)
 }
 
 export function agreementHtml(c: CarVehicle, business: string, fmt: (n: number) => string, extras: PrintExtras = {}): string {

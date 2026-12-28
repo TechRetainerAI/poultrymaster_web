@@ -44,6 +44,8 @@ const TYPE_COLORS: Record<string, string> = {
   Advance: "border-emerald-300 text-emerald-700",
   CreditNote: "border-amber-300 text-amber-700",
   Refund: "border-violet-300 text-violet-700",
+  Deposit: "border-indigo-300 text-indigo-700",   // 748: a car reservation's deposit
+  Return: "border-rose-300 text-rose-700",   // 747: items returned, kept as credit
 }
 const STATUS_COLORS: Record<string, string> = {
   Active: "border-blue-300 text-blue-700",

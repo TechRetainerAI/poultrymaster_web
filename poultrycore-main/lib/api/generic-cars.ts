@@ -191,6 +191,11 @@ export interface CarVehicle extends CarVehicleInput {
   stockOwnership?: string | null
   physical?: string | null
   availability?: string | null
+  /** 747: why it is unavailable (only while it is), and the damage noted on it. */
+  unavailableReason?: string | null
+  damage?: string | null
+  /** 747: invoice number of the purchase the car came in on. */
+  purchaseInvoice?: string | null
   disposition?: string | null
   sellable?: boolean
   location?: string | null
