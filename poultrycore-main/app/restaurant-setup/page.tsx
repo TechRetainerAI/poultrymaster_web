@@ -1,5 +1,6 @@
 "use client"
 
+import { CompanyLogoField } from "@/components/settings/company-logo-field"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -280,6 +281,8 @@ export default function RestaurantSetupPage() {
 
               {/* ===== PROFILE TAB ===== */}
               <TabsContent value="profile" className="space-y-6">
+                <Card><CardContent className="pt-6"><CompanyLogoField /></CardContent></Card>
+
                 {/* Basic Info */}
                 <Card>
                   <CardHeader className="pb-4">

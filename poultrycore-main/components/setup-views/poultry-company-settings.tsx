@@ -10,6 +10,7 @@
 // Currency lives on the Farms row and is saved alongside; the time zone also
 // lives on Farms but saves itself (see CompanyTimeZoneField for why).
 
+import { CompanyLogoField } from "@/components/settings/company-logo-field"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Loader2, Save, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -292,6 +293,11 @@ export function CompanySettingsForm() {
             <p className="mt-1 text-sm leading-relaxed text-slate-500">Decides which day new records fall on, and where Today and daily and period reports start and end.</p>
           </div>
           <BusinessTimeZoneSection ref={tzRef} readOnly={ro} onDirtyChange={setTzDirty} />
+        </section>
+
+        {/* Company logo (743; saves itself) */}
+        <section className="space-y-4 py-8">
+          <CompanyLogoField />
         </section>
 
         {/* Report default period (690; saves itself) */}

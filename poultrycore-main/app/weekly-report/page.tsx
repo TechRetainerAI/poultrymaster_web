@@ -1,5 +1,6 @@
 "use client"
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { EGGS_PER_CRATE } from "@/lib/production/production-record-calc"
 import { useEggsPerCrate } from "@/hooks/use-eggs-per-crate"
@@ -606,6 +607,7 @@ export default function WeeklyReportPage() {
       <div className="flex-1 flex flex-col min-w-0">
         <DashboardHeader />
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 pb-16 lg:pb-4 min-w-0">
+          <PrintLogoHeader />
           <div className="space-y-6">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

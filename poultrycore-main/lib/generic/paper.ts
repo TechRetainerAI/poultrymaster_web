@@ -4,6 +4,8 @@
 // signature lines, coloured by the module's accent. The paper is shown in the print preview
 // (lib/generic/print-preview.tsx) and printed only when the user presses Print there.
 
+import { logoHtml } from "@/lib/company/logo"
+
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!))
 
@@ -127,7 +129,7 @@ export interface PaperHead {
 export function paperHeader(h: PaperHead): string {
   const facts = h.facts.filter(([, v]) => v !== null && v !== undefined && v !== "")
   return `<div class="doc-head">
-    <div class="brand"><div class="mono">${esc(monogram(h.business))}</div>
+    <div class="brand">${logoHtml("header") || `<div class="mono">${esc(monogram(h.business))}</div>`}
       <div><h1>${esc(h.business)}</h1><div class="tagline">${esc(h.tagline)}</div></div></div>
     <div><div class="doc-title">${esc(h.title)}</div>
       ${facts.length ? `<table class="meta">${facts.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>` : ""}

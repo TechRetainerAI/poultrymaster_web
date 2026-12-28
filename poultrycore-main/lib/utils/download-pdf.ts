@@ -2,6 +2,7 @@
  * Professional PDF report generator using jsPDF + autoTable.
  * Produces branded reports with hotel name, summary cards, and clean tables.
  */
+import { placePdfLogo } from "@/lib/company/logo"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 import { isRegionalCompanyActive } from "@/lib/regional/scope"
@@ -49,18 +50,22 @@ function buildPdf(config: PdfReportConfig): jsPDF {
   doc.setFillColor(...accent)
   doc.rect(0, 0, pw, 4, "F")
 
+  // Company logo (743); the name moves right to make room
+  const logoW = placePdfLogo(doc, { x: 20, y: 9, maxW: 55, maxH: 20 })
+  const nameX = 20 + (logoW ? logoW + 5 : 0)
+
   // Hotel name (large, bold)
   doc.setTextColor(...accent)
   doc.setFontSize(24)
   doc.setFont("helvetica", "bold")
-  doc.text(name, 20, 22)
+  doc.text(name, nameX, 22)
 
   // Contact line
   if (contact) {
     doc.setFontSize(8)
     doc.setFont("helvetica", "normal")
     doc.setTextColor(148, 163, 184) // slate-400
-    doc.text(contact, 20, 28)
+    doc.text(contact, nameX, 28)
   }
 
   // Divider line

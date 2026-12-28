@@ -23,8 +23,13 @@ import { useToast } from "@/hooks/use-toast"
 import { CarShell, F } from "@/components/generic/cars/car-shell"
 import { Section } from "@/components/generic/cars/vehicle-fields"
 import { DEFAULT_CAR_SETTINGS, reloadCarSettings } from "@/components/generic/cars/use-car-settings"
+import { ProjectsOffNote } from "@/components/generic/cars/projects-off-note"
+import { useProjectsEnabled } from "@/hooks/use-generic-projects"
+import { DEFAULT_SELL_STAGES } from "@/lib/generic/car-sell-check"
 import { getCarSettings, getCarSetup, saveCarSettings, type CarSettings } from "@/lib/api/generic-cars"
-import { ACQUISITIONS, CONDITIONS, CURRENCIES, CURRENCY_CODES, DOC_TYPES } from "@/lib/generic/cars"
+import { ACQUISITIONS, CONDITIONS, CURRENCIES, CURRENCY_CODES, DOC_TYPES, STATUSES, labelOf } from "@/lib/generic/cars"
+
+const SELL_STAGE_CHOICES = ["Received", "InPrep", "Available"] as const
 
 type Form = Omit<CarSettings, "saved" | "commissionPct" | "instalmentCount" | "minDepositPct" | "slowDays"> & {
   commissionPct: string; instalmentCount: string; minDepositPct: string; slowDays: string
@@ -53,7 +58,11 @@ export default function CarSettingsPage() {
 
   const toggle = <T extends string>(list: T[], v: T): T[] => list.includes(v) ? list.filter((x) => x !== v) : [...list, v]
 
+  const sellStages = f.sellStages?.length ? f.sellStages : f.sellStages ? [] : DEFAULT_SELL_STAGES
+  const { enabled: projectsOn, isLoading: projectsLoading } = useProjectsEnabled()
+
   const problems: string[] = []
+  if (!sellStages.length) problems.push("Tick at least one stage a car can be sold at.")
   if (!f.dealsIn.length) problems.push("Tick at least one kind of car you sell.")
   if (!f.acquisitions.length) problems.push("Tick at least one way cars come in.")
   const count = Number(f.instalmentCount)
@@ -78,7 +87,7 @@ export default function CarSettingsPage() {
         releaseRequiresFullPayment: f.releaseRequiresFullPayment !== false, releaseRequiresApproval: !!f.releaseRequiresApproval,
         consignmentTreatment: f.consignmentTreatment ?? "Agency", reservationDays: Number(f.reservationDays) || 7,
         transitDelayDays: Number(f.transitDelayDays) || 14, locations: (f.locations ?? []).filter(Boolean),
-        stockPrefix: f.stockPrefix || "CAR-", vinStrict: !!f.vinStrict, sellStages: f.sellStages, requiredDocs: f.requiredDocs,
+        stockPrefix: f.stockPrefix || "CAR-", vinStrict: !!f.vinStrict, sellStages, requiredDocs: f.requiredDocs,
       })
       setSaved(true); reloadCarSettings()
       toast({ title: "Dealership settings saved" })
@@ -188,10 +197,22 @@ export default function CarSettingsPage() {
               <Textarea rows={2} value={(f.locations ?? []).join("\n")} onChange={(e) => set({ locations: e.target.value.split("\n") })} />
             </F>
           </div>
-          <p className="text-xs text-slate-500">
-            Older cars recorded before this version can be connected to Generic stock, one by one:{" "}
-            <Link className="text-indigo-600 underline" href="/generic-cars/connect">Connect older cars</Link>.
-          </p>
+          <div className="space-y-1" data-testid="sell-stages">
+            <span className="text-xs font-medium text-slate-600">A car can be sold or reserved when it is</span>
+            <div className="flex flex-wrap gap-4">
+              {SELL_STAGE_CHOICES.map((s) => (
+                <label key={s} className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={sellStages.includes(s)} onCheckedChange={() => set({ sellStages: toggle(sellStages, s) })} /> {labelOf(STATUSES, s)}
+                </label>
+              ))}
+            </div>
+            <span className="block text-[11px] text-slate-400">Untick “In prep / repairs” to hide Sell and Reserve until the car is ready.</span>
+          </div>
+          {!projectsOn && !projectsLoading && <ProjectsOffNote />}
+        </Section>
+
+        <Section title="Older cars" note="Cars recorded before this version of the dealership pages are connected to stock one by one, with a preview first.">
+          <Button asChild variant="outline"><Link href="/generic-cars/connect">Connect older cars</Link></Button>
         </Section>
 
         <Section title="5. Documents needed before a car is released" note="The car cannot leave until each ticked paper is uploaded on its Documents tab (someone allowed to override can still release it, with a reason).">

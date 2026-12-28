@@ -8,6 +8,7 @@
 // Each row is one group's day: produce (eggs / milk, by species), deaths and
 // culls, and the feed and medicine taken out of stock.
 
+import { placePdfLogo } from "@/lib/company/logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import jsPDF from "jspdf"
@@ -197,6 +198,7 @@ export default function LivestockProductionRecordsPage() {
   const buildPdf = () => {
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" })
     const farmName = localStorage.getItem("farmName") || "Farm"
+    placePdfLogo(doc, { x: doc.internal.pageSize.getWidth() - 14, y: 8, maxW: 45, maxH: 16, align: "right" })
     doc.setFontSize(16); doc.text(`${farmName} - Production Records`, 14, 18)
     doc.setFontSize(10); doc.setTextColor(100, 100, 100)
     doc.text(`Generated: ${new Date().toLocaleDateString()}  |  Records: ${filtered.length}`, 14, 25)

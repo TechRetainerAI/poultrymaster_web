@@ -353,7 +353,7 @@ export default function NewGenericSalePage() {
           }
         }
         // Barbershop pre-fill: ?from=barbershop reads sessionStorage
-        if (!isEdit && !Number.isFinite(correctsId)) {
+        if (!isEdit && !(Number.isFinite(correctsId) && correctsId > 0)) {
           const qp2 = new URLSearchParams(window.location.search)
           if (qp2.get("from") === "barbershop") {
             try {

@@ -7,6 +7,7 @@
 // stock movement or the P&L: every figure is built from the existing records
 // plus the feature's own allocation decisions.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, Bird, Download, Egg, History, LayoutDashboard, Printer, Scale, Layers, ListTree, Loader2, Settings2, Sparkles, Sprout, Users } from "lucide-react"
@@ -157,10 +158,11 @@ export default function AdvancedFlockCostingPage() {
 
   return (
     <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
+      <div className="print:hidden"><DashboardSidebar onLogout={logout} /></div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardHeader />
+        <div className="print:hidden"><DashboardHeader /></div>
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-16 sm:p-6 lg:pb-6">
+          <PrintLogoHeader />
           <div className="space-y-4">
             <div className="flex flex-wrap items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100"><Sprout className="h-5 w-5 text-emerald-700" /></div>
@@ -228,7 +230,7 @@ export default function AdvancedFlockCostingPage() {
                 )}
 
               <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className={PROMINENT_TABS_LIST}>
+                <TabsList className={`${PROMINENT_TABS_LIST} print:hidden`}>
                   <TabsTrigger value="overview" className={PROMINENT_TABS_TRIGGER}><LayoutDashboard className="mr-1.5 h-4 w-4" />Overview</TabsTrigger>
                   <TabsTrigger value="compare" className={PROMINENT_TABS_TRIGGER}><Scale className="mr-1.5 h-4 w-4" />Standard vs Advanced</TabsTrigger>
                   <TabsTrigger value="sources" className={PROMINENT_TABS_TRIGGER}><ListTree className="mr-1.5 h-4 w-4" />Cost attribution</TabsTrigger>

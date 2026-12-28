@@ -3,6 +3,7 @@
 // Generic Tax Management (migration 628-631).
 // Full operational tax visibility with 8 tabs.
 
+import { logoAndNameHtml } from "@/lib/company/logo"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -330,7 +331,7 @@ export default function GenericTaxManagementPage() {
             @media print{body{padding:20px} .no-print{display:none}}
           </style></head><body>
             <div class="header">
-              <h1>VAT INVOICE</h1>
+              ${logoAndNameHtml()}<h1>VAT INVOICE</h1>
               <h2>Tax ${payType} Documentation</h2>
             </div>
             <div class="details">
@@ -529,7 +530,7 @@ export default function GenericTaxManagementPage() {
                               <TableCell className="text-sm text-right">{fmt(r.taxable_amount)}</TableCell>
                               <TableCell className="text-sm text-right font-medium">{fmt(r.tax_amount)}</TableCell>
                               <TableCell className="text-sm text-right">{fmt(r.total_amount)}</TableCell>
-                              <TableCell><Badge variant={r.payment_status === "Paid" ? "default" : "secondary"}>{r.payment_status}</Badge></TableCell>
+                              <TableCell><Badge variant={r.status === "Returned" ? "outline" : r.payment_status === "Paid" ? "default" : "secondary"}>{r.status === "Returned" ? "Returned" : r.payment_status}</Badge></TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -625,7 +626,7 @@ export default function GenericTaxManagementPage() {
                 <div className="space-y-6">
                   {/* 6 Summary Cards with tooltips */}
                   {(() => {
-                    const outputTax = liabilities.filter((r) => r.entry_type === "OutputTax" || r.entry_type === "OpeningLiability").reduce((s, r) => s + (r.net_amount || 0), 0)
+                    const outputTax = liabilities.filter((r) => r.entry_type === "OutputTax" || r.entry_type === "OutputTaxReversal" || r.entry_type === "OpeningLiability").reduce((s, r) => s + (r.net_amount || 0), 0)
                     const inputCredits = liabilities.filter((r) => r.entry_type === "InputTaxCredit" || r.entry_type === "OpeningCredit").reduce((s, r) => s + (r.net_amount || 0), 0)
                     const inputTaxTotal = liabilities.filter((r) => r.entry_type === "InputTax").reduce((s, r) => s + (r.net_amount || 0), 0)
                     const grossPayments = liabilities.filter((r) => r.entry_type === "TaxPayment").reduce((s, r) => s + Math.abs(r.net_amount || 0), 0)
@@ -823,6 +824,7 @@ export default function GenericTaxManagementPage() {
                                 InputTax: "Purchase & Expense Taxes",
                                 InputTaxCredit: "Recoverable Input Tax",
                                 OutputTax: "Sales Taxes (Output Tax)",
+                                OutputTaxReversal: "Tax on Returned Sales",
                                 TaxPayment: "Government Tax Payments",
                                 TaxPaymentReversal: "Reversed Tax Payments",
                                 TaxRefund: "Tax Refunds Received",
@@ -833,6 +835,7 @@ export default function GenericTaxManagementPage() {
                               }
                               const colorMap: Record<string, string> = {
                                 OutputTax: "text-red-600",
+                                OutputTaxReversal: "text-emerald-600",
                                 InputTaxCredit: "text-emerald-600",
                                 TaxPayment: "text-emerald-600",
                                 TaxPaymentReversal: "text-amber-600",
@@ -1287,7 +1290,7 @@ export default function GenericTaxManagementPage() {
                                             @media print{body{padding:20px} .no-print{display:none}}
                                           </style></head><body>
                                             <div class="header">
-                                              <h1>TAX PAYMENT VOUCHER</h1>
+                                              ${logoAndNameHtml()}<h1>TAX PAYMENT VOUCHER</h1>
                                               <h2>Internal Settlement Record</h2>
                                               <div class="voucher-no">Voucher No: ${voucherNo}</div>
                                             </div>
@@ -1467,6 +1470,7 @@ export default function GenericTaxManagementPage() {
                           <SelectContent>
                             <SelectItem value="all">All Types</SelectItem>
                             <SelectItem value="OutputTax">Output Tax</SelectItem>
+                            <SelectItem value="OutputTaxReversal">Tax on Returned Sales</SelectItem>
                             <SelectItem value="InputTax">Input Tax</SelectItem>
                             <SelectItem value="InputTaxCredit">Input Tax Credit</SelectItem>
                             <SelectItem value="TaxPayment">Tax Payment</SelectItem>

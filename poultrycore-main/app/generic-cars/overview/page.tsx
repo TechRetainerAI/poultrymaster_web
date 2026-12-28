@@ -20,6 +20,7 @@ import { useFmt } from "@/lib/currency"
 import { CarShell } from "@/components/generic/cars/car-shell"
 import { getCarOverview, type CarOverview } from "@/lib/api/generic-car-dealer"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
+import { usePermissions } from "@/hooks/use-permissions"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
@@ -55,13 +56,14 @@ export default function DealershipOverviewPage() {
       .finally(() => setLoading(false))
   }, [from, to, projectId, toast])
 
+  const { canOpen } = usePermissions()
   const m = (v: number | null | undefined) => (v == null ? "—" : fmt(v))
 
   return (
     <CarShell title="Dealership overview" subtitle="Stock, sales, money owed and what needs attention"
       actions={<>
-        <Button asChild variant="outline"><Link href="/generic-cars/buy"><PackagePlus className="h-4 w-4 mr-1" /> Buy a car</Link></Button>
-        <Button asChild><Link href="/generic-cars/sell"><HandCoins className="h-4 w-4 mr-1" /> Sell a car</Link></Button>
+        {canOpen("/generic-cars/buy") && <Button asChild variant="outline"><Link href="/generic-cars/buy"><PackagePlus className="h-4 w-4 mr-1" /> Buy a car</Link></Button>}
+        {canOpen("/generic-cars/sell") && <Button asChild><Link href="/generic-cars/sell"><HandCoins className="h-4 w-4 mr-1" /> Sell a car</Link></Button>}
       </>}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-white p-3">
         <label className="space-y-1 text-xs text-slate-600">From<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>

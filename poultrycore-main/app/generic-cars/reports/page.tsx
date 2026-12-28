@@ -11,10 +11,11 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Download, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
+import { ProjectsOffNote } from "@/components/generic/cars/projects-off-note"
 import { CarShell } from "@/components/generic/cars/car-shell"
 import { CAR_REPORTS, getCarReport, type CarReport, type CarReportKind } from "@/lib/api/generic-car-dealer"
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
@@ -84,7 +85,7 @@ function CarReports() {
   const [to, setTo] = useState(t)
   const [projectId, setProjectId] = useState("all")
   const [projects, setProjects] = useState<ProjectOption[]>([])
-  const { enabled: projectsOn } = useProjectsEnabled()
+  const { enabled: projectsOn, isLoading: projectsLoading } = useProjectsEnabled()
   const [data, setData] = useState<CarReport | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -118,6 +119,9 @@ function CarReports() {
   }), [data, kind])
   const totals = (data?.totals ?? {}) as Record<string, any>
 
+  // the currency is said once above the table, not in every cell, so the wide reports fit the screen
+  const currency = fmt(0).replace(/[\d.,\s]/g, "")
+  const amount = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const cell = (r: Record<string, any>, c: Col): string => {
     const v = r[c.key]
     if (c.key === "vehicle") return [r.stockNumber, r.vehicle].filter(Boolean).join(" · ")
@@ -125,7 +129,7 @@ function CarReports() {
     if (c.key === "releaseCheck") return Array.isArray(v?.blocks) ? (v.blocks.join("; ") || "Ready") : ""
     if (c.key === "vehicles" && Array.isArray(v)) return v.join(", ")
     if (v == null) return "—"
-    if (c.money) return fmt(Number(v))
+    if (c.money) return amount(Number(v))
     return String(v)
   }
 
@@ -139,10 +143,23 @@ function CarReports() {
 
   const groups = Array.from(new Set(CAR_REPORTS.map((r) => r.group)))
   return (
-    <CarShell title="Car reports" subtitle={meta.label}
+    <CarShell wide title="Car reports" subtitle={meta.label}
       actions={<Button variant="outline" onClick={exportCsv} disabled={!rows.length}><Download className="h-4 w-4 mr-1" /> Export CSV</Button>}>
-      <div className="grid gap-4 lg:grid-cols-[230px_1fr]">
-        <nav className="space-y-3 rounded-lg border bg-white p-3 text-sm self-start">
+      <div className="grid gap-4 2xl:grid-cols-[220px_1fr]">
+        {/* the list of reports sits beside the table only on a wide screen; otherwise the table gets the room */}
+        <label className="block max-w-md space-y-1 text-xs text-slate-600 2xl:hidden">Report
+          <Select value={kind} onValueChange={(v) => setKind(v as CarReportKind)}>
+            <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {groups.map((g) => (
+                <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>
+                  {CAR_REPORTS.filter((r) => r.group === g).map((r) => <SelectItem key={r.kind} value={r.kind}>{r.label}</SelectItem>)}
+                </SelectGroup>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+        <nav className="hidden space-y-3 self-start 2xl:block rounded-lg border bg-white p-3 text-sm">
           {groups.map((g) => (
             <div key={g}>
               <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{g}</div>
@@ -166,6 +183,7 @@ function CarReports() {
                 </Select>
               </label>
             )}
+            {!projectsOn && !projectsLoading && kind === "projects" && <ProjectsOffNote className="mb-2" />}
             {loading && <Loader2 className="mb-2 h-4 w-4 animate-spin text-slate-400" />}
             {"cost" in meta && meta.cost && data && !data.canSeeCost && <span className="mb-2 text-xs text-amber-700">Cost columns are hidden for your account.</span>}
           </div>
@@ -197,15 +215,16 @@ function CarReports() {
             </div>
           )}
 
+          {cols.some((c) => c.money) && currency && <p className="text-xs text-slate-500">Amounts are in {currency}.</p>}
           <div className="overflow-x-auto rounded-lg border bg-white">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>{cols.map((c) => <th key={c.key} className={cn("px-3 py-2 whitespace-nowrap", c.right && "text-right")}>{c.label}</th>)}</tr></thead>
+            <table className="w-full text-[13px]" data-testid="car-report-table">
+              <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr>{cols.map((c) => <th key={c.key} className={cn("px-2 py-2 align-bottom", c.right && "text-right")}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {rows.length === 0 && <tr><td colSpan={cols.length || 1} className="px-3 py-10 text-center text-slate-400">{loading ? "Loading…" : "Nothing in this report for these dates."}</td></tr>}
                 {rows.map((r, i) => (
                   <tr key={i} className="border-t">
                     {cols.map((c) => (
-                      <td key={c.key} className={cn("px-3 py-2", c.right && "text-right whitespace-nowrap", c.money && Number(r[c.key]) < 0 && "text-rose-600")}>
+                      <td key={c.key} className={cn("px-2 py-2", c.right && "text-right whitespace-nowrap", c.money && Number(r[c.key]) < 0 && "text-rose-600")}>
                         {c.key === "vehicle" && r.vehicleId
                           ? <Link className="text-indigo-700 hover:underline" href={`/generic-cars/${r.vehicleId}`}>{cell(r, c)}</Link>
                           : cell(r, c)}

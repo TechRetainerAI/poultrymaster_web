@@ -7,6 +7,7 @@
 // captured on it (573 spgenericpurchase_details): supplier, stock usage,
 // supplier payments, cost recognition changes, reversal, record.
 
+import { PrintLogoHeader } from "@/components/company/company-logo"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
@@ -152,6 +153,7 @@ export default function GenericPurchaseDetailPage() {
             <ArrowLeft className="h-3 w-3 mr-1" /> Back to purchases
           </button>
 
+          <PrintLogoHeader />
           {error ? (
             <Card><CardContent className="py-8 text-center text-rose-600">{error}</CardContent></Card>
           ) : !p || !d ? (

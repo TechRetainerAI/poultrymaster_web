@@ -11,18 +11,21 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { FileText, Loader2 } from "lucide-react"
+import { FileText, Loader2, Printer } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { F } from "@/components/generic/cars/car-shell"
 import { Section } from "@/components/generic/cars/vehicle-fields"
 import { cancelQuote, confirmQuote, getCarQuotes, type CarQuote } from "@/lib/api/generic-car-dealer"
 import type { GenericCashAccount } from "@/lib/api/generic"
+import { printHtml, quotationHtml } from "@/lib/generic/car-print"
+import { useAuthStore } from "@/lib/store/auth-store"
 import { companyToday } from "@/lib/regional/business-time"
 
 export function CarQuotations({ accounts, fmt, refreshKey, onConfirmed }: {
   accounts: GenericCashAccount[]; fmt: (n: number) => string; refreshKey: number; onConfirmed: (vehicleId: number) => void
 }) {
   const { toast } = useToast()
+  const business = useAuthStore((s) => s.activeFarmName) ?? "Our dealership"
   const [list, setList] = useState<CarQuote[]>([])
   const [open, setOpen] = useState<{ kind: "confirm" | "cancel"; q: CarQuote } | null>(null)
   const load = useCallback(() => { getCarQuotes().then(setList).catch((e) => toast({ title: "Could not load quotations", description: e?.message, variant: "destructive" })) }, [toast])
@@ -51,6 +54,7 @@ export function CarQuotations({ accounts, fmt, refreshKey, onConfirmed }: {
                   <td className="px-3 py-2 text-right">{fmt(q.total)}</td>
                   <td className={q.expired ? "px-3 py-2 text-rose-600" : "px-3 py-2"}>{q.expiryDate ?? "—"}{q.expired ? " (expired)" : ""}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
+                    <Button size="sm" variant="outline" onClick={() => printHtml(quotationHtml(q, business, fmt))}><Printer className="h-4 w-4 mr-1" />View / print</Button>
                     <Button size="sm" disabled={blocked} title={blocked ? "A car on it is no longer available" : undefined} onClick={() => setOpen({ kind: "confirm", q })}>Confirm sale</Button>
                     <Button size="sm" variant="ghost" onClick={() => setOpen({ kind: "cancel", q })}>Cancel</Button>
                   </td>

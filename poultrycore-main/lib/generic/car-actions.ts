@@ -98,13 +98,22 @@ export function carDetails(v: CarVehicleInput) {
     floorPrice: v.floorPrice ?? null, currency: v.currency || null, foreignPrice: v.foreignPrice ?? null, exchangeRate: v.exchangeRate ?? null,
     sourceCountry: v.sourceCountry || null, blNumber: v.blNumber || null, vesselName: v.vesselName || null, containerNo: v.containerNo || null,
     eta: v.eta || null, notes: v.notes || null,
+    // 747: a car bought from a person (seller, trade-in): who they are and the papers they handed over
+    ...(v.acquisition === "LocalPurchase" || v.acquisition === "TradeIn" ? {
+      owner: { name: v.ownerName?.trim() || null, phone: v.ownerPhone || null, ghanaCard: v.ownerGhanaCard || null, address: v.ownerAddress || null },
+      papers: {
+        hasVrc: !!v.hasVrc, hasTitle: !!v.hasTitle, hasCustomsPapers: !!v.hasCustomsPapers, customsVerified: !!v.customsVerified,
+        lienCleared: !!v.lienCleared, policeCleared: !!v.policeCleared,
+        roadworthyExpiry: v.roadworthyExpiry || null, insuranceExpiry: v.insuranceExpiry || null,
+      },
+    } : {}),
   }
 }
 
 /** Records a car coming into stock (Phase 4). Bought: one approved Generic purchase with the car as a
  *  serial unit (VIN) of its model product, in one database transaction: nothing is half-saved.
  *  Consignment: the car is held for its owner, never counted as our stock. */
-export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null, extra?: { projects?: Record<string, unknown> | null }): Promise<ReceiveResult> {
+export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null, extra?: { projects?: Record<string, unknown> | null; buyBack?: boolean }): Promise<ReceiveResult> {
   const details = carDetails(v)
   const stage = v.status ?? (v.acquisition === "Import" ? "InTransit" : "InPrep")
   if (!pay) {
@@ -121,7 +130,7 @@ export async function receiveCar(v: CarVehicleInput, pay: ReceivePayment | null,
     supplier: { name: pay.supplierName, phone: pay.supplierPhone ?? null }, purchaseDate: pay.date,
     invoiceNumber: pay.invoiceNumber ?? null, amountPaid: pay.amountPaid,
     paymentMethod: pay.amountPaid > 0 ? pay.paymentMethod : null, cashAccountId: pay.amountPaid > 0 ? pay.cashAccountId : null,
-    projects: extra?.projects ?? null,
+    projects: extra?.projects ?? null, buyBack: extra?.buyBack ?? false,
     vehicles: [{ ...details, cost: pay.price, stage }],
   })
   const car = r.vehicles[0]

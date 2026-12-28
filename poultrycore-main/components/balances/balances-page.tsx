@@ -75,6 +75,9 @@ function impactTypeOfDocument(module: BalanceModule, side: BalanceSide, document
   }
 }
 
+/** What the filters ask for, for a panel under the table that follows them. */
+export interface BalancesView { search: string; partyId: number | null; creditOnly: boolean }
+
 export interface BalancesPageProps {
   module: BalanceModule
   side: BalanceSide
@@ -126,7 +129,13 @@ export interface BalancesPageProps {
    * function also gets `paymentsVersion`, which goes up whenever a payment is
    * posted or reversed here, so a panel can reload what a payment changed.
    */
-  afterTable?: ReactNode | ((reload: () => void, paymentsVersion: number) => ReactNode)
+  afterTable?: ReactNode | ((reload: () => void, paymentsVersion: number, view: BalancesView) => ReactNode)
+  /**
+   * 747 (Generic customers): Status also offers "In credit". Choosing it hides
+   * the balances table and leaves `afterTable` to list who holds credit, so the
+   * caller must pass an afterTable that follows `view`. Absent = unchanged.
+   */
+  creditStatus?: boolean
   /**
    * Extra actions on one open document's row (Poultry customers: reverse a
    * customer debt). `compact` = the desktop table row, icon-sized.
@@ -162,7 +171,7 @@ export interface BalancesPageProps {
 
 export function BalancesPage({
   module, side, companyType, loadCashAccounts, partyHref, documentHref, permissions, wording, iconClassName, pagerVariant,
-  afterSummary, onDocumentDetails, headerActions, afterTable, documentActions, scope,
+  afterSummary, onDocumentDetails, headerActions, afterTable, documentActions, scope, creditStatus,
 }: BalancesPageProps) {
   const fmt = useFmt()
   const router = useRouter()
@@ -198,6 +207,8 @@ export function BalancesPage({
 
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<BalanceStatusFilter>("All")
+  // 747: "In credit" is not a balance status: the balances stay loaded as "All" behind it.
+  const [creditOnly, setCreditOnly] = useState(false)
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [minBalance, setMinBalance] = useState("")
@@ -512,7 +523,10 @@ export function BalancesPage({
                 </div>
                 <div className="space-y-1.5">
                   <Label>Status</Label>
-                  <Select value={status} onValueChange={(v) => setStatus(v as BalanceStatusFilter)}>
+                  <Select value={creditOnly ? "Credit" : status} onValueChange={(v) => {
+                    setCreditOnly(v === "Credit")
+                    setStatus(v === "Credit" ? "All" : v as BalanceStatusFilter)
+                  }}>
                     <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {BALANCE_STATUS_FILTERS.map((s) => (
@@ -520,6 +534,7 @@ export function BalancesPage({
                           {s === "All" ? "All with balance" : s === "Partial" ? "Partially paid" : s}
                         </SelectItem>
                       ))}
+                      {creditStatus && <SelectItem value="Credit">In credit (we owe them)</SelectItem>}
                     </SelectContent>
                   </Select>
                 </div>
@@ -571,7 +586,7 @@ export function BalancesPage({
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    setSearch(""); setStatus("All"); setFrom(""); setTo(""); setMinBalance("")
+                    setSearch(""); setStatus("All"); setCreditOnly(false); setFrom(""); setTo(""); setMinBalance("")
                     setPartyFilter("all"); setMethodFilter("all")
                   }}
                 >
@@ -586,7 +601,7 @@ export function BalancesPage({
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={cn(creditOnly && "hidden")}>
             <CardContent className="p-0">
               {loading ? (
                 <div className="flex items-center gap-2 p-6 text-slate-500">
@@ -596,7 +611,9 @@ export function BalancesPage({
                 <div className="p-8 text-center text-slate-500">
                   {methodFilter !== "all" && rows.length > 0
                     ? <>No {partyWord} has paid by <span className="font-medium text-slate-700">{methodFilter}</span> under these filters.</>
-                    : <>Nothing outstanding. Every {docWord} is fully paid.</>}
+                    : creditStatus && !filtersAreEmpty
+                      ? <>Nothing outstanding for these filters. Any credit held for the {partyWord} is listed below.</>
+                      : <>Nothing outstanding. Every {docWord} is fully paid.</>}
                 </div>
               ) : (
                 <>
@@ -929,7 +946,7 @@ export function BalancesPage({
 
           {afterTable && (
             <div className="mt-4">
-              {typeof afterTable === "function" ? afterTable(() => { void load() }, paymentsVersion) : afterTable}
+              {typeof afterTable === "function" ? afterTable(() => { void load() }, paymentsVersion, { search: search.trim(), partyId: partyFilter === "all" ? null : Number(partyFilter), creditOnly }) : afterTable}
             </div>
           )}
         </main>

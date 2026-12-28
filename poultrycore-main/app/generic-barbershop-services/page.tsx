@@ -1,6 +1,6 @@
 "use client"
 import { Suspense, useCallback, useEffect, useState } from "react"
-import { Plus, Search, Scissors, Pencil, Trash2, ArrowDownToLine, Link2 } from "lucide-react"
+import { Plus, Search, Scissors, Pencil, Trash2, ArrowDownToLine, Link2, Layers } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -19,7 +19,7 @@ import { ProductPicker } from "@/components/generic/product-picker"
 
 export default function Page() { return <Suspense fallback={null}><Content /></Suspense> }
 
-const CATEGORIES = ["Haircut", "Shave", "Beard Trim", "Hair Coloring", "Treatment", "Kids", "Other"]
+const CATEGORIES = ["Haircut", "Shave", "Beard Trim", "Hair Coloring", "Treatment", "Kids", "Bundle", "Other"]
 
 function Content() {
   const { toast } = useToast(); const fmt = useFmt(); const { isAdmin } = usePermissions()
@@ -30,6 +30,7 @@ function Content() {
   const [search, setSearch] = useState(""); const [filterCat, setFilterCat] = useState("all")
   const [dialogOpen, setDialogOpen] = useState(false); const [editing, setEditing] = useState<BarbershopService | null>(null)
   const [form, setForm] = useState({ genericproductid: "", servicename: "", category: "Haircut", duration: "30", price: "0", description: "" })
+  const [bundleServiceIds, setBundleServiceIds] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
 
@@ -43,14 +44,22 @@ function Content() {
   }, [toast])
   useEffect(() => { load() }, [load])
 
-  const openNew = () => { setEditing(null); setForm({ genericproductid: "", servicename: "", category: "Haircut", duration: "30", price: "0", description: "" }); setDialogOpen(true) }
-  const openEdit = (s: BarbershopService) => { setEditing(s); setForm({ genericproductid: s.genericproductid ? String(s.genericproductid) : "", servicename: s.servicename, category: s.category, duration: String(s.duration), price: String(s.price), description: s.description ?? "" }); setDialogOpen(true) }
+  const openNew = () => { setEditing(null); setForm({ genericproductid: "", servicename: "", category: "Haircut", duration: "30", price: "0", description: "" }); setBundleServiceIds([]); setDialogOpen(true) }
+  const openEdit = (s: BarbershopService) => {
+    setEditing(s)
+    let ids: number[] = []
+    if (s.category === "Bundle" && s.description) { try { ids = JSON.parse(s.description).services ?? [] } catch {} }
+    setForm({ genericproductid: s.genericproductid ? String(s.genericproductid) : "", servicename: s.servicename, category: s.category, duration: String(s.duration), price: String(s.price), description: s.category === "Bundle" ? "" : (s.description ?? "") })
+    setBundleServiceIds(ids)
+    setDialogOpen(true)
+  }
 
   const save = async () => {
     if (!form.servicename.trim()) { toast({ title: "Service name required", variant: "destructive" }); return }
     setSaving(true)
     try {
-      const d = { ...form, genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : null, duration: parseInt(form.duration) || 30, price: parseFloat(form.price) || 0 }
+      const desc = form.category === "Bundle" && bundleServiceIds.length > 0 ? JSON.stringify({ services: bundleServiceIds }) : form.description
+      const d = { ...form, description: desc, genericproductid: form.genericproductid && form.genericproductid !== "__none__" ? parseInt(form.genericproductid) : null, duration: parseInt(form.duration) || 30, price: parseFloat(form.price) || 0 }
       if (editing) {
         await updateBarbershopService(editing.id, d)
         // Also update the matching generic service if one exists
@@ -89,7 +98,7 @@ function Content() {
   const filtered = data.filter((s) => { const q = search.toLowerCase(); return (!q || s.servicename.toLowerCase().includes(q)) && (filterCat === "all" || s.category === filterCat) })
 
   return (
-    <BarbershopShell title="Services & Pricing" wide subtitle="Define your barbershop services with pricing and duration" actions={
+    <BarbershopShell title="Services & Pricing" subtitle="Define your barbershop services with pricing and duration" actions={
       <div className="flex gap-2">
         {unlinkedGenericServices.length > 0 && <Button variant="outline" onClick={() => setImportDialogOpen(true)}><ArrowDownToLine className="h-4 w-4 mr-1" /> Import ({unlinkedGenericServices.length})</Button>}
         {isAdmin && <Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Service</Button>}
@@ -127,7 +136,7 @@ function Content() {
               <Badge variant="outline" className="bg-amber-50 text-amber-800">{s.category}</Badge>
               {!s.isactive && <Badge variant="outline">Inactive</Badge>}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{s.duration} min{s.description ? ` · ${s.description}` : ""}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{s.duration} min{s.category === "Bundle" ? (() => { try { const ids: number[] = JSON.parse(s.description ?? "{}").services ?? []; return ids.length > 0 ? ` · ${ids.map((id) => data.find((x) => x.id === id)?.servicename).filter(Boolean).join(", ")}` : "" } catch { return "" } })() : (s.description ? ` · ${s.description}` : "")}</p>
           </div>
           <span className="font-semibold">{fmt(s.price)}</span>
           {isAdmin && <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={() => openEdit(s)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" onClick={() => handleDelete(s)}><Trash2 className="h-4 w-4 text-red-500" /></Button></div>}
@@ -142,7 +151,31 @@ function Content() {
           <div><Label>Category</Label><Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
           <div><Label>Duration (min)</Label><Input type="number" value={form.duration} onChange={(e) => setForm((f) => ({ ...f, duration: e.target.value }))} /></div>
           <div className="col-span-2"><Label>Price</Label><Input type="number" step="0.01" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} /></div>
-          <div className="col-span-2"><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={2} /></div>
+          {form.category === "Bundle" ? (
+            <div className="col-span-2">
+              <Label className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" /> Bundle Components</Label>
+              <p className="text-xs text-slate-500 mb-1.5">Select the services included in this bundle. The bundle price can be less than the sum (discount).</p>
+              <div className="rounded-md border p-2 max-h-40 overflow-y-auto space-y-1">
+                {data.filter((s) => s.isactive && s.category !== "Bundle" && s.id !== editing?.id).map((s) => (
+                  <label key={s.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-slate-50 rounded px-1 py-0.5">
+                    <input type="checkbox" checked={bundleServiceIds.includes(s.id)}
+                      onChange={(e) => setBundleServiceIds((ids) => e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id))}
+                      className="rounded border-slate-300" />
+                    <span>{s.servicename}</span>
+                    <span className="text-xs text-slate-400 ml-auto">{fmt(s.price)}</span>
+                  </label>
+                ))}
+              </div>
+              {bundleServiceIds.length > 0 && (
+                <p className="text-xs text-slate-500 mt-1">
+                  Components total: {fmt(bundleServiceIds.reduce((s, id) => s + (data.find((x) => x.id === id)?.price ?? 0), 0))}
+                  {parseFloat(form.price) > 0 && <span className="text-emerald-600 ml-1">(bundle saves {fmt(bundleServiceIds.reduce((s, id) => s + (data.find((x) => x.id === id)?.price ?? 0), 0) - parseFloat(form.price))})</span>}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="col-span-2"><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} rows={2} /></div>
+          )}
         </div>
         <DialogFooter><Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button className="bg-amber-700 hover:bg-amber-800" onClick={save} disabled={saving}>{saving ? "Saving..." : editing ? "Update" : "Create"}</Button></DialogFooter>
       </DialogContent></Dialog>

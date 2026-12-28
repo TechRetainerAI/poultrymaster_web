@@ -1,13 +1,25 @@
 'use client'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { usePathname } from 'next/navigation'
 import { ReactNode, useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/store/auth-store'
 import { useFarmSettingsStore } from '@/lib/currency'
 import { getCompanyReportDefaults, getCompanyTimeContext } from '@/lib/api/company-time'
-import { cacheReportDefaults } from '@/lib/reports/report-period-defaults'
+import { cacheReportDefaults, setRenderedPath } from '@/lib/reports/report-period-defaults'
 import { cacheCompanyTimeZone } from '@/lib/utils/company-datetime'
+import { cacheCompanyLogo } from '@/lib/company/logo'
+import { fetchCompanyLogo } from '@/lib/api/company-logo'
 import { loadGenericRegional } from '@/lib/regional/generic-regional'
+
+/**
+ * Tells the report-period defaults which route is rendering. Must stay BEFORE
+ * the page in the tree: pages read it while they render for the first time.
+ */
+function ReportRouteTracker() {
+  setRenderedPath(usePathname())
+  return null
+}
 
 interface QueryProviderProps {
   children: ReactNode
@@ -64,6 +76,15 @@ export function QueryProvider({ children }: QueryProviderProps) {
     }
   }, [activeFarmId])
 
+  // The company logo (migration 743), for receipts and invoices. Cached like the zone:
+  // the print helpers are plain functions. If it fails, papers print without a logo.
+  useEffect(() => {
+    if (!activeFarmId) return
+    fetchCompanyLogo(activeFarmId)
+      .then((logo) => cacheCompanyLogo(activeFarmId, logo))
+      .catch(() => {})
+  }, [activeFarmId])
+
   // The period this company's reports open on (migration 690). Cached for the
   // same reason as the zone: defaultReportRange() runs inside useState
   // initialisers and cannot wait. Until it lands the built-in defaults apply
@@ -94,5 +115,10 @@ export function QueryProvider({ children }: QueryProviderProps) {
     if (activeFarmId && (activeFarmType === 'Generic' || activeFarmType === 'Hotel' || activeFarmType === 'Restaurant')) void loadGenericRegional()
   }, [activeFarmId, activeFarmType])
 
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ReportRouteTracker />
+      {children}
+    </QueryClientProvider>
+  )
 }

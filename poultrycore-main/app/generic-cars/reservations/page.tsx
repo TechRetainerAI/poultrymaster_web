@@ -18,6 +18,7 @@ import { useFmt } from "@/lib/currency"
 import { CarShell, F } from "@/components/generic/cars/car-shell"
 import { getCashAccounts, type GenericCashAccount } from "@/lib/api/generic"
 import { addReservationDeposit, cancelReservation, expireReservations, getCarReservations, type CarReservation } from "@/lib/api/generic-car-dealer"
+import { depositSplit, reservationIsOpen } from "@/lib/generic/car-money-status"
 import { companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
@@ -30,7 +31,7 @@ export default function ReservationsPage() {
   const fmt = useFmt()
   const [list, setList] = useState<CarReservation[]>([])
   const [accounts, setAccounts] = useState<GenericCashAccount[]>([])
-  const [status, setStatus] = useState("Active")
+  const [status, setStatus] = useState("open")
   const [q, setQ] = useState("")
   const [loading, setLoading] = useState(true)
   const [deposit, setDeposit] = useState<CarReservation | null>(null)
@@ -40,19 +41,21 @@ export default function ReservationsPage() {
     setLoading(true)
     try {
       await expireReservations().catch(() => null)
-      const [r, a] = await Promise.all([getCarReservations(status === "all" ? undefined : status), getCashAccounts().catch(() => [])])
+      const [r, a] = await Promise.all([getCarReservations(), getCashAccounts().catch(() => [])])
       setList(r); setAccounts(a.filter((x) => x.isActive && x.accountName !== "Trade-ins (no cash)"))
     } catch (e: any) {
       toast({ title: "Could not load reservations", description: e?.message, variant: "destructive" })
     } finally { setLoading(false) }
-  }, [status, toast])
+  }, [toast])
   useEffect(() => { load() }, [load])
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return s ? list.filter((r) => [r.reservationNumber, r.customerName, r.customerPhone, r.vin, r.vehicle, r.stockNumber].some((x) => (x ?? "").toLowerCase().includes(s))) : list
-  }, [list, q])
+    return list.filter((r) => (status === "all" || (status === "open" ? reservationIsOpen(r) : r.status === status))
+      && (!s || [r.reservationNumber, r.customerName, r.customerPhone, r.vin, r.vehicle, r.stockNumber].some((x) => (x ?? "").toLowerCase().includes(s))))
+  }, [list, q, status])
   const held = list.filter((r) => r.status === "Active").reduce((a, r) => a + (r.depositLeft ?? 0), 0)
+  const leftOver = list.filter((r) => r.status !== "Active").reduce((a, r) => a + (r.depositLeft ?? 0), 0)
 
   return (
     <CarShell title="Reservations & deposits" subtitle="Cars held for customers, and the deposits they paid"
@@ -62,13 +65,14 @@ export default function ReservationsPage() {
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" />
           <Input className="pl-8" placeholder="Customer, phone, VIN, reservation no." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="w-44">
+        <div className="w-56">
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{["Active", "Converted", "Cancelled", "Expired", "all"].map((s) => <SelectItem key={s} value={s}>{s === "all" ? "All" : s}</SelectItem>)}</SelectContent>
+            <SelectContent><SelectItem value="open">Active or deposit left</SelectItem>{["Active", "Converted", "Cancelled", "Expired", "all"].map((s) => <SelectItem key={s} value={s}>{s === "all" ? "All" : s}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        {status === "Active" && <span className="text-sm text-slate-600">Deposits held: <b>{fmt(held)}</b></span>}
+        <span className="text-sm text-slate-600">Deposits held: <b>{fmt(held)}</b></span>
+        {leftOver > 0 && <span className="text-sm text-amber-700">Left from ended reservations: <b>{fmt(leftOver)}</b></span>}
       </div>
 
       {loading ? <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div> : (
@@ -91,7 +95,8 @@ export default function ReservationsPage() {
                   <td className="px-3 py-2 text-right">{fmt(r.depositPaid ?? 0)}</td>
                   <td className="px-3 py-2 text-right">{fmt(r.depositLeft ?? 0)}</td>
                   <td className="px-3 py-2"><span className={cn("rounded-full px-2 py-0.5 text-xs", STATUS_TONE[r.status] ?? "bg-slate-100")}>{r.status}</span>
-                    {r.depositHandling && <div className="text-[11px] text-slate-500">Deposit {r.depositHandling.toLowerCase()}</div>}</td>
+                    {depositSplit(r, fmt).map((x) => <div key={x.key} className={cn("text-[11px]", x.key === "left" ? "text-amber-700" : "text-slate-500")}>
+                      {x.key === "retained" && r.retainedSaleId ? <Link className="text-indigo-700 hover:underline" href={`/generic-sales/${r.retainedSaleId}`}>{x.text}</Link> : x.text}</div>)}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
                     {r.status === "Active" && (<>
                       <Button size="sm" variant="outline" onClick={() => setDeposit(r)}>Add deposit</Button>
@@ -99,6 +104,7 @@ export default function ReservationsPage() {
                       <Button size="sm" variant="ghost" className="text-rose-600" onClick={() => setCancel(r)}>Cancel</Button>
                     </>)}
                     {r.status === "Expired" && (r.depositLeft ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => setCancel(r)}>Handle deposit</Button>}
+                    {r.status === "Cancelled" && (r.depositLeft ?? 0) > 0 && <Button size="sm" variant="outline" asChild><Link href="/generic-customer-credits">See credit</Link></Button>}
                   </td>
                 </tr>
               ))}
@@ -163,6 +169,8 @@ function CancelDialog({ r, accounts, fmt, onClose, onDone }: { r: CarReservation
   const [retain, setRetain] = useState("")
   const [accountId, setAccountId] = useState(accounts[0] ? String(accounts[0].genericCashAccountId) : "")
   const [busy, setBusy] = useState(false)
+  const refunding = handling === "Refund" ? Number(refund) || 0 : handling === "Retain" ? Math.max(0, left - (Number(retain) || 0)) : 0
+  const leftAfter = left - refunding - (handling === "Retain" ? Number(retain) || 0 : 0)
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-lg">
@@ -191,18 +199,21 @@ function CancelDialog({ r, accounts, fmt, onClose, onDone }: { r: CarReservation
             </>)}
           </div>
         )}
+        {left > 0 && handling !== "Keep" && <p className="text-sm text-slate-600" data-testid="deposit-split">
+          Of {fmt(left)}: {fmt(refunding)} refunded{handling === "Retain" ? `, ${fmt(Number(retain) || 0)} kept by us` : ""}{leftAfter > 0 ? `, ${fmt(leftAfter)} stays as their credit` : ""}.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Back</Button>
           <Button variant="destructive" disabled={busy || !reason.trim()} onClick={async () => {
             setBusy(true)
             try {
               const retained = handling === "Retain" ? Number(retain) || 0 : 0
-              await cancelReservation(r.reservationId, {
+              const done = await cancelReservation(r.reservationId, {
                 handling: left > 0 ? handling : "Keep", reason,
                 refundAmount: handling === "Refund" ? Number(refund) || 0 : handling === "Retain" ? Math.max(0, left - retained) : 0,
                 retainAmount: retained, cashAccountId: accountId ? Number(accountId) : null, paymentMethod: "Cash",
               })
-              toast({ title: r.status === "Active" ? "Reservation cancelled" : "Deposit handled" }); onClose(); onDone()
+              const parts = [done?.refunded > 0 && `${fmt(done.refunded)} refunded`, done?.retained > 0 && `${fmt(done.retained)} kept by us`, done?.keptAsCredit > 0 && `${fmt(done.keptAsCredit)} left as their credit`].filter(Boolean)
+              toast({ title: r.status === "Active" ? "Reservation cancelled" : "Deposit handled", description: parts.length ? `Deposit: ${parts.join(", ")}.` : undefined }); onClose(); onDone()
             } catch (e: any) { toast({ title: "Could not cancel", description: e?.message, variant: "destructive" }) }
             finally { setBusy(false) }
           }}>{busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}Confirm</Button>

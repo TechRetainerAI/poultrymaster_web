@@ -11,10 +11,24 @@ import { Kpi, Section, num, useMoney } from "@/components/egg-cost/bits"
 import { CompletenessGrid } from "@/components/advanced-costing/completeness-grid"
 import { BirdCostCheck } from "@/components/advanced-costing/bird-cost-check"
 import {
-  downloadCsv, getBatchProfit, getCompare, getCompleteness, getFlockPeriod,
+  downloadCsv, getBatchProfit, getBirdCostCheck, getCompare, getCompleteness, getFlockPeriod,
   type BatchProfit, type CompareView, type Completeness, type FlockPeriodRow,
 } from "@/lib/api/advanced-costing"
 
+
+/** The headline figures: one source for the tiles and the CSV. */
+function overviewFigures(cmp: CompareView, fp: FlockPeriodRow[], bp: BatchProfit, cp: Completeness) {
+  const layers = fp.filter((f) => f.pool != null)
+  const invested = layers.reduce((s, f) => s + (f.pool ?? 0), 0)
+  const carried = layers.reduce((s, f) => s + (f.cvclose ?? 0), 0)
+  const charge = fp.reduce((s, f) => s + f.charge, 0)
+  const analysed = bp.batches.filter((b) => b.participates)
+  const eggs = analysed.reduce((s, b) => s + b.saleableEggs, 0)
+  const prodCost = analysed.reduce((s, b) => s + b.productionCost, 0)
+  const feedMed = cmp.reconciliation.find((r) => r.key === "Eaten")?.amount ?? 0
+  const attributed = cp.farm.direct + cp.farm.allocatedUser + cp.farm.allocatedEstimated
+  return { invested, carried, charge, eggs, prodCost, feedMed, attributed }
+}
 
 export function OverviewPanel({ startDate, endDate, onGoTo, onExportChange }: {
   startDate: string; endDate: string; onGoTo: (tab: string) => void
@@ -38,10 +52,33 @@ export function OverviewPanel({ startDate, endDate, onGoTo, onExportChange }: {
   }, [startDate, endDate])
   useEffect(() => { void load() }, [load])
 
-  const exportCsv = useCallback(() => {
-    if (!cmp || !bp || !cp) return
+  const exportCsv = useCallback(async () => {
+    if (!cmp || !fp || !bp || !cp) return
+    const f = overviewFigures(cmp, fp, bp, cp)
+    const birds = await getBirdCostCheck(endDate)
+    const check = birds.success ? birds.data : null
     downloadCsv(`advanced-flock-costing-${startDate}-${endDate}.csv`, [
       ["Advanced Flock Costing", `${startDate} to ${endDate}`, `${bp.coverage.analysed} of ${bp.coverage.batches} batches analysed`],
+      [],
+      ["Overview", "Amount"],
+      ["Flock establishment investment", f.invested],
+      ["Still carried (flock value)", f.carried],
+      ["Establishment charge (period)", f.charge],
+      ["Feed & medication eaten", -f.feedMed],
+      ["Saleable eggs (analysed batches)", f.eggs],
+      ["Full cost per egg", f.eggs > 0 ? f.prodCost / f.eggs : null],
+      ["Full cost per crate", f.eggs > 0 ? (f.prodCost / f.eggs) * bp.eggsPerCrate : null],
+      ["Standard profit", cmp.standard.profit],
+      ["Advanced profit", cmp.advanced.profit],
+      ...(check ? [
+        ["Bird cost on record", check.onRecord],
+        ["Bird cost in flocks", check.inFlocks],
+        ["Bird cost difference", check.difference],
+      ] : []),
+      ["Attributed to batches", f.attributed],
+      ["Unallocated (farm level)", cp.farm.unallocated],
+      ["Suggestions awaiting review", cp.farm.pendingSuggestions],
+      ["Need review", cp.farm.needsReview + cp.farm.orphans],
       [],
       ["Reconciliation", "Amount"],
       ...cmp.reconciliation.map((r) => [r.label, r.amount]),
@@ -58,26 +95,18 @@ export function OverviewPanel({ startDate, endDate, onGoTo, onExportChange }: {
       [],
       ["Management analysis only. The Standard P&L, cash and stock are unchanged."],
     ])
-  }, [cmp, bp, cp, startDate, endDate])
+  }, [cmp, fp, bp, cp, startDate, endDate])
   // the page header shows CSV once the overview has loaded
   useEffect(() => {
-    onExportChange?.(cmp && bp && cp ? exportCsv : null)
+    onExportChange?.(cmp && fp && bp && cp ? () => void exportCsv() : null)
     return () => onExportChange?.(null)
-  }, [cmp, bp, cp, exportCsv, onExportChange])
+  }, [cmp, fp, bp, cp, exportCsv, onExportChange])
 
 
   if (error) return <p className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"><AlertTriangle className="h-4 w-4" />{error}</p>
   if (!cmp || !fp || !bp || !cp) return <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Building the overview…</p>
 
-  const layers = fp.filter((f) => f.pool != null)
-  const invested = layers.reduce((s, f) => s + (f.pool ?? 0), 0)
-  const carried = layers.reduce((s, f) => s + (f.cvclose ?? 0), 0)
-  const charge = fp.reduce((s, f) => s + f.charge, 0)
-  const analysed = bp.batches.filter((b) => b.participates)
-  const eggs = analysed.reduce((s, b) => s + b.saleableEggs, 0)
-  const prodCost = analysed.reduce((s, b) => s + b.productionCost, 0)
-  const feedMed = cmp.reconciliation.find((r) => r.key === "Eaten")?.amount ?? 0
-  const attributed = cp.farm.direct + cp.farm.allocatedUser + cp.farm.allocatedEstimated
+  const { invested, carried, charge, eggs, prodCost, feedMed, attributed } = overviewFigures(cmp, fp, bp, cp)
 
   return (
     <div className="space-y-4">

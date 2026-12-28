@@ -1,5 +1,6 @@
 "use client"
 
+import { CompanyLogo } from "@/components/company/company-logo"
 import { EGGS_PER_CRATE } from "@/lib/production/production-record-calc"
 import { byproductRole } from "@/lib/poultry/byproducts"
 import type { Sale } from "@/lib/api"
@@ -197,6 +198,7 @@ export function SaleInvoiceDocument({ sale, farm, currencyCode, formatMoney, flo
       <div className="inv-shell">
         <div className="inv-head">
           <div>
+            <CompanyLogo kind="plate" />
             <h1 className="inv-brand-name">{farm.name}</h1>
             {farm.address ? <p className="inv-brand-meta">{farm.address}</p> : null}
             {farm.phone ? <p className="inv-brand-meta">Tel {farm.phone}</p> : null}

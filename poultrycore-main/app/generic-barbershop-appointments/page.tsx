@@ -1,6 +1,6 @@
 "use client"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import { Plus, Search, CalendarCheck, Pencil, Trash2, Clock, ChevronLeft, ChevronRight } from "lucide-react"
+import { Plus, Search, CalendarCheck, Pencil, Trash2, Clock, ChevronLeft, ChevronRight, Phone, MessageCircle } from "lucide-react"
 import { BarbershopShell } from "@/components/generic/barbershop/barbershop-shell"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -127,7 +127,7 @@ function Content() {
   const freeSlots = TIME_SLOTS.length - bookedSlots.size
 
   return (
-    <BarbershopShell title="Appointments" wide subtitle="Schedule and manage customer appointments" actions={<Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Appointment</Button>}>
+    <BarbershopShell title="Appointments" subtitle="Schedule and manage customer appointments" actions={<Button className="bg-amber-700 hover:bg-amber-800" onClick={openNew}><Plus className="h-4 w-4 mr-1" /> New Appointment</Button>}>
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -206,7 +206,16 @@ function Content() {
           <div key={a.id} className="flex flex-wrap items-center gap-3 rounded-lg border bg-white p-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2"><span className="font-medium">{(a.customerNameLinked ?? a.customername) || "Walk-in"}</span>{a.genericcustomerid && <Badge variant="outline" className="bg-blue-50 text-blue-700 text-[10px]">Linked</Badge>}<Badge className={statusColor[a.status] ?? ""}>{a.status}</Badge></div>
-              <p className="text-xs text-slate-500 mt-0.5">{a.appointmentdate?.slice(0,10)} {a.appointmenttime ?? ""} · {a.servicename ?? "No service"}{a.chairnumber ? ` · Chair ${a.chairnumber}` : ""}</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {a.appointmentdate?.slice(0,10)} {a.appointmenttime ?? ""} · {a.servicename ?? "No service"}{a.chairnumber ? ` · Chair ${a.chairnumber}` : ""}
+                {(a.customerPhoneLinked || a.customerphone) && (
+                  <span className="ml-2 inline-flex items-center gap-1.5">
+                    <a href={`tel:${a.customerPhoneLinked || a.customerphone}`} className="text-blue-600 hover:text-blue-800" title="Call" onClick={(e) => e.stopPropagation()}><Phone className="h-3 w-3 inline" /></a>
+                    <a href={`https://wa.me/${(a.customerPhoneLinked || a.customerphone || "").replace(/[^0-9]/g, "")}`} target="_blank" rel="noopener noreferrer" className="text-green-600 hover:text-green-800" title="WhatsApp" onClick={(e) => e.stopPropagation()}><MessageCircle className="h-3 w-3 inline" /></a>
+                    <span className="text-slate-400">{a.customerPhoneLinked || a.customerphone}</span>
+                  </span>
+                )}
+              </p>
             </div>
             <div className="flex gap-1"><Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>{isAdmin && <Button variant="ghost" size="icon" onClick={() => handleDelete(a)}><Trash2 className="h-4 w-4 text-red-500" /></Button>}</div>
           </div>

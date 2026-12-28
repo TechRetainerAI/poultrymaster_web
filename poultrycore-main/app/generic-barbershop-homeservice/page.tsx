@@ -129,7 +129,7 @@ function Content() {
   const totalRevenue = homeEntries.reduce((s, w) => s + (w.amountcharged ?? 0), 0)
 
   return (
-    <BarbershopShell title="Home Service" wide subtitle="Register and manage home visits by barbers">
+    <BarbershopShell title="Home Service" subtitle="Register and manage home visits by barbers">
       {/* Stats */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border bg-white p-3"><p className="text-xs text-slate-500">Today's Visits</p><p className="text-lg font-semibold text-blue-600">{todayCount}</p></div>

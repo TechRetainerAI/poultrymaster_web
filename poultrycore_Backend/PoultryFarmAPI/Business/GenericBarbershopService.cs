@@ -18,6 +18,21 @@ namespace PoultryFarmAPIWeb.Business
         Task DeleteWalkinAsync(string farmId, int id);
         Task<string> GetDashboardAsync(string farmId);
         Task<string> GetReportAsync(string farmId, DateTime from, DateTime to);
+        // 745: Loyalty
+        Task<string> GetLoyaltyAsync(string farmId, int customerId);
+        Task<string> IncrementLoyaltyAsync(string farmId, int customerId);
+        Task RedeemLoyaltyAsync(string farmId, int customerId);
+        Task<string> GetLoyaltySettingsAsync(string farmId);
+        Task<int> SaveLoyaltySettingsAsync(string farmId, JsonElement data);
+        Task<string> GetLoyaltyListAsync(string farmId);
+        // 746: Memberships
+        Task<string> GetMembershipPlansAsync(string farmId);
+        Task<int> SaveMembershipPlanAsync(string farmId, int? id, JsonElement data);
+        Task DeleteMembershipPlanAsync(string farmId, int id);
+        Task<string> GetMembershipsAsync(string farmId);
+        Task<int> SaveMembershipAsync(string farmId, int? id, JsonElement data);
+        Task<string> CheckMembershipAsync(string farmId, int customerId);
+        Task UseMembershipVisitAsync(string farmId, int membershipId);
     }
 
     public class GenericBarbershopService : IGenericBarbershopService
@@ -51,5 +66,22 @@ namespace PoultryFarmAPIWeb.Business
 
         public Task<string> GetDashboardAsync(string farmId) => JsonAsync("SELECT spbarbershop_dashboard(@f::text)", P("f", farmId));
         public Task<string> GetReportAsync(string farmId, DateTime from, DateTime to) => JsonAsync("SELECT spbarbershop_report(@f::text, @a::date, @z::date)", P("f", farmId), ("a", from.Date, null), ("z", to.Date, null));
+
+        // 745: Loyalty
+        public Task<string> GetLoyaltyAsync(string farmId, int customerId) => JsonAsync("SELECT spbarbershop_loyalty_get(@f::text, @c::int)", P("f", farmId), P("c", customerId));
+        public Task<string> IncrementLoyaltyAsync(string farmId, int customerId) => JsonAsync("SELECT spbarbershop_loyalty_increment(@f::text, @c::int)", P("f", farmId), P("c", customerId));
+        public async Task RedeemLoyaltyAsync(string farmId, int customerId) => await ScalarAsync("SELECT spbarbershop_loyalty_redeem(@f::text, @c::int)", P("f", farmId), P("c", customerId));
+        public Task<string> GetLoyaltySettingsAsync(string farmId) => JsonAsync("SELECT spbarbershop_loyalty_settings_get(@f::text)", P("f", farmId));
+        public async Task<int> SaveLoyaltySettingsAsync(string farmId, JsonElement data) => Convert.ToInt32(await ScalarAsync("SELECT spbarbershop_loyalty_settings_save(@f::text, @d)", P("f", farmId), J("d", data)));
+        public Task<string> GetLoyaltyListAsync(string farmId) => JsonAsync("SELECT spbarbershop_loyalty_list(@f::text)", P("f", farmId));
+
+        // 746: Memberships
+        public Task<string> GetMembershipPlansAsync(string farmId) => JsonAsync("SELECT spbarbershop_membership_plan_list(@f::text)", P("f", farmId));
+        public async Task<int> SaveMembershipPlanAsync(string farmId, int? id, JsonElement data) => Convert.ToInt32(await ScalarAsync("SELECT spbarbershop_membership_plan_save(@f::text, @i::int, @d)", P("f", farmId), P("i", id), J("d", data)));
+        public async Task DeleteMembershipPlanAsync(string farmId, int id) => await ScalarAsync("SELECT spbarbershop_membership_plan_delete(@f::text, @i::int)", P("f", farmId), P("i", id));
+        public Task<string> GetMembershipsAsync(string farmId) => JsonAsync("SELECT spbarbershop_membership_list(@f::text)", P("f", farmId));
+        public async Task<int> SaveMembershipAsync(string farmId, int? id, JsonElement data) => Convert.ToInt32(await ScalarAsync("SELECT spbarbershop_membership_save(@f::text, @i::int, @d)", P("f", farmId), P("i", id), J("d", data)));
+        public Task<string> CheckMembershipAsync(string farmId, int customerId) => JsonAsync("SELECT spbarbershop_membership_check(@f::text, @c::int)", P("f", farmId), P("c", customerId));
+        public async Task UseMembershipVisitAsync(string farmId, int membershipId) => await ScalarAsync("SELECT spbarbershop_membership_use_visit(@f::text, @m::int)", P("f", farmId), P("m", membershipId));
     }
 }

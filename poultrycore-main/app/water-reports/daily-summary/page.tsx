@@ -13,6 +13,7 @@
  * `print:hidden` Tailwind class.
  */
 
+import { PrintLogo } from "@/components/company/company-logo"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -183,6 +184,7 @@ export default function DailyBusinessSummaryPage() {
           {/* Print + screen header */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 print:border-0 print:p-0">
             <header className="mb-4 border-b pb-4 print:pb-3">
+              <PrintLogo />
               <h1 className="text-2xl font-semibold text-slate-900">Daily Business Summary</h1>
               <div className="text-sm text-slate-500 mt-1">
                 <div><span className="font-medium">Company:</span> {farmName ?? "—"}</div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { placePdfLogo } from "@/lib/company/logo"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useEggPackaging } from "@/hooks/use-egg-packaging"
 import { boxSize, formatEggQuantity } from "@/lib/poultry/egg-packaging"
@@ -657,6 +658,7 @@ export default function ProductionRecordsPage() {
     const farmName = localStorage.getItem("farmName") || "Farm"
     const today = new Date().toLocaleDateString()
 
+    placePdfLogo(doc, { x: doc.internal.pageSize.getWidth() - 14, y: 8, maxW: 45, maxH: 16, align: "right" })
     // Title
     doc.setFontSize(16)
     doc.setTextColor(33, 37, 41)

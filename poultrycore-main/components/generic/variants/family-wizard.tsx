@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import type { GenericProductCategory, GenericUnitOfMeasure } from "@/lib/api/generic"
+import { unitNameOptions } from "@/lib/generic/unit-options"
 import { genericVariantsApi, type Attribute, type FamilyDefaults, type GenerateRow } from "@/lib/api/generic-variants"
 import {
   ConfigureTable, TaxEditor, TRACKING_OPTIONS, ValueChooser, buildCombos, emptyPicks, errText, mergeRows, newKey, previewByKey, toCombo,
@@ -199,7 +200,7 @@ export function FamilyWizard({ open, onOpenChange, categories, units, onCreated 
                     <SelectTrigger className="h-9"><SelectValue placeholder="Choose" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Not set</SelectItem>
-                      {units.filter((u) => u.isActive !== false).map((u) => <SelectItem key={u.genericUnitOfMeasureId} value={u.unitName}>{u.unitName}</SelectItem>)}
+                      {unitNameOptions(units, defaults.unit).map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>

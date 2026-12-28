@@ -64,8 +64,12 @@ namespace PoultryFarmAPIWeb.Filters
             // Anonymous requests are handled by [Authorize] or the IAM filter
             if (string.IsNullOrWhiteSpace(userId)) return;
 
+            // Many saves name the company only in the body. The token's FarmId is the
+            // last resort: switching company issues no new token, so it can name a
+            // company of another type and wrongly refuse the save.
             var farmId = context.HttpContext.Request.Query["farmId"].FirstOrDefault()
                          ?? context.RouteData.Values["farmId"]?.ToString()
+                         ?? await IamEnforcementFilter.FarmIdFromBody(context.HttpContext.Request)
                          ?? user!.FindFirst("FarmId")?.Value;
 
             if (string.IsNullOrWhiteSpace(farmId))

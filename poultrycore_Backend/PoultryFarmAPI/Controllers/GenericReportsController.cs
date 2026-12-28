@@ -107,20 +107,33 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         private readonly IGenericReportService _reports;
         private readonly IGenericCompanyService _companies;
+        private readonly IIamDataGuard _guard;
 
-        public GenericReportController(IGenericReportService reports, IGenericCompanyService companies)
+        public GenericReportController(IGenericReportService reports, IGenericCompanyService companies, IIamDataGuard guard)
         {
             _reports = reports;
             _companies = companies;
+            _guard = guard;
         }
 
+        /// <summary>
+        /// Counts for every member; money figures and cash accounts need generic.dashboard-financials.view
+        /// (as the poultry and water dashboards already do).
+        /// </summary>
         [HttpGet("dashboard")]
         public async Task<ActionResult<GenericDashboardModel>> Dashboard(
             string farmId, [FromQuery] DateTime? asOf)
         {
             var guard = await GenericFarmGuard.EnsureAsync(_companies, farmId, this);
             if (guard is not null) return guard;
-            return Ok(await _reports.GetDashboardAsync(farmId, asOf));
+            var d = await _reports.GetDashboardAsync(farmId, asOf);
+            if (d is not null && !await _guard.AllowsAsync(User, farmId, "generic.dashboard-financials.view"))
+            {
+                d.Today = new();
+                d.CashAccounts = new();
+                d.Week = new() { TopSellingItem = d.Week.TopSellingItem, TopSellingQuantity = d.Week.TopSellingQuantity };
+            }
+            return Ok(d);
         }
 
         [HttpGet("profit-loss")]

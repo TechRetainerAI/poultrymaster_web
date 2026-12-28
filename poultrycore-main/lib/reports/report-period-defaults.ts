@@ -154,10 +154,21 @@ export function isSummaryReportPath(path: string): boolean {
     r.endsWith("/") ? p.startsWith(r) : p === r || p.startsWith(r + "/"))
 }
 
+/**
+ * The route being RENDERED, set by ReportRouteTracker. On a menu click the new
+ * page renders before the address bar changes, so window.location still names
+ * the page being left: a P&L opened from the menu was taken for a list report
+ * (Last 30 Days) and became All Time only after a refresh.
+ */
+let renderedPath: string | null = null
+export function setRenderedPath(path: string | null) {
+  if (typeof window !== "undefined") renderedPath = path
+}
+
 /** The kind of the page currently open. "list" outside the browser. */
 export function currentReportKind(): ReportKind {
   if (typeof window === "undefined") return "list"
-  return isSummaryReportPath(window.location.pathname) ? "summary" : "list"
+  return isSummaryReportPath(renderedPath ?? window.location.pathname) ? "summary" : "list"
 }
 
 // ---------------------------------------------------------------------------

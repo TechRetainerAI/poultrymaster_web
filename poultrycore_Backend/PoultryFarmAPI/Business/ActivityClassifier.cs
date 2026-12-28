@@ -52,7 +52,7 @@ namespace PoultryFarmAPIWeb.Business
 
         private static readonly HashSet<string> Shared = new(StringComparer.OrdinalIgnoreCase)
         {
-            "BusinessOffice", "CompanyTime", "Iam", "UserQuickLink", "ActivityChecks",
+            "BusinessOffice", "CompanyTime", "CompanyLogo", "Iam", "UserQuickLink", "ActivityChecks",
         };
 
         // Tier 1: meaningful business milestones. Key = "Controller.Action".

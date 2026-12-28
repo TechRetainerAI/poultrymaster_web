@@ -1,3 +1,4 @@
+import { placePdfLogo } from "@/lib/company/logo"
 import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, isValid } from "date-fns"
 import { formatCurrency } from "@/lib/utils/currency"
 
@@ -331,6 +332,7 @@ export async function downloadFinancialStatementPdf(
   const landscape = months.length > 6
 
   const doc = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" })
+  placePdfLogo(doc, { x: doc.internal.pageSize.getWidth() - 14, y: 7, maxW: 45, maxH: 15, align: "right" })
   let y = 12
   doc.setFontSize(14)
   doc.text("Monthly Financial Statement", 14, y)

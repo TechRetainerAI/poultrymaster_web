@@ -55,7 +55,9 @@ export default function GenericCustomerBalancesPage() {
       // 488: a customer debt is not a sale -- no sale page and no sale lines.
       documentHref={(doc) => doc.documentType === "CustomerDebt" ? null : `/generic-sales?saleId=${doc.documentId}`}
       onDocumentDetails={(doc) => { if (doc.documentType !== "CustomerDebt") setDetailSaleId(doc.documentId) }}
-      afterTable={(_reload, paymentsVersion) => <GenericCustomerCreditPanel refreshKey={paymentsVersion} />}
+      // 747: the credit list follows Search / Customer, and Status "In credit" shows it alone.
+      creditStatus
+      afterTable={(_reload, paymentsVersion, view) => <GenericCustomerCreditPanel refreshKey={paymentsVersion} view={view} />}
       permissions={{
         view: "generic.customer-balances.view",
         pay: "generic.customer-payments.create",
