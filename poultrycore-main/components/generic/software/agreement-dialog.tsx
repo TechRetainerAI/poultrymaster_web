@@ -3,6 +3,7 @@
 // Write or change an agreement (only while it is a draft), and the templates it starts from (migration 736).
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { FileSignature, Loader2, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -16,6 +17,7 @@ import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { getAgreementTemplates, saveAgreement, saveAgreementTemplate, type AgreementDetail, type AgreementTemplate } from "@/lib/api/generic-software-lifecycle"
 import { addDays, addMonths, AGREEMENT_TYPES, agreementTypeName, FILL_WORDS, starterBody } from "@/lib/generic/software-lifecycle"
 import { companyToday } from "@/lib/regional/business-time"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { cn } from "@/lib/utils"
 
 function WordsHelp({ onPick }: { onPick: (w: string) => void }) {
@@ -49,6 +51,7 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
     if (!agreement) getAgreementTemplates(staff).then(setTemplates).catch(() => setTemplates([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  useKeptForm("agreement", open, { f, templateId }, (k) => { setF(k.f); setTemplateId(k.templateId) })
 
   const pickTemplate = (id: string) => {
     setTemplateId(id)
@@ -84,12 +87,12 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
           {!staff && <F label="Type"><NativeSelect id="ag-type" value={f.type} onChange={pickType}>{AGREEMENT_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</NativeSelect></F>}
           <F label="Title"><Input id="ag-title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></F>
           <F label={staff ? "With which staff member?" : "With which customer?"}>
-            <NativeSelect id="ag-who" value={f.who} onChange={(who) => setF({ ...f, who })}><option value="">Choose</option>
+            <AddSelect add={staff ? "staff" : "customer"} id="ag-who" value={f.who} onChange={(who) => setF({ ...f, who })}><option value="">Choose</option>
               {staff ? lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>) : lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}
-              <option value="other">{staff ? "Someone not on the staff list" : "Someone who is not a customer"}</option></NativeSelect>
+              <option value="other">{staff ? "Someone not on the staff list" : "Someone who is not a customer"}</option></AddSelect>
           </F>
           {f.who === "other" && <><F label="Their name"><Input id="ag-party" value={f.partyName} onChange={(e) => setF({ ...f, partyName: e.target.value })} /></F><F label="Phone or email"><Input value={f.partyContact} onChange={(e) => setF({ ...f, partyContact: e.target.value })} /></F></>}
-          {!staff && <F label="Product"><NativeSelect id="ag-product" value={f.productId} onChange={(productId) => setF({ ...f, productId })}><option value="">None</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>}
+          {!staff && <F label="Product"><AddSelect add="product" id="ag-product" value={f.productId} onChange={(productId) => setF({ ...f, productId })}><option value="">None</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>}
           <F label="Value" hint="Only written down. It makes no bill."><Input type="number" min="0" step="0.01" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></F>
           <F label="Start"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></F>
           <F label="End" hint="Leave empty for no end"><Input id="ag-end" type="date" min={f.startDate} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></F>

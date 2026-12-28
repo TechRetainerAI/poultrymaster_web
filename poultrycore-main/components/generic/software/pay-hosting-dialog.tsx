@@ -4,6 +4,7 @@
 // renewal date moves on. The form reads the service again when it opens, so it pays the right renewal.
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { Banknote, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,9 +18,11 @@ import { getHosting, payHosting, type HostingDetail } from "@/lib/api/generic-so
 import { PAY_METHODS } from "@/lib/generic/cleaning"
 import { companyCurrency, fmtMoney } from "@/lib/currency"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
+import { AddSelect } from "@/components/generic/software/quick-add"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import { cn } from "@/lib/utils"
 
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+export const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
 export function PayHostingDialog({ hostingId, onClose, onPaid }: { hostingId: number | null; onClose: () => void; onPaid: () => void }) {
   const { toast } = useToast()
@@ -28,9 +31,9 @@ export function PayHostingDialog({ hostingId, onClose, onPaid }: { hostingId: nu
   const [f, setF] = useState({ key: "", amount: "", method: PAY_METHODS[0], accountId: "", date: "", next: "", reference: "" })
   const [busy, setBusy] = useState(false)
   useEffect(() => {
+    setH(null)
     if (!hostingId) return
     let on = true
-    setH(null)
     Promise.all([getHosting(hostingId), getCashAccounts()]).then(([x, all]) => {
       if (!on) return
       const a = all.filter((y) => y.isActive)
@@ -40,6 +43,8 @@ export function PayHostingDialog({ hostingId, onClose, onPaid }: { hostingId: nu
     return () => { on = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostingId])
+  useKeptForm("hosting payment", !!hostingId && !!h, f, setF)
+  useListsChanged(() => { if (hostingId) getCashAccounts().then((all) => setAccounts(all.filter((y) => y.isActive))).catch(() => {}) })
   const pay = async () => {
     if (!h) return
     setBusy(true)
@@ -58,7 +63,7 @@ export function PayHostingDialog({ hostingId, onClose, onPaid }: { hostingId: nu
           <F label={`Amount (${companyCurrency().code})`}><Input id="hp-amount" type="number" min="0" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></F>
           <F label="Date"><Input type="date" max={companyToday()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></F>
           <F label="Paid by"><NativeSelect value={f.method} onChange={(method) => setF({ ...f, method })}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</NativeSelect></F>
-          <F label="Paid from"><NativeSelect id="hp-account" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })}><option value="">Choose an account</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</NativeSelect></F>
+          <F label="Paid from"><AddSelect add="account" id="hp-account" value={f.accountId} onChange={(accountId) => setF({ ...f, accountId })}><option value="">Choose an account</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</AddSelect></F>
           <F label="Next renewal"><Input id="hp-next" type="date" min={h.renewalDate ?? undefined} value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></F>
           <F label="Reference"><Input placeholder="Invoice number" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></F>
         </div>}

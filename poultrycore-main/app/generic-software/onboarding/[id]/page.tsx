@@ -3,6 +3,7 @@
 // One onboarding (migration 736): its steps, training, what blocks it, go-live and sign-off.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Ban, CheckCircle2, Circle, CircleSlash, GraduationCap, KeyRound, ListChecks, Loader2, Pencil, Plus, Printer, Rocket, Save, Trash2, Unlock, UserCheck } from "lucide-react"
@@ -15,6 +16,7 @@ import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/compon
 import { useToast } from "@/hooks/use-toast"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { Card, F, FileThumbs, Loading, NativeSelect, PictureButton, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { AgreementRows, AskDialog, Failed, HistoryCard, LicenceRows, OnboardingBadges, ProgressBar, type Ask } from "@/components/generic/software/lifecycle-bits"
 import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
 import { LicenceDialog } from "@/components/generic/software/licence-dialog"
@@ -39,10 +41,14 @@ export default function OnboardingDetailPage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [licensing, setLicensing] = useState(false)
+  useKeptState("page:licensing", licensing, setLicensing)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [step, setStep] = useState<StepForm | null>(null)
+  useKeptState("step", step, setStep)
   const [training, setTraining] = useState<TrainingForm | null>(null)
+  useKeptState("training", training, setTraining)
   const [remove, setRemove] = useState<null | { what: string; go: () => Promise<unknown> }>(null)
   const load = useCallback(() => getOnboarding(id).then((x) => { setO(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the onboarding")), [id])
   useEffect(() => { load() }, [load])
@@ -153,7 +159,7 @@ export default function OnboardingDetailPage() {
           {step && <>
             <div className="grid gap-3 sm:grid-cols-2">
               <F label="Step" className="sm:col-span-2"><Input id="st-title" value={step.title} onChange={(e) => setStep({ ...step, title: e.target.value })} /></F>
-              <F label="Who"><NativeSelect value={step.staffId} onChange={(staffId) => setStep({ ...step, staffId })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</NativeSelect></F>
+              <F label="Who"><AddSelect add="staff" value={step.staffId} onChange={(staffId) => setStep({ ...step, staffId })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</AddSelect></F>
               <F label="Due"><Input type="date" value={step.dueDate} onChange={(e) => setStep({ ...step, dueDate: e.target.value })} /></F>
               {!step.kind && <F label="Where is it?"><NativeSelect id="st-state" value={step.state} onChange={(s) => setStep({ ...step, state: s as StepState })}><option value="Open">Still to do</option><option value="Done">Done</option><option value="Skipped">Skipped, not needed</option></NativeSelect></F>}
               <F label="Notes" className="sm:col-span-2"><Textarea id="st-notes" rows={3} value={step.notes} onChange={(e) => setStep({ ...step, notes: e.target.value })} /></F>
@@ -175,7 +181,7 @@ export default function OnboardingDetailPage() {
               <F label="Topic" className="sm:col-span-2"><Input id="tr-topic" value={training.topic} onChange={(e) => setTraining({ ...training, topic: e.target.value })} /></F>
               <F label="Date"><Input type="date" value={training.date} onChange={(e) => setTraining({ ...training, date: e.target.value })} /></F>
               <F label="How"><NativeSelect value={training.mode} onChange={(mode) => setTraining({ ...training, mode })}>{TRAINING_MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</NativeSelect></F>
-              <F label="Trainer"><NativeSelect value={training.trainerStaffId} onChange={(trainerStaffId) => setTraining({ ...training, trainerStaffId })}><option value="">Not said</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</NativeSelect></F>
+              <F label="Trainer"><AddSelect add="staff" value={training.trainerStaffId} onChange={(trainerStaffId) => setTraining({ ...training, trainerStaffId })}><option value="">Not said</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</AddSelect></F>
               <F label="Who attended" className="sm:col-span-2"><Textarea id="tr-attendees" rows={2} placeholder="Names, with commas between" value={training.attendees} onChange={(e) => setTraining({ ...training, attendees: e.target.value })} /></F>
               <F label="Notes" className="sm:col-span-2"><Input value={training.notes} onChange={(e) => setTraining({ ...training, notes: e.target.value })} /></F>
             </div>

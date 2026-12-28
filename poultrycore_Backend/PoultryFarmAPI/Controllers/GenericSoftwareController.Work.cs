@@ -120,6 +120,11 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPut("time/{id:int}/removed")]
         public Task<ActionResult> RemoveTime(string farmId, int id) => Do(farmId, () => _svc.DeleteTimeAsync(farmId, UserId(), id));
 
+        /// <summary>Connects one's own login to a person on the Staff page (751). The login comes from the token; needs Staff.</summary>
+        [HttpPut("time/me")]
+        public Task<ActionResult> ConnectMe(string farmId, [FromBody] JsonElement body) =>
+            Id(farmId, () => _svc.ConnectMeAsync(farmId, UserId(), body.TryGetProperty("staffId", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var id) ? id : null, body, By()));
+
         [HttpPost("time/timer/{act}")]
         public Task<ActionResult> Timer(string farmId, string act, [FromBody] JsonElement body) => Do(farmId, () => _svc.TimerAsync(farmId, UserId(), act, body, By()));
 

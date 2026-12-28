@@ -12,6 +12,7 @@
 // the service catalogue, which owns the row.
 
 import { useEffect, useMemo, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -147,6 +148,9 @@ export default function GenericServicePlansPage() {
     })
     setOpen(true)
   }
+
+  // Opened from "Complete the details": straight to that plan's form.
+  useAsked("edit", !loading && rows.length > 0, (id) => { const p = rows.find((x) => String(x.genericServiceId) === id); if (p) openEdit(p) })
 
   const onSave = async () => {
     if (editingId == null && !form.serviceName.trim()) {

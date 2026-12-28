@@ -3,6 +3,7 @@
 // Licences (migration 736): who may use which product, until when, and on how many devices.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { PlusCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -24,6 +25,7 @@ export default function LicencesPage() {
   const [view, setView] = useState<LicenceStage | "all">("all")
   const [search, setSearch] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const load = useCallback(() => { getLicences().then((x) => { setList(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the licences")) }, [])
   useEffect(() => { load() }, [load])
   const shown = useMemo(() => {

@@ -3,6 +3,7 @@
 // Win-back list (migration 738): clients who left, why, and when to call them again.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Pencil, Phone, Target, Undo2, UserMinus, XCircle } from "lucide-react"
@@ -29,6 +30,7 @@ export default function WinBackPage() {
   const [show, setShow] = useState<Leaver["outcome"]>("Left")
   const [edit, setEdit] = useState<null | { l: Leaver | null }>(null)
   const [lead, setLead] = useState<Leaver | null>(null)
+  useKeptState("page:lead", lead, setLead)
   const load = useCallback(() => { getLeavers().then((x) => { setList(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the list")) }, [])
   useEffect(() => { load() }, [load])
   const today = companyToday()

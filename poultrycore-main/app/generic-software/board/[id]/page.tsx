@@ -4,6 +4,8 @@
 // the clients who asked for it and the hours spent.
 
 import { useCallback, useEffect, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Ban, Clock, Loader2, Pencil, Send, ThumbsUp, Trash2, Unlink } from "lucide-react"
@@ -14,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { Card, FileThumbs, fmtMoment, Loading, NativeSelect, PictureButton, PRIMARY, PriorityBadge, SoftwareShell, StageBadge, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { AskDialog, Failed, HistoryCard, type Ask } from "@/components/generic/software/lifecycle-bits"
 import { ItemDialog } from "@/components/generic/software/item-dialog"
 import { TimeDialog } from "@/components/generic/software/time-dialog"
@@ -34,15 +37,21 @@ export default function BoardItemPage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [hours, setHours] = useState(false)
+  useKeptState("page:hours", hours, setHours)
   const [removing, setRemoving] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [body, setBody] = useState("")
+  useKeptState("comment", body, setBody)
   const [files, setFiles] = useState<string[]>([])
+  useKeptState("page:files", files, setFiles)
   const [other, setOther] = useState("")
   const [vote, setVote] = useState({ customerId: "", note: "" })
+  useKeptState("vote", vote, setVote)
   const load = useCallback(() => getBoardItem(id).then((x) => { setI(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the item")), [id])
   useEffect(() => { load() }, [load])
+  useAsked("edit", !!i && rights.editWork, () => setEditing(true))
   const run = async (go: () => Promise<unknown>, done?: string) => {
     setBusy(true)
     try { await go(); if (done) toast({ title: done }); await load(); return true }
@@ -107,7 +116,7 @@ export default function BoardItemPage() {
           </Card>
           {i.kind === "Feature" && <Card title={`Customers who asked (${i.votes})`}>
             <ul className="space-y-1 text-sm">{i.askedBy.map((a) => <li key={a.customerId} className="flex items-start gap-1"><span className="min-w-0 flex-1 text-slate-800">{a.name}{a.note && <span className="block text-xs text-slate-500">{a.note}</span>}</span>{edit && <Button size="icon" variant="ghost" aria-label={`Remove ${a.name}`} disabled={busy} onClick={() => run(() => voteBoardItem(id, a.customerId, false), "Removed")}><Unlink className="h-4 w-4" /></Button>}</li>)}</ul>
-            {edit && <div className="space-y-2"><NativeSelect id="it-vote" value={vote.customerId} onChange={(customerId) => setVote({ ...vote, customerId })}><option value="">Add a customer who wants it</option>{lookups?.clients.filter((c) => !i.askedBy.some((a) => a.customerId === c.customerId)).map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect>
+            {edit && <div className="space-y-2"><AddSelect add="customer" id="it-vote" value={vote.customerId} onChange={(customerId) => setVote({ ...vote, customerId })}><option value="">Add a customer who wants it</option>{lookups?.clients.filter((c) => !i.askedBy.some((a) => a.customerId === c.customerId)).map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</AddSelect>
               {vote.customerId && <><Input placeholder="What they said (optional)" value={vote.note} onChange={(e) => setVote({ ...vote, note: e.target.value })} /><Button size="sm" id="it-vote-go" className={PRIMARY} disabled={busy} onClick={async () => { if (await run(() => voteBoardItem(id, Number(vote.customerId), true, vote.note || null), "Added")) setVote({ customerId: "", note: "" }) }}><ThumbsUp className="h-4 w-4" /> Add</Button></>}</div>}
           </Card>}
           <Card title="Linked items">

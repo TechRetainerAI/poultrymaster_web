@@ -3,6 +3,7 @@
 // One outage (migration 739): what we know, who is hit, the linked tickets, and the next update.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Loader2, Pencil, Send, Trash2, Unlink } from "lucide-react"
@@ -28,6 +29,7 @@ export default function OutagePage() {
   const [o, setO] = useState<OutageDetail | null>(null)
   const [failed, setFailed] = useState("")
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [u, setU] = useState({ stage: "Looking" as OutageStage, body: "", endDate: "", endTime: "", fix: "" })

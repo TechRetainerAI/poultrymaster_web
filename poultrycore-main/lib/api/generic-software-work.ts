@@ -114,6 +114,8 @@ export const actOnRelease = (id: number, act: "check" | "item" | "test" | "plan"
 export const deleteRelease = (id: number) => send<void>("DELETE", `/releases/${id}`)
 
 export const getTimeWeek = (day: string) => send<TimeWeek>("GET", `/time?day=${day}`)
+/** Connects one's own login to a person on the Staff page, or adds that person (751). */
+export const connectMe = (p: { staffId: number } | { firstName: string; lastName: string }) => send<Id>("PUT", "/time/me", p)
 export const saveTime = (id: number | null, t: object) => save("/time", id, t)
 export const removeTime = (id: number) => send<void>("PUT", `/time/${id}/removed`)
 export const runTimer = (act: "start" | "stop" | "discard", data: object = {}) => send<void>("POST", `/time/timer/${act}`, data)

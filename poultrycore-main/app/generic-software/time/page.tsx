@@ -4,12 +4,14 @@
 // and earns (only for people who may see pay).
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { Check, ChevronLeft, ChevronRight, Loader2, Pencil, Play, PlusCircle, Save, Send, Square, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, Loading, Pill, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { ConnectMe } from "@/components/generic/software/quick-add"
 import { AskDialog, Failed, Views, type Ask } from "@/components/generic/software/lifecycle-bits"
 import { TimeDialog } from "@/components/generic/software/time-dialog"
 import { useWorkLookups } from "@/components/generic/software/work-bits"
@@ -82,6 +84,7 @@ function MyWeek({ day }: { day: string }) {
   const [w, setW] = useState<TimeWeek | null>(null)
   const [failed, setFailed] = useState("")
   const [form, setForm] = useState<null | "hours" | "timer" | TimeEntry>(null)
+  useKeptState("page:form", form, setForm)
   const [remove, setRemove] = useState<TimeEntry | null>(null)
   const [, tick] = useState(0)
   const load = useCallback(() => getTimeWeek(day).then((x) => { setW(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load your hours")), [day])
@@ -90,7 +93,7 @@ function MyWeek({ day }: { day: string }) {
   const { busy, run } = useRun(load)
   if (failed) return <Failed message={failed} onRetry={load} />
   if (!w) return <Loading />
-  if (w.staffId == null) return <Card title="Your login is not on the Staff page"><p className="text-sm text-slate-600">Hours belong to a person. Ask whoever looks after the Staff page to connect your login to your name there. Then you can write down your hours here.</p></Card>
+  if (w.staffId == null) return <Card title="Who are you?"><div className="max-w-md"><ConnectMe staff={lookups?.staff ?? []} onDone={() => { void load(); if (rights.addWork) setForm("hours") }} /></div></Card>
   const locked = w.sheet?.stage === "Submitted" || w.sheet?.stage === "Approved", running = w.timer
   return (
     <>
@@ -121,6 +124,7 @@ function Team({ day, goTo }: { day: string; goTo: (d: string) => void }) {
   const [t, setT] = useState<TeamWeek | null>(null)
   const [failed, setFailed] = useState("")
   const [person, setPerson] = useState<TimeWeek | null>(null)
+  useKeptState("page:person", person, setPerson)
   const [ask, setAsk] = useState<Ask | null>(null)
   const load = useCallback(() => getTeamWeek(day).then((x) => { setT(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the team")), [day])
   useEffect(() => { load() }, [load])

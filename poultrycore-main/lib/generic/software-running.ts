@@ -2,14 +2,14 @@
 // colours and the small sums the pages share. The server decides every state; nothing here moves money.
 
 type Look = { label: string; tone: string }
-export type HostingKind = "Server" | "Database" | "Domain" | "Certificate" | "Email" | "Sms" | "Storage" | "AppStore" | "Tool"
+export type HostingKind = "Server" | "Hosting" | "Database" | "Domain" | "Certificate" | "Email" | "Sms" | "Storage" | "AppStore" | "Tool" | "Other"
 export type HostingPer = "Monthly" | "Quarterly" | "Yearly" | "TwoYears" | "OneTime" | "Usage"
 export type HostingState = "OK" | "Soon" | "Late" | "None" | "Ended"
 export type BackupState = "OK" | "Late" | "Failed" | "Never" | "None"
 export type Seriousness = "Down" | "Partly" | "Slow"
 export type OutageStage = "Looking" | "Found" | "Watching" | "Solved"
 
-export const HOSTING_KINDS: [HostingKind, string][] = [["Server", "Server"], ["Database", "Database"], ["Domain", "Domain name"], ["Certificate", "Security certificate"], ["Email", "Email service"], ["Sms", "SMS service"], ["Storage", "File storage"], ["AppStore", "App store account"], ["Tool", "Software tool"]]
+export const HOSTING_KINDS: [HostingKind, string][] = [["Server", "Server"], ["Hosting", "Hosting plan"], ["Database", "Database"], ["Domain", "Domain name"], ["Certificate", "Security certificate"], ["Email", "Email service"], ["Sms", "SMS service"], ["Storage", "File storage"], ["AppStore", "App store account"], ["Tool", "Software tool"], ["Other", "Something else"]]
 export const hostingKindName = (k: string) => HOSTING_KINDS.find(([x]) => x === k)?.[1] ?? k
 export const HOSTING_PER: [HostingPer, string, string][] = [["Monthly", "Every month", "a month"], ["Quarterly", "Every 3 months", "every 3 months"], ["Yearly", "Every year", "a year"], ["TwoYears", "Every 2 years", "every 2 years"], ["OneTime", "Once", "once"], ["Usage", "By use", "by use"]]
 export const perWord = (p: string) => HOSTING_PER.find(([x]) => x === p)?.[2] ?? p
@@ -48,6 +48,12 @@ export const renewText = (days: number | null) => days == null ? "" : days < 0 ?
 /** The server cuts the number; a 100 is a real 100. */
 export const uptimeText = (p: number | null | undefined) => (p == null ? "Not known" : `${Number(p).toFixed(2).replace(/\.?0+$/, "")}%`)
 export const uptimeTone = (p: number | null | undefined) => p == null ? "text-slate-500" : p >= 99.9 ? "text-emerald-700" : p >= 99 ? "text-amber-700" : "text-rose-700"
+
+/** The software that uses something bought: the ones sharing it, or the one it is for. */
+export function usedBy(h: { productId: number | null; productName: string | null; shares: { productId: number | null; name: string }[] }): { productId: number; name: string }[] {
+  const s = h.shares.flatMap((x) => (x.productId != null ? [{ productId: x.productId, name: x.name }] : []))
+  return s.length ? s : h.productId != null ? [{ productId: h.productId, name: h.productName ?? "" }] : []
+}
 
 export interface ShareRow { who: string; percent: string }
 /** What is wrong with the shares of one side, or null. "p12" is product 12, "c7" client 7. */

@@ -4,6 +4,7 @@
 // were worked for a client but not charged yet (migration 737).
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { PlusCircle, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ export default function ChangesPage() {
   const [view, setView] = useState<View>("open")
   const [find, setFind] = useState("")
   const [form, setForm] = useState<ChangeStart | null>(null)
+  useKeptState("page:form", form, setForm)
   const [off, setOff] = useState<number[]>([])
   const load = useCallback(() => { Promise.all([getChanges(), getUnbilledHours()]).then(([a, b]) => { setList(a); setUn(b); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the change requests")) }, [])
   useEffect(() => { load() }, [load])

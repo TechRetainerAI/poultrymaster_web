@@ -47,7 +47,7 @@ export function matchesLead(l: { company: string; number: string; contactName: s
   const t = f.find.trim().toLowerCase()
   return (!t || [l.company, l.number, l.contactName, l.phone].some((x) => x?.toLowerCase().includes(t)))
     && (!f.person || (f.person === "none" ? l.staffId == null : String(l.staffId) === f.person))
-    && (!f.product || String(l.productId) === f.product) && (!f.source || l.source === f.source)
+    && (!f.product || (f.product === "none" ? l.productId == null : String(l.productId) === f.product)) && (!f.source || l.source === f.source)
 }
 
 export const QUOTE_STAGES: Record<QuoteStage, Look> = {

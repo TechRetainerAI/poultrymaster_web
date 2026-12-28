@@ -4,6 +4,7 @@
 // with staff and contractors. Also the templates they start from.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { Pencil, Plus, PlusCircle, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -31,6 +32,7 @@ export default function AgreementsPage() {
   const [view, setView] = useState<View>("current")
   const [search, setSearch] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const [template, setTemplate] = useState<null | { t: AgreementTemplate | null }>(null)
   const [remove, setRemove] = useState<AgreementTemplate | null>(null)
 

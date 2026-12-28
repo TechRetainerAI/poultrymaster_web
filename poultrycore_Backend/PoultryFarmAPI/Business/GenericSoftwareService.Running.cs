@@ -15,6 +15,9 @@ namespace PoultryFarmAPIWeb.Business
         Task ActOnHostingAsync(string farmId, int id, string action, JsonElement data, string? by);
         Task DeleteHostingAsync(string farmId, int id);
         Task<int> PayHostingAsync(string farmId, int id, JsonElement data, string? by);
+        Task LinkHostingAsync(string farmId, int id, JsonElement data, string? by);
+        Task<int> SellHostingAsync(string farmId, int id, JsonElement data, string? by);
+        Task<string> HostingSalesAsync(string farmId, int? id);
         Task<int> CheckBackupAsync(string farmId, int id, JsonElement data, string? by);
 
         Task<string> OutageLookupsAsync(string farmId);
@@ -40,6 +43,9 @@ namespace PoultryFarmAPIWeb.Business
         public Task<int> SaveHostingAsync(string farmId, int? id, JsonElement data, string? by) => IntAsync("hosting_save", farmId, I("i", id), J("d", data), T("b", by));
         public Task ActOnHostingAsync(string farmId, int id, string action, JsonElement data, string? by) => CallAsync("hosting_act", farmId, I("i", id), T("a", action), J("d", data), T("b", by));
         public Task DeleteHostingAsync(string farmId, int id) => CallAsync("hosting_delete", farmId, I("i", id));
+        public Task LinkHostingAsync(string farmId, int id, JsonElement data, string? by) => CallAsync("hosting_link", farmId, I("i", id), J("d", data), T("b", by));
+        public Task<int> SellHostingAsync(string farmId, int id, JsonElement data, string? by) => IntAsync("hosting_sell", farmId, I("i", id), J("d", data), T("b", by));
+        public Task<string> HostingSalesAsync(string farmId, int? id) => JsonAsync("hosting_sales", farmId, I("i", id));
         public Task<int> PayHostingAsync(string farmId, int id, JsonElement data, string? by) => IntAsync("hosting_pay", farmId, I("i", id), J("d", data), T("b", by));
         public Task<int> CheckBackupAsync(string farmId, int id, JsonElement data, string? by) => IntAsync("hosting_check", farmId, I("i", id), J("d", data), T("b", by));
 

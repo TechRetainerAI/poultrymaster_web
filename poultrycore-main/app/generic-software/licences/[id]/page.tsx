@@ -3,6 +3,7 @@
 // One licence (migration 736): the key, the limits, the devices it is on, and every change with its reason.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Ban, Copy, KeyRound, Laptop, MapPin, Pencil, Plus, Printer, RefreshCw, Unlock, X } from "lucide-react"
@@ -29,6 +30,7 @@ export default function LicencePage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [device, setDevice] = useState({ kind: "Device", name: "" })
   const load = useCallback(() => getLicence(id).then((x) => { setL(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the licence")), [id])

@@ -127,3 +127,6 @@ export function parseTags(s: string): string[] {
 
 /** An address that may be used as a link. Anything that is not http(s) is shown as text only. */
 export const safeUrl = (u: string | null | undefined): string | null => (u && /^https?:\/\//i.test(u) ? u : null)
+
+/** "Trial" with a day they bought it: it is theirs, and not in use yet. */
+export const productStatusName = (p: { status: string; boughtOn: string | null }) => p.status === "Trial" && p.boughtOn ? "Bought, not in use yet" : wordFor(PRODUCT_STATUSES, p.status)

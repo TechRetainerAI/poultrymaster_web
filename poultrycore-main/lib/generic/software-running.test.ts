@@ -1,17 +1,25 @@
 import { readdirSync, readFileSync } from "fs"
 import { describe, expect, it } from "vitest"
-import { HOSTING_KINDS, HOSTING_PER, longText, OUTAGE_STAGES, renewText, SERIOUSNESS, shareProblem, sharesOut, SOFTWARE_REPORTS, stayText, uptimeText } from "./software-running"
+import { HOSTING_KINDS, HOSTING_PER, longText, OUTAGE_STAGES, renewText, SERIOUSNESS, shareProblem, sharesOut, SOFTWARE_REPORTS, stayText, uptimeText, usedBy } from "./software-running"
 import { cellText, reportView, type ReportWords } from "./software-reports"
 import { reportHtml } from "./software-running-print"
 
 const dir = `${process.cwd()}/../poultrycore_Backend/PoultryFarmAPI/Migrations/`
 const sql = readFileSync(dir + readdirSync(dir).find((f) => f.startsWith("739_Winchester"))!, "utf8")
-const listed = (name: string) => [...sql.match(new RegExp(`${name} CHECK \\((?:\\w+) IN \\(([^)]*)\\)`))![1].matchAll(/'(\w+)'/g)].map((m) => m[1])
+// 753 made the list of kinds longer.
+const kinds = readFileSync(dir + readdirSync(dir).find((f) => f.startsWith("753_Winchester"))!, "utf8")
+const listed = (name: string, from = sql) => [...from.match(new RegExp(`${name} CHECK \\((?:\\w+) IN \\(([^)]*)\\)`))![1].matchAll(/'(\w+)'/g)].map((m) => m[1])
 const w: ReportWords = { money: (n) => `GHS ${n}`, day: (d) => (d ?? "").slice(0, 10), month: (m) => m.slice(0, 7) }
 
 describe("words and sums", () => {
+  it("knows which software uses something bought", () => {
+    const none = { productId: null, productName: null, shares: [] }
+    expect(usedBy(none)).toEqual([])
+    expect(usedBy({ ...none, productId: 1, productName: "A" })).toEqual([{ productId: 1, name: "A" }])
+    expect(usedBy({ productId: 1, productName: "A", shares: [{ productId: 2, name: "B" }, { productId: null, name: "Customer" }] })).toEqual([{ productId: 2, name: "B" }])
+  })
   it("offers exactly what the database accepts", () => {
-    expect(HOSTING_KINDS.map(([k]) => k)).toEqual(listed("ck_genericsoftwarehosting_kind"))
+    expect(HOSTING_KINDS.map(([k]) => k)).toEqual(listed("ck_genericsoftwarehosting_kind", kinds))
     expect(HOSTING_PER.map(([k]) => k)).toEqual(listed("ck_genericsoftwarehosting_per"))
     expect(Object.keys(SERIOUSNESS)).toEqual(listed("ck_genericsoftwareoutages_seriousness"))
     expect(OUTAGE_STAGES.map((s) => s.key)).toEqual(listed("ck_genericsoftwareoutages_stage"))

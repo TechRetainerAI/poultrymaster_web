@@ -3,6 +3,7 @@
 // Make a change request (paid extra work) or change its details and price (migration 737).
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { FileDiff, Loader2, Plus, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +16,7 @@ import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { saveChange, type ChangeRequestDetail, type WorkLookups } from "@/lib/api/generic-software-work"
 import { changeTotals, estimatePrice, hoursText } from "@/lib/generic/software-work"
 import { fmtMoney } from "@/lib/currency"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { cn } from "@/lib/utils"
 
 export interface ChangeStart { customerId?: number; productId?: number | null; ticketId?: number; title?: string; wants?: string; rate?: number | null; timeIds?: number[]; minutes?: number }
@@ -36,6 +38,7 @@ export function ChangeDialog({ open, onClose, onSaved, lookups, work, change, st
     setParts(change?.parts.map((p) => ({ title: p.title, hours: s(p.hours) })) ?? []); setFiles(change?.files ?? [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  useKeptForm("change request", open, { f, parts, files }, (k) => { setF(k.f); setParts(k.parts); setFiles(k.files) })
   /** Hours or rate changed: the price follows. It can still be typed over. */
   const est = (x: { hours?: string; rate?: string }) => setF((o) => { const n = { ...o, ...x }, p = estimatePrice(n.hours, n.rate); return { ...n, price: p == null ? n.price : String(p) } })
   const setPart = (i: number, x: Partial<{ title: string; hours: string }>) => {
@@ -62,9 +65,9 @@ export function ChangeDialog({ open, onClose, onSaved, lookups, work, change, st
         <DialogHeader><FormDialogTitle icon={FileDiff} color="purple">{change ? `Change ${change.number}` : "New change request"}</FormDialogTitle><DialogDescription>{start?.timeIds?.length ? `Charges ${hoursText(start.minutes ?? 0)} already worked.` : "Extra work the customer pays for. Leave the price empty until you know it."}</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <F label="Customer"><NativeSelect id="ch-client" value={f.customerId} disabled={!!change || !!start?.customerId} onChange={(customerId) => setF({ ...f, customerId, projectId: "" })}><option value="">Choose a customer</option>{change && !lookups?.clients.some((c) => c.customerId === change.customerId) && <option value={change.customerId}>{change.customerName}</option>}{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect></F>
-            <F label="Product"><NativeSelect value={f.productId} onChange={(productId) => setF({ ...f, productId })}><option value="">No product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
-            <F label="Project"><NativeSelect value={f.projectId} onChange={(projectId) => setF({ ...f, projectId })}><option value="">No project</option>{projects.map((p) => <option key={p.projectId} value={p.projectId}>{p.name}</option>)}</NativeSelect></F>
+            <F label="Customer"><AddSelect add="customer" id="ch-client" value={f.customerId} disabled={!!change || !!start?.customerId} onChange={(customerId) => setF({ ...f, customerId, projectId: "" })}><option value="">Choose a customer</option>{change && !lookups?.clients.some((c) => c.customerId === change.customerId) && <option value={change.customerId}>{change.customerName}</option>}{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</AddSelect></F>
+            <F label="Product"><AddSelect add="product" value={f.productId} onChange={(productId) => setF({ ...f, productId })}><option value="">No product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
+            <F label="Project"><AddSelect add="project" ctx={{ customerId: f.customerId }} value={f.projectId} onChange={(projectId) => setF({ ...f, projectId })}><option value="">No project</option>{projects.map((p) => <option key={p.projectId} value={p.projectId}>{p.name}</option>)}</AddSelect></F>
           </div>
           <F label="Title"><Input id="ch-title" maxLength={200} placeholder="e.g. SMS alerts for parents" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></F>
           <F label="What they want"><Textarea id="ch-wants" rows={3} value={f.wants} onChange={(e) => setF({ ...f, wants: e.target.value })} /></F>

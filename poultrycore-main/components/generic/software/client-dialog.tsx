@@ -4,6 +4,7 @@
 // The name, phone and address of an existing client are changed on the Customers page.
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { Loader2, Save, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +15,8 @@ import { F, NativeSelect, PRIMARY } from "@/components/generic/software/software
 import { getSoftwareSettings, saveSoftwareClient, type SoftwareClient, type SoftwareLookups } from "@/lib/api/generic-software"
 import { COMPANY_SIZES, parseTags } from "@/lib/generic/software"
 import { companyToday } from "@/lib/regional/business-time"
+import { AddSelect } from "@/components/generic/software/quick-add"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import { cn } from "@/lib/utils"
 
 const BLANK = { name: "", phone: "", email: "", location: "", industry: "", companySize: "", website: "", clientSince: "", managerStaffId: "", leadSource: "", tags: "" }
@@ -32,7 +35,11 @@ export function ClientDialog({ open, onClose, onSaved, lookups, client }: {
       ...BLANK, name: client.name, industry: client.industry ?? "", companySize: client.companySize ?? "", website: client.website ?? "", clientSince: client.clientSince?.slice(0, 10) ?? "",
       managerStaffId: String(client.managerStaffId ?? ""), leadSource: client.leadSource ?? "", tags: client.tags.join(", "),
     } : { ...BLANK, clientSince: companyToday() })
-  }, [open, client])
+    // Only when it opens: the page may load its record again while somebody is typing here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  useKeptForm("customer", open, f, setF)
+  useListsChanged(() => { if (open) getSoftwareSettings().then((s) => setLists(s)).catch(() => {}) })
   const text = (k: keyof typeof BLANK) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   const options = (list: readonly string[], v: string) => (v && !list.includes(v) ? [v, ...list] : list).map((x) => <option key={x}>{x}</option>)
 
@@ -51,7 +58,7 @@ export function ClientDialog({ open, onClose, onSaved, lookups, client }: {
       <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-2xl")}>
         <DialogHeader>
           <FormDialogTitle icon={Users} color="purple">{client ? `Change ${client.name}` : "Add a customer"}</FormDialogTitle>
-          <DialogDescription>{client ? "The name, phone and address are changed on the Customers page." : "The same customer you see on the Customers page, so you can bill them."}</DialogDescription>
+          <DialogDescription>{client ? "The name, phone and address are changed on the Customers page." : "Someone who came to you for software, or who already bought from you. If you are still offering it to them, add a lead instead."}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           {!client && <>
@@ -60,14 +67,14 @@ export function ClientDialog({ open, onClose, onSaved, lookups, client }: {
             <F label="Email"><Input type="email" {...text("email")} /></F>
             <F label="Town or area"><Input {...text("location")} /></F>
           </>}
-          <F label="Industry"><NativeSelect value={f.industry} onChange={(v) => setF({ ...f, industry: v })}><option value="">Not said</option>{options(lists.industries, f.industry)}</NativeSelect></F>
+          <F label="Industry"><AddSelect add="industry" value={f.industry} onChange={(v) => setF({ ...f, industry: v })}><option value="">Not said</option>{options(lists.industries, f.industry)}</AddSelect></F>
           <F label="Size"><NativeSelect value={f.companySize} onChange={(v) => setF({ ...f, companySize: v })}><option value="">Not said</option>{options(COMPANY_SIZES, f.companySize)}</NativeSelect></F>
           <F label="Their website"><Input inputMode="url" placeholder="example.com" {...text("website")} /></F>
           <F label="Customer since"><Input type="date" {...text("clientSince")} /></F>
           <F label="Account manager" hint="Who looks after this customer">
-            <NativeSelect id="cl-manager" value={f.managerStaffId} onChange={(v) => setF({ ...f, managerStaffId: v })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</NativeSelect>
+            <AddSelect add="staff" id="cl-manager" value={f.managerStaffId} onChange={(v) => setF({ ...f, managerStaffId: v })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</AddSelect>
           </F>
-          <F label="How they found you"><NativeSelect value={f.leadSource} onChange={(v) => setF({ ...f, leadSource: v })}><option value="">Not said</option>{options(lists.leadSources, f.leadSource)}</NativeSelect></F>
+          <F label="How they found you"><AddSelect add="leadSource" value={f.leadSource} onChange={(v) => setF({ ...f, leadSource: v })}><option value="">Not said</option>{options(lists.leadSources, f.leadSource)}</AddSelect></F>
           <F label="Tags" hint="With commas between, e.g. VIP, school"><Input {...text("tags")} /></F>
         </div>
         <FormDialogFooter onCancel={onClose} cancelDisabled={busy}>

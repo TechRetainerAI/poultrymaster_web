@@ -4,6 +4,7 @@
 // show their own extra questions.
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { KanbanSquare, Loader2, Plus, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +17,7 @@ import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { saveBoardItem, type BoardItemDetail, type CheckLine, type WorkLookups } from "@/lib/api/generic-software-work"
 import { parseTags, PRIORITIES } from "@/lib/generic/software"
 import { DECISIONS, ITEM_KINDS, SEVERITIES, SIZES, type ItemKind } from "@/lib/generic/software-work"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { cn } from "@/lib/utils"
 
 const EMPTY = { kind: "Task" as ItemKind, title: "", description: "", productId: "", moduleId: "", sprintId: "", releaseId: "", priority: "Normal", size: "", staffId: "", dueDate: "", labels: "",
@@ -39,6 +41,7 @@ export function ItemDialog({ open, onClose, onSaved, lookups, work, item, start 
     setChecks(item?.checklist ?? []); setFiles(item?.files ?? [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  useKeptForm("board item", open, { f, checks, files }, (k) => { setF(k.f); setChecks(k.checks); setFiles(k.files) })
 
   const product = lookups?.products.find((p) => String(p.productId) === f.productId)
   const sprints = (work?.sprints ?? []).filter((s) => s.stage !== "Closed" || String(s.sprintId) === f.sprintId)
@@ -78,14 +81,14 @@ export function ItemDialog({ open, onClose, onSaved, lookups, work, item, start 
               {f.decision && <F label={f.decision === "No" ? "Why not? (needed)" : "Why"}><Input id="it-reason" value={f.decisionReason} onChange={(e) => set({ decisionReason: e.target.value })} /></F>}
             </div>)}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <F label="Product"><NativeSelect id="it-product" value={f.productId} onChange={(productId) => set({ productId, moduleId: "", releaseId: "" })}><option value="">No product</option>{item?.productId && !lookups?.products.some((p) => p.productId === item.productId) && <option value={item.productId}>{item.productName}</option>}{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
-            <F label="Module"><NativeSelect value={f.moduleId} disabled={!product?.modules.length} onChange={(moduleId) => set({ moduleId })}><option value="">No module</option>{product?.modules.map((m) => <option key={m.moduleId} value={m.moduleId}>{m.name}</option>)}</NativeSelect></F>
-            <F label="Who"><NativeSelect id="it-staff" value={f.staffId} onChange={(staffId) => set({ staffId })}><option value="">Nobody yet</option>{item?.staffId && !lookups?.staff.some((s) => s.staffId === item.staffId) && <option value={item.staffId}>{item.staffName}</option>}{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}{s.isMe ? " (me)" : ""}</option>)}</NativeSelect></F>
+            <F label="Product"><AddSelect add="product" id="it-product" value={f.productId} onChange={(productId) => set({ productId, moduleId: "", releaseId: "" })}><option value="">No product</option>{item?.productId && !lookups?.products.some((p) => p.productId === item.productId) && <option value={item.productId}>{item.productName}</option>}{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
+            <F label="Module"><AddSelect add="module" ctx={{ productId: f.productId }} value={f.moduleId} disabled={!f.productId} onChange={(moduleId) => set({ moduleId })}><option value="">No module</option>{product?.modules.map((m) => <option key={m.moduleId} value={m.moduleId}>{m.name}</option>)}</AddSelect></F>
+            <F label="Who"><AddSelect add="staff" id="it-staff" value={f.staffId} onChange={(staffId) => set({ staffId })}><option value="">Nobody yet</option>{item?.staffId && !lookups?.staff.some((s) => s.staffId === item.staffId) && <option value={item.staffId}>{item.staffName}</option>}{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}{s.isMe ? " (me)" : ""}</option>)}</AddSelect></F>
             <F label="Priority"><NativeSelect id="it-priority" value={f.priority} onChange={(priority) => set({ priority })}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</NativeSelect></F>
             <F label="Size"><NativeSelect value={f.size} onChange={(size) => set({ size })}><option value="">Not said</option>{SIZES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</NativeSelect></F>
             <F label="Due"><Input type="date" value={f.dueDate} onChange={(e) => set({ dueDate: e.target.value })} /></F>
-            <F label="Sprint"><NativeSelect id="it-sprint" value={f.sprintId} onChange={(sprintId) => set({ sprintId })}><option value="">No sprint</option>{sprints.map((s) => <option key={s.sprintId} value={s.sprintId}>{s.name}</option>)}</NativeSelect></F>
-            <F label="Goes out in version"><NativeSelect id="it-release" value={f.releaseId} disabled={!f.productId} onChange={(releaseId) => set({ releaseId })}><option value="">Not planned</option>{releases.map((r) => <option key={r.releaseId} value={r.releaseId}>{r.version}</option>)}</NativeSelect></F>
+            <F label="Sprint"><AddSelect add="sprint" id="it-sprint" value={f.sprintId} onChange={(sprintId) => set({ sprintId })}><option value="">No sprint</option>{sprints.map((s) => <option key={s.sprintId} value={s.sprintId}>{s.name}</option>)}</AddSelect></F>
+            <F label="Goes out in version"><AddSelect add="release" ctx={{ productId: f.productId }} id="it-release" value={f.releaseId} disabled={!f.productId} onChange={(releaseId) => set({ releaseId })}><option value="">Not planned</option>{releases.map((r) => <option key={r.releaseId} value={r.releaseId}>{r.version}</option>)}</AddSelect></F>
             <F label="Labels" hint="Separate with commas"><Input list="it-labels" value={f.labels} onChange={(e) => set({ labels: e.target.value })} /></F>
             <datalist id="it-labels">{work?.labels.map((l) => <option key={l} value={l} />)}</datalist>
           </div>

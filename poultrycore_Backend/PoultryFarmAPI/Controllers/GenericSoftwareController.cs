@@ -43,6 +43,7 @@ namespace PoultryFarmAPIWeb.Controllers
     }
 
     public class GenericSoftwareMergeRequest { public int IntoId { get; set; } }
+    public class GenericSoftwareOptionRequest { public string? List { get; set; } public string? Name { get; set; } }
 
     [Authorize]
     [ApiController]
@@ -115,6 +116,10 @@ namespace PoultryFarmAPIWeb.Controllers
         [SetupAdminOnly]
         public Task<ActionResult> SaveSettings(string farmId, [FromBody] JsonElement body) => Do(farmId, () => _svc.SaveSettingsAsync(farmId, body, By()));
 
+        /// <summary>One more word in a list of the settings (751). A POST under lookups, so whoever may add customers may do it.</summary>
+        [HttpPost("lookups/options")]
+        public Task<ActionResult> AddOption(string farmId, [FromBody] GenericSoftwareOptionRequest r) => Do(farmId, () => _svc.AddOptionAsync(farmId, r.List, r.Name, By()));
+
         [HttpGet("lookups")]
         public Task<ActionResult> Lookups(string farmId) => Read(farmId, () => _svc.LookupsAsync(farmId, UserId()));
 
@@ -127,6 +132,23 @@ namespace PoultryFarmAPIWeb.Controllers
 
         [HttpPost("products")]
         public Task<ActionResult> SaveProduct(string farmId, [FromBody] JsonElement body) => Id(farmId, () => _svc.SaveProductAsync(farmId, body, By()));
+
+        /// <summary>The employees who take care of a software, and who leads them (753).</summary>
+        [HttpPut("products/{id:int}/team")]
+        public Task<ActionResult> SaveProductTeam(string farmId, int id, [FromBody] JsonElement body) => Do(farmId, () => _svc.SaveProductTeamAsync(farmId, id, body, By()));
+
+        /// <summary>What the software sold (needs Invoices), and what was bought for it (needs Expenses).</summary>
+        [HttpGet("products/{id:int}/sales")]
+        public Task<ActionResult> ProductSales(string farmId, int id) => Read(farmId, () => _svc.ProductSalesAsync(farmId, id), "That software was not found.");
+
+        [HttpGet("products/{id:int}/costs")]
+        public Task<ActionResult> ProductCosts(string farmId, int id) => Read(farmId, () => _svc.ProductCostsAsync(farmId, id), "That software was not found.");
+
+        [HttpGet("products/sales")]
+        public Task<ActionResult> AllProductSales(string farmId) => Read(farmId, () => _svc.ProductSalesAsync(farmId, null));
+
+        [HttpGet("products/costs")]
+        public Task<ActionResult> AllProductCosts(string farmId) => Read(farmId, () => _svc.ProductCostsAsync(farmId, null));
 
         [HttpPut("products/{id:int}/archived")]
         public Task<ActionResult> ArchiveProduct(string farmId, int id, [FromBody] GenericSoftwareArchiveRequest r) => Do(farmId, () => _svc.ArchiveProductAsync(farmId, id, r.Archived));
@@ -178,6 +200,10 @@ namespace PoultryFarmAPIWeb.Controllers
 
         [HttpPut("clients/{id:int}/products/{productId:int}")]
         public Task<ActionResult> SaveClientProduct(string farmId, int id, int productId, [FromBody] JsonElement body) => Do(farmId, () => _svc.SaveClientProductAsync(farmId, id, productId, body));
+
+        /// <summary>Bills the price they agreed to as one normal Generic sale on credit (753). Needs Sales.</summary>
+        [HttpPost("clients/{id:int}/products/{productId:int}/bill")]
+        public Task<ActionResult> BillClientProduct(string farmId, int id, int productId, [FromBody] JsonElement body) => Id(farmId, () => _svc.BillClientProductAsync(farmId, id, productId, body, By()));
 
         [HttpDelete("clients/{id:int}/products/{productId:int}")]
         public Task<ActionResult> DeleteClientProduct(string farmId, int id, int productId) => Do(farmId, () => _svc.DeleteClientProductAsync(farmId, id, productId));

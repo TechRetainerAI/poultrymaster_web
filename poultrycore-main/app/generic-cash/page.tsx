@@ -5,6 +5,7 @@
 // delete confirmation, and the same stat cards / table / mobile layout as poultry.
 
 import { useEffect, useMemo, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
 import { DashboardHeader } from "@/components/dashboard/header"
@@ -168,6 +169,9 @@ export default function GenericCashPage() {
     } catch (e: any) { toast({ title: "Save failed", description: e?.message, variant: "destructive" }) }
     finally { setSaving(false) }
   }
+
+  // Opened from "Complete the details": straight to that account's form.
+  useAsked("edit", !loading && accounts.length > 0 && canEdit, (id) => { const a = accounts.find((x) => String(x.genericCashAccountId) === id); if (a) openEdit(a) })
 
   // Default account
   async function createDefault() {

@@ -602,8 +602,11 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/software/settings"] = "~generic.setup",
             ["generic-company/software/lookups"] = "~generic.customers",
             ["generic-company/software/products"] = "~generic.products",
+            ["generic-company/software/products/sales"] = "generic.invoices",
+            ["generic-company/software/products/costs"] = "generic.expenses",
             ["generic-company/software/clients"] = "generic.customers",
             ["generic-company/software/clients/money"] = "generic.invoices",
+            ["generic-company/software/clients/products/bill"] = "generic.sales",
             ["generic-company/software/tickets"] = "generic.customers",
             ["generic-company/software/answers"] = "generic.customers",
             ["generic-company/software/articles"] = "~generic.customers",
@@ -621,6 +624,7 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/software/releases"] = "generic.projects",
             ["generic-company/software/time"] = "generic.projects",
             ["generic-company/software/time/team"] = "generic.staff",
+            ["generic-company/software/time/me"] = "generic.staff",
             ["generic-company/software/time/costs"] = "generic.payroll",
             ["generic-company/software/time/rates"] = "generic.payroll",
             ["generic-company/software/changes"] = "generic.customers",
@@ -640,6 +644,8 @@ namespace PoultryFarmAPIWeb.Filters
             // 739: hosting is what the company pays, so it follows Expenses; the outage log Customers. Every report
             // follows the pages it reads: the board Projects, hours Staff, hosting cost Expenses, the rest Customers.
             ["generic-company/software/hosting"] = "generic.expenses",
+            ["generic-company/software/hosting/sell"] = "generic.sales",
+            ["generic-company/software/hosting/sales"] = "generic.invoices",
             ["generic-company/software/outages"] = "generic.customers",
             ["generic-company/software/reports"] = "generic.customers",
             ["generic-company/software/reports/development"] = "generic.projects",

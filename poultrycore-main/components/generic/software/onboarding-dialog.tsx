@@ -2,7 +2,8 @@
 
 // Start an onboarding, or change the dates, the person and the links of a running one (migration 736).
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { Loader2, Rocket, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +16,7 @@ import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { getChecklists, getClientLifecycle, saveOnboarding, type Checklist, type ClientLifecycle, type Onboarding } from "@/lib/api/generic-software-lifecycle"
 import { addDays } from "@/lib/generic/software-lifecycle"
 import { companyToday } from "@/lib/regional/business-time"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { cn } from "@/lib/utils"
 
 const goLiveDays = (c?: Checklist) => c?.steps.find((s) => s.kind === "GoLive")?.days ?? Math.max(0, ...(c?.steps.map((s) => s.days) ?? [0]))
@@ -42,6 +44,9 @@ export function OnboardingDialog({ open, onClose, onSaved, lookups, onboarding, 
     if (!onboarding) getChecklists().then(setLists).catch((e) => toast({ title: "Could not load the checklists", description: e?.message, variant: "destructive" }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  /** The checklist chosen before leaving the form: the one below must not put the product's own list back. */
+  const chosen = useRef<{ productId: string; checklistId: string } | null>(null)
+  useKeptForm("onboarding", open, { f, targetTouched }, (k) => { chosen.current = k.f; setF(k.f); setTargetTouched(k.targetTouched) })
 
   // Their agreements and licences, to link one.
   useEffect(() => {
@@ -54,7 +59,8 @@ export function OnboardingDialog({ open, onClose, onSaved, lookups, onboarding, 
 
   // A checklist made for the chosen product is picked by itself.
   useEffect(() => {
-    if (!open || onboarding || !f.productId) return
+    if (!open) chosen.current = null
+    if (!open || onboarding || !f.productId || (chosen.current?.productId === f.productId && chosen.current.checklistId)) return
     const own = lists.find((c) => String(c.productId ?? "") === f.productId)
     setF((x) => ({ ...x, checklistId: String(own?.checklistId ?? 0) }))
   }, [open, onboarding, f.productId, lists])
@@ -86,11 +92,11 @@ export function OnboardingDialog({ open, onClose, onSaved, lookups, onboarding, 
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           {!onboarding && <>
-            <F label="Customer"><NativeSelect id="on-client" value={f.customerId} onChange={(v) => setF({ ...f, customerId: v, agreementId: "", licenceId: "" })}><option value="">Choose a customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect></F>
-            <F label="Product"><NativeSelect id="on-product" value={f.productId} onChange={(v) => setF({ ...f, productId: v, licenceId: "" })}><option value="">Choose a product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
+            <F label="Customer"><AddSelect add="customer" id="on-client" value={f.customerId} onChange={(v) => setF({ ...f, customerId: v, agreementId: "", licenceId: "" })}><option value="">Choose a customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</AddSelect></F>
+            <F label="Product"><AddSelect add="product" id="on-product" value={f.productId} onChange={(v) => setF({ ...f, productId: v, licenceId: "" })}><option value="">Choose a product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
             <F label="Checklist"><NativeSelect id="on-checklist" value={f.checklistId} onChange={(checklistId) => setF({ ...f, checklistId })}>{lists.map((c) => <option key={c.checklistId} value={c.checklistId}>{c.name} ({c.steps.length} steps)</option>)}</NativeSelect></F>
           </>}
-          <F label="Who looks after it"><NativeSelect value={f.managerStaffId} onChange={(managerStaffId) => setF({ ...f, managerStaffId })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</NativeSelect></F>
+          <F label="Who looks after it"><AddSelect add="staff" value={f.managerStaffId} onChange={(managerStaffId) => setF({ ...f, managerStaffId })}><option value="">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}</AddSelect></F>
           <F label="Start"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></F>
           <F label="Planned go-live"><Input id="on-target" type="date" min={f.startDate} value={f.targetDate} onChange={(e) => { setTargetTouched(true); setF({ ...f, targetDate: e.target.value }) }} /></F>
           <F label="Agreement"><NativeSelect value={f.agreementId} onChange={(agreementId) => setF({ ...f, agreementId })}><option value="">None</option>{agreements.map((a) => <option key={a.agreementId} value={a.agreementId}>{a.number} {a.title}</option>)}</NativeSelect></F>

@@ -3,6 +3,7 @@
 // On a ticket: the board items and paid work that came from it, and the buttons to make them (migration 737).
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { FileDiff, KanbanSquare, Loader2, Unlink } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -29,6 +30,7 @@ export function TicketWorkCard({ t, lookups, onChanged }: { t: SoftwareTicket; l
   const [busy, setBusy] = useState(false)
   const [make, setMake] = useState<null | { kind: ItemKind; title: string; steps: string; severity: string }>(null)
   const [paid, setPaid] = useState(false)
+  useKeptState("page:paid", paid, setPaid)
   const load = useCallback(() => getTicketWork(t.ticketId).then((x) => { setW(x); setFailed(false) }).catch(() => setFailed(true)), [t.ticketId])
   useEffect(() => { load() }, [load])
   const run = async (go: () => Promise<unknown>, done: string) => {

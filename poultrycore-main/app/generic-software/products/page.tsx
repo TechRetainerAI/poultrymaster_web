@@ -3,13 +3,17 @@
 // Software products (migration 735): what the company builds and sells, with who uses it.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Laptop, PlusCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, Loading, Pill, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { IncompleteMark } from "@/components/generic/software/quick-add"
+import { productGaps } from "@/lib/generic/software-quick-add"
 import { ProductDialog, ProductLogo } from "@/components/generic/software/product-dialog"
-import { getSoftwareProducts, type SoftwareProduct } from "@/lib/api/generic-software"
+import { getAllProductCosts, getAllProductSales, getSoftwareProducts, type SoftwareProduct } from "@/lib/api/generic-software"
+import { fmtMoney } from "@/lib/currency"
 import { PRODUCT_STAGES, PRODUCT_TYPES, wordFor } from "@/lib/generic/software"
 
 export default function SoftwareProductsPage() {
@@ -18,7 +22,15 @@ export default function SoftwareProductsPage() {
   const { lookups } = useSoftwareLookups()
   const [products, setProducts] = useState<SoftwareProduct[] | null>(null)
   const [failed, setFailed] = useState("")
+  const [sold, setSold] = useState<Map<number, number> | null>(null)
+  const [bought, setBought] = useState<Map<number, number> | null>(null)
+  const seeSales = rights.ready && rights.seeBills, seeCosts = rights.ready && rights.seeCosts
+  useEffect(() => {
+    if (seeSales) getAllProductSales().then((l) => setSold(new Map(l.map((x) => [x.productId, x.sold])))).catch(() => setSold(null))
+    if (seeCosts) getAllProductCosts().then((l) => setBought(new Map(l.map((x) => [x.productId, x.bought])))).catch(() => setBought(null))
+  }, [seeSales, seeCosts])
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const [archived, setArchived] = useState(false)
 
   const load = useCallback(() => { getSoftwareProducts().then((p) => { setProducts(p); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the products")) }, [])
@@ -43,6 +55,7 @@ export default function SoftwareProductsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="break-words font-semibold text-slate-900">{p.name}</div>
                     <div className="text-sm text-slate-500">{wordFor(PRODUCT_TYPES, p.type)}{p.currentVersion ? `, version ${p.currentVersion}` : ""}</div>
+                    {!p.isArchived && <IncompleteMark gaps={productGaps(p)} />}
                   </div>
                   <Pill tone={p.isArchived ? "bg-slate-200 text-slate-700" : p.stage === "Live" ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}>{p.isArchived ? "Archived" : wordFor(PRODUCT_STAGES, p.stage)}</Pill>
                 </div>
@@ -50,8 +63,10 @@ export default function SoftwareProductsPage() {
                   <div><dt className="text-xs text-slate-500">Customers</dt><dd className="tabular-nums">{p.clients}</dd></div>
                   <div><dt className="text-xs text-slate-500">Users</dt><dd className="tabular-nums">{p.users}</dd></div>
                   <div><dt className="text-xs text-slate-500">Open tickets</dt><dd className="tabular-nums">{p.openTickets}</dd></div>
+                  {sold && <div><dt className="text-xs text-slate-500">Sold</dt><dd className="tabular-nums">{fmtMoney(sold.get(p.productId) ?? 0)}</dd></div>}
+                  {bought && <div><dt className="text-xs text-slate-500">Bought for it</dt><dd className="tabular-nums">{fmtMoney(bought.get(p.productId) ?? 0)}</dd></div>}
                 </dl>
-                {p.ownerName && <p className="text-xs text-slate-500">Looked after by {p.ownerName}</p>}
+                {p.team.length > 0 && <p className="break-words text-xs text-slate-500">Team: {p.team.map((t) => (t.isLead ? `${t.name} (lead)` : t.name)).join(", ")}</p>}
               </Link>
             ))}
           </div>

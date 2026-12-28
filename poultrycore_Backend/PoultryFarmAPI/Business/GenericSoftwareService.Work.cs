@@ -39,6 +39,7 @@ namespace PoultryFarmAPIWeb.Business
         Task DeleteReleaseAsync(string farmId, int id);
 
         Task<string> TimeWeekAsync(string farmId, string? userId, DateOnly? day);
+        Task<int> ConnectMeAsync(string farmId, string? userId, int? staffId, JsonElement data, string? by);
         Task<int> SaveTimeAsync(string farmId, string? userId, int? id, JsonElement data, string? by);
         Task DeleteTimeAsync(string farmId, string? userId, int id);
         Task TimerAsync(string farmId, string? userId, string action, JsonElement data, string? by);
@@ -95,6 +96,7 @@ namespace PoultryFarmAPIWeb.Business
         public Task DeleteReleaseAsync(string farmId, int id) => CallAsync("release_delete", farmId, I("i", id));
 
         // ---- Time log ----
+        public Task<int> ConnectMeAsync(string farmId, string? userId, int? staffId, JsonElement data, string? by) => IntAsync("time_me", farmId, T("u", userId), I("i", staffId), J("d", data), T("b", by));
         public Task<string> TimeWeekAsync(string farmId, string? userId, DateOnly? day) => JsonAsync("time_week", farmId, T("u", userId), D("d", day));
         public Task<int> SaveTimeAsync(string farmId, string? userId, int? id, JsonElement data, string? by) => IntAsync("time_save", farmId, T("u", userId), I("i", id), J("d", data), T("b", by));
         public Task DeleteTimeAsync(string farmId, string? userId, int id) => CallAsync("time_delete", farmId, T("u", userId), I("i", id));

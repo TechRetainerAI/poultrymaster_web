@@ -4,6 +4,7 @@
 // "?side=staff" = an agreement with staff, which follows the Staff permission.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Ban, CalendarClock, CalendarX, Pencil, Printer, Rocket, Send, Signature, Trash2, Undo2 } from "lucide-react"
@@ -34,7 +35,9 @@ export default function AgreementPage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [starting, setStarting] = useState(false)
+  useKeptState("page:starting", starting, setStarting)
   const [removing, setRemoving] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   useEffect(() => { setStaff(new URLSearchParams(window.location.search).get("side") === "staff") }, [])

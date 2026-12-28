@@ -5,7 +5,7 @@
 // Generic shortcuts, and a "set up first" banner until the settings are saved. Same shape as
 // FashionShell; the small UI pieces (Card, F, NativeSelect) are the garage's.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ArrowLeft, FileText, ImagePlus, Loader2, Settings, X } from "lucide-react"
@@ -17,6 +17,7 @@ import { useGenericModules } from "@/hooks/use-generic-modules"
 import { usePermissions } from "@/hooks/use-permissions"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import { SOFTWARE_PAGES } from "@/lib/nav/software-pages"
 import { ModuleShortcuts } from "@/components/generic/module-shortcuts"
 import { getUserContext } from "@/lib/api/config"
@@ -42,6 +43,7 @@ export function useSoftwareLookups(): { lookups: SoftwareLookups | null; reload:
     getSoftwareLookups().then(setLookups).catch((e) => toast({ title: "Could not load the lists", description: e?.message, variant: "destructive" }))
   }, [toast])
   useEffect(() => { reload() }, [reload])
+  useListsChanged(reload)
   return { lookups, reload }
 }
 
@@ -53,15 +55,23 @@ export function useSoftwareRights() {
     /** False until the permissions of this company are read: ask for nothing that may be refused before that. */
     ready: accessLoaded,
     seeClients: c("generic.customers.view"), addClients: c("generic.customers.create"), editClients: c("generic.customers.edit"), deleteClients: c("generic.customers.delete"),
-    addProducts: c("generic.products.create"), editProducts: c("generic.products.edit"), deleteProducts: c("generic.products.delete"),
+    addProducts: c("generic.products.create"), editProducts: c("generic.products.edit"),
+    // A plan is a service with a price and a rhythm: making one needs both rights.
+    addPlans: c("generic.products.create") && c("generic.subscription-plans.edit"), addAccounts: c("generic.cash.create"),
+    deleteProducts: c("generic.products.delete"),
     // 737: board, releases and own hours; rates and costs; billing and taking money.
     seeWork: c("generic.projects.view"), addWork: c("generic.projects.create"), editWork: c("generic.projects.edit"), deleteWork: c("generic.projects.delete"),
-    seePay: c("generic.payroll.view"), editPay: c("generic.payroll.edit"), sell: c("generic.sales.create"), spend: c("generic.expenses.create"),
+    seePay: c("generic.payroll.view"), editPay: c("generic.payroll.edit"), sell: c("generic.sales.create"), seeBills: c("generic.invoices.view"), spend: c("generic.expenses.create"),
     // 739: what the company pays to keep its software running.
     seeCosts: c("generic.expenses.view"), editCosts: c("generic.expenses.edit"), deleteCosts: c("generic.expenses.delete"),
     seeStaff: c("generic.staff.view"), addStaff: c("generic.staff.create"), editStaff: c("generic.staff.edit"), deleteStaff: c("generic.staff.delete"),
   }
 }
+
+/** The rights, read once by the page frame. Forms have many "+ Add new" dropdowns, and each useSoftwareRights()
+ * asks the server for the user's profile again. Null outside the frame. */
+const SharedRights = createContext<ReturnType<typeof useSoftwareRights> | null>(null)
+export const useSharedRights = () => useContext(SharedRights)
 
 export function SoftwareShell({ title, subtitle, actions, children, settings }: {
   title: ReactNode
@@ -76,6 +86,7 @@ export function SoftwareShell({ title, subtitle, actions, children, settings }: 
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const { industry } = useGenericModules()
   const { canOpen } = usePermissions()
+  const rights = useSoftwareRights()
   const [own, setOwn] = useState<SoftwareSettings | null>(null)
   const s = settings ?? own
 
@@ -94,6 +105,7 @@ export function SoftwareShell({ title, subtitle, actions, children, settings }: 
   const mayOpenSettings = pages.some((p) => p.href === "/generic-software/settings")
 
   return (
+    <SharedRights.Provider value={rights}>
     <div className="flex h-screen bg-slate-50">
       <DashboardSidebar onLogout={logout} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -153,6 +165,7 @@ export function SoftwareShell({ title, subtitle, actions, children, settings }: 
         </main>
       </div>
     </div>
+    </SharedRights.Provider>
   )
 }
 

@@ -4,6 +4,7 @@
 // is for today and what ends soon. Each part follows its own permission and loads by itself.
 
 import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, LifeBuoy, ServerCrash, Target, Timer, UserPlus } from "lucide-react"
@@ -22,6 +23,7 @@ import { TicketDialog } from "@/components/generic/software/ticket-dialog"
 import { TimeDialog } from "@/components/generic/software/time-dialog"
 import { useWorkLookups } from "@/components/generic/software/work-bits"
 import { saveTime } from "@/lib/api/generic-software-work"
+import { getSoftwareProducts, type SoftwareProduct } from "@/lib/api/generic-software"
 import { getOverview, getOverviewHosting, getOverviewWork, type Hosting, type Overview } from "@/lib/api/generic-software-running"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
@@ -37,7 +39,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => <d
 /** Everything for today in one list, the latest first. */
 function todos(o: Overview, w: Work | null): Todo[] {
   const list: Todo[] = [
-    ...o.demos.map((d) => ({ key: `d${d.demoId}`, what: "Demo", text: `${d.company}${d.time ? `, ${d.time.slice(0, 5)}` : ""}${d.place ? `, ${d.place}` : ""}`, who: d.staffName, staffId: d.staffId, href: `/generic-software/leads/${d.leadId}`, day: d.date })),
+    ...o.demos.map((d) => ({ key: `d${d.demoId}`, what: "Demo", text: `${d.company}${d.productName ? `, ${d.productName}` : ""}${d.time ? `, ${d.time.slice(0, 5)}` : ""}${d.place ? `, ${d.place}` : ""}`, who: d.staffName, staffId: d.staffId, href: d.customerId ? `/generic-software/clients/${d.customerId}` : `/generic-software/leads/${d.leadId}`, day: d.date })),
     ...o.trainings.map((t, i) => ({ key: `t${i}`, what: "Training", text: `${t.customerName}: ${t.topic}`, who: t.staffName, staffId: t.staffId, href: `/generic-software/onboarding/${t.onboardingId}`, day: o.today })),
     ...o.followUps.map((l) => ({ key: `l${l.leadId}`, what: "Follow up", text: `${l.company}${l.nextStep ? `: ${l.nextStep}` : ""}`, who: l.staffName, staffId: l.staffId, href: `/generic-software/leads/${l.leadId}`, day: l.followUpDate })),
     ...o.steps.map((s, i) => ({ key: `s${i}`, what: "Onboarding step", text: `${s.customerName}: ${s.title}`, who: s.staffName, staffId: s.staffId, href: `/generic-software/onboarding/${s.onboardingId}`, day: s.dueDate })),
@@ -60,8 +62,11 @@ export default function OverviewPage() {
   const [failed, setFailed] = useState("")
   const [missed, setMissed] = useState<string[]>([])
   const [mine, setMine] = useState(false)
+  const [products, setProducts] = useState<SoftwareProduct[]>([])
+  useEffect(() => { getSoftwareProducts().then(setProducts).catch(() => {}) }, [])
   const [all, setAll] = useState(false)
   const [form, setForm] = useState<null | "ticket" | "lead" | "client" | "time" | "outage">(null)
+  useKeptState("page:form", form, setForm)
   const seeWork = rights.ready && rights.seeWork, seeCosts = rights.ready && rights.seeCosts
   const load = useCallback(() => {
     const miss = (part: string) => () => setMissed((x) => [...new Set([...x, part])])
@@ -73,6 +78,7 @@ export default function OverviewPage() {
   useEffect(() => { load() }, [load])
   const me = lookups?.staff.filter((s) => s.isMe).map((s) => s.staffId) ?? []
   const today = o ? todos(o, w).filter((t) => !mine || (t.staffId != null && me.includes(t.staffId))) : []
+  const care = products.filter((p) => !p.isArchived && p.team?.some((t) => me.includes(t.staffId)))
   const quiet = o && o.agreements.length + o.licences.length + hosting.length === 0
   return (
     <SoftwareShell title="Overview" subtitle={o ? `What needs attention, ${fmtBusinessDate(o.today, { weekday: "long", day: "numeric", month: "long" })}` : "What needs attention"}
@@ -93,6 +99,9 @@ export default function OverviewPage() {
           <Figure label="Onboardings running" value={o.onboardings} href="/generic-software/onboarding" note={o.blocked.length ? `${o.blocked.length} blocked or late` : undefined} />
           {w && <Figure label="Open bugs" value={w.openBugs} href="/generic-software/board" alarm={w.criticalBugs > 0} note={w.criticalBugs ? `${w.criticalBugs} critical` : undefined} />}
         </div>
+        {care.length > 0 && <Card title="Software you take care of"><ul id="ov-care" className="divide-y text-sm">{care.map((p) => { const lead = p.team.find((t) => t.isLead), others = p.team.filter((t) => !me.includes(t.staffId) && !t.isLead); return (
+          <li key={p.productId} className="py-2"><Link className="font-medium text-violet-700 hover:underline" href={`/generic-software/products/${p.productId}`}>{p.name}</Link>
+            <p className="break-words text-slate-600">{[lead && me.includes(lead.staffId) ? "You are the team lead" : lead && `Team lead: ${lead.name}`, others.length > 0 && `with ${others.map((t) => t.name).join(", ")}`].filter(Boolean).join(", ")}</p></li>) })}</ul></Card>}
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <Card title={`Today (${today.length})`} actions={me.length > 0 && <label className="flex items-center gap-2 text-sm"><Checkbox id="ov-mine" checked={mine} onCheckedChange={(x) => setMine(!!x)} /> Only mine</label>}>
             {today.length === 0 ? <p className="flex items-center gap-2 text-sm text-slate-600"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Nothing is due today.</p> : <ul id="ov-today" className="divide-y">{(all ? today : today.slice(0, 12)).map((t) => (

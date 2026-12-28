@@ -3,6 +3,7 @@
 // Onboarding (migration 736): every client being started on a product, and the checklists.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptForm, useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { ArrowDown, ArrowUp, ListChecks, Loader2, Pencil, Plus, PlusCircle, Save, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, Loading, NativeSelect, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { Failed, OnboardingRows, Views } from "@/components/generic/software/lifecycle-bits"
 import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
 import { deleteChecklist, getChecklists, getOnboardings, saveChecklist, type Checklist, type ChecklistStep, type Onboarding } from "@/lib/api/generic-software-lifecycle"
@@ -36,7 +38,9 @@ export default function OnboardingPage() {
   const [view, setView] = useState<View>("running")
   const [search, setSearch] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const [edit, setEdit] = useState<Checklist | null>(null)
+  useKeptState("page:checklist", edit, setEdit)
   const [remove, setRemove] = useState<Checklist | null>(null)
   const load = useCallback(() => {
     Promise.all([getOnboardings(), getChecklists()]).then(([o, c]) => { setList(o); setChecklists(c); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the onboardings"))
@@ -86,6 +90,7 @@ function ChecklistDialog({ checklist, products, onClose, onSaved }: { checklist:
   const [steps, setSteps] = useState<ChecklistStep[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (checklist) { setName(checklist.name); setProductId(checklist.productId ? String(checklist.productId) : ""); setSteps(checklist.steps) } }, [checklist])
+  useKeptForm("checklist", !!checklist, { name, productId, steps }, (k) => { setName(k.name); setProductId(k.productId); setSteps(k.steps) })
   const set = (i: number, s: Partial<ChecklistStep>) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...s } : s.kind && x.kind === s.kind ? { ...x, kind: null } : x)))
   const move = (i: number, by: number) => { const a = [...steps]; const [x] = a.splice(i, 1); a.splice(i + by, 0, x); setSteps(a) }
   const save = async () => {
@@ -100,7 +105,7 @@ function ChecklistDialog({ checklist, products, onClose, onSaved }: { checklist:
         <DialogHeader><FormDialogTitle icon={ListChecks} color="purple">{checklist?.checklistId ? "Change the checklist" : "New checklist"}</FormDialogTitle><DialogDescription>“Days” counts from the start of the onboarding.</DialogDescription></DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           <F label="Name"><Input id="ck-name" value={name} onChange={(e) => setName(e.target.value)} /></F>
-          <F label="For which product?"><NativeSelect value={productId} onChange={setProductId}><option value="">Any product</option>{products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
+          <F label="For which product?"><AddSelect add="product" value={productId} onChange={setProductId}><option value="">Any product</option>{products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
         </div>
         <ul className="space-y-2">
           {steps.map((s, i) => (

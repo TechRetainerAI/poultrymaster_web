@@ -4,6 +4,7 @@
 // on, or open it) or as a list, with the late, unassigned and "mine" views.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, KanbanSquare, List, PlusCircle, Search, Star } from "lucide-react"
@@ -35,6 +36,7 @@ export default function SupportDeskPage() {
   const [product, setProduct] = useState("")
   const [drag, setDrag] = useState<SoftwareTicketCard | null>(null)
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
 
   const load = useCallback(() => {
     getSoftwareTickets(days).then((t) => { setTickets(t); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the tickets"))

@@ -34,6 +34,20 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpPost("hosting/{id:int}/pay")]
         public Task<ActionResult> PayHosting(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.PayHostingAsync(farmId, id, body, By()));
 
+        /// <summary>Something already bought is chosen for a software (754).</summary>
+        [HttpPut("hosting/{id:int}/link")]
+        public Task<ActionResult> LinkHosting(string farmId, int id, [FromBody] JsonElement body) => Do(farmId, () => _svc.LinkHostingAsync(farmId, id, body, By()));
+
+        /// <summary>Sold to a customer: one normal Generic sale on credit (754). Needs Sales.</summary>
+        [HttpPost("hosting/{id:int}/sell")]
+        public Task<ActionResult> SellHosting(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.SellHostingAsync(farmId, id, body, By()));
+
+        [HttpGet("hosting/{id:int}/sales")]
+        public Task<ActionResult> HostingSales(string farmId, int id) => Read(farmId, () => _svc.HostingSalesAsync(farmId, id));
+
+        [HttpGet("hosting/sales")]
+        public Task<ActionResult> AllHostingSales(string farmId) => Read(farmId, () => _svc.HostingSalesAsync(farmId, null));
+
         [HttpPut("hosting/{id:int}/checks")]
         public Task<ActionResult> CheckBackup(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.CheckBackupAsync(farmId, id, body, By()));
 

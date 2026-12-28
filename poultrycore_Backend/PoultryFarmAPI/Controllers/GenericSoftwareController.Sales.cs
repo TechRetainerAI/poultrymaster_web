@@ -108,5 +108,9 @@ namespace PoultryFarmAPIWeb.Controllers
 
         [HttpGet("clients/{id:int}/sales")]
         public Task<ActionResult> ClientSales(string farmId, int id) => Read(farmId, () => _svc.ClientSalesAsync(farmId, id), "That customer was not found.");
+
+        /// <summary>A demo of one software product for a customer (752).</summary>
+        [HttpPut("clients/{id:int}/demos")]
+        public Task<ActionResult> SaveClientDemo(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.SaveClientDemoAsync(farmId, id, body, By()));
     }
 }

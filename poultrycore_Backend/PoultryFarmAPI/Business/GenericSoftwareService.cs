@@ -13,9 +13,14 @@ namespace PoultryFarmAPIWeb.Business
     {
         Task<string> GetSettingsAsync(string farmId);
         Task SaveSettingsAsync(string farmId, JsonElement data, string? by);
+        Task AddOptionAsync(string farmId, string? list, string? name, string? by);
         Task<string> LookupsAsync(string farmId, string? userId);
 
         Task<string> ListProductsAsync(string farmId);
+        Task SaveProductTeamAsync(string farmId, int id, JsonElement data, string? by);
+        Task<string> ProductSalesAsync(string farmId, int? id);
+        Task<string> ProductCostsAsync(string farmId, int? id);
+        Task<int> BillClientProductAsync(string farmId, int customerId, int productId, JsonElement data, string? by);
         Task<string> GetProductAsync(string farmId, int id);
         Task<int> SaveProductAsync(string farmId, JsonElement data, string? by);
         Task ArchiveProductAsync(string farmId, int id, bool archived);
@@ -143,12 +148,35 @@ namespace PoultryFarmAPIWeb.Business
         // ---- Settings and lists ----
         public Task<string> GetSettingsAsync(string farmId) => JsonAsync("settings_get", farmId);
         public Task SaveSettingsAsync(string farmId, JsonElement data, string? by) => CallAsync("settings_save", farmId, J("d", data), T("b", by));
+        public Task AddOptionAsync(string farmId, string? list, string? name, string? by) => CallAsync("option_add", farmId, T("l", list), T("n", name), T("b", by));
         public Task<string> LookupsAsync(string farmId, string? userId) => JsonAsync("lookups", farmId, T("u", userId));
 
         // ---- Software products ----
         public Task<string> ListProductsAsync(string farmId) => JsonAsync("product_list", farmId);
+        public Task SaveProductTeamAsync(string farmId, int id, JsonElement data, string? by) => CallAsync("product_team", farmId, I("i", id), J("d", data), T("b", by));
+        public Task<string> ProductSalesAsync(string farmId, int? id) => id is int one ? JsonAsync("product_sales", farmId, I("i", one)) : JsonAsync("products_sales", farmId);
+        public Task<string> ProductCostsAsync(string farmId, int? id) => id is int one ? JsonAsync("product_costs", farmId, I("i", one)) : JsonAsync("products_costs", farmId);
+        public Task<int> BillClientProductAsync(string farmId, int customerId, int productId, JsonElement data, string? by) => IntAsync("clientproduct_bill", farmId, I("c", customerId), I("p", productId), J("d", data), T("b", by));
         public Task<string> GetProductAsync(string farmId, int id) => JsonAsync("product_get", farmId, I("i", id));
-        public Task<int> SaveProductAsync(string farmId, JsonElement data, string? by) => IntAsync("product_save", farmId, J("d", data), T("b", by));
+        /// <summary>
+        /// The form of a software also holds its team (staffIds, leadId). Both are saved in one go, so a refused team never
+        /// leaves a half-saved software behind. A save without staffIds leaves the team alone.
+        /// </summary>
+        public async Task<int> SaveProductAsync(string farmId, JsonElement data, string? by)
+        {
+            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("staffIds", out _)) return await IntAsync("product_save", farmId, J("d", data), T("b", by));
+            await using var c = new NpgsqlConnection(_cs);
+            await OpenAliveAsync(c);
+            await using var tx = await c.BeginTransactionAsync();
+            await using var save = new NpgsqlCommand("SELECT spgenericsoftware_product_save(@farm, @d, @b)", c, tx);
+            save.Parameters.AddRange(new[] { T("farm", farmId), J("d", data), T("b", by) });
+            var id = Convert.ToInt32(await save.ExecuteScalarAsync());
+            await using var team = new NpgsqlCommand("SELECT spgenericsoftware_product_team(@farm, @i, @d, @b)", c, tx);
+            team.Parameters.AddRange(new[] { T("farm", farmId), I("i", id), J("d", data), T("b", by) });
+            await team.ExecuteNonQueryAsync();
+            await tx.CommitAsync();
+            return id;
+        }
         public Task ArchiveProductAsync(string farmId, int id, bool archived) => CallAsync("product_archive", farmId, I("i", id), B("a", archived));
         public Task DeleteProductAsync(string farmId, int id) => CallAsync("product_delete", farmId, I("i", id));
         public Task<int> SavePartAsync(string farmId, int productId, string kind, JsonElement data) => IntAsync("part_save", farmId, I("p", productId), T("k", kind), J("d", data));

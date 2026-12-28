@@ -4,6 +4,7 @@
 // client. A draft is being written; a published one is ready to use.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { BookOpen, ChevronDown, Copy, Loader2, Pencil, PlusCircle, Save, Search, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, fmtMoment, Loading, NativeSelect, Pill, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { deleteHelpArticle, getHelpArticles, saveHelpArticle, type HelpArticle } from "@/lib/api/generic-software"
 import { cn } from "@/lib/utils"
 
@@ -28,6 +30,7 @@ export default function HelpArticlesPage() {
   const [find, setFind] = useState("")
   const [product, setProduct] = useState("")
   const [form, setForm] = useState<Form | null>(null)
+  useKeptState("article", form, setForm)
   const [remove, setRemove] = useState<HelpArticle | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -89,7 +92,7 @@ export default function HelpArticlesPage() {
           {form && <>
             <F label="Title"><Input id="ar-title" placeholder="e.g. How to reset a password" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></F>
             <F label="The answer"><Textarea id="ar-body" rows={8} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></F>
-            <F label="Product"><NativeSelect value={form.productId} onChange={(productId) => setForm({ ...form, productId })}><option value="">For every product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
+            <F label="Product"><AddSelect add="product" value={form.productId} onChange={(productId) => setForm({ ...form, productId })}><option value="">For every product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.isPublished} onCheckedChange={(v) => setForm({ ...form, isPublished: !!v })} /> Ready to use (leave empty while it is a draft)</label>
             <FormDialogFooter onCancel={() => setForm(null)} cancelDisabled={busy}>
               <Button id="ar-save" className={PRIMARY} disabled={busy || !form.title.trim() || !form.body.trim()} onClick={save}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save</Button>

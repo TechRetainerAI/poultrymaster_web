@@ -3,6 +3,7 @@
 // Quotes (migration 738): what you offered, to whom, and what became of it.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useRouter } from "next/navigation"
 import { PlusCircle, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,7 @@ export default function QuotesPage() {
   const [show, setShow] = useState<QuoteStage | "all">("all")
   const [find, setFind] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const load = useCallback(() => { getQuotes().then((x) => { setQuotes(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the quotes")) }, [])
   useEffect(() => { load() }, [load])
   const t = find.trim().toLowerCase()

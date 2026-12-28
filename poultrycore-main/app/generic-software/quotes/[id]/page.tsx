@@ -4,6 +4,7 @@
 // as one normal Generic sale. What is paid every month or year is set up on the Subscriptions page.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Check, Copy, FolderPlus, Loader2, Pencil, Printer, Receipt, Send, Trash2, Undo2, XCircle } from "lucide-react"
@@ -37,6 +38,7 @@ export default function QuotePage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [removing, setRemoving] = useState(false)
   const [billing, setBilling] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)

@@ -3,6 +3,8 @@
 // One version of a product (migration 737): its items, notes and checks, and which clients have it.
 
 import { useCallback, useEffect, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
+import { useKeptState } from "@/lib/generic/form-return"
 import { useParams, useRouter } from "next/navigation"
 import { FlaskConical, Pencil, Phone, Printer, Rocket, Trash2, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -31,10 +33,12 @@ export default function ReleasePage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [removing, setRemoving] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const load = useCallback(() => getRelease(id).then((x) => { setR(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the release")), [id])
   useEffect(() => { load() }, [load])
+  useAsked("edit", !!r && rights.editWork, () => setEditing(true))
   const run = async (go: () => Promise<unknown>, done?: string) => {
     setBusy(true)
     try { await go(); if (done) toast({ title: done }); await load(); return true }

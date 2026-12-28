@@ -3,6 +3,7 @@
 // Releases: the versions of each product, planned, being tested and out (migration 737).
 
 import { Suspense, useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PlusCircle } from "lucide-react"
@@ -25,6 +26,7 @@ function Releases() {
   const [failed, setFailed] = useState("")
   const [product, setProduct] = useState(params.get("product") ?? "")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const load = useCallback(() => { getReleases().then((x) => { setList(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the releases")) }, [])
   useEffect(() => { load() }, [load])
   const shown = (list ?? []).filter((r) => !product || String(r.productId) === product)

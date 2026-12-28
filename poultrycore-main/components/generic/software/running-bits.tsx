@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Card, fmtMoment, Pill, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { IncompleteMark } from "@/components/generic/software/quick-add"
+import { hostingGaps } from "@/lib/generic/software-quick-add"
 import { getRunning, type Hosting, type Outage, type Running } from "@/lib/api/generic-software-running"
 import { BACKUP_STATE, HOSTING_STATE, hostingKindName, longText, outageStageOf, perWord, renewText, SERIOUSNESS, uptimeText, uptimeTone, type BackupState, type HostingState, type OutageStage, type Seriousness } from "@/lib/generic/software-running"
 import { fmtMoney } from "@/lib/currency"
@@ -26,8 +28,8 @@ export function HostingRows({ list, empty, end }: { list: Hosting[]; empty: stri
     <ul className="divide-y">{list.map((h) => (
       <li key={h.hostingId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
         <span className="min-w-[180px] flex-1">
-          <Link href={`/generic-software/hosting/${h.hostingId}`} className="break-words font-medium text-violet-700 hover:underline">{h.name}</Link>
-          <span className="block text-xs text-slate-500">{[hostingKindName(h.kind), h.provider, h.productName, h.customerName, h.staffName ?? "Nobody looks after it"].filter(Boolean).join(", ")}</span>
+          <Link href={`/generic-software/hosting/${h.hostingId}`} className="break-words font-medium text-violet-700 hover:underline">{h.name}</Link> <IncompleteMark gaps={hostingGaps(h)} />
+          <span className="block text-xs text-slate-500">{[hostingKindName(h.kind), h.provider, h.productName, h.customerName, h.staffName ?? "Nobody looks after it", h.forSale && `for sale${h.sellPrice != null ? ` at ${fmtMoney(h.sellPrice)}` : ""}`].filter(Boolean).join(", ")}</span>
           {!h.endedOn && <span className={cn("block text-xs", h.state === "Late" ? "font-medium text-rose-700" : h.state === "Soon" ? "text-amber-800" : "text-slate-500")}>{renewalText(h)}</span>}
         </span>
         <span className="tabular-nums text-slate-700">{priceText(h)}</span>

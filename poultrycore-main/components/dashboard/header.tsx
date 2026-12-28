@@ -1,6 +1,7 @@
 "use client"
 
 import { EggsPerCrateLoader } from "@/hooks/use-eggs-per-crate"
+import { BackToForm } from "@/components/generic/back-to-form"
 import { EggPackagingLoader } from "@/hooks/use-egg-packaging"
 import { useFarmAlertCount } from "@/hooks/use-farm-alert-count"
 // 465: Water has its own Alerts page; both hooks are called every render (rules of hooks).
@@ -246,6 +247,7 @@ export function DashboardHeader() {
 
       {/* Top horizontal navigation - visible on desktop only */}
       <TopNavigation />
+      <BackToForm />
 
       {/* Mobile bottom tab bar - visible on mobile only */}
       <MobileBottomNav />

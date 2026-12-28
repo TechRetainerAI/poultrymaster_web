@@ -12,6 +12,8 @@ export interface Hosting {
   hostingId: number; name: string; kind: HostingKind; provider: string | null; plan: string | null
   productId: number | null; productName: string | null; customerId: number | null; customerName: string | null
   /** currency null = the company's own. perMonth null = not a regular price. */
+  /** Bought to sell to customers, and for how much (754). */
+  forSale?: boolean; sellPrice?: number | null
   price: number | null; currency: string | null; per: HostingPer; perMonth: number | null
   renewalDate: string | null; daysLeft: number | null; renewsItself: boolean; endedOn: string | null; state: HostingState
   staffId: number | null; staffName: string | null; webUrl: string | null; loginPlace: string | null; notes: string | null
@@ -39,7 +41,7 @@ export interface Running { uptime: UptimeMonth[]; outages: Outage[]; services: {
 export interface Overview {
   today: string; activeClients: number; openTickets: number; onboardings: number; lateTickets: SoftwareTicketCard[]
   atRisk: { customerId: number; name: string; reasons: string[]; note: string | null }[]; blocked: Onboarding[]; outages: Outage[]; agreements: Agreement[]; licences: Licence[]
-  followUps: Lead[]; demos: (Demo & { leadId: number; company: string })[]; winBack: Leaver[]
+  followUps: Lead[]; demos: Demo[]; winBack: Leaver[]
   trainings: { onboardingId: number; customerName: string; topic: string; staffId: number | null; staffName: string | null }[]
   steps: { onboardingId: number; customerName: string; title: string; dueDate: string; staffId: number | null; staffName: string | null }[]
 }
@@ -51,6 +53,11 @@ export const actOnHosting = (id: number, act: "end" | "resume", data: object = {
 export const deleteHosting = (id: number) => send<void>("DELETE", `/hosting/${id}`)
 /** key is made once per form, so pressing twice pays once. forRenewal is the date the person saw. */
 export const payHosting = (id: number, p: { key: string; amount: number; method: string; cashAccountId: number; date: string; reference: string | null; forRenewal: string | null; nextRenewal: string | null }) => send<Id>("POST", `/hosting/${id}/pay`, p)
+export const linkHosting = (id: number, l: { productId: number; percent: number | null }) => send<void>("PUT", `/hosting/${id}/link`, l)
+export const sellHosting = (id: number, s: { key: string; customerId: number; productId: number | null; price: number; taxPercent: number; handOver: boolean }) => send<Id>("POST", `/hosting/${id}/sell`, s)
+export interface HostingSale { saleId: number; number: string | null; date: string; customerId: number | null; customerName: string | null; amount: number; paid: number; productName: string | null }
+export const getHostingSales = (id: number) => send<HostingSale[]>("GET", `/hosting/${id}/sales`)
+export const getAllHostingSales = () => send<{ hostingId: number; sold: number; times: number }[]>("GET", "/hosting/sales")
 export const checkBackup = (id: number, c: object) => send<Id>("PUT", `/hosting/${id}/checks`, c)
 
 export const getOutages = () => send<Outage[]>("GET", "/outages?days=365")

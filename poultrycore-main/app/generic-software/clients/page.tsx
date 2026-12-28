@@ -4,12 +4,15 @@
 // them: health, account manager, products used and open tickets.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { PlusCircle, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, HealthBadge, Loading, NativeSelect, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { IncompleteMark } from "@/components/generic/software/quick-add"
+import { customerGaps } from "@/lib/generic/software-quick-add"
 import { ClientDialog } from "@/components/generic/software/client-dialog"
 import { getSoftwareClients, type SoftwareClient } from "@/lib/api/generic-software"
 import { HEALTH, type HealthMark } from "@/lib/generic/software"
@@ -27,6 +30,7 @@ export default function SoftwareClientsPage() {
   const [mark, setMark] = useState<HealthMark | "">("")
   const [manager, setManager] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
 
   const load = useCallback(() => { getSoftwareClients().then((c) => { setClients(c); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the customers")) }, [])
   useEffect(() => { load() }, [load])
@@ -69,7 +73,7 @@ export default function SoftwareClientsPage() {
               <li key={c.customerId}>
                 <Link href={`/generic-software/clients/${c.customerId}`} className="grid gap-x-4 gap-y-1 px-4 py-3 text-sm hover:bg-slate-50 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_110px] md:items-center">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2"><span className="break-words font-medium text-slate-900">{c.name}</span><HealthBadge mark={c.health.mark} />{!c.isActive && <span className="text-xs text-slate-500">Not active</span>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><span className="break-words font-medium text-slate-900">{c.name}</span><HealthBadge mark={c.health.mark} />{c.isActive && <IncompleteMark gaps={customerGaps(c)} />}{!c.isActive && <span className="text-xs text-slate-500">Not active</span>}</div>
                     <div className="text-xs text-slate-500">{[c.industry, c.companySize, ...c.tags].filter(Boolean).join(", ")}</div>
                   </div>
                   <div className="text-slate-600">{c.health.byHand ? c.health.note : c.health.reasons[0] ?? (c.productNames.length ? c.productNames.join(", ") : "No product yet")}{!c.health.byHand && c.health.reasons.length > 1 ? `, and ${c.health.reasons.length - 1} more` : ""}</div>

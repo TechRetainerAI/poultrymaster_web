@@ -4,6 +4,7 @@
 // Done, by drag and drop or as a list, and the sprints they are worked in.
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PlusCircle, Search } from "lucide-react"
@@ -31,10 +32,11 @@ function Board() {
   const [items, setItems] = useState<BoardItem[] | null>(null)
   const [failed, setFailed] = useState("")
   const [days, setDays] = useState(30)
-  const [show, setShow] = useState<"board" | "list" | "sprints">("board")
+  const [show, setShow] = useState<"board" | "list" | "sprints">(params.get("view") === "sprints" ? "sprints" : "board")
   const [f, setF] = useState<BoardFilter>({ ...NO_FILTER, product: params.get("product") ?? "" })
   const [drag, setDrag] = useState<BoardItem | null>(null)
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
 
   const load = useCallback(() => { getBoard(days).then((x) => { setItems(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the board")) }, [days])
   useEffect(() => { load() }, [load])

@@ -12,7 +12,9 @@ export interface SalesLookups {
   resellers: { resellerId: number; name: string; percent: number | null }[]
   lastQuote: { terms: string | null; taxPercent: number } | null
 }
-export interface Demo { demoId: number; date: string; time: string | null; mode: "Online" | "InPerson"; place: string | null; staffId: number | null; staffName: string | null; attendees: string | null; result: DemoResult; resultNote: string | null }
+export interface Demo { demoId: number; date: string; time: string | null; mode: "Online" | "InPerson"; place: string | null; staffId: number | null; staffName: string | null; attendees: string | null; result: DemoResult; resultNote: string | null
+  /** The software shown, and to whom: a lead, a customer, or a lead who became one (752). */
+  productId: number | null; productName: string | null; leadId: number | null; customerId: number | null; company: string }
 export interface Lead {
   leadId: number; number: string; company: string; contactName: string | null; phone: string | null; email: string | null
   productId: number | null; productName: string | null; expectedValue: number | null; expectedDate: string | null
@@ -43,7 +45,7 @@ export interface QuoteDetail extends Quote {
   sale: { saleId: number; number: string | null; date: string; total: number; balance: number; stands: boolean } | null
   versions: { quoteId: number; version: number; createdAt: string; stage: QuoteStage }[]; history: HistoryLine[]
 }
-export interface ClientSales { leads: Lead[]; quotes: Quote[]; left: Leaver | null }
+export interface ClientSales { leads: Lead[]; quotes: Quote[]; demos: Demo[]; left: Leaver | null }
 
 const save = (path: string, id: number | null, body: object) => send<Id>(id ? "PUT" : "POST", id ? `${path}/${id}` : path, body)
 
@@ -52,7 +54,7 @@ export const getLeads = (days: number) => send<Lead[]>("GET", `/leads?days=${day
 export const getLead = (id: number) => send<LeadDetail>("GET", `/leads/${id}`)
 export const saveLead = (id: number | null, l: object) => save("/leads", id, l)
 export const addLeadNote = (id: number, n: object) => send<Id>("POST", `/leads/${id}/notes`, n)
-export const saveDemo = (id: number, d: object) => send<Id>("PUT", `/leads/${id}/demos`, d)
+export const saveDemo = (who: { leadId: number } | { customerId: number }, d: object) => send<Id>("PUT", "leadId" in who ? `/leads/${who.leadId}/demos` : `/clients/${who.customerId}/demos`, d)
 export const actOnLead = (id: number, act: "move" | "win" | "lose" | "reopen", data: object = {}) => send<void>("PUT", `/leads/${id}/do/${act}`, data)
 export const deleteLead = (id: number) => send<void>("DELETE", `/leads/${id}`)
 

@@ -3,6 +3,7 @@
 // Make a licence (the server makes the key) or change its dates and limits (migration 736).
 
 import { useEffect, useState } from "react"
+import { useKeptForm } from "@/lib/generic/form-return"
 import { KeyRound, Loader2, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,6 +16,8 @@ import { getSoftwareProduct, type SoftwareLookups, type SoftwarePlan } from "@/l
 import { saveLicence, type Licence } from "@/lib/api/generic-software-lifecycle"
 import { addDays, addMonths } from "@/lib/generic/software-lifecycle"
 import { companyToday } from "@/lib/regional/business-time"
+import { AddSelect } from "@/components/generic/software/quick-add"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import { cn } from "@/lib/utils"
 
 export function LicenceDialog({ open, onClose, onSaved, lookups, licence, start }: {
@@ -34,6 +37,7 @@ export function LicenceDialog({ open, onClose, onSaved, lookups, licence, start 
     } : { customerId: str(start?.customerId), productId: str(start?.productId), serviceId: "", isTrial: false, startDate: today, endDate: addDays(addMonths(today, 12), -1), maxUsers: "", maxDevices: "", maxBranches: "", notes: "" })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+  useKeptForm("licence", open, f, setF)
   // The product's own plans carry the limits; without any, every plan can be picked.
   useEffect(() => {
     setPlans([])
@@ -42,6 +46,9 @@ export function LicenceDialog({ open, onClose, onSaved, lookups, licence, start 
     getSoftwareProduct(Number(f.productId)).then((p) => { if (on) setPlans(p.planDetails) }).catch(() => {})
     return () => { on = false }
   }, [open, f.productId])
+
+  // A new plan is put on the product when the product has its own plans; otherwise it is in the common list.
+  useListsChanged(() => { if (open && f.productId) getSoftwareProduct(Number(f.productId)).then((p) => setPlans(p.planDetails)).catch(() => {}) })
 
   const pickPlan = (id: string) => {
     const l = plans.find((p) => String(p.serviceId) === id)?.limits
@@ -70,10 +77,10 @@ export function LicenceDialog({ open, onClose, onSaved, lookups, licence, start 
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
           {!licence && <>
-            <F label="Customer"><NativeSelect id="lc-client" value={f.customerId} onChange={(customerId) => setF({ ...f, customerId })}><option value="">Choose a customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect></F>
-            <F label="Product"><NativeSelect id="lc-product" value={f.productId} onChange={(productId) => setF({ ...f, productId, serviceId: "" })}><option value="">Choose a product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect></F>
+            <F label="Customer"><AddSelect add="customer" id="lc-client" value={f.customerId} onChange={(customerId) => setF({ ...f, customerId })}><option value="">Choose a customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</AddSelect></F>
+            <F label="Product"><AddSelect add="product" id="lc-product" value={f.productId} onChange={(productId) => setF({ ...f, productId, serviceId: "" })}><option value="">Choose a product</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>
           </>}
-          <F label="Plan"><NativeSelect id="lc-plan" value={f.serviceId} onChange={pickPlan}><option value="">Not on a plan</option>{lost && <option value={lost.serviceId!}>{lost.planName}</option>}{options.map((p) => <option key={p.serviceId} value={p.serviceId}>{p.name}</option>)}</NativeSelect></F>
+          <F label="Plan"><AddSelect add="plan" ctx={{ productId: plans.length ? f.productId : null }} id="lc-plan" value={f.serviceId} onChange={pickPlan}><option value="">Not on a plan</option>{lost && <option value={lost.serviceId!}>{lost.planName}</option>}{options.map((p) => <option key={p.serviceId} value={p.serviceId}>{p.name}</option>)}</AddSelect></F>
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><Checkbox id="lc-trial" checked={f.isTrial} onCheckedChange={(v) => setF({ ...f, isTrial: !!v, ...(v && !licence ? { endDate: addDays(f.startDate, 14) } : {}) })} /> This is a trial</label>
           <F label="Start"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></F>
           <F label="End" hint={f.isTrial ? undefined : "Leave empty for no end"}><Input id="lc-end" type="date" min={f.startDate} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></F>

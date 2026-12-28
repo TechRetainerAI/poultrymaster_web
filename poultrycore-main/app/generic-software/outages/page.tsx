@@ -3,6 +3,7 @@
 // The outage log (migration 739): what is down now, and everything of the last year.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { PlusCircle } from "lucide-react"
@@ -20,6 +21,7 @@ export default function OutagesPage() {
   const [list, setList] = useState<Outage[] | null>(null)
   const [failed, setFailed] = useState("")
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const load = useCallback(() => getOutages().then((x) => { setList(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the outages")), [])
   useEffect(() => { load() }, [load])
   const now = list?.filter((o) => o.stage !== "Solved") ?? [], past = list?.filter((o) => o.stage === "Solved") ?? []

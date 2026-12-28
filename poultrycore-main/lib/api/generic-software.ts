@@ -2,6 +2,7 @@
 // Software products, client accounts and the support desk. Every rule is checked by the server;
 // a broken rule comes back as a plain message.
 
+import type { Demo } from "@/lib/api/generic-software-sales"
 import { buildApiUrl, getAuthHeaders, getUserContext } from "./config"
 import { explainHttpError } from "@/lib/api/http-error"
 import type { Clock, HealthMark, Priority, Targets, TicketStage } from "@/lib/generic/software"
@@ -26,7 +27,7 @@ export interface SoftwareSettings {
 export interface SoftwareLookups {
   staff: { staffId: number; name: string; isMe: boolean }[]
   clients: { customerId: number; name: string; phone: string | null; contacts: { contactId: number; name: string }[]; products: { productId: number; version: string | null }[] }[]
-  products: { productId: number; name: string; currentVersion: string | null; modules: { moduleId: number; name: string }[] }[]
+  products: { productId: number; name: string; price?: number | null; currentVersion: string | null; modules: { moduleId: number; name: string }[] }[]
   plans: { serviceId: number; name: string; price: number; frequency: string | null }[]
   answers: { answerId: number; title: string; body: string }[]
 }
@@ -41,6 +42,10 @@ export interface SoftwareProduct {
   type: string
   stage: string
   currentVersion: string | null
+  /** What it is sold for (753). */
+  price: number | null
+  /** Everybody who takes care of it; the lead is also the owner (753). */
+  team: { staffId: number; name: string; isLead: boolean }[]
   ownerStaffId: number | null
   ownerName: string | null
   websiteUrl: string | null
@@ -69,7 +74,8 @@ export interface SoftwareProductDetail extends SoftwareProduct {
   modules: { moduleId: number; name: string; description: string | null }[]
   features: { featureId: number; name: string; moduleId: number | null }[]
   planDetails: SoftwarePlan[]
-  clientList: { customerId: number; name: string; status: string; version: string | null; behind: boolean; users: number | null; appUrl: string | null; startedOn: string | null }[]
+  clientList: { customerId: number; name: string; status: string; version: string | null; behind: boolean; users: number | null; appUrl: string | null; startedOn: string | null; boughtOn: string | null }[]
+  demos: Demo[]
   tickets: SoftwareTicketCard[]
 }
 
@@ -106,7 +112,9 @@ export interface SoftwareClient {
 export interface ClientContact { contactId: number; name: string; role: string; jobTitle: string | null; phone: string | null; email: string | null; isPrimary: boolean }
 export interface ClientProduct {
   productId: number; name: string; status: string; version: string | null; currentVersion: string | null
-  appUrl: string | null; users: number | null; startedOn: string | null; notes: string | null
+  appUrl: string | null; users: number | null; startedOn: string | null; boughtOn: string | null; notes: string | null
+  /** What they agreed to pay for it once, and its bill while that stands (753). */
+  price: number | null; bill: { saleId: number; number: string | null; date: string; total: number; balance: number } | null
 }
 export interface ClientNote { noteId: number; kind: string; happenedOn: string; body: string; contactName: string | null; by: string | null }
 
@@ -215,10 +223,24 @@ export async function send<T>(method: string, path: string, body?: unknown): Pro
 
 export const getSoftwareSettings = () => send<SoftwareSettings>("GET", "/settings")
 export const saveSoftwareSettings = (s: Omit<SoftwareSettings, "saved">) => send<void>("PUT", "/settings", s)
+/** One more word in a list of the settings (751). */
+export const addSoftwareOption = (list: "ticketTypes" | "industries" | "leadSources", name: string) => send<void>("POST", "/lookups/options", { list, name })
 export const getSoftwareLookups = () => send<SoftwareLookups>("GET", "/lookups")
 
 export const getSoftwareProducts = () => send<SoftwareProduct[]>("GET", "/products")
 export const getSoftwareProduct = (id: number) => send<SoftwareProductDetail>("GET", `/products/${id}`)
+export const saveProductTeam = (id: number, t: { staffIds: number[]; leadId: number | null }) => send<void>("PUT", `/products/${id}/team`, t)
+export interface ProductSales { sold: number; received: number; count: number; list: { saleId: number; number: string | null; /** The domain or database that was sold, if it was one (754). */ what?: string | null; date: string; customerId: number | null; customerName: string | null; amount: number; paid: number }[] }
+export interface ProductCosts {
+  bought: number
+  things: { hostingId: number; name: string; kind: string; provider: string | null; percent: number; price: number | null; currency: string | null; per: string; renewalDate: string | null; endedOn: string | null; paid: number }[]
+  payments: { expenseId: number; hostingId: number; name: string; kind: string; date: string; amount: number }[]
+}
+export const getProductSales = (id: number) => send<ProductSales>("GET", `/products/${id}/sales`)
+export const getProductCosts = (id: number) => send<ProductCosts>("GET", `/products/${id}/costs`)
+export const getAllProductSales = () => send<{ productId: number; sold: number; received: number }[]>("GET", "/products/sales")
+export const getAllProductCosts = () => send<{ productId: number; bought: number }[]>("GET", "/products/costs")
+export const billClientProduct = (id: number, productId: number, b: { price: number; taxPercent: number }) => send<Id>("POST", `/clients/${id}/products/${productId}/bill`, b)
 export const saveSoftwareProduct = (p: object) => send<Id>("POST", "/products", p)
 export const archiveSoftwareProduct = (id: number, archived: boolean) => send<void>("PUT", `/products/${id}/archived`, { archived })
 export const deleteSoftwareProduct = (id: number) => send<void>("DELETE", `/products/${id}`)

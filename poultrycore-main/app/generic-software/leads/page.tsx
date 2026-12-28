@@ -4,6 +4,7 @@
 // drag and drop or as a list, with the follow-ups that are due.
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { PlusCircle, Search } from "lucide-react"
@@ -35,6 +36,7 @@ export default function LeadsPage() {
   const [f, setF] = useState(NO_LEAD_FILTER)
   const [drag, setDrag] = useState<Lead | null>(null)
   const [adding, setAdding] = useState(false)
+  useKeptState("page:adding", adding, setAdding)
   const load = useCallback(() => { getLeads(days).then((x) => { setLeads(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the leads")) }, [days])
   useEffect(() => { load() }, [load])
 
@@ -58,20 +60,20 @@ export default function LeadsPage() {
   }
 
   return (
-    <SoftwareShell title="Leads" subtitle="People and companies who may buy your software."
+    <SoftwareShell title="Leads" subtitle="People you offer software you have already built. When they buy it, they become a customer."
       actions={rights.addClients && <Button id="new-lead" className={PRIMARY} onClick={() => setAdding(true)}><PlusCircle className="h-4 w-4" /> New lead</Button>}>
       <Views value={show} onChange={setShow} views={[{ key: "board", label: "Board" }, { key: "due", label: "Follow-ups", count: due.length }, { key: "list", label: "List", count: open.length }, { key: "won", label: "Won", count: won.length }, { key: "lost", label: "Lost", count: lost.length }]} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1"><Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" /><Input aria-label="Find a lead" className="bg-white pl-8" placeholder="Find a lead" value={f.find} onChange={(e) => setF({ ...f, find: e.target.value })} /></div>
         <NativeSelect className="w-auto max-w-[170px]" value={f.person} onChange={(person) => setF({ ...f, person })}><option value="">Everyone</option><option value="none">Nobody yet</option>{lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}{s.isMe ? " (me)" : ""}</option>)}</NativeSelect>
-        <NativeSelect className="w-auto max-w-[170px]" value={f.product} onChange={(product) => setF({ ...f, product })}><option value="">All products</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect>
+        <NativeSelect className="w-auto max-w-[170px]" value={f.product} onChange={(product) => setF({ ...f, product })}><option value="">All software</option>{(leads ?? []).some((l) => !l.productId) && <option value="none">No software chosen</option>}{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect>
         {sources.length > 0 && <NativeSelect className="w-auto max-w-[170px]" value={f.source} onChange={(source) => setF({ ...f, source })}><option value="">From anywhere</option>{sources.map((s) => <option key={s}>{s}</option>)}</NativeSelect>}
         {(show === "won" || show === "lost") && <NativeSelect className="w-auto" value={String(days)} onChange={(v) => setDays(Number(v))}><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last year</option></NativeSelect>}
         {Object.values(f).some(Boolean) && <Button variant="ghost" onClick={() => setF(NO_LEAD_FILTER)}>Clear</Button>}
       </div>
 
       {failed ? <Failed message={failed} onRetry={load} /> : leads === null ? <Loading /> : leads.length === 0 ? (
-        <Card title="No leads yet"><p className="text-sm text-slate-600">Add the next person who calls and asks about your software. Give every lead a next step and a day, and the late ones show up under Follow-ups.</p></Card>
+        <Card title="No leads yet"><p className="text-sm text-slate-600">Choose software you have built and add the people you want to offer it to, such as other shops like the one you made it for. Somebody who came to you and agreed the terms is a customer, not a lead. Give every lead a next step and a day, and the late ones show up under Follow-ups.</p></Card>
       ) : show === "due" ? <>
         <Card title={`Late and today (${due.length})`}><LeadRows list={due} empty="Nothing is late. Well done." /></Card>
         <Card title={`In the next 7 days (${soon.length})`}><LeadRows list={soon} empty="Nothing planned for the next 7 days." /></Card>
@@ -94,7 +96,7 @@ export default function LeadsPage() {
                   <Link key={l.leadId} href={`/generic-software/leads/${l.leadId}`} draggable={rights.editClients} onDragStart={() => setDrag(l)} onDragEnd={() => setDrag(null)}
                     className={cn("block space-y-1 rounded-md border bg-white p-2 text-sm hover:border-violet-300 hover:shadow-sm", at(l) === "Late" && "border-rose-300")}>
                     <div className="line-clamp-2 break-words font-medium text-slate-900">{l.company}</div>
-                    {(l.productName || l.expectedValue != null) && <div className="text-xs text-slate-500">{[l.productName, l.expectedValue != null && fmtMoney(l.expectedValue)].filter(Boolean).join(", ")}</div>}
+                    <div className={cn("text-xs", l.productName ? "text-slate-600" : "text-amber-800")}>{[l.productName ?? "No software chosen", l.expectedValue != null && fmtMoney(l.expectedValue)].filter(Boolean).join(", ")}</div>
                     <div className="text-xs text-slate-500">{l.staffName ?? "Nobody yet"}</div>
                     {l.nextDemo && <div className="text-xs text-indigo-700">Demo {fmtBusinessDate(l.nextDemo.date, { day: "numeric", month: "short" })}{l.nextDemo.time ? `, ${l.nextDemo.time}` : ""}</div>}
                     <NextStep lead={l} />

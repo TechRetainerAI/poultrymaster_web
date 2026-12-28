@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Pill, PriorityBadge, useSoftwareRights } from "@/components/generic/software/software-shell"
 import { getWorkLookups, type BoardItem, type ChangeRequest, type WorkLookups } from "@/lib/api/generic-software-work"
 import { CHANGE_STAGES, ITEM_KINDS, itemStageOf, type ChangeStage, type ItemKind, type ItemStage } from "@/lib/generic/software-work"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import { fmtMoney } from "@/lib/currency"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 
@@ -20,6 +21,7 @@ export function useWorkLookups(): { work: WorkLookups | null; reload: () => void
   const { seeWork } = useSoftwareRights()
   const reload = useCallback(() => { if (seeWork) getWorkLookups().then(setWork).catch((e) => toast({ title: "Could not load the lists", description: e?.message, variant: "destructive" })) }, [toast, seeWork])
   useEffect(() => { reload() }, [reload])
+  useListsChanged(reload)
   return { work, reload }
 }
 

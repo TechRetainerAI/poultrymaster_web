@@ -42,6 +42,7 @@ describe("software sales rules", () => {
     const l = { company: "Hope School", number: "LD-0001", contactName: "Mrs Addo", phone: "055", staffId: null, productId: 3, source: "Referral" }
     const f = (x: object) => matchesLead(l, { ...NO_LEAD_FILTER, ...x })
     expect([f({}), f({ find: "hope" }), f({ find: "addo" }), f({ find: "055" }), f({ person: "none" }), f({ product: "3", source: "Referral" })]).toEqual(Array(6).fill(true))
+    expect([f({ product: "none" }), matchesLead({ ...l, productId: null }, { ...NO_LEAD_FILTER, product: "none" })]).toEqual([false, true])
     expect([f({ find: "zz" }), f({ person: "1" }), f({ product: "4" }), f({ source: "Website" })]).toEqual(Array(4).fill(false))
   })
   it("adds up a quote as the database does, never mixing once and every month", () => {

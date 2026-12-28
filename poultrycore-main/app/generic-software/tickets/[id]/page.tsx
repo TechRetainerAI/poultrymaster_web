@@ -4,6 +4,7 @@
 // notes), the stage buttons, the target times, and the tickets about the same problem.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { Bookmark, Link2, Loader2, Lock, Merge, MessageSquare, Pencil, Phone, Send, Star, Trash2, Unlink } from "lucide-react"
@@ -14,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, FileThumbs, fmtMoment, Loading, NativeSelect, PictureButton, PRIMARY, PriorityBadge, SoftwareShell, StageBadge, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { RunningCard } from "@/components/generic/software/running-bits"
 import { TicketDialog } from "@/components/generic/software/ticket-dialog"
 import { TicketWorkCard } from "@/components/generic/software/ticket-work"
@@ -53,9 +55,12 @@ export default function TicketPage() {
   const [failed, setFailed] = useState("")
   const [kind, setKind] = useState<MessageKind>("Reply")
   const [body, setBody] = useState("")
+  useKeptState("reply", body, setBody)
   const [files, setFiles] = useState<string[]>([])
+  useKeptState("page:files", files, setFiles)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [reopen, setReopen] = useState<string | null>(null)
   const [picking, setPicking] = useState<null | "link" | "merge">(null)
   const [others, setOthers] = useState<SoftwareTicketCard[]>([])
@@ -192,11 +197,11 @@ export default function TicketPage() {
           </Card>
 
           <Card title="Who has it">
-            <NativeSelect id="tk-assign" value={String(t.staffId ?? "")} disabled={!canWrite || busy} onChange={(v) => assign(v ? Number(v) : null)}>
+            <AddSelect add="staff" id="tk-assign" value={String(t.staffId ?? "")} disabled={!canWrite || busy} onChange={(v) => assign(v ? Number(v) : null)}>
               <option value="">Nobody yet</option>
               {t.staffId && !lookups?.staff.some((s) => s.staffId === t.staffId) && <option value={t.staffId}>{t.staffName}</option>}
               {lookups?.staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}{s.isMe ? " (me)" : ""}</option>)}
-            </NativeSelect>
+            </AddSelect>
           </Card>
 
           <Card title="Customer">

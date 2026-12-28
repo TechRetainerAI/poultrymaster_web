@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardSidebar } from "@/components/dashboard/sidebar"
@@ -125,6 +126,9 @@ export default function GenericCustomersPage() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeFarmType, router])
+
+  // Opened from "Complete the details": straight to that customer's form.
+  useAsked("edit", !loading && rows.length > 0, (id) => { const c = rows.find((x) => String(x.genericCustomerId) === id); if (c) openEdit(c) })
 
   const visibleRows = useMemo(
     () => filterByDateAndSearch(rows, {
@@ -308,6 +312,9 @@ export default function GenericCustomersPage() {
                     </FormField>
                   </FormSection>
 
+                  {modules.industry === "SaaS" && editingId != null && (
+                    <p className="text-sm text-slate-600">Industry, account manager and how they found you are on the <Link id="to-software" className="text-violet-700 underline" href={`/generic-software/clients/${editingId}?edit=1`}>customer account page</Link>. Save this form first.</p>
+                  )}
                   <div className="flex gap-3 justify-end pt-2">
                     <Button type="button" onClick={() => setOpen(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
                     <Button onClick={onSave} disabled={saving}>

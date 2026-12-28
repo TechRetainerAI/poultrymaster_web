@@ -4,6 +4,8 @@
 // money. The bill is one normal Generic sale and every payment a normal customer payment.
 
 import { useCallback, useEffect, useState } from "react"
+import { useKeptState } from "@/lib/generic/form-return"
+import { useListsChanged } from "@/lib/generic/software-lists"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Banknote, Check, Loader2, PackageCheck, Pencil, Play, Printer, Receipt, Send, Trash2, Undo2, XCircle } from "lucide-react"
@@ -14,6 +16,7 @@ import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/compon
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, FileThumbs, Loading, NativeSelect, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect } from "@/components/generic/software/quick-add"
 import { AskDialog, Failed, HistoryCard, type Ask } from "@/components/generic/software/lifecycle-bits"
 import { ChangeDialog } from "@/components/generic/software/change-dialog"
 import { ChangeBadge, ItemRows, useWorkLookups } from "@/components/generic/software/work-bits"
@@ -41,12 +44,15 @@ export default function ChangePage() {
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [removing, setRemoving] = useState(false)
   const [billing, setBilling] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [pay, setPay] = useState<null | { amount: string; method: string; accountId: string; date: string; reference: string }>(null)
+  useKeptState("payment", pay, setPay)
   const load = useCallback(() => getChange(id).then((x) => { setC(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the change request")), [id])
   useEffect(() => { load() }, [load])
+  useListsChanged(() => { if (rights.sell) getCashAccounts().then((a) => setAccounts(a.filter((x) => x.isActive))).catch(() => undefined) })
   useEffect(() => { if (rights.sell) getCashAccounts().then((a) => setAccounts(a.filter((x) => x.isActive))).catch(() => undefined) }, [rights.sell])
   const run = async (go: () => Promise<unknown>, done: string) => {
     setBusy(true)
@@ -128,7 +134,7 @@ export default function ChangePage() {
             <F label="Amount"><Input id="ch-amount" type="number" min="0" step="0.01" max={left} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></F>
             <F label="Date"><Input type="date" max={today} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></F>
             <F label="Paid by"><NativeSelect value={pay.method} onChange={(method) => setPay({ ...pay, method })}>{PAY_METHODS.map((m) => <option key={m}>{m}</option>)}</NativeSelect></F>
-            <F label="Goes into"><NativeSelect id="ch-account" value={pay.accountId} onChange={(accountId) => setPay({ ...pay, accountId })}><option value="">Choose an account</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</NativeSelect></F>
+            <F label="Goes into"><AddSelect add="account" id="ch-account" value={pay.accountId} onChange={(accountId) => setPay({ ...pay, accountId })}><option value="">Choose an account</option>{accounts.map((a) => <option key={a.genericCashAccountId} value={a.genericCashAccountId}>{a.accountName}</option>)}</AddSelect></F>
             <F label="Reference" className="col-span-2"><Input placeholder="e.g. mobile money number of the payment" value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></F>
           </div>}
           <FormDialogFooter onCancel={() => setPay(null)} cancelDisabled={busy}><Button id="ch-pay-go" className={PRIMARY} disabled={busy || !pay?.accountId || !(Number(pay?.amount) > 0) || Number(pay?.amount) > left} onClick={async () => { if (pay && await run(() => payChange(id, { amount: Number(pay.amount), method: pay.method, cashAccountId: Number(pay.accountId), date: pay.date, reference: pay.reference || null }), "Payment saved")) setPay(null) }}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} Save</Button></FormDialogFooter>

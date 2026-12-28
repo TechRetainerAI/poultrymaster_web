@@ -5,9 +5,13 @@
 // A plan's name, price and billing belong to the existing Plans page and are only shown here.
 
 import { useCallback, useEffect, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
+import { useKeptState } from "@/lib/generic/form-return"
+import { useListsChanged } from "@/lib/generic/software-lists"
+import { productGaps } from "@/lib/generic/software-quick-add"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Archive, ArchiveRestore, Check, ExternalLink, KanbanSquare, Layers, Loader2, Package, Pencil, Plus, Save, Trash2, X } from "lucide-react"
+import { Archive, ArchiveRestore, Check, ExternalLink, KanbanSquare, Layers, PlusCircle, Loader2, Package, Pencil, Plus, Save, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -16,15 +20,23 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, Loading, NativeSelect, Pill, PRIMARY, SoftwareShell, TicketRows, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddSelect, IncompleteNote } from "@/components/generic/software/quick-add"
+import { TeamCard } from "@/components/generic/software/team-card"
+import { ProductMoney } from "@/components/generic/software/product-money"
 import { RunningCard } from "@/components/generic/software/running-bits"
 import { ProductDialog, ProductLogo } from "@/components/generic/software/product-dialog"
+import { LeadDialog } from "@/components/generic/software/lead-dialog"
+import { DemoRows, LeadRows, useSalesLookups } from "@/components/generic/software/sales-bits"
+import { getLeads, type Lead } from "@/lib/api/generic-software-sales"
+import { isOpenLead } from "@/lib/generic/software-sales"
 import { TargetsEditor } from "@/components/generic/software/targets-editor"
 import {
   archiveSoftwareProduct, deleteProductPart, deleteSoftwareProduct, getSoftwareProduct, getSoftwareSettings, removeProductPlan, saveProductPart, saveProductPlan,
   type PartKind, type SoftwareProductDetail,
 } from "@/lib/api/generic-software"
-import { LIMITS, PRODUCT_STAGES, PRODUCT_STATUSES, PRODUCT_TYPES, safeUrl, wordFor, type Targets } from "@/lib/generic/software"
+import { LIMITS, PRODUCT_STAGES, PRODUCT_TYPES, productStatusName, safeUrl, wordFor, type Targets } from "@/lib/generic/software"
 import { fmtMoney } from "@/lib/currency"
+import { fmtBusinessDate } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
 interface PlanForm { serviceId: string; isNew: boolean; featureIds: number[]; moduleIds: number[]; limits: Record<string, string>; targets: Targets | null }
@@ -38,12 +50,22 @@ export default function SoftwareProductPage() {
   const [p, setP] = useState<SoftwareProductDetail | null>(null)
   const [failed, setFailed] = useState("")
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [plan, setPlan] = useState<PlanForm | null>(null)
+  useKeptState("plan", plan, setPlan)
 
   const load = useCallback(() => getSoftwareProduct(id).then((x) => { setP(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the product")), [id])
   useEffect(() => { load() }, [load])
+  const { sales } = useSalesLookups()
+  const [leads, setLeads] = useState<Lead[]>([])
+  const [offering, setOffering] = useState(false)
+  useKeptState("page:offering", offering, setOffering)
+  const loadLeads = useCallback(() => { getLeads(30).then((all) => setLeads(all.filter((l) => l.productId === id && isOpenLead(l.stage)))).catch(() => setLeads([])) }, [id])
+  useEffect(() => { if (rights.seeClients) loadLeads() }, [rights.seeClients, loadLeads])
+  useListsChanged(load)
+  useAsked("edit", !!p && rights.editProducts, () => setEditing(true))
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true)
@@ -70,16 +92,20 @@ export default function SoftwareProductPage() {
         {rights.deleteProducts && <Button variant="outline" className="text-rose-700" onClick={() => setRemoving(true)}><Trash2 className="h-4 w-4" /> Delete</Button>}
       </>}>
 
+      {!p.isArchived && <IncompleteNote gaps={productGaps(p)} onComplete={edit ? () => setEditing(true) : undefined} />}
       <Card>
         <div className="flex flex-wrap items-start gap-4">
           <ProductLogo url={p.logoUrl} name={p.name} />
           <div className="min-w-[200px] flex-1 space-y-1 text-sm text-slate-700">
             <p className="whitespace-pre-wrap break-words">{p.description || "No description yet."}</p>
-            <p className="text-slate-500">{[p.code && `Code ${p.code}`, p.category, p.ownerName && `Looked after by ${p.ownerName}`].filter(Boolean).join(", ")}</p>
+            <p className="text-slate-500">{[p.code && `Code ${p.code}`, p.category, p.price != null && `Price ${fmtMoney(p.price)}`].filter(Boolean).join(", ")}</p>
             <div className="flex flex-wrap gap-3">{links.map(([l, u]) => <a key={l} href={safeUrl(u)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-violet-700 hover:underline">{l} <ExternalLink className="h-3.5 w-3.5" /></a>)}</div>
           </div>
         </div>
       </Card>
+
+      <TeamCard product={p} lookups={lookups} canEdit={edit} onSaved={load} />
+      <ProductMoney productId={id} lookups={lookups} canBuy={!p.isArchived} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Parts title="Modules" hint="The big parts, e.g. Fees, Exams, Payroll. Tickets can name one." kind="modules" productId={id} canEdit={edit} canDelete={rights.deleteProducts} run={run}
@@ -88,11 +114,11 @@ export default function SoftwareProductPage() {
           items={p.features.map((f) => ({ id: f.featureId, name: f.name, moduleId: f.moduleId }))} modules={p.modules} />
       </div>
 
-      <Card title="What each plan includes" actions={edit && freePlans.length > 0 && (
+      <Card title="What each plan includes" actions={edit && (freePlans.length > 0 || rights.addPlans) && (
         <Button size="sm" variant="outline" id="add-plan" onClick={() => setPlan({ serviceId: "", isNew: true, featureIds: [], moduleIds: p.modules.map((m) => m.moduleId), limits: {}, targets: null })}><Plus className="h-4 w-4" /> Add a plan</Button>)}>
         {p.planDetails.length === 0 ? (
           <p className="text-sm text-slate-500">{lookups && lookups.plans.length === 0
-            ? <>You have no plans yet. Make them on the <Link className="text-violet-700 underline" href="/generic-products">Plans</Link> page, then say here what each one includes.</>
+            ? <>You have no plans yet. {edit && rights.addPlans ? "Press “Add a plan” to make the first one here, or make" : "Make"} them on the <Link className="text-violet-700 underline" href="/generic-service-plans">Plans</Link> page.</>
             : "No plan is connected to this product yet."}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -119,14 +145,20 @@ export default function SoftwareProductPage() {
         )}
       </Card>
 
-      <Card title={`Customers using it (${p.clients})`}>
+      {rights.seeClients && !p.isArchived && <Card title={`People you are offering it to (${leads.length})`} actions={rights.addClients && <Button id="offer-it" size="sm" variant="outline" onClick={() => setOffering(true)}><PlusCircle className="h-4 w-4" /> Offer it to someone</Button>}>
+        <LeadRows list={leads} empty="Nobody yet. Think of others like the ones who already use it, and add them here as leads." />
+      </Card>}
+
+      {rights.seeClients && p.demos.length > 0 && <Card title={`Demos of it (${p.demos.length})`}><DemoRows list={p.demos} names="who" empty="" /></Card>}
+
+      <Card title={`Customers who have it (${p.clients})`}>
         {behind > 0 && <p className="text-sm text-amber-800">{behind} customer{behind === 1 ? " is" : "s are"} not on version {p.currentVersion}.</p>}
-        {p.clientList.length === 0 ? <p className="text-sm text-slate-500">Nobody yet. Open a customer and add this product to what they use.</p> : (
+        {p.clientList.length === 0 ? <p className="text-sm text-slate-500">Nobody yet. A lead you win is added here by itself.</p> : (
           <ul className="divide-y text-sm">
             {p.clientList.map((c) => (
               <li key={c.customerId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
                 <Link className="min-w-[160px] flex-1 font-medium text-violet-700 hover:underline" href={`/generic-software/clients/${c.customerId}`}>{c.name}</Link>
-                <span className="text-slate-600">{wordFor(PRODUCT_STATUSES, c.status)}</span>
+                <span className="text-slate-600">{productStatusName(c)}{c.boughtOn && `, bought ${fmtBusinessDate(c.boughtOn)}`}</span>
                 <span className={cn(c.behind ? "text-amber-800" : "text-slate-600")}>{c.version ? `Version ${c.version}` : "Version not known"}</span>
                 {c.users != null && <span className="text-slate-600">{c.users} user{c.users === 1 ? "" : "s"}</span>}
                 {safeUrl(c.appUrl) && <a className="inline-flex items-center gap-1 text-violet-700 hover:underline" href={safeUrl(c.appUrl)!} target="_blank" rel="noopener noreferrer">Open <ExternalLink className="h-3.5 w-3.5" /></a>}
@@ -140,6 +172,7 @@ export default function SoftwareProductPage() {
 
       <Card title="Open tickets"><TicketRows tickets={p.tickets} empty="No open ticket about this product." /></Card>
 
+      <LeadDialog open={offering} onClose={() => setOffering(false)} lookups={lookups} sales={sales} productId={id} onSaved={() => { setOffering(false); loadLeads() }} />
       <ProductDialog open={editing} onClose={() => setEditing(false)} lookups={lookups} product={p} onSaved={() => { setEditing(false); load() }} />
       <ConfirmDeleteDialog open={removing} onOpenChange={setRemoving} title={`Delete ${p.name}?`} description="Its modules, features and plan lists go too. A product that customers or tickets use cannot be deleted; archive it instead."
         onConfirm={() => deleteSoftwareProduct(id)} onSuccess={() => router.push("/generic-software/products")} />
@@ -149,7 +182,7 @@ export default function SoftwareProductPage() {
           <DialogHeader><FormDialogTitle icon={Layers} color="purple">What the plan includes</FormDialogTitle><DialogDescription>The plan’s name, price and billing are not changed here.</DialogDescription></DialogHeader>
           {plan && <>
             {plan.isNew
-              ? <F label="Plan"><NativeSelect id="pl-service" value={plan.serviceId} onChange={(v) => setPlan({ ...plan, serviceId: v })}><option value="">Choose a plan</option>{freePlans.map((x) => <option key={x.serviceId} value={x.serviceId}>{x.name} ({fmtMoney(x.price)})</option>)}</NativeSelect></F>
+              ? <F label="Plan"><AddSelect add="plan" id="pl-service" value={plan.serviceId} onChange={(v) => setPlan({ ...plan, serviceId: v })}><option value="">Choose a plan</option>{freePlans.map((x) => <option key={x.serviceId} value={x.serviceId}>{x.name} ({fmtMoney(x.price)})</option>)}</AddSelect></F>
               : <p className="font-medium">{p.planDetails.find((d) => String(d.serviceId) === plan.serviceId)?.name}</p>}
             <Ticks title="Modules" items={p.modules.map((m) => [m.moduleId, m.name])} value={plan.moduleIds} onChange={(moduleIds) => setPlan({ ...plan, moduleIds })} />
             <Ticks title="Features" items={p.features.map((f) => [f.featureId, f.name])} value={plan.featureIds} onChange={(featureIds) => setPlan({ ...plan, featureIds })} />
@@ -195,6 +228,7 @@ function Parts({ title, hint, kind, productId, items, modules, canEdit, canDelet
   canEdit: boolean; canDelete: boolean; run: (a: () => Promise<unknown>, done: string) => Promise<boolean>
 }) {
   const [edit, setEdit] = useState<{ id: number | null; name: string; moduleId: string }>({ id: null, name: "", moduleId: "" })
+  useKeptState(kind === "modules" ? "module" : "feature", edit, setEdit)
   const save = async () => {
     if (edit.name.trim() && await run(() => saveProductPart(productId, kind, { id: edit.id, name: edit.name.trim(), moduleId: edit.moduleId ? Number(edit.moduleId) : null }), edit.id ? "Saved" : "Added"))
       setEdit({ id: null, name: "", moduleId: edit.id ? "" : edit.moduleId })
@@ -214,7 +248,7 @@ function Parts({ title, hint, kind, productId, items, modules, canEdit, canDelet
       {canEdit && (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); save() }}>
           <Input className="min-w-[140px] flex-1" aria-label={`Name of the ${kind === "modules" ? "module" : "feature"}`} placeholder={kind === "modules" ? "Add a module" : "Add a feature"} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-          {modules && modules.length > 0 && <NativeSelect className="w-auto max-w-[150px]" value={edit.moduleId} onChange={(v) => setEdit({ ...edit, moduleId: v })}><option value="">No module</option>{modules.map((m) => <option key={m.moduleId} value={m.moduleId}>{m.name}</option>)}</NativeSelect>}
+          {modules && <AddSelect add="module" ctx={{ productId }} className="w-auto max-w-[150px]" value={edit.moduleId} onChange={(v) => setEdit({ ...edit, moduleId: v })}><option value="">No module</option>{modules.map((m) => <option key={m.moduleId} value={m.moduleId}>{m.name}</option>)}</AddSelect>}
           <Button type="submit" variant="outline" disabled={!edit.name.trim()}>{edit.id ? "Save" : <><Plus className="h-4 w-4" /> Add</>}</Button>
           {edit.id && <Button type="button" variant="ghost" onClick={() => setEdit({ id: null, name: "", moduleId: "" })}>Cancel</Button>}
         </form>

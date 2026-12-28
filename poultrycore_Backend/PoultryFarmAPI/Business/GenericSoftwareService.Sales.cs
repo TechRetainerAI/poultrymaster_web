@@ -15,6 +15,7 @@ namespace PoultryFarmAPIWeb.Business
         Task<int> SaveLeadAsync(string farmId, int? id, JsonElement data, string? by);
         Task<int> NoteLeadAsync(string farmId, int id, JsonElement data, string? by);
         Task<int> SaveDemoAsync(string farmId, int id, JsonElement data, string? by);
+        Task<int> SaveClientDemoAsync(string farmId, int customerId, JsonElement data, string? by);
         Task ActOnLeadAsync(string farmId, int id, string action, JsonElement data, string? by);
         Task DeleteLeadAsync(string farmId, int id);
 
@@ -48,6 +49,7 @@ namespace PoultryFarmAPIWeb.Business
         public Task<int> SaveLeadAsync(string farmId, int? id, JsonElement data, string? by) => IntAsync("lead_save", farmId, I("i", id), J("d", data), T("b", by));
         public Task<int> NoteLeadAsync(string farmId, int id, JsonElement data, string? by) => IntAsync("lead_note", farmId, I("i", id), J("d", data), T("b", by));
         public Task<int> SaveDemoAsync(string farmId, int id, JsonElement data, string? by) => IntAsync("lead_demo", farmId, I("i", id), J("d", data), T("b", by));
+        public Task<int> SaveClientDemoAsync(string farmId, int customerId, JsonElement data, string? by) => IntAsync("client_demo", farmId, I("i", customerId), J("d", data), T("b", by));
         public Task ActOnLeadAsync(string farmId, int id, string action, JsonElement data, string? by) => CallAsync("lead_act", farmId, I("i", id), T("a", action), J("d", data), T("b", by));
         public Task DeleteLeadAsync(string farmId, int id) => CallAsync("lead_delete", farmId, I("i", id));
 

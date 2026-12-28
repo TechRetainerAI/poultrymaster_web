@@ -4,9 +4,13 @@
 // use, tickets, the log of calls and visits, and (read only) their subscriptions, bills and payments.
 
 import { useCallback, useEffect, useState } from "react"
+import { useAsked } from "@/hooks/use-asked"
+import { useKeptState } from "@/lib/generic/form-return"
+import { useListsChanged } from "@/lib/generic/software-lists"
+import { customerGaps } from "@/lib/generic/software-quick-add"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ExternalLink, HeartPulse, Laptop, Loader2, Mail, Pencil, Phone, Plus, PlusCircle, Save, Trash2, User } from "lucide-react"
+import { Check, ExternalLink, HeartPulse, Laptop, Loader2, Mail, Pencil, Phone, Plus, PlusCircle, Presentation, Receipt, Save, Trash2, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -16,13 +20,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, HealthBadge, Loading, NativeSelect, Pill, PRIMARY, SoftwareShell, TicketRows, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
+import { AddButton, AddSelect, IncompleteNote } from "@/components/generic/software/quick-add"
 import { RunningCard } from "@/components/generic/software/running-bits"
 import { ClientDialog } from "@/components/generic/software/client-dialog"
 import { TicketDialog } from "@/components/generic/software/ticket-dialog"
 import {
-  addClientNote, deleteClientContact, deleteClientNote, deleteClientProduct, getClientMoney, getSoftwareClient, saveClientContact, saveClientProduct, setClientHealth,
+  addClientNote, billClientProduct, deleteClientContact, deleteClientNote, deleteClientProduct, getClientMoney, getSoftwareClient, saveClientContact, saveClientProduct, setClientHealth,
   type ClientMoney, type SoftwareClientDetail,
 } from "@/lib/api/generic-software"
+import { customerJourney } from "@/lib/generic/software-journey"
 import { AgreementRows, LicenceRows, OnboardingRows } from "@/components/generic/software/lifecycle-bits"
 import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
 import { LicenceDialog } from "@/components/generic/software/licence-dialog"
@@ -31,18 +37,19 @@ import { getClientLifecycle, type ClientLifecycle } from "@/lib/api/generic-soft
 import { getClientWork, type ClientWork } from "@/lib/api/generic-software-work"
 import { ChangeRows, ItemRows } from "@/components/generic/software/work-bits"
 import { hoursText } from "@/lib/generic/software-work"
-import { getClientSales, type ClientSales } from "@/lib/api/generic-software-sales"
-import { LeadRows, QuoteRows, useSalesLookups } from "@/components/generic/software/sales-bits"
+import { getClientSales, type ClientSales, type Demo } from "@/lib/api/generic-software-sales"
+import { DemoDialog } from "@/components/generic/software/demo-dialog"
+import { DemoRows, LeadRows, QuoteRows, useSalesLookups } from "@/components/generic/software/sales-bits"
 import { QuoteDialog } from "@/components/generic/software/quote-dialog"
 import { LeaverDialog } from "@/components/generic/software/leaver-dialog"
 import { LEFT_REASONS } from "@/lib/generic/software-sales"
-import { CONTACT_ROLES, HEALTH, isOpen, NOTE_KINDS, PRODUCT_STATUSES, safeUrl, wordFor, type HealthMark } from "@/lib/generic/software"
+import { CONTACT_ROLES, HEALTH, isOpen, NOTE_KINDS, PRODUCT_STATUSES, productStatusName, safeUrl, wordFor, type HealthMark } from "@/lib/generic/software"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
 import { fmtMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 
 interface ContactForm { contactId: number | null; name: string; role: string; jobTitle: string; phone: string; email: string; isPrimary: boolean }
-interface UseForm { productId: string; isNew: boolean; status: string; version: string; appUrl: string; users: string; startedOn: string; notes: string }
+interface UseForm { price: string; boughtOn: string; productId: string; isNew: boolean; status: string; version: string; appUrl: string; users: string; startedOn: string; notes: string }
 
 export default function SoftwareClientPage() {
   const id = Number(useParams<{ id: string }>().id)
@@ -57,18 +64,29 @@ export default function SoftwareClientPage() {
   const [sold, setSold] = useState<ClientSales | null>(null)
   const { sales } = useSalesLookups()
   const [quoting, setQuoting] = useState(false)
+  useKeptState("page:quoting", quoting, setQuoting)
+  const [demo, setDemo] = useState<null | { d: Demo | null }>(null)
+  useKeptState("page:demo", demo, setDemo)
+  const loadSold = useCallback(() => { getClientSales(id).then(setSold).catch(() => setSold(null)) }, [id])
   const [leaving, setLeaving] = useState(false)
   const [adding, setAdding] = useState<null | "onboarding" | "licence" | "agreement">(null)
+  useKeptState("page:adding", adding, setAdding)
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  useKeptState("page:editing", editing, setEditing)
   const [ticket, setTicket] = useState(false)
+  useKeptState("page:ticket", ticket, setTicket)
   const [contact, setContact] = useState<ContactForm | null>(null)
+  useKeptState("contact", contact, setContact)
   const [use, setUse] = useState<UseForm | null>(null)
+  useKeptState("customer's product", use, setUse)
   const [health, setHealth] = useState<null | { mark: HealthMark | ""; note: string }>(null)
   const [note, setNote] = useState({ kind: "Call", body: "", happenedOn: companyToday(), contactId: "" })
+  useKeptState("note", note, setNote)
   const [remove, setRemove] = useState<null | { what: string; go: () => Promise<unknown> }>(null)
   const [allTickets, setAllTickets] = useState(false)
+  const [bill, setBill] = useState<null | { productId: number; name: string; price: string; tax: string }>(null)
 
   const load = useCallback(() => getSoftwareClient(id).then((x) => { setC(x); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the customer")), [id])
   useEffect(() => {
@@ -79,6 +97,10 @@ export default function SoftwareClientPage() {
     getClientSales(id).then(setSold).catch(() => setSold(null))
     getClientMoney(id).then(setMoney).catch(() => setMoney(null))
   }, [load, id])
+
+  useListsChanged(load)
+  useAsked("edit", !!c && rights.editClients, () => setEditing(true))
+  useAsked("contact", !!c && rights.editClients, (k) => { const x = c?.contacts.find((y) => String(y.contactId) === k); if (x) setContact({ ...x, jobTitle: x.jobTitle ?? "", phone: x.phone ?? "", email: x.email ?? "" }) })
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true)
@@ -93,7 +115,13 @@ export default function SoftwareClientPage() {
   const edit = rights.editClients
   const freeProducts = (lookups?.products ?? []).filter((p) => !c.products.some((x) => x.productId === p.productId))
   const tickets = c.tickets.filter((t) => allTickets || isOpen(t.stage))
+  // Only when the records behind it could be read, so it never says "nothing agreed" for want of a right.
+  const journey = life && sold && !sold.left && c.isActive ? customerJourney({ ...life, ...sold, products: c.products, projects: c.projects }) : null
+  // While it is being built, that is the step they are at. It is only done once they use it.
+  const step = journey?.next === "use" ? "work" : journey?.next
+  const wonLead = sold?.leads.find((l) => l.stage === "Won")
   const facts: [string, string | null][] = [
+    ...(sold ? [["How they became a customer", wonLead ? `Bought it as lead ${wonLead.number}` : "Came to you directly"] as [string, string]] : []),
     ["Industry", c.industry], ["Size", c.companySize], ["Customer since", c.clientSince ? fmtBusinessDate(c.clientSince) : null], ["Account manager", c.managerName],
     ["How they found you", c.leadSource], ["Phone", c.phone], ["Email", c.email], ["Area", c.location],
   ]
@@ -106,7 +134,25 @@ export default function SoftwareClientPage() {
         {rights.addClients && <Button id="client-ticket" className={PRIMARY} onClick={() => setTicket(true)}><PlusCircle className="h-4 w-4" /> New ticket</Button>}
       </>}>
 
+      <IncompleteNote gaps={customerGaps(c)} onComplete={edit && (!c.industry || !c.managerStaffId) ? () => setEditing(true) : undefined}>{!c.phone && !c.email && <Link id="add-phone" className="underline" href={`/generic-customers?edit=${id}`}>Add the phone or email</Link>}</IncompleteNote>
       {sold?.left && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">They left on {fmtBusinessDate(sold.left.leftOn)}: {wordFor(LEFT_REASONS, sold.left.reason)}.{sold.left.callOn ? ` Call again on ${fmtBusinessDate(sold.left.callOn)}.` : ""} <Link className="text-violet-700 hover:underline" href="/generic-software/win-back">Win-back list</Link></p>}
+
+      {journey?.next && (
+        <Card title="Where things stand">
+          <ol id="journey" className="grid gap-2 text-sm sm:grid-cols-3">
+            {([["agree", "Agree the terms", journey.agreed], ["work", journey.working ? "You are working on it" : "Work on it for them", journey.using], ["use", "They use it", journey.using]] as const).map(([k, title, done], i) => (
+              <li key={k} aria-current={step === k ? "step" : undefined} className={cn("flex items-center gap-2 rounded-md border px-3 py-2", done ? "border-emerald-200 bg-emerald-50 text-emerald-900" : step === k ? "border-violet-300 bg-violet-50 font-medium text-violet-900" : "text-slate-500")}>
+                {done ? <Check className="h-4 w-4 shrink-0" aria-label="Done" /> : <span className="tabular-nums">{i + 1}.</span>} {title}
+              </li>))}
+          </ol>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+            <span className="min-w-[180px] flex-1">{journey.link ? <Link className="text-violet-700 hover:underline" href={journey.link}>{journey.note}</Link> : journey.note}</span>
+            {journey.next === "agree" && !journey.link && rights.addClients && <Button id="st-agree" size="sm" className={PRIMARY} onClick={() => setAdding("agreement")}><Plus className="h-4 w-4" /> Make the agreement</Button>}
+            {journey.next === "work" && <AddButton add="project" ctx={{ customerId: id }} label="Start building it" onAdded={() => { void load() }} />}
+            {journey.next === "work" && rights.addClients && <Button id="st-onboard" size="sm" variant="outline" onClick={() => setAdding("onboarding")}><Plus className="h-4 w-4" /> It is ready: start the onboarding</Button>}
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="About them">
@@ -146,19 +192,21 @@ export default function SoftwareClientPage() {
           )}
         </Card>
 
-        <Card title="Products they use" actions={edit && freeProducts.length > 0 && <Button id="add-use" size="sm" variant="outline" onClick={() => setUse({ productId: "", isNew: true, status: "Active", version: "", appUrl: "", users: "", startedOn: companyToday(), notes: "" })}><Plus className="h-4 w-4" /> Add a product</Button>}>
+        <Card title="Software they have" actions={edit && freeProducts.length > 0 && <Button id="add-use" size="sm" variant="outline" onClick={() => setUse({ price: "", boughtOn: companyToday(), productId: "", isNew: true, status: "Active", version: "", appUrl: "", users: "", startedOn: companyToday(), notes: "" })}><Plus className="h-4 w-4" /> Add software</Button>}>
           {c.products.length === 0 ? <p className="text-sm text-slate-500">{lookups && lookups.products.length === 0 ? <>Add your <Link className="text-violet-700 underline" href="/generic-software/products">software products</Link> first.</> : "None yet."}</p> : (
             <ul className="divide-y text-sm">
               {c.products.map((p) => (
                 <li key={p.productId} className="flex items-start gap-1 py-2">
                   <div className="min-w-0 flex-1">
                     <Link className="font-medium text-violet-700 hover:underline" href={`/generic-software/products/${p.productId}`}>{p.name}</Link>
-                    <div className="text-slate-600">{[wordFor(PRODUCT_STATUSES, p.status), p.version && `version ${p.version}`, p.users != null && `${p.users} user${p.users === 1 ? "" : "s"}`, p.startedOn && `since ${fmtBusinessDate(p.startedOn)}`].filter(Boolean).join(", ")}</div>
+                    <div className="text-slate-600">{[productStatusName(p), p.boughtOn && `bought ${fmtBusinessDate(p.boughtOn)}`, p.version && `version ${p.version}`, p.users != null && `${p.users} user${p.users === 1 ? "" : "s"}`, p.startedOn && `since ${fmtBusinessDate(p.startedOn)}`].filter(Boolean).join(", ")}</div>
                     {p.version && p.currentVersion && p.version !== p.currentVersion && <div className="text-amber-800">The current version is {p.currentVersion}</div>}
+                    {p.bill ? <div className="text-slate-700">Billed {fmtMoney(p.bill.total)} on {fmtBusinessDate(p.bill.date)}, {p.bill.balance > 0 ? <>{fmtMoney(p.bill.balance)} left to pay. <Link className="text-violet-700 hover:underline" href="/generic-customer-payments">Record a payment</Link></> : "all paid"}</div>
+                      : p.status !== "Stopped" && (p.price ?? 0) > 0 && <div className="flex flex-wrap items-center gap-2 text-slate-700">Agreed price {fmtMoney(p.price!)}, not billed yet {rights.sell && <Button id={`bill-${p.productId}`} size="sm" variant="outline" onClick={() => setBill({ productId: p.productId, name: p.name, price: String(p.price), tax: "" })}><Receipt className="h-4 w-4" /> Bill it</Button>}</div>}
                     {p.notes && <div className="text-slate-500">{p.notes}</div>}
                     {safeUrl(p.appUrl) && <a className="inline-flex items-center gap-1 break-all text-violet-700 hover:underline" href={safeUrl(p.appUrl)!} target="_blank" rel="noopener noreferrer">{p.appUrl} <ExternalLink className="h-3.5 w-3.5 shrink-0" /></a>}
                   </div>
-                  {edit && <Button size="icon" variant="ghost" title={`Change ${p.name}`} onClick={() => setUse({ productId: String(p.productId), isNew: false, status: p.status, version: p.version ?? "", appUrl: p.appUrl ?? "", users: p.users == null ? "" : String(p.users), startedOn: p.startedOn?.slice(0, 10) ?? "", notes: p.notes ?? "" })}><Pencil className="h-4 w-4" /></Button>}
+                  {edit && <Button size="icon" variant="ghost" title={`Change ${p.name}`} onClick={() => setUse({ price: String(p.price ?? ""), boughtOn: p.boughtOn?.slice(0, 10) ?? "", productId: String(p.productId), isNew: false, status: p.status, version: p.version ?? "", appUrl: p.appUrl ?? "", users: p.users == null ? "" : String(p.users), startedOn: p.startedOn?.slice(0, 10) ?? "", notes: p.notes ?? "" })}><Pencil className="h-4 w-4" /></Button>}
                   {rights.deleteClients && <Button size="icon" variant="ghost" title={`Remove ${p.name}`} onClick={() => setRemove({ what: `${p.name} from this customer`, go: () => deleteClientProduct(id, p.productId) })}><Trash2 className="h-4 w-4 text-rose-600" /></Button>}
                 </li>
               ))}
@@ -185,6 +233,10 @@ export default function SoftwareClientPage() {
       )}
 
       <RunningCard kind="client" id={id} />
+
+      {sold && <Card title="Software shown to them" actions={edit && <Button id="client-demo" size="sm" variant="outline" onClick={() => setDemo({ d: null })}><Presentation className="h-4 w-4" /> Plan a demo</Button>}>
+        <DemoRows list={sold.demos} names="software" empty="No demo yet. Plan one when you want to show them software they do not have." onOpen={edit ? (d) => setDemo({ d }) : undefined} />
+      </Card>}
 
       {sold && (
         <Card title="Leads and quotes" actions={<div className="flex flex-wrap gap-2">
@@ -224,7 +276,7 @@ export default function SoftwareClientPage() {
             <div className="grid gap-2 sm:grid-cols-3">
               <F label="What"><NativeSelect value={note.kind} onChange={(kind) => setNote({ ...note, kind })}>{NOTE_KINDS.map((k) => <option key={k}>{k}</option>)}</NativeSelect></F>
               <F label="When"><Input type="date" max={companyToday()} value={note.happenedOn} onChange={(e) => setNote({ ...note, happenedOn: e.target.value })} /></F>
-              <F label="With"><NativeSelect value={note.contactId} onChange={(contactId) => setNote({ ...note, contactId })}><option value="">Nobody named</option>{c.contacts.map((k) => <option key={k.contactId} value={k.contactId}>{k.name}</option>)}</NativeSelect></F>
+              <F label="With"><AddSelect add="contact" ctx={{ customerId: id }} value={note.contactId} onChange={(contactId) => setNote({ ...note, contactId })}><option value="">Nobody named</option>{c.contacts.map((k) => <option key={k.contactId} value={k.contactId}>{k.name}</option>)}</AddSelect></F>
             </div>
             <Textarea id="cl-note" aria-label="What was said" rows={2} placeholder="What was said or agreed" value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} />
             <Button id="cl-note-save" variant="outline" disabled={busy || !note.body.trim()} onClick={async () => { if (await run(() => addClientNote(id, { ...note, contactId: note.contactId ? Number(note.contactId) : null }), "Written down")) setNote({ ...note, body: "" }) }}>Write it down</Button>
@@ -246,6 +298,7 @@ export default function SoftwareClientPage() {
       <AgreementDialog open={adding === "agreement"} onClose={() => setAdding(null)} lookups={lookups} staff={false} customerId={id} onSaved={(x) => { setAdding(null); router.push(`/generic-software/agreements/${x}`) }} />
       <OnboardingDialog open={adding === "onboarding"} onClose={() => setAdding(null)} lookups={lookups} start={{ customerId: id }} onSaved={(x) => { setAdding(null); router.push(`/generic-software/onboarding/${x}`) }} />
       <LicenceDialog open={adding === "licence"} onClose={() => setAdding(null)} lookups={lookups} start={{ customerId: id }} onSaved={(x) => { setAdding(null); router.push(`/generic-software/licences/${x}`) }} />
+      <DemoDialog open={!!demo} who={{ customerId: id }} demo={demo?.d ?? null} staffId={c.managerStaffId ?? null} lookups={lookups} onClose={() => setDemo(null)} onSaved={() => { setDemo(null); loadSold() }} />
       <TicketDialog open={ticket} onClose={() => setTicket(false)} lookups={lookups} customerId={id} onSaved={() => { setTicket(false); load() }} />
       <ConfirmDeleteDialog open={!!remove} onOpenChange={(o) => !o && setRemove(null)} title={`Delete ${remove?.what ?? ""}?`} onConfirm={() => remove?.go()} onSuccess={() => { setRemove(null); load(); reloadLookups() }} />
 
@@ -270,22 +323,38 @@ export default function SoftwareClientPage() {
 
       <Dialog open={!!use} onOpenChange={(o) => !o && !busy && setUse(null)}>
         <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-lg")}>
-          <DialogHeader><FormDialogTitle icon={Laptop} color="purple">{use?.isNew ? "Add a product they use" : "Change the product they use"}</FormDialogTitle><DialogDescription>Never write a password here.</DialogDescription></DialogHeader>
+          <DialogHeader><FormDialogTitle icon={Laptop} color="purple">{use?.isNew ? "Add software they have" : "Change the software they have"}</FormDialogTitle><DialogDescription>Never write a password here.</DialogDescription></DialogHeader>
           {use && <>
             <div className="grid gap-3 sm:grid-cols-2">
               <F label="Product">{use.isNew
-                ? <NativeSelect id="us-product" value={use.productId} onChange={(v) => setUse({ ...use, productId: v, version: lookups?.products.find((p) => String(p.productId) === v)?.currentVersion ?? "" })}><option value="">Choose a product</option>{freeProducts.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</NativeSelect>
+                ? <AddSelect add="product" id="us-product" value={use.productId} onChange={(v) => setUse({ ...use, productId: v, price: use.price || String(lookups?.products.find((p) => String(p.productId) === v)?.price ?? ""), version: lookups?.products.find((p) => String(p.productId) === v)?.currentVersion ?? "" })}><option value="">Choose a product</option>{freeProducts.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect>
                 : <p className="py-2 text-sm font-medium">{c.products.find((p) => String(p.productId) === use.productId)?.name}</p>}</F>
               <F label="Status"><NativeSelect value={use.status} onChange={(status) => setUse({ ...use, status })}>{PRODUCT_STATUSES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</NativeSelect></F>
               <F label="Version they are on"><Input value={use.version} onChange={(e) => setUse({ ...use, version: e.target.value })} /></F>
               <F label="Users"><Input type="number" min="0" value={use.users} onChange={(e) => setUse({ ...use, users: e.target.value })} /></F>
               <F label="Web address"><Input inputMode="url" placeholder="customer.yourapp.com" value={use.appUrl} onChange={(e) => setUse({ ...use, appUrl: e.target.value })} /></F>
-              <F label="Started on"><Input type="date" value={use.startedOn} onChange={(e) => setUse({ ...use, startedOn: e.target.value })} /></F>
+              <F label="Bought on"><Input id="us-bought" type="date" value={use.boughtOn} onChange={(e) => setUse({ ...use, boughtOn: e.target.value })} /></F>
+              <F label="Price they agreed to pay" hint={c.products.find((p) => String(p.productId) === use.productId)?.bill ? "Already billed" : "Once. Plans are billed apart"}><Input id="us-price" type="number" min="0" step="0.01" disabled={!!c.products.find((p) => String(p.productId) === use.productId)?.bill} value={use.price} onChange={(e) => setUse({ ...use, price: e.target.value })} /></F>
+              <F label="Started using it on"><Input type="date" value={use.startedOn} onChange={(e) => setUse({ ...use, startedOn: e.target.value })} /></F>
               <F label="Notes" className="sm:col-span-2"><Input value={use.notes} onChange={(e) => setUse({ ...use, notes: e.target.value })} /></F>
             </div>
             <FormDialogFooter onCancel={() => setUse(null)} cancelDisabled={busy}>
-              <Button id="us-save" className={PRIMARY} disabled={busy || !use.productId} onClick={async () => { if (await run(() => saveClientProduct(id, Number(use.productId), { ...use, users: use.users === "" ? null : Number(use.users) }), "Saved")) { setUse(null); reloadLookups() } }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save</Button>
+              <Button id="us-save" className={PRIMARY} disabled={busy || !use.productId} onClick={async () => { if (await run(() => saveClientProduct(id, Number(use.productId), { ...use, users: use.users === "" ? null : Number(use.users), price: use.price === "" ? null : Number(use.price) }), "Saved")) { setUse(null); reloadLookups() } }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save</Button>
             </FormDialogFooter>
+          </>}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!bill} onOpenChange={(o) => !o && !busy && setBill(null)}>
+        <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
+          <DialogHeader><FormDialogTitle icon={Receipt} color="purple">Bill {bill?.name}</FormDialogTitle><DialogDescription>This makes one sale on credit for {c.name}. Take the money on the Customer payments page.</DialogDescription></DialogHeader>
+          {bill && <>
+            <div className="grid grid-cols-2 gap-3">
+              <F label="Price before tax"><Input id="bill-price" type="number" min="0" step="0.01" value={bill.price} onChange={(e) => setBill({ ...bill, price: e.target.value })} /></F>
+              <F label="Tax %"><Input id="bill-tax" type="number" min="0" max="100" step="0.1" placeholder="0" value={bill.tax} onChange={(e) => setBill({ ...bill, tax: e.target.value })} /></F>
+            </div>
+            <p className="text-sm text-slate-700">They will owe <b className="tabular-nums">{fmtMoney(Math.round(Number(bill.price) * (100 + Number(bill.tax))) / 100)}</b></p>
+            <FormDialogFooter onCancel={() => setBill(null)} cancelDisabled={busy}><Button id="bill-go" className={PRIMARY} disabled={busy || !(Number(bill.price) > 0)} onClick={async () => { if (await run(() => billClientProduct(id, bill.productId, { price: Number(bill.price), taxPercent: Number(bill.tax) }), "Billed")) { setBill(null); getClientMoney(id).then(setMoney).catch(() => {}) } }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Receipt className="h-4 w-4" />} Bill it</Button></FormDialogFooter>
           </>}
         </DialogContent>
       </Dialog>
