@@ -288,7 +288,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
               <DialogDescription>
                 {fromExpense
                   ? "This expense was a cost of getting stock ready to sell. The part you move becomes part of that stock's cost; the rest stays a running cost."
-                  : "Shipping, duty, clearing, transport, insurance or preparation paid to get stock ready to sell. It is added to that stock's cost; the share on stock already sold is recognised now."}
+                  : "Shipping, duty, clearing, transport, insurance or preparation paid to get stock ready to sell. It is added to that stock's cost; the share on stock already sold, or on stock that was expensed when bought, is recognised now."}
               </DialogDescription>
             </div>
           </div>
@@ -602,9 +602,23 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                   )}
                   {ready && preview && (
                     <>
+                      {preview.totals.immediate > 0 && (
+                        <div className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <div className="space-y-1">
+                            <p className="font-medium">{money(preview.totals.immediate)} is on stock that was expensed when bought, so it is expensed now too.</p>
+                            <p>
+                              This is so even if the stock is still here. To keep the cost until the stock is sold, change the purchase&apos;s cost recognition to Deferred before you record this
+                              (Inventory &amp; Purchases, Purchases tab). For future purchases, choose Deferred in Financial Settings.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       <div className="grid grid-cols-2 gap-2">
                         <Tile label="Added to stock" value={money(preview.impact.inventoryIncrease)} tone="primary" hint="Waits until the stock is sold." />
-                        <Tile label="Recognised now" value={money(preview.impact.recognizedNow)} tone={preview.impact.recognizedNow ? "amber" : "muted"} hint="Share on stock already gone." />
+                        <Tile label="Recognised now" value={money(preview.impact.recognizedNow)} tone={preview.impact.recognizedNow ? "amber" : "muted"}
+                          hint={!(preview.totals.immediate > 0) ? "Share on stock already gone."
+                            : preview.totals.lateRecognized > 0 ? "Stock already gone, or expensed when bought." : "This stock was expensed when bought."} />
                         {!fromExpense && <Tile label="Cash out now" value={money(preview.impact.cashOut)} tone="muted" />}
                         {!fromExpense && <Tile label="Owed to supplier" value={money(preview.impact.supplierBalance)} tone="muted" />}
                         {preview.impact.taxCredit > 0 && <Tile label="Tax to claim back" value={money(preview.impact.taxCredit)} tone="muted" hint="Not stock cost." />}
@@ -633,7 +647,7 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                               </div>
                               <div className="flex gap-3 text-xs">
                                 <span>To stock <b className="tabular-nums">{money(l.deferredNow)}</b></span>
-                                <span className={l.recognizedNow ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>Now <b className="tabular-nums">{money(l.recognizedNow)}</b></span>
+                                <span className={l.recognizedNow ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>Now <b className="tabular-nums">{money(l.recognizedNow)}</b>{l.immediate > 0 ? " (expensed when bought)" : ""}</span>
                               </div>
                             </div>
                           ))}
@@ -641,11 +655,6 @@ export function AddInventoryCostDialog({ open, onOpenChange, onDone, initialTarg
                       </div>
                       {preview.impact.lockedUpTo && (
                         <p className="text-xs text-muted-foreground">Books are locked up to {new Date(preview.impact.lockedUpTo).toLocaleDateString()}; the cost must be dated after that.</p>
-                      )}
-                      {preview.totals.immediate > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {money(preview.totals.immediate)} is on stock that was expensed when bought, so it is expensed now too.
-                        </p>
                       )}
                     </>
                   )}

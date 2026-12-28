@@ -363,8 +363,9 @@ function GenericInventoryPageInner() {
 
   // 613: each product as the selected scope sees it. currentStock = what the scope holds,
   // stockValue = its remaining acquisition value; companyStock keeps the company figure.
-  // All projects = the company stock; its value is the cost layers (plus any recorded
-  // stock no layer explains, at cost price). Without projects: unchanged.
+  // All projects, or a company without projects = the company stock; its value is the cost
+  // layers, i.e. what the stock really cost, extra costs included (plus any recorded stock no
+  // layer explains, at cost price). The typed cost price alone is only used if these can't load.
   const viewProducts = useMemo<ViewProduct[]>(() => {
     const rows = new Map((scopeStock ?? []).map((r) => [r.productId, r]))
     return products.map((p) => {
@@ -372,8 +373,7 @@ function GenericInventoryPageInner() {
       const plain = { ...p, companyStock: company, stockValue: company * (p.costPrice ?? 0) }
       if (!scopeStock || !p.trackInventory) return plain
       const row = rows.get(p.genericProductId)
-      if (!projectsEnabled) return row && !(p.costPrice ?? 0) ? { ...plain, stockValue: Number(row.deferredValue || 0) } : plain
-      if (projectFilter.kind === "all") {
+      if (!projectsEnabled || projectFilter.kind === "all") {
         if (!row) return plain
         return { ...plain, stockValue: Number(row.acquisitionValue || 0) + Math.max(Number(row.notOnLayers || 0), 0) * (p.costPrice ?? 0) }
       }
