@@ -94,7 +94,7 @@ export function AdditionalCostsPanel({ reloadKey = 0 }: { reloadKey?: number }) 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Stat label="Added to stock" value={money(s?.allocated)} hint={`${s?.count ?? 0} cost${s?.count === 1 ? "" : "s"}`} />
         <Stat label="Still deferred" value={money(s?.remainingDeferred)} hint="On stock you still own" tone="sky" />
-        <Stat label="Recognised" value={money(s?.recognized)} hint="On stock sold, used or gone" tone="amber" />
+        <Stat label="Recognised" value={money(s?.recognized)} hint="On stock gone, or expensed when bought" tone="amber" />
         <Stat label="Still owed to suppliers" value={money(s?.unpaid)} hint="Pay in Supplier Balances" />
       </div>
 
