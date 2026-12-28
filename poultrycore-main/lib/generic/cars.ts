@@ -296,3 +296,19 @@ export function consignPayoutFor(v: { consignOwnerPrice?: number | null; consign
 
 /** Foreign amount to cedis. */
 export const toCedis = (foreign: number, rate: number) => round2((foreign || 0) * (rate || 0))
+
+/** The same word typed another way: "KIA", "Kia" and "kia " are one make (749). */
+export const sameText = (a?: string | null, b?: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase()
+
+/** Each different word once, whatever its capitals or spaces, spelled the way it is used most. Sorted. */
+export function distinctText(values: (string | number | null | undefined)[]): string[] {
+  const seen = new Map<string, Map<string, number>>()
+  for (const v of values) {
+    const t = String(v ?? "").trim()
+    if (!t) continue
+    const spellings = seen.get(t.toLowerCase()) ?? new Map<string, number>()
+    spellings.set(t, (spellings.get(t) ?? 0) + 1)
+    seen.set(t.toLowerCase(), spellings)
+  }
+  return [...seen.values()].map((m) => [...m].reduce((best, x) => (x[1] > best[1] ? x : best))[0]).sort((a, b) => a.localeCompare(b))
+}

@@ -13,6 +13,13 @@ const stage = (s: string) => labelOf(STATUSES, s as never)
 const listOf = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`)
 const SOLD = ["SoldPendingDvla", "Delivered"]
 
+/**
+ * Sold now? A car that was sold and came back (a trade-in, or bought again) keeps its old sale on record,
+ * so for a car connected to stock its stage decides, as on the server (fngenericcar_issold). An older
+ * car that is not connected has only its sale to go by.
+ */
+export const isSoldNow = (car: Pick<CarVehicle, "status" | "sale" | "linked">) => SOLD.includes(car.status) || (!!car.sale && !car.linked)
+
 export interface SellCheck {
   /** True: show "Sell this car" (the counter will accept it). */
   canSell: boolean
@@ -31,7 +38,7 @@ export function carSellCheck(
 ): SellCheck {
   const stages = sellStages?.length ? sellStages : DEFAULT_SELL_STAGES
   const notes = (car.missingDocs ?? []).length ? [`Before the car is released to the buyer, these documents are still needed: ${car.missingDocs!.join(", ")}.`] : []
-  const sold = !!car.sale || SOLD.includes(car.status)
+  const sold = isSoldNow(car)
   if (sold) return { canSell: false, sold: true, blocks: [], notes: [] }
 
   const blocks: string[] = []

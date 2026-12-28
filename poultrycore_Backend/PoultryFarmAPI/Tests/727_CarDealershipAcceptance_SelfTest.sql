@@ -309,7 +309,7 @@ BEGIN
     -- A1V2 is still in stock: buying it again is refused
     ok := false; BEGIN PERFORM pg_temp.zbuy(f, ARRAY['ZZ727A1V00000002'], ARRAY[1]::numeric[], jsonb_build_object('productId', m1)); EXCEPTION WHEN others THEN ok := SQLERRM LIKE 'CarDuplicate%'; END;
     IF NOT ok THEN RAISE 'Test 28 duplicate active stock allowed'; END IF;
-    PERFORM pg_temp.zbuy(f, ARRAY['ZZ727A1V00000003'], ARRAY[90000]::numeric[], jsonb_build_object('productId', m1));
+    PERFORM pg_temp.zbuy(f, ARRAY['ZZ727A1V00000003'], ARRAY[90000]::numeric[], jsonb_build_object('productId', m1), '{"buyBack":true}');   -- 750: a buy-back is confirmed
     IF pg_temp.zunit('ZZ727A1V00000003') <> u OR (SELECT ownership FROM genericinventoryunits WHERE genericinventoryunitid = u) <> 'Owned'
        OR (SELECT acquisitioncount FROM genericinventoryunits WHERE genericinventoryunitid = u) < 2 THEN RAISE 'Test 28 identity'; END IF;
     IF (SELECT count(*) FROM genericcarvehicles WHERE farmid = f AND vin = 'ZZ727A1V00000003' AND NOT isdeleted) <> 1 THEN RAISE 'Test 28 one record'; END IF;

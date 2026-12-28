@@ -33,6 +33,7 @@ import {
 import { getProjectOptions, type ProjectOption } from "@/lib/api/generic-projects"
 import { useProjectsEnabled } from "@/hooks/use-generic-projects"
 import { DOC_TYPES, carTitle, nextStage, STATUSES } from "@/lib/generic/cars"
+import { carSellCheck } from "@/lib/generic/car-sell-check"
 import { addCarDocument } from "@/lib/api/generic-cars"
 import { uploadExpenseReceipt } from "@/lib/api/receipt-upload"
 import { getUserContext } from "@/lib/api/config"
@@ -110,10 +111,14 @@ export function CarActions({ car, accounts, run, fmt }: { car: CarVehicleDetail;
   const settings = useCarSettings()
   const { enabled: projectsOn } = useProjectsEnabled()
   if (!car.linked || car.ownership === "Consignment") return null
+  // a written-off (or returned) car is out of stock: nothing more can be done to it, so nothing is offered
+  if (["WrittenOff", "Returned"].includes(car.status)) return null
   const sold = ["SoldPendingDvla", "Delivered"].includes(car.status)
   const owned = car.stockOwnership === "Owned" || (car.ownership === "Owned" && !sold)
   // a car on the way can be reserved without its stage saying so
   const reserved = car.status === "Reserved" || !!car.reservation
+  // the server reserves only a car it would sell (725): the button follows the same rule
+  const canReserve = carSellCheck(car, settings?.sellStages).canSell
   const close = () => setOpen(null)
   const act = (what: string, fn: () => Promise<unknown>, ok: string) => run(what, async () => { await fn(); close() }, ok)
 
@@ -126,7 +131,7 @@ export function CarActions({ car, accounts, run, fmt }: { car: CarVehicleDetail;
         </span>
       )}
       {owned && !sold && car.status !== "Reserved" && <Button size="sm" variant="outline" onClick={() => setOpen("stage")}><MoveRight className="h-4 w-4 mr-1" /> Move stage</Button>}
-      {owned && !sold && !reserved && settings?.allowReservations !== false && (
+      {owned && !sold && !reserved && canReserve && settings?.allowReservations !== false && (
         <Button size="sm" variant="outline" onClick={() => setOpen("reserve")}><CalendarClock className="h-4 w-4 mr-1" /> Reserve</Button>
       )}
       {owned && !sold && car.status !== "Reserved" && (
@@ -268,8 +273,9 @@ function ReserveDialog({ car, accounts, onClose, act, fmt }: { car: CarVehicleDe
   )
 }
 
+// stock movements have no flood reason of their own: it is posted as damage, and the details say Flood
 const WRITE_OFF_REASONS = [
-  { value: "Damaged", label: "Damaged beyond sale" }, { value: "Theft", label: "Stolen" }, { value: "Missing", label: "Missing" },
+  { value: "Damaged", label: "Damaged beyond sale" }, { value: "Flood", label: "Flood" }, { value: "Theft", label: "Stolen" }, { value: "Missing", label: "Missing" },
   { value: "RecordingError", label: "Recorded by mistake" }, { value: "OtherCorrection", label: "Other" },
 ]
 function WriteOffDialog({ car, onClose, act }: { car: CarVehicleDetail; onClose: () => void; act: Act }) {
@@ -279,7 +285,7 @@ function WriteOffDialog({ car, onClose, act }: { car: CarVehicleDetail; onClose:
   return (
     <ActDialog title={`Write off ${car.stockNumber}`} onClose={onClose} action="Write off" danger disabled={!reason.trim()}
       note="The car leaves stock as a loss (never as a sale). Its full cost becomes a write-off expense; no cash moves and no customer or supplier balance changes."
-      onAct={() => act("Could not write off", () => writeOffCar(car.genericCarVehicleId, { reasonCode: code, reason, date }), "Car written off")}>
+      onAct={() => act("Could not write off", () => writeOffCar(car.genericCarVehicleId, { reasonCode: code === "Flood" ? "Damaged" : code, reason: code === "Flood" ? `Flood: ${reason.trim()}` : reason, date }), "Car written off")}>
       <div className="grid gap-3 sm:grid-cols-2">
         <F label="What happened">
           <Select value={code} onValueChange={setCode}>
@@ -299,6 +305,7 @@ function ReturnDialog({ car, accounts, onClose, act }: { car: CarVehicleDetail; 
   const [handling, setHandling] = useState<"Credit" | "Refund">("Credit")
   const [accountId, setAccountId] = useState(accounts[0] ? String(accounts[0].genericCashAccountId) : "")
   const [condition, setCondition] = useState("Good")
+  const [damage, setDamage] = useState("")
   const released = car.status === "Delivered"
   const [back, setBack] = useState(false)
   return (
@@ -306,7 +313,8 @@ function ReturnDialog({ car, accounts, onClose, act }: { car: CarVehicleDetail; 
       disabled={!reason.trim() || (handling === "Refund" && !accountId) || (released && !back)}
       note="The sale line is returned: the car comes back into stock at the same cost, and what the buyer paid becomes a credit or is refunded."
       onAct={() => act("Could not return the car", () => returnCarFromCustomer(car.genericCarVehicleId, {
-        reason, handling, cashAccountId: handling === "Refund" ? Number(accountId) : null, condition, date: today(), afterRelease: released,
+        reason, handling, cashAccountId: handling === "Refund" ? Number(accountId) : null, condition,
+        damage: condition === "Damaged" ? damage.trim() || null : null, date: today(), afterRelease: released,
       }), "Car back in stock")}>
       <F label="Why *"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></F>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -323,6 +331,7 @@ function ReturnDialog({ car, accounts, onClose, act }: { car: CarVehicleDetail; 
             <SelectContent><SelectItem value="Good">Good: back on sale</SelectItem><SelectItem value="Damaged">Damaged: not for sale yet</SelectItem></SelectContent>
           </Select>
         </F>
+        {condition === "Damaged" && <F label="What is damaged" hint="Shown on the car's page"><Input value={damage} onChange={(e) => setDamage(e.target.value)} placeholder="e.g. scratch on the door" /></F>}
       </div>
       {released && <label className="flex items-center gap-2 text-sm"><Checkbox checked={back} onCheckedChange={(x) => setBack(x === true)} /> The car was released; I confirm it is back in our yard.</label>}
     </ActDialog>
@@ -523,6 +532,7 @@ export function UnitCostsPanel({ car, accounts, run, fmt, canSeeCost }: { car: C
           <Box k="Complete cost" v={fmt(p?.completeCost ?? 0)} strong />
           <Box k="Direct expenses" v={fmt(p?.directExpenses ?? 0)} />
         </div>
+        <BoughtFrom car={car} fmt={fmt} />
         <Section title="Additional vehicle costs" note="Each bill below is one line of this car's landed cost.">
           <Link className="text-sm text-indigo-700 underline" href="/generic-cars/reports?kind=landedcost">Open the landed cost report (every car, with its breakdown)</Link>
           {costs.length === 0 ? <p className="text-sm text-slate-500">None yet.</p> : (
@@ -555,6 +565,27 @@ export function UnitCostsPanel({ car, accounts, run, fmt, canSeeCost }: { car: C
         initialProductId={car.genericProductId ?? undefined} />
       {expOpen && <VehicleExpenseDialog car={car} accounts={accounts} onClose={() => setExpOpen(false)} run={run} fmt={fmt} />}
     </div>
+  )
+}
+
+/** 747: where the purchase price comes from: who sold us the car, the purchase, and the sale of a trade-in. */
+function BoughtFrom({ car, fmt }: { car: CarVehicleDetail; fmt: Fmt }) {
+  const t = car.tradeInFrom as { receiptNumber?: string | null; saleId?: number; soldVehicleId?: number | null; value?: number; status?: string; purchaseId?: number } | null | undefined
+  // a car bought again later is no longer that trade-in
+  const trade = t && t.status === "Active" && t.purchaseId === car.genericPurchaseId ? t : null
+  if (!car.supplierName && !car.genericPurchaseId) return null
+  const tradeSale = trade ? (trade.receiptNumber || `#${trade.saleId}`) : ""
+  return (
+    <Section title="Where it was bought">
+      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4" data-testid="car-bought-from">
+        <div><dt className="text-xs text-slate-500">Supplier</dt><dd>{car.supplierName ?? "—"}</dd></div>
+        <div><dt className="text-xs text-slate-500">Purchase</dt><dd>{car.genericPurchaseId
+          ? <Link className="text-indigo-600 underline" href={`/generic-purchases/${car.genericPurchaseId}`}>Purchase #{car.genericPurchaseId}</Link> : "—"}</dd></div>
+        <div><dt className="text-xs text-slate-500">Invoice</dt><dd>{car.purchaseInvoice || "—"}</dd></div>
+        {trade && <div><dt className="text-xs text-slate-500">Taken as a trade-in</dt><dd>{fmt(trade.value ?? 0)} on sale {trade.soldVehicleId
+          ? <Link className="text-indigo-600 underline" href={`/generic-cars/${trade.soldVehicleId}?tab=sale`}>{tradeSale}</Link> : tradeSale}</dd></div>}
+      </dl>
+    </Section>
   )
 }
 

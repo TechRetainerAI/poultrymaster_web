@@ -31,6 +31,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
+import { useGenericModules } from "@/hooks/use-generic-modules"
+import { CAR_PAGES } from "@/components/generic/cars/car-shell"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { pagesForCompanyType, sectionLabel, viewKey, type PageAction, type PageDef } from "@/lib/iam/page-catalog"
 import {
@@ -67,6 +69,9 @@ export function PageAccessChecklist({
    */
   readOnly?: boolean
 }) {
+  // the car pages open with a general page's tick: say which, or nobody finds them here
+  const { industry } = useGenericModules()
+  const carPages = (p: PageDef) => (p.module === "generic" && industry === "CarDealership" ? CAR_PAGES.filter((c) => p.routes.includes(c.href)).map((c) => c.label) : [])
   const [query, setQuery] = useState("")
   const [show, setShow] = useState<ShowFilter>("all")
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -165,6 +170,7 @@ export function PageAccessChecklist({
                               )}
                             </label>
                             <p className="text-xs text-slate-500">{sectionLabel(page.group)}{page.description ? ` · ${page.description}` : ""}</p>
+                            {carPages(page).length > 0 && <p className="text-xs text-indigo-700">Car dealership: {carPages(page).join(", ")}</p>}
                             {(page.actions?.length ?? 0) > 0 && (
                               <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label={`${page.label} actions`}>
                                 {page.actions!.map((a) => {
