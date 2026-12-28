@@ -668,8 +668,6 @@ export default function SalesPage() {
     loadSales()
     loadFlocks()
     loadCustomers()
-    // Cash accounts so a sale can be received into one (posts a cash-in when paid).
-    listPoultryCashAccounts().then((a) => setCashAccounts(a.filter((x) => x.isActive))).catch(() => setCashAccounts([]))
     loadPoultryProducts()
 
     // Deep link from Customer Balances -> Open sale.
@@ -761,6 +759,9 @@ export default function SalesPage() {
   const loadSales = async () => {
     try {
       setLoading(true)
+      // Cash accounts so a sale can be received into one (posts a cash-in when
+      // paid). Read with the sales, so balances are current after every save.
+      listPoultryCashAccounts().then((a) => setCashAccounts(a.filter((x) => x.isActive))).catch(() => {})
       const { userId, farmId } = getUserContext()
       
       if (!userId || !farmId) {

@@ -304,7 +304,6 @@ function ExpensesPageInner() {
   useEffect(() => {
     loadExpenses()
     loadFlocks()
-    listPoultryCashAccounts().then((a) => setCashAccounts(a.filter((x) => x.isActive))).catch(() => setCashAccounts([]))
     // Needed to turn an expense into a payable: without a supplier there is
     // nobody to owe, so it can never reach Supplier Balances.
     {
@@ -347,6 +346,9 @@ function ExpensesPageInner() {
       setLoading(false)
       return
     }
+    // Every save, edit, delete and payment ends here, and each can move cash:
+    // refresh the balances shown (and checked) in the forms too.
+    listPoultryCashAccounts().then((a) => setCashAccounts(a.filter((x) => x.isActive))).catch(() => {})
     const result = await getExpenses(userId, farmId)
     if (result.success && result.data) {
       setExpenses(result.data)
@@ -388,6 +390,7 @@ function ExpensesPageInner() {
     })
     setCreateReceiptFile(null)
     setCostSplit(null)
+    setSelectedBatchId(BATCH_ALL)
     setCreateError("")
     setPrefill(p); setPrefillConfirmed(false)
     loadFlocksForSelect()
@@ -405,6 +408,7 @@ function ExpensesPageInner() {
     })
     setCreateReceiptFile(null)
     setCostSplit(null)
+    setSelectedBatchId(BATCH_ALL)
     setCreateError("")
     loadFlocksForSelect()
     setIsCreateDialogOpen(true)
@@ -762,6 +766,8 @@ function ExpensesPageInner() {
   // per receipt path attached to it.
   const usedDescriptions = Array.from(new Set(
     expenses
+      // Not the wording the system writes (batch purchases, payroll, stock used).
+      .filter(isRepeatableExpense)
       .map((e) => stripReceiptSuffixFromDescription(e.description || "").trim())
       .filter(Boolean),
   )).sort((a, b) => a.localeCompare(b))

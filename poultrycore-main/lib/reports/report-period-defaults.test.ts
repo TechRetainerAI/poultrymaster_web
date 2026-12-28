@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
-  cacheReportDefaults, cachedReportDefaults, companyChosenPeriod, isSummaryReportPath, reportDefaultPeriod,
+  cacheReportDefaults, cachedReportDefaults, companyChosenPeriod, isSummaryReportPath, reportDefaultPeriod, setRenderedPath,
 } from "@/lib/reports/report-period-defaults"
 import { defaultReportRange, periodToRange } from "@/lib/date-ranges"
 
@@ -69,5 +69,23 @@ describe("report default period", () => {
     cacheReportDefaults(localStorage.getItem("farmId")!, { summaryPeriod: null, listPeriod: "last7" })
     expect(companyChosenPeriod()).toBe("last7")
     expect(companyChosenPeriod("summary")).toBeNull()
+  })
+})
+
+describe("a page opened from the menu", () => {
+  afterEach(() => {
+    setRenderedPath(null)
+    delete (globalThis as any).window; delete (globalThis as any).localStorage
+  })
+  it("uses the route being rendered, not the address still showing", () => {
+    // Next.js renders the new page before it changes the address bar.
+    fakeBrowser("/expenses", `farm-${Math.random()}`)
+    setRenderedPath("/poultry-profit-loss")
+    expect(reportDefaultPeriod("last30")).toBe("allTime")
+  })
+  it("keeps a list page on its own default when leaving a summary", () => {
+    fakeBrowser("/poultry-profit-loss", `farm-${Math.random()}`)
+    setRenderedPath("/generic-reports/stock-ledger")
+    expect(reportDefaultPeriod("last30")).toBe("last30")
   })
 })

@@ -158,9 +158,9 @@ export default function AdvancedFlockCostingPage() {
 
   return (
     <div className="flex h-screen bg-slate-50">
-      <DashboardSidebar onLogout={logout} />
+      <div className="print:hidden"><DashboardSidebar onLogout={logout} /></div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardHeader />
+        <div className="print:hidden"><DashboardHeader /></div>
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-16 sm:p-6 lg:pb-6">
           <PrintLogoHeader />
           <div className="space-y-4">
@@ -230,7 +230,7 @@ export default function AdvancedFlockCostingPage() {
                 )}
 
               <Tabs value={tab} onValueChange={setTab}>
-                <TabsList className={PROMINENT_TABS_LIST}>
+                <TabsList className={`${PROMINENT_TABS_LIST} print:hidden`}>
                   <TabsTrigger value="overview" className={PROMINENT_TABS_TRIGGER}><LayoutDashboard className="mr-1.5 h-4 w-4" />Overview</TabsTrigger>
                   <TabsTrigger value="compare" className={PROMINENT_TABS_TRIGGER}><Scale className="mr-1.5 h-4 w-4" />Standard vs Advanced</TabsTrigger>
                   <TabsTrigger value="sources" className={PROMINENT_TABS_TRIGGER}><ListTree className="mr-1.5 h-4 w-4" />Cost attribution</TabsTrigger>
