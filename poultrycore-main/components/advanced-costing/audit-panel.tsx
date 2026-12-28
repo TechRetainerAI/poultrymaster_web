@@ -34,22 +34,24 @@ export function AuditPanel({ refreshKey }: { refreshKey: number }) {
         <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>
       ) : rows.length === 0 ? <p className="text-sm text-slate-500">No changes yet.</p> : (
         <>
-          <table className="w-full text-sm">
-            <thead className="text-left text-[11px] uppercase tracking-wide text-slate-500">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm text-slate-900">
+            <thead className="text-left text-[11px] uppercase tracking-wide text-slate-700">
               <tr><th className="py-1.5 pr-3 font-medium">When</th><th className="py-1.5 pr-3 font-medium">What</th><th className="py-1.5 pr-3 font-medium">Action</th><th className="py-1.5 pr-3 font-medium">By</th><th className="py-1.5 font-medium">Reason</th></tr>
             </thead>
             <tbody>
               {pg.pageItems.map((a) => (
                 <tr key={a.auditId} className="border-t border-slate-100">
-                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-600">{a.changedAt.replace("T", " ").slice(0, 16)}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap text-slate-800">{a.changedAt.replace("T", " ").slice(0, 16)}</td>
                   <td className="py-1.5 pr-3">{KIND[a.kind] ?? a.kind}{a.refId != null ? ` #${a.refId}` : ""}</td>
                   <td className="py-1.5 pr-3">{ACTION[a.action] ?? a.action}</td>
-                  <td className="py-1.5 pr-3 text-slate-600">{a.changedBy ?? "—"}</td>
-                  <td className="py-1.5 text-slate-600">{a.reason ?? ""}</td>
+                  <td className="py-1.5 pr-3 text-slate-800">{a.changedBy ?? "—"}</td>
+                  <td className="py-1.5 text-slate-800">{a.reason ?? ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           <DataPagination {...pg.paginationProps} />
         </>
       )}

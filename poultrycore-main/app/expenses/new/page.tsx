@@ -156,7 +156,11 @@ export default function NewExpensePage() {
       return
     }
 
-    const splitErr = advCost.enabled ? costSplitError(costSplit) : null
+    // A split only applies to a farm-wide expense: naming a flock already says
+    // which batch the cost belongs to, and the switch is hidden then.
+    const noFlock = !formData.flockId || formData.flockId === ALL_FLOCKS
+    const split = advCost.enabled && noFlock ? costSplit : null
+    const splitErr = costSplitError(split)
     if (splitErr) {
       setError(splitErr)
       setLoading(false)
@@ -201,9 +205,8 @@ export default function NewExpensePage() {
     if (result.success) {
       // Advanced Flock Costing: a batch chosen without a flock, or a split over
       // several batches, is recorded in the analysis (never on the expense).
-      const noFlock = !formData.flockId || formData.flockId === ALL_FLOCKS
       const lines = !advCost.enabled ? null
-        : costSplit ?? (noFlock && selectedBatchId && selectedBatchId !== BATCH_ALL ? [{ batchId: Number(selectedBatchId), pct: 100 }] : null)
+        : split ?? (noFlock && selectedBatchId && selectedBatchId !== BATCH_ALL ? [{ batchId: Number(selectedBatchId), pct: 100 }] : null)
       const newId = Number(result.data?.expenseId ?? 0)
       if (lines && lines.length && newId) {
         const msg = await recordCostSplit(newId, Number(formData.amount), lines)

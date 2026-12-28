@@ -238,7 +238,7 @@ namespace PoultryFarmAPIWeb.Filters
         /// A top-level farmId / FarmId in a JSON body, or a farmId form field.
         /// The body is buffered and rewound, so model binding still reads it.
         /// </summary>
-        private static async Task<string?> FarmIdFromBody(HttpRequest request)
+        internal static async Task<string?> FarmIdFromBody(HttpRequest request)
         {
             try
             {
