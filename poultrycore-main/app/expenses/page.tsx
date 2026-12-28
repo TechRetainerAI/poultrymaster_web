@@ -78,6 +78,7 @@ import { PrefilledBanner, RepeatPreviousButton, ReviewMark, reviewRing } from "@
 import { buildRepeatPrefill, latestEntry, repeatSubmitBlocker, unconfirmedFields, type RepeatPrefill } from "@/lib/repeat/repeat-previous"
 import { FIELD_LABELS, expensePolicy, isRepeatableExpense, type ExpenseForm } from "@/lib/repeat/policies"
 import { ViewImpactButton } from "@/components/transaction-impact/view-impact-action"
+import { CostAppliesTo, costSplitError, recordCostSplit, useAdvancedCosting, type CostSplitLine } from "@/components/advanced-costing/cost-applies-to"
 
 // Sentinel for a farm-wide expense (flockId = null), matching /expenses/new.
 const ALL_FLOCKS = "ALL"
@@ -248,6 +249,10 @@ function ExpensesPageInner() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState("")
+  // Advanced Flock Costing: split a farm-wide cost over several batches. Only
+  // shown when the company switched it on, and only while adding an expense.
+  const advCost = useAdvancedCosting()
+  const [costSplit, setCostSplit] = useState<CostSplitLine[] | null>(null)
   // Batch + Flock dropdowns (James 2026-05-27, repeated request on /expenses).
   // The hook owns the valid-flock list + batch list + filter logic; we render
   // the two <Select>s inside renderForm() below and pass the same hook state to
@@ -382,6 +387,7 @@ function ExpensesPageInner() {
       ...(p.values as Partial<typeof createForm>),
     })
     setCreateReceiptFile(null)
+    setCostSplit(null)
     setCreateError("")
     setPrefill(p); setPrefillConfirmed(false)
     loadFlocksForSelect()
@@ -398,6 +404,7 @@ function ExpensesPageInner() {
       supplierId: "", paymentStatus: "Paid", amountPaid: "", dueDate: "",
     })
     setCreateReceiptFile(null)
+    setCostSplit(null)
     setCreateError("")
     loadFlocksForSelect()
     setIsCreateDialogOpen(true)
@@ -452,6 +459,12 @@ function ExpensesPageInner() {
       }
     }
 
+    // A split only applies to a farm-wide expense: naming a flock already says
+    // which batch the cost belongs to, and the switch is hidden then.
+    const splitLines = advCost.enabled && (!createForm.flockId || createForm.flockId === ALL_FLOCKS) ? costSplit : null
+    const splitErr = costSplitError(splitLines)
+    if (splitErr) { setCreateError(splitErr); toastFormGuide(toast, splitErr); setCreateLoading(false); return }
+
     let descriptionOut = createForm.description.trim()
     if (createReceiptFile) {
       const up = await uploadExpenseReceipt(createReceiptFile, farmId)
@@ -482,7 +495,13 @@ function ExpensesPageInner() {
     }
     const result = await createExpense(expense)
     if (result.success) {
-      toast({ title: "Success!", description: "Expense created successfully." })
+      // The split goes to the analysis, never onto the expense itself.
+      const newId = Number(result.data?.expenseId ?? 0)
+      const splitMsg = !splitLines?.length ? null
+        : newId ? await recordCostSplit(newId, Number(createForm.amount), splitLines)
+        : "The new expense could not be identified."
+      if (splitMsg) toast({ title: "Expense saved; batch split not recorded", description: `${splitMsg} You can allocate it under Advanced Flock Costing.`, variant: "destructive" })
+      else toast({ title: "Success!", description: "Expense created successfully." })
       setCreateReceiptFile(null)
       setIsCreateDialogOpen(false)
       loadExpenses()
@@ -918,6 +937,8 @@ function ExpensesPageInner() {
     // description is often a one-off that is not in the list, and forcing it
     // through "Other" on every edit would be friction for no gain.
     descriptionOptions?: string[],
+    // Only the Add modal passes this: the batch split for Advanced Flock Costing.
+    splitSlot?: ReactNode,
   ) => (
     <>
       <div className="rounded-xl border border-slate-200 overflow-hidden">
@@ -964,6 +985,7 @@ function ExpensesPageInner() {
             <Label className="text-sm font-medium text-slate-700">Expense Date *</Label>
             <Input name="expenseDate" type="date" value={form.expenseDate} onChange={(e) => setForm((f) => ({ ...f, expenseDate: e.target.value }))} required disabled={isLoading} />
           </div>
+          {splitSlot && <div className="md:col-span-3">{splitSlot}</div>}
         </div>
       </div>
       <div className="rounded-xl border border-slate-200 overflow-hidden">
@@ -1813,6 +1835,9 @@ function ExpensesPageInner() {
                   disabled={createLoading}
                 />,
                 usedDescriptions,
+                advCost.enabled && (!createForm.flockId || createForm.flockId === ALL_FLOCKS)
+                  ? <CostAppliesTo batches={advCost.batches} value={costSplit} onChange={setCostSplit} />
+                  : null,
               )}
             </div>
             <div className="shrink-0 flex gap-3 justify-end border-t pt-3 mt-2">
