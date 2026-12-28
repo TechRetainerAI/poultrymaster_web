@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import type { GenericProductCategory, GenericUnitOfMeasure } from "@/lib/api/generic"
+import { unitNameOptions } from "@/lib/generic/unit-options"
 import {
   FIELD_LABELS, INHERITABLE_FIELDS, genericVariantsApi,
   type Attribute, type DefaultsResult, type Family, type FamilyDefaults, type FamilySummary, type GenerateRow, type InheritField, type StatusResult, type Variant,
@@ -94,7 +95,7 @@ function FieldEditor({ field, value, onChange, cats, units }: {
     case "category":
       return sel([{ value: "", label: "No category" }, ...cats.map((c) => ({ value: String(c.genericProductCategoryId), label: c.name }))].map((o) => ({ ...o, value: o.value || "none" })))
     case "unit":
-      return sel([{ value: "", label: "Not set" }, ...units.map((u) => ({ value: u.unitName, label: u.unitName }))].map((o) => ({ ...o, value: o.value || "none" })))
+      return sel([{ value: "", label: "Not set" }, ...unitNameOptions(units, value === "none" ? null : (value as string | null)).map((u) => ({ value: u, label: u }))].map((o) => ({ ...o, value: o.value || "none" })))
     case "tracking": return sel(TRACKING_OPTIONS)
     case "costing": return sel(COSTING)
     case "recognition": return sel(RECOGNITION)
