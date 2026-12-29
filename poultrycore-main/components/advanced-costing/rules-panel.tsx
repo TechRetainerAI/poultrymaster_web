@@ -5,7 +5,7 @@
 // records the split without a review step. Rules never override a split a
 // person has approved.
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Loader2, Plus, Scale, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -42,6 +42,8 @@ export function RulesPanel({ batches, canManage, mode, today }: { batches: Advan
   const [from, setFrom] = useState("")
   const [split, setSplit] = useState<{ batchId: string; pct: string }[]>([{ batchId: "", pct: "" }])
   const [saving, setSaving] = useState(false)
+  // state only disables the button on the next render; this stops a second click before that
+  const busy = useRef(false)
 
   const load = useCallback(async () => {
     const r = await getRules()
@@ -50,20 +52,29 @@ export function RulesPanel({ batches, canManage, mode, today }: { batches: Advan
   useEffect(() => { void load() }, [load])
 
   async function save() {
+    if (busy.current) return
+    busy.current = true
     setSaving(true)
     const r = await saveRule({
       name, costCategory: category, method, autoApply, effectiveFrom: from || today,
       fixedSplit: method === "FixedPercent" ? split.filter((x) => x.batchId && Number(x.pct) > 0).map((x) => ({ batchId: Number(x.batchId), pct: Number(x.pct) })) : null,
     })
     setSaving(false)
-    if (!r.success) { toast({ title: "Rule not saved", description: r.message, variant: "destructive" }); return }
+    busy.current = false
+    // the list is read again either way: a lost connection can hide a save that worked
+    if (!r.success) { toast({ title: "Rule not saved", description: `${r.message ?? "Something went wrong."} Check the list below before trying again.`, variant: "destructive" }); void load(); return }
+    toast({ title: "Rule saved", description: name.trim() })
     setAdding(false); setName(""); setSplit([{ batchId: "", pct: "" }])
     void load()
   }
 
-  async function retire(id: number) {
-    const r = await retireRule(id)
-    if (!r.success) { toast({ title: "Not retired", description: r.message, variant: "destructive" }); return }
+  async function retire(rule: AllocationRule) {
+    if (busy.current) return
+    busy.current = true
+    const r = await retireRule(rule.ruleId)
+    busy.current = false
+    if (!r.success) { toast({ title: "Not retired", description: r.message, variant: "destructive" }); void load(); return }
+    toast({ title: "Rule retired", description: `${rule.name} is no longer used. It stays in the list as history.` })
     void load()
   }
 
@@ -123,11 +134,11 @@ export function RulesPanel({ batches, canManage, mode, today }: { batches: Advan
             <tbody>
               {rules.map((r) => (
                 <tr key={r.ruleId} className={`border-t border-slate-100 ${r.status === "Retired" ? "text-slate-400" : ""}`}>
-                  <td className="py-1.5 pr-3">{r.name} <span className="text-xs">v{r.version}</span>{r.autoApply && <Badge variant="outline" className="ml-2 text-[10px]">auto-apply</Badge>}</td>
+                  <td className="py-1.5 pr-3">{r.name} <span className="whitespace-nowrap text-xs text-slate-500">(version {r.version})</span>{r.autoApply && <Badge variant="outline" className="ml-2 text-[10px]">auto-apply</Badge>}</td>
                   <td className="py-1.5 pr-3">{categoryLabel(r.costCategory)}</td>
                   <td className="py-1.5 pr-3">{METHOD_LABELS[r.method]}{r.fixedSplit ? `: ${r.fixedSplit.map((x) => `${x.batchCode ?? x.batchId} ${x.pct}%`).join(", ")}` : ""}</td>
                   <td className="py-1.5 pr-3 text-xs">{r.status === "Retired" ? `Retired ${r.retiredAt?.slice(0, 10) ?? ""}` : `${r.effectiveFrom.slice(0, 10)}${r.effectiveTo ? ` to ${r.effectiveTo.slice(0, 10)}` : " onwards"}`}</td>
-                  <td className="py-1.5 text-right">{canManage && r.status === "Active" && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void retire(r.ruleId)}>Retire</Button>}</td>
+                  <td className="py-1.5 text-right">{canManage && r.status === "Active" && <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void retire(r)}>Retire</Button>}</td>
                 </tr>
               ))}
             </tbody>

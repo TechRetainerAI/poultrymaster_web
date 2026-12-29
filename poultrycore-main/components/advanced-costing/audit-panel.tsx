@@ -7,11 +7,13 @@ import { History, Loader2 } from "lucide-react"
 import { DataPagination } from "@/components/ui/data-pagination"
 import { usePagination } from "@/hooks/use-pagination"
 import { Section } from "@/components/egg-cost/bits"
-import { getAdvancedCostingAudit, type AuditEntry } from "@/lib/api/advanced-costing"
+import { getAdvancedCostingAudit, getPeriods, getRules, type AuditEntry } from "@/lib/api/advanced-costing"
 
-const KIND: Record<string, string> = { Settings: "Settings", Batch: "Batch participation", LayingStart: "Laying start", Decision: "Allocation" }
+const KIND: Record<string, string> = { Settings: "Settings", Batch: "Batch participation", LayingStart: "Laying start", Decision: "Allocation",
+  Rule: "Allocation rule", StaffAssignment: "Staff assignment", Period: "Analysis month", Assumption: "Flock cost assumption", Generate: "Allocation suggestions" }
 const ACTION: Record<string, string> = {
   Save: "Saved", Clear: "Reset to default", Suggest: "Suggested", Approve: "Approved", Reject: "Rejected", Reopen: "Reopened", Supersede: "Superseded",
+  Retire: "Retired", End: "Ended", Withdraw: "Withdrawn", Close: "Closed", Run: "Run",
 }
 
 export function AuditPanel({ refreshKey }: { refreshKey: number }) {
@@ -26,6 +28,21 @@ export function AuditPanel({ refreshKey }: { refreshKey: number }) {
     })
     return () => { live = false }
   }, [refreshKey])
+  // names for what the history stores as a number; the list shows without waiting for them
+  const [names, setNames] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let live = true
+    const add = (found: [string, string][]) => { if (live) setNames((n) => ({ ...n, ...Object.fromEntries(found) })) }
+    void getRules().then((r) => { if (r.success) add((r.data ?? []).map((x) => [`Rule:${x.ruleId}`, `${x.name} (version ${x.version})`])) })
+    void getPeriods().then((r) => { if (r.success) add((r.data ?? []).map((x) => [`Period:${x.periodId}`, x.month.slice(0, 7)])) })
+    return () => { live = false }
+  }, [refreshKey])
+  const what = (a: AuditEntry) => {
+    const kind = KIND[a.kind] ?? a.kind
+    if (a.refId == null) return kind
+    const name = names[`${a.kind}:${a.refId}`]
+    return name ? `${kind}: ${name}` : `${kind} #${a.refId}`
+  }
   const pg = usePagination(rows ?? [], 25)
 
   return (
@@ -43,7 +60,7 @@ export function AuditPanel({ refreshKey }: { refreshKey: number }) {
               {pg.pageItems.map((a) => (
                 <tr key={a.auditId} className="border-t border-slate-100">
                   <td className="py-1.5 pr-3 whitespace-nowrap text-slate-800">{a.changedAt.replace("T", " ").slice(0, 16)}</td>
-                  <td className="py-1.5 pr-3">{KIND[a.kind] ?? a.kind}{a.refId != null ? ` #${a.refId}` : ""}</td>
+                  <td className="py-1.5 pr-3">{what(a)}</td>
                   <td className="py-1.5 pr-3">{ACTION[a.action] ?? a.action}</td>
                   <td className="py-1.5 pr-3 text-slate-800">{a.changedBy ?? "—"}</td>
                   <td className="py-1.5 text-slate-800">{a.reason ?? ""}</td>
