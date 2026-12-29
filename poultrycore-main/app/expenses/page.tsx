@@ -8,7 +8,7 @@ import { NO_SECOND_PAYMENT_TOOLTIP } from "@/lib/poultry/cost-recognition"
 import { Button } from "@/components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { toast } from "@/components/ui/use-toast"
+import { toast } from "@/hooks/use-toast"
 import { toastFormGuide } from "@/lib/utils/validation-toast"
 import { FeedPurchaseNotice, isFeedCategory, FEED_EXPENSE_BLOCKED_MESSAGE } from "@/components/expense/feed-purchase-notice"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -652,7 +652,7 @@ function ExpensesPageInner() {
       if (deletedExpense) setExpenses((prev) => [...prev, deletedExpense])
       const msg = result.message ?? "Failed to delete expense"
       setError(msg)
-      toast({ title: "Delete failed", description: msg })
+      toast({ title: "Delete failed", description: msg, variant: "destructive" })
     }
   }
 
@@ -1842,7 +1842,8 @@ function ExpensesPageInner() {
                 />,
                 usedDescriptions,
                 advCost.enabled && (!createForm.flockId || createForm.flockId === ALL_FLOCKS)
-                  ? <CostAppliesTo batches={advCost.batches} value={costSplit} onChange={setCostSplit} />
+                  ? <CostAppliesTo batches={advCost.batches} value={costSplit}
+                      onChange={(v) => { setCostSplit(v); setCreateError("") }} />
                   : null,
               )}
             </div>

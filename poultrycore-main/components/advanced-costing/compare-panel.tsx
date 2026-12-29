@@ -5,7 +5,7 @@
 // Standard figures are the P&L's own; the comparison explains every
 // difference and never adds a balancing line.
 
-import { useCallback, useEffect, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { AlertTriangle, Info, Lock, LockOpen, Loader2, Scale } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -31,6 +31,8 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
   const [loading, setLoading] = useState(false)
   const [periods, setPeriods] = useState<ClosedPeriod[] | null>(null)
   const [closeTarget, setCloseTarget] = useState("")
+  const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
   const [reopening, setReopening] = useState<ClosedPeriod | null>(null)
 
   const load = useCallback(async () => {
@@ -45,8 +47,14 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
   useEffect(() => { void load() }, [load])
 
   async function close() {
-    if (!closeTarget) return
+    // the ref stops a double click before the button is drawn as disabled
+    if (!closeTarget || closingRef.current) return
+    if (periods?.some((p) => p.status === "Closed" && p.month.slice(0, 7) === closeTarget)) {
+      toast({ title: "Month not closed", description: "That month is already closed.", variant: "destructive" }); return
+    }
+    closingRef.current = true; setClosing(true)
     const r = await closeMonth(`${closeTarget}-01`)
+    closingRef.current = false; setClosing(false)
     if (!r.success) { toast({ title: "Month not closed", description: r.message, variant: "destructive" }); return }
     toast({ title: "Month closed", description: "Its figures are kept. Allocations and assumptions dated in it are locked until it is reopened." })
     setCloseTarget("")
@@ -63,6 +71,10 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
 
   if (error) return <p className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"><AlertTriangle className="h-4 w-4" />{error}</p>
   if (!data) return <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Comparing the two views…</p>
+
+  // a month closed more than once has one row per closing: those in force first, the rest as history
+  const closedNow = (periods ?? []).filter((p) => p.status === "Closed")
+  const history = (periods ?? []).filter((p) => p.status !== "Closed")
 
   const diff = data.advanced.profit - data.standard.profit
   const lastMonth = today ? new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7) : ""
@@ -127,7 +139,7 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
           <div className="flex items-end gap-2">
             <div className="space-y-1"><Label htmlFor="afc-close" className="text-xs">Month</Label>
               <Input id="afc-close" type="month" className="h-8 w-40 text-xs" max={lastMonth} value={closeTarget} onChange={(e) => setCloseTarget(e.target.value)} /></div>
-            <Button size="sm" className="h-8 text-xs" disabled={!closeTarget} onClick={() => void close()}><Lock className="mr-1 h-3.5 w-3.5" />Close</Button>
+            <Button size="sm" className="h-8 text-xs" disabled={!closeTarget || closing} onClick={() => void close()}>{closing ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Lock className="mr-1 h-3.5 w-3.5" />}Close</Button>
           </div>
         ) : undefined}>
         {!periods || periods.length === 0 ? <p className="text-sm text-slate-500">No month closed yet.</p> : (
@@ -136,14 +148,21 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
               <tr><th className="py-1.5 pr-3 font-medium">Month</th><th className="py-1.5 pr-3 font-medium">Status</th><th className="py-1.5 pr-3 text-right font-medium">Standard</th><th className="py-1.5 pr-3 text-right font-medium">Advanced (as closed)</th><th className="py-1.5 pr-3 text-right font-medium">Advanced today</th><th className="py-1.5" /></tr>
             </thead>
             <tbody>
-              {periods.map((p) => {
+              {closedNow.length === 0 && <tr className="border-t border-slate-100"><td colSpan={6} className="py-1.5 text-slate-500">No month is closed now.</td></tr>}
+              {[...closedNow, ...history].map((p, i) => {
                 const drift = p.status === "Closed" && p.currentAdvancedProfit != null && p.advancedProfit != null && Math.abs(p.currentAdvancedProfit - p.advancedProfit) > 0.01
                 return (
-                  <tr key={p.periodId} className="border-t border-slate-100">
+                  <Fragment key={p.periodId}>
+                  {i === closedNow.length && (
+                    <tr className="border-t border-slate-200 bg-slate-50"><td colSpan={6} className="px-1 py-1.5 text-xs text-slate-600">
+                      <b>Earlier closings (history).</b> These were reopened. The figures are the ones each was closed with, so a month can appear more than once.
+                    </td></tr>
+                  )}
+                  <tr className={cn("border-t border-slate-100", p.status !== "Closed" && "text-slate-600")}>
                     <td className="py-1.5 pr-3">{p.month.slice(0, 7)}</td>
                     <td className="py-1.5 pr-3">
                       <Badge variant="outline" className={p.status === "Closed" ? "border-slate-300" : "text-slate-500"}>{p.status}</Badge>
-                      <span className="block text-[11px] text-slate-500">{p.status === "Closed" ? `${p.closedBy ?? ""} ${p.closedAt.slice(0, 10)}` : `${p.reopenedBy ?? ""}: ${p.reopenReason ?? ""}`}</span>
+                      <span className="block text-[11px] text-slate-500">{p.status === "Closed" ? `${p.closedBy ?? ""} ${p.closedAt.slice(0, 10)}` : `Closed ${p.closedAt.slice(0, 10)}, reopened ${p.reopenedAt?.slice(0, 10) ?? ""} by ${p.reopenedBy ?? "someone"}: ${p.reopenReason ?? ""}`}</span>
                     </td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(p.standardProfit)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(p.advancedProfit)}</td>
@@ -155,6 +174,7 @@ export function ComparePanel({ startDate, endDate, canApprove, today }: { startD
                       <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setReopening(p)}><LockOpen className="mr-1 h-3.5 w-3.5" />Reopen</Button>
                     )}</td>
                   </tr>
+                  </Fragment>
                 )
               })}
             </tbody>
