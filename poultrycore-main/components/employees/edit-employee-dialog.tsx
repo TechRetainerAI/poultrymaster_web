@@ -41,6 +41,7 @@ export function EditEmployeeDialog({
   employee,
   companyTypes,
   onSaved,
+  onReadOnlyChanged,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -63,6 +64,8 @@ export function EditEmployeeDialog({
    */
   companyTypes?: Array<string | null | undefined>
   onSaved?: () => void
+  /** Called after the Read-only switch is saved (it saves at once, before "Save"). */
+  onReadOnlyChanged?: () => void
 }) {
   const { toast } = useToast()
   const [editLoading, setEditLoading] = useState(false)
@@ -244,6 +247,7 @@ export function EditEmployeeDialog({
               disabled={editLoading}
               companyTypes={companyTypes}
               employeeId={employeeId}
+              onReadOnlyChanged={onReadOnlyChanged}
             />
             <div className="flex gap-3 justify-end pt-2">
               <Button type="button" onClick={() => onOpenChange(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
