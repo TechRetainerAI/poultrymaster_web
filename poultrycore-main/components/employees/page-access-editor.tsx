@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -44,6 +45,7 @@ import {
   type IamAccessAuditEntry, type IamGrant, type MembershipStatus,
 } from "@/lib/api/iam"
 import { getEmployeeCompanies, type CompanyAccess } from "@/lib/api/admin"
+import { setEmployeeReadOnly } from "@/lib/api/employee-access"
 
 const ACTION_LABEL: Record<PageAction, string> = {
   view: "View", create: "Create", edit: "Edit", delete: "Delete", approve: "Approve", reverse: "Reverse", export: "Export",
@@ -252,12 +254,14 @@ function fmtWhen(iso: string) {
 }
 
 export function PageAccessEditor({
-  employeeId, companies: companiesProp, disabled = false,
+  employeeId, companies: companiesProp, disabled = false, onReadOnlyChanged,
 }: {
   employeeId: string
   /** The companies this employee belongs to; loaded when omitted. */
   companies?: CompanyAccess[]
   disabled?: boolean
+  /** Called after the Read-only switch is saved, so a list behind the form can refresh its badge. */
+  onReadOnlyChanged?: () => void
 }) {
   const { toast } = useToast()
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
@@ -269,6 +273,10 @@ export function PageAccessEditor({
   const [isOwner, setIsOwner] = useState(false)
   const [status, setStatus] = useState<MembershipStatus>("active")
   const [readOnly, setReadOnly] = useState(false)
+  // False when the access could not be read, or the server has no 734 yet:
+  // the switch is then hidden rather than shown as "off" when it may be on.
+  const [readOnlyKnown, setReadOnlyKnown] = useState(false)
+  const [readOnlySaving, setReadOnlySaving] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reason, setReason] = useState("")
@@ -300,6 +308,7 @@ export function PageAccessEditor({
     const owner = grants.some((g) => g.source === "owner")
     setIsOwner(owner)
     setReadOnly(!owner && eff?.readOnly === true)
+    setReadOnlyKnown(typeof eff?.readOnly === "boolean")
     setInitial(keys)
     // 513: When a company is first assigned and the employee has zero grants,
     // pre-populate the draft with the default profile (all non-sensitive pages
@@ -349,7 +358,9 @@ export function PageAccessEditor({
   }
 
   const changeStatus = async (next: MembershipStatus) => {
-    if (!farmId || next === status) return
+    // The dropdown reports "" by itself when the status loads as "terminated"
+    // (its option appears in the same render); that is not a choice to save.
+    if (!farmId || !next || next === status) return
     const res = await setMembershipStatus(employeeId, { farmId, status: next, reason: reason.trim() || null })
     if (!res.success) {
       toast({ title: "Could not change status", description: res.message, variant: "destructive" })
@@ -360,6 +371,25 @@ export function PageAccessEditor({
       title: next === "active" ? "Access restored" : next === "suspended" ? "Employee suspended" : "Employee terminated",
       description: next === "active" ? undefined : "They lose access to this company immediately, whatever is ticked.",
     })
+  }
+
+  // Saved at once, like the status above. Page ticks are left alone (not
+  // reloaded), so unsaved ticks in the list below survive.
+  const changeReadOnly = async (next: boolean) => {
+    if (!farmId || readOnlySaving) return
+    setReadOnlySaving(true)
+    const res = await setEmployeeReadOnly(employeeId, { farmId, readOnly: next, reason: reason.trim() || null })
+    setReadOnlySaving(false)
+    if (!res.ok) {
+      toast({ title: "Could not change read-only access", description: res.message, variant: "destructive" })
+      return
+    }
+    setReadOnly(next)
+    toast({
+      title: next ? "Read-only access is on" : "Read-only access is off",
+      description: `${company?.name ?? "Company"}: it applies to their next action; no sign-out needed.`,
+    })
+    onReadOnlyChanged?.()
   }
 
   const openHistory = async () => {
@@ -379,7 +409,7 @@ export function PageAccessEditor({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex-1 space-y-1">
           <Label className="text-xs text-slate-600">Company</Label>
-          <Select value={farmId ?? undefined} onValueChange={chooseCompany}>
+          <Select value={farmId ?? undefined} onValueChange={chooseCompany} disabled={readOnlySaving}>
             <SelectTrigger aria-label="Company"><SelectValue placeholder="Choose a company" /></SelectTrigger>
             <SelectContent>
               {companies.map((c) => <SelectItem key={c.farmId} value={c.farmId}>{c.name} · {c.type}</SelectItem>)}
@@ -424,13 +454,33 @@ export function PageAccessEditor({
             </div>
           )}
 
+          {readOnlyKnown && status !== "terminated" && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="min-w-0">
+                <Label htmlFor={`read-only-${employeeId}`} className="text-sm font-semibold text-slate-800">Read-only access</Label>
+                <p className="text-xs text-slate-500">
+                  They can look but not change or export anything at {company?.name ?? "this company"}. Saved as soon as you switch it.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {readOnlySaving && <Loader2 className="h-4 w-4 animate-spin text-slate-500" aria-hidden />}
+                <Switch
+                  id={`read-only-${employeeId}`}
+                  checked={readOnly}
+                  onCheckedChange={(v) => void changeReadOnly(v)}
+                  disabled={disabled || saving || readOnlySaving}
+                />
+              </div>
+            </div>
+          )}
+
           {status === "active" && readOnly && (
             <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
               <Eye className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>
                 Read-only at this company: they can open the pages ticked below but cannot add, edit, delete, approve,
                 reverse or export anything. Those actions are locked here and kept as they are, so they come back when
-                read-only is switched off (Users &amp; Permissions, then the ⋯ menu, then Read-only access).
+                read-only is switched off.
               </span>
             </div>
           )}

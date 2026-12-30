@@ -37,6 +37,7 @@ export function EmployeeAccessFields({
   companyTypes,
   employeeId,
   companies,
+  onReadOnlyChanged,
   pageDraft,
   onPageDraftChange,
   draftCompanyType,
@@ -61,6 +62,8 @@ export function EmployeeAccessFields({
    */
   employeeId?: string | null
   companies?: CompanyAccess[]
+  /** Called after the Read-only switch in Staff Page Access is saved. */
+  onReadOnlyChanged?: () => void
   /** A new employee (no id yet): the ticked keys, saved by the caller after creating them. */
   pageDraft?: Set<string>
   onPageDraftChange?: (next: Set<string>) => void
@@ -147,7 +150,7 @@ export function EmployeeAccessFields({
         <div className="bg-slate-700 px-4 py-2 text-sm font-semibold text-white">Staff Page Access</div>
         {pageAccess && employeeId ? (
           <div className="p-4 bg-white">
-            <PageAccessEditor employeeId={employeeId} companies={companies} disabled={disabled} />
+            <PageAccessEditor employeeId={employeeId} companies={companies} disabled={disabled} onReadOnlyChanged={onReadOnlyChanged} />
           </div>
         ) : pageAccess && pageDraft && onPageDraftChange ? (
           <div className="p-4 bg-white space-y-2">

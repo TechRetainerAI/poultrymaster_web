@@ -491,6 +491,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
             companyTypes={(managed?.companies ?? []).map((c) => c.type)}
             employeeId={managed?.id ?? null}
             companies={managed?.companies}
+            onReadOnlyChanged={() => void loadStatuses()}
           />
           <div className="flex justify-end">
             <Button onClick={savePermissions} disabled={permsSaving}>
@@ -531,6 +532,7 @@ export function UsersPermissionsPanel({ showHeading = true }: { showHeading?: bo
         employee={editingEmployee}
         companyTypes={(editingEmployee?.companies ?? []).map((c) => c.type)}
         onSaved={load}
+        onReadOnlyChanged={() => void loadStatuses()}
       />
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o && !deleting) setDeleteTarget(null) }}>
