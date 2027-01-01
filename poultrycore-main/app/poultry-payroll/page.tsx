@@ -23,6 +23,7 @@ import { PayrollTemplatesPanel } from "@/components/poultry/payroll-templates"
 import { usePermissions } from "@/hooks/use-permissions"
 import { Plus, Loader2, Banknote, Eye, Users, Trash2, CheckCircle2, RotateCcw, XCircle, HandCoins, Pencil, PiggyBank, Wallet, Coins } from "lucide-react"
 import { entryTimestamp } from "@/lib/utils/date-key"
+import { usePayDateConfirm } from "@/components/payments/pay-date-confirm"
 import Link from "next/link"
 import {
   PayrollDeductionsDialog, type PayrollDeductionTarget,
@@ -166,6 +167,7 @@ export default function PoultryPayrollPage() {
   const [payDlg, setPayDlg] = useState<{ run: PoultryPayrollRun; mode: "approve" | "pay" } | null>(null)
   const [payNow, setPayNow] = useState(true)
   const [payDate, setPayDate] = useState(today())
+  const [confirmPayDate, payDateCard] = usePayDateConfirm()
   const [payAccountId, setPayAccountId] = useState(0)
   const [payBusy, setPayBusy] = useState(false)
   function openPay(run: PoultryPayrollRun, mode: "approve" | "pay") {
@@ -525,6 +527,7 @@ export default function PoultryPayrollPage() {
     const { run, mode } = payDlg
     const paying = mode === "pay" || payNow
     if (paying && !payDate) return toast({ title: "Pick the pay date", variant: "destructive" })
+    if (paying && !(await confirmPayDate(payDate))) return
     setPayBusy(true)
     try {
       if (mode === "pay") {
@@ -1139,6 +1142,7 @@ export default function PoultryPayrollPage() {
                     {payDlg.mode === "pay" ? "Mark paid" : payNow ? "Approve and pay" : "Approve"}
                   </Button>
                 </div>
+                {payDateCard}
               </div>
             )
           })()}

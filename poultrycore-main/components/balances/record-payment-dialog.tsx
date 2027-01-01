@@ -50,6 +50,7 @@ import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { SALE_PRODUCT_OPTIONS } from "@/components/sales/sale-item-row"
 import { listWaterProducts } from "@/lib/api/water"
 import { getProducts as getGenericProducts, getExpenseCategories, type GenericExpenseCategory } from "@/lib/api/generic"
+import { usePayDateConfirm } from "@/components/payments/pay-date-confirm"
 import { RelatedProjectField } from "@/components/generic/projects/form-project-field"
 
 const PAYMENT_METHODS = ["Cash", "MoMo", "Bank Transfer", "Cheque", "Card", "Other"] as const
@@ -103,6 +104,7 @@ export function RecordPaymentDialog({
   const creditWord = isCustomer ? "customer credit" : "supplier credit"
   const docWord = isCustomer ? "sale" : "purchase"
   const { isAdmin } = usePermissions()
+  const [confirmPayDate, payDateCard] = usePayDateConfirm()
 
   const [documents, setDocuments] = useState<OpenDocumentRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -341,6 +343,8 @@ export function RecordPaymentDialog({
     if (!party) return
     setTouched(true)
     if (!validation.ok || overdraws || saleTypeMissing) return
+    // Poultry: a date that is not today is asked about before anything is posted.
+    if (module === "poultry" && !(await confirmPayDate(paymentDate))) return
 
     setPosting(true)
     try {
@@ -933,6 +937,7 @@ export function RecordPaymentDialog({
             {isCustomer ? "Receive" : "Record"} {amountValue > 0 ? fmt(amountValue) : "payment"}
           </Button>
         </FormDialogFooter>
+        {payDateCard}
       </DialogContent>
     </Dialog>
   )
