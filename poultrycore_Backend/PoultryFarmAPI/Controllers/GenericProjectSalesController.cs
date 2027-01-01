@@ -19,7 +19,12 @@ namespace PoultryFarmAPIWeb.Controllers
     public class GenericProjectSalesController : ControllerBase
     {
         private readonly IGenericProjectSalesService _svc;
-        public GenericProjectSalesController(IGenericProjectSalesService svc) => _svc = svc;
+        private readonly IIamDataGuard _guard;
+        public GenericProjectSalesController(IGenericProjectSalesService svc, IIamDataGuard guard)
+        {
+            _svc = svc;
+            _guard = guard;
+        }
 
         private string? Caller => User?.FindFirst(ClaimTypes.Name)?.Value
                                   ?? User?.FindFirst(ClaimTypes.Email)?.Value
@@ -79,12 +84,14 @@ namespace PoultryFarmAPIWeb.Controllers
         [HttpGet("stock-movements/scope-flows/{productId:int}")]
         public Task<IActionResult> ScopeFlows(string farmId, int productId) => Run(() => _svc.ScopeFlowsAsync(farmId, productId));
 
+        // The dashboard's project card: money figures, so it needs "Dashboard money figures" like the cards above it.
         [HttpGet("projects/financials/dashboard")]
-        public Task<IActionResult> Dashboard(string farmId, [FromQuery] int? projectId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+        public async Task<IActionResult> Dashboard(string farmId, [FromQuery] int? projectId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         {
+            if (!await _guard.AllowsAsync(User, farmId, "generic.dashboard-financials.view")) return Forbid();
             var t = to ?? DateTime.UtcNow.Date;
             var f = from ?? new DateTime(t.Year, t.Month, 1);
-            return Run(() => _svc.ProjectDashboardAsync(farmId, projectId, f, t));
+            return await Run(() => _svc.ProjectDashboardAsync(farmId, projectId, f, t));
         }
     }
 }

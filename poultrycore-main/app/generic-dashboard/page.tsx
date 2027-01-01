@@ -40,6 +40,7 @@ import { getProduceDashboard, type ProduceDashboard } from "@/lib/api/generic-pr
 import { useGenericModules } from "@/hooks/use-generic-modules"
 import { GenericSubscriptionDashboard } from "@/components/generic/subscription-dashboard"
 import { useDashboardMoney } from "@/hooks/use-dashboard-money"
+import { useCanStartSale } from "@/hooks/use-can-start-sale"
 import { ProjectDashboardCard } from "@/components/generic/projects/project-dashboard-card"
 
 // The company's own currency and decimals (Generic regional settings, 587).
@@ -57,6 +58,7 @@ export default function GenericDashboardPage() {
   const { toast } = useToast()
   // Page access: sales, profit, cash and debt figures need "Dashboard money figures" (test 20).
   const showMoney = useDashboardMoney()
+  const canStartSale = useCanStartSale()
   const [data, setData] = useState<GenericDashboard | null>(null)
   const [elecDash, setElecDash] = useState<ElectronicsDashboard | null>(null)
   const [bakeryDash, setBakeryDash] = useState<BakeryDashboard | null>(null)
@@ -195,7 +197,7 @@ export default function GenericDashboardPage() {
               <p className="text-sm text-slate-500">Today, this week and what needs your attention.</p>
             </div>
             <div className="flex gap-2 flex-wrap">
-              <Button asChild size="sm"><Link href="/generic-sales/new"><Plus className="h-4 w-4 mr-1" />New sale</Link></Button>
+              {canStartSale && <Button asChild size="sm"><Link href="/generic-sales/new"><Plus className="h-4 w-4 mr-1" />New sale</Link></Button>}
               <Button asChild size="sm" variant="outline"><Link href="/generic-daily-closings"><FileText className="h-4 w-4 mr-1" />Daily closing</Link></Button>
             </div>
           </div>
@@ -238,7 +240,7 @@ export default function GenericDashboardPage() {
               </div>
 
               {/* 611: one project's money (renders nothing with projects off) */}
-              <ProjectDashboardCard />
+              {showMoney && <ProjectDashboardCard />}
 
               {/* This week + cash accounts */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
