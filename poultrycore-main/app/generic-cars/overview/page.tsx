@@ -127,18 +127,18 @@ export default function DealershipOverviewPage() {
         <section className="rounded-lg border bg-white p-4 space-y-2">
           <h2 className="font-semibold text-slate-800">Recent car sales</h2>
           {data.recentSales.length === 0 ? <p className="text-sm text-slate-500">No car sold in these dates.</p> : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs text-slate-500"><tr><th className="py-1">Date</th><th>Vehicle</th><th>Buyer</th><th className="text-right">Price</th><th className="text-right">Still owed</th><th>Released</th></tr></thead>
+            <div className="overflow-x-auto"><table className="w-full text-sm">
+              <thead className="text-left text-xs text-slate-500"><tr><th className="py-1 pr-4">Date</th><th className="pr-4">Vehicle</th><th className="pr-4">Buyer</th><th className="pr-4 text-right">Price</th><th className="pr-6 text-right whitespace-nowrap">Still owed</th><th>Released</th></tr></thead>
               <tbody>{data.recentSales.map((s: any, i) => (
                 <tr key={i} className="border-t">
-                  <td className="py-1">{s.saleDate}</td>
-                  <td>{s.vehicleId ? <Link className="text-indigo-700 hover:underline" href={`/generic-cars/${s.vehicleId}`}>{s.vehicle}</Link> : s.vehicle}<div className="font-mono text-xs text-slate-500">{s.vin}</div></td>
-                  <td>{s.buyer}</td><td className="text-right">{m(s.price)}</td>
-                  <td className={cn("text-right", s.balance > 0 && "text-rose-600")}>{m(s.balance)}</td>
-                  <td>{s.released ? "Yes" : "Not yet"}</td>
+                  <td className="py-1 pr-4 whitespace-nowrap">{s.saleDate}</td>
+                  <td className="pr-4">{s.vehicleId ? <Link className="text-indigo-700 hover:underline" href={`/generic-cars/${s.vehicleId}`}>{s.vehicle}</Link> : s.vehicle}<div className="font-mono text-xs text-slate-500">{s.vin}</div></td>
+                  <td className="pr-4">{s.buyer}</td><td className="pr-4 text-right whitespace-nowrap">{m(s.price)}</td>
+                  <td className={cn("pr-6 text-right whitespace-nowrap", s.balance > 0 && "text-rose-600")}>{m(s.balance)}</td>
+                  <td className="whitespace-nowrap">{s.released ? "Yes" : "Not yet"}</td>
                 </tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
         </section>
       </>)}

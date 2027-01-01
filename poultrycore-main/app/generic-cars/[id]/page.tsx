@@ -158,6 +158,8 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
   const farmId = getUserContextFarmId()
   const photo = toReceiptViewUrl(car.photoUrl, farmId)
   const [askDelete, setAskDelete] = useState(false)
+  // counts up to the sale for a sold car, up to today for one still here
+  const days = `${car.daysInStock} ${car.daysInStock === 1 ? "day" : "days"}`
 
   async function uploadPhoto(file: File) {
     if (!farmId) return
@@ -185,7 +187,7 @@ function DetailsTab({ car, canSeeCost, busy, run, onDeleted }: { car: CarVehicle
               </Select>
             </F>
           )}
-          <div className="text-sm text-slate-500">{car.daysInStock} days since it came in · stock item: {car.productName ?? "—"} ({car.inStock} in stock)</div>
+          <div className="text-sm text-slate-500">{sold && car.sale ? `Sold on ${car.sale.saleDate}, ${days} after it came in` : `${days} since it came in`} · stock item: {car.productName ?? "—"} ({car.inStock} in stock)</div>
         </div>
       </Section>
       <VehicleFields v={v} set={set} canSeeCost={canSeeCost} />

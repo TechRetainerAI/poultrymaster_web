@@ -222,12 +222,13 @@ function CarStock() {
               return (
                 <div key={c.genericCarVehicleId} className="flex flex-col overflow-hidden rounded-lg border bg-white transition hover:shadow" data-testid="car-card">
                 <Link href={`/generic-cars/${c.genericCarVehicleId}`} className="block flex-1">
-                  <div className="grid h-36 place-items-center bg-slate-100">
-                    {photo ? <img src={photo} alt={carTitle(c)} className="h-full w-full object-cover" /> : <div className="text-center text-xs text-slate-400"><Car className="mx-auto h-8 w-8" />No photo yet</div>}
+                  <div className="grid h-36 place-items-center overflow-hidden bg-slate-100">
+                    {photo ? <img src={photo} alt={carTitle(c)} className="h-36 w-full object-cover" /> : <div className="text-center text-xs text-slate-400"><Car className="mx-auto h-8 w-8" />No photo yet</div>}
                   </div>
                   <div className="space-y-1 p-3">
                     <div className="truncate font-medium text-slate-900">{carTitle(c)}</div>
                     <div className="truncate text-xs text-slate-500">VIN ending {c.vin.slice(-6)} · {labelOf(CONDITIONS, c.condition)}</div>
+                    {c.sale && !isSoldNow(c) && <div className="truncate text-xs text-slate-500" title={`Sold to ${c.sale.buyerName} on ${c.sale.saleDate}`}>Bought back (sold to {c.sale.buyerName} on {c.sale.saleDate})</div>}
                     <div className="flex items-end justify-between gap-2">
                       <div className="text-xs">
                         {canSeeCost && <div className="text-slate-500">Cost {costOf(c) != null ? fmt(costOf(c)!) : "—"}</div>}

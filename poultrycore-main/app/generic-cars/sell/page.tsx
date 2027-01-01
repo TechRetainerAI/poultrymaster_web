@@ -326,7 +326,7 @@ function SellCar() {
                       <button key={c.genericCarVehicleId} type="button" onClick={() => { setCarId(String(c.genericCarVehicleId)); setAgreed("") }}
                         className="flex min-w-0 gap-3 rounded-lg border bg-white p-3 text-left transition hover:border-indigo-400 hover:shadow-sm">
                         <div className="grid h-16 w-20 shrink-0 place-items-center overflow-hidden rounded-md bg-slate-100">
-                          {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : <Car className="h-7 w-7 text-slate-400" />}
+                          {photo ? <img src={photo} alt="" className="h-16 w-20 object-cover" /> : <Car className="h-7 w-7 text-slate-400" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium text-slate-900">{carTitle(c)}</div>
