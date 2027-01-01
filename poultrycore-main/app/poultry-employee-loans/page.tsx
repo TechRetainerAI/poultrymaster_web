@@ -57,6 +57,7 @@ import { useLogout } from "@/hooks/use-logout"
 import { useToast } from "@/hooks/use-toast"
 import { useFmt } from "@/lib/currency"
 import { cn } from "@/lib/utils"
+import { usePayDateConfirm } from "@/components/payments/pay-date-confirm"
 import {
   listPoultryCashAccounts, listPoultryStaff,
   listPoultryEmployeeLoans, getPoultryEmployeeLoanSummary,
@@ -970,6 +971,7 @@ function RepayDialog({
   const [accountId, setAccountId] = useState(0)
   const [date, setDate] = useState(today())
   const [reference, setReference] = useState("")
+  const [confirmPayDate, payDateCard] = usePayDateConfirm()
   useEffect(() => {
     if (loan) { setAmount(0); setSource("ManualCash"); setAccountId(0); setDate(today()); setReference("") }
   }, [loan])
@@ -1039,17 +1041,21 @@ function RepayDialog({
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={busy || amount <= 0 || over || accountId <= 0}
-                  onClick={() => void onSave({
-                    poultryEmployeeLoanId: loan.poultryEmployeeLoanId,
-                    amount,
-                    sourceType: source,
-                    repaymentDate: date,
-                    poultryCashAccountId: accountId,
-                    referenceNumber: reference || null,
-                  })}>
+                  onClick={async () => {
+                    if (!(await confirmPayDate(date))) return
+                    void onSave({
+                      poultryEmployeeLoanId: loan.poultryEmployeeLoanId,
+                      amount,
+                      sourceType: source,
+                      repaymentDate: date,
+                      poultryCashAccountId: accountId,
+                      referenceNumber: reference || null,
+                    })
+                  }}>
             {busy && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Record it
           </Button>
         </div>
+        {payDateCard}
       </DialogContent>
     </Dialog>
   )

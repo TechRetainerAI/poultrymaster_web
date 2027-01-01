@@ -754,6 +754,7 @@ export default function PoultryLoansPage() {
         fmtMoney={fmt}
         loan={repaying ? toLoanOption(repaying) : null}
         entityLabel="farm"
+        confirmOtherDates
         onSubmit={async (input) => {
           await recordPoultryLoanRepayment(input.loanId, {
             poultryCashAccountId: input.accountId,
