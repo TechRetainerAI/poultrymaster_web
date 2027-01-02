@@ -8,7 +8,8 @@ import { Loader2, Plus, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
-import { Card, F, Loading, PRIMARY, SoftwareShell } from "@/components/generic/software/software-shell"
+import { Card, F, Loading, PRIMARY, SoftwareShell, useSoftwareLookups } from "@/components/generic/software/software-shell"
+import { ConnectMe } from "@/components/generic/software/quick-add"
 import { TargetsEditor } from "@/components/generic/software/targets-editor"
 import { getSoftwareSettings, saveSoftwareSettings, type SoftwareSettings } from "@/lib/api/generic-software"
 import { getSoftwareNumbers, saveSoftwareNumbers, type SoftwareNumbers } from "@/lib/api/generic-software-lifecycle"
@@ -19,6 +20,7 @@ export default function SoftwareSettingsPage() {
   const { toast } = useToast()
   const [s, setS] = useState<SoftwareSettings | null>(null)
   const [numbers, setNumbers] = useState<SoftwareNumbers | null>(null)
+  const { lookups } = useSoftwareLookups()
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
   const load = useCallback(() => { Promise.all([getSoftwareSettings(), getSoftwareNumbers()]).then(([x, n]) => { setS(x); setNumbers(n); setFailed("") }).catch((e) => setFailed(e?.message ?? "Could not load the settings")) }, [])
@@ -59,14 +61,8 @@ export default function SoftwareSettingsPage() {
             <F label="Close"><Input type="time" value={s.workEnd} onChange={(e) => setS({ ...s, workEnd: e.target.value })} /></F>
           </div>
           <F label="Ticket numbers start with" hint={`${s.ticketPrefix || "TK"} gives ${s.ticketPrefix || "TK"}-0001, ${s.ticketPrefix || "TK"}-0002`}><Input maxLength={8} value={s.ticketPrefix} onChange={(e) => setS({ ...s, ticketPrefix: e.target.value.toUpperCase() })} /></F>
+          {numbers && <F label="Agreement numbers start with" hint="New ones use the new letters. Old numbers do not change."><Input id="nm-agreement" maxLength={8} value={numbers.agreement} onChange={(e) => setNumbers({ ...numbers, agreement: e.target.value.toUpperCase() })} /></F>}
         </Card>
-
-        {numbers && <Card title="Numbers start with">
-          <p className="text-sm text-slate-600">New ones use the new letters. Old numbers do not change.</p>
-          <div className="grid grid-cols-3 gap-3">
-            {([["agreement", "Agreements"], ["onboarding", "Onboarding"], ["licence", "Licences"]] as const).map(([k, l]) => <F key={k} label={l}><Input id={`nm-${k}`} maxLength={8} value={numbers[k]} onChange={(e) => setNumbers({ ...numbers, [k]: e.target.value.toUpperCase() })} /></F>)}
-          </div>
-        </Card>}
 
         <Card title="How fast you answer">
           <p className="text-sm text-slate-600">Counted in working hours, and stopped while you wait for the customer. Write 0 for no target. A plan can have its own times: set them on the product’s page. New times count for new tickets.</p>
@@ -78,10 +74,12 @@ export default function SoftwareSettingsPage() {
             <F label="Watch: bill late by (days)"><Input {...days("overdueWatchDays")} /></F>
             <F label="At risk: bill late by (days)"><Input {...days("overdueRiskDays")} /></F>
             <F label="Watch: no contact for (days)" hint="0 = do not check"><Input {...days("noContactDays")} /></F>
-            <F label="Watch: subscription, licence or agreement ends within (days)"><Input {...days("warnDays")} /></F>
+            <F label="Watch: subscription or agreement ends within (days)"><Input {...days("warnDays")} /></F>
           </div>
           <p className="text-xs text-slate-500">Urgent tickets, late tickets and low ratings also turn the mark to Watch. Two late tickets, or no subscription any more, turn it to At risk.</p>
         </Card>
+
+        {lookups && !lookups.staff.some((x) => x.isMe) && <Card title="Who are you?"><ConnectMe staff={lookups.staff} /></Card>}
 
         <div className="space-y-4">
           <WordList title="Ticket types" value={s.ticketTypes} onChange={(ticketTypes) => setS({ ...s, ticketTypes })} />

@@ -12,7 +12,7 @@
 // staff record already knows; the user adds the login details. onCreated gets
 // the new employee so the caller can link it to that staff record.
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -39,6 +39,7 @@ import { PageAccessChecklist } from "@/components/employees/page-access-editor"
 import { pagesForCompanyType } from "@/lib/iam/page-catalog"
 import { defaultProfile } from "@/lib/iam/page-access-editor"
 import { setPageAccess } from "@/lib/api/iam"
+import { clashOf, otherUserNames } from "@/lib/employees/name-clash"
 
 export interface EmployeePrefill { firstName: string; lastName: string; phoneNumber?: string | null; email?: string | null }
 
@@ -85,6 +86,12 @@ export function AddEmployeeDialog({
   const { toast } = useToast()
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState("")
+  // Generic only: a username or email that somebody has already is said at its own box.
+  const [clash, setClash] = useState<"userName" | "email" | null>(null)
+  const userNameBox = useRef<HTMLInputElement>(null)
+  const emailBox = useRef<HTMLInputElement>(null)
+  // The boxes are locked while it is being sent, so the cursor goes there afterwards.
+  useEffect(() => { if (clash && !createLoading) (clash === "userName" ? userNameBox : emailBox).current?.focus() }, [clash, createLoading])
   const [showStaffPermissions, setShowStaffPermissions] = useState(false)
   const [boCompanies, setBoCompanies] = useState<Company[]>([])
   const [boFarmId, setBoFarmId] = useState("")
@@ -102,6 +109,7 @@ export function AddEmployeeDialog({
   const newEmployeeFarmType = boMode
     ? boCompanies.find((c) => c.farmId === boFarmId)?.type
     : activeFarmType
+  const generic = newEmployeeFarmType === "Generic"
   const staffOptions = staffPermissionOptionsForCompanyType(newEmployeeFarmType)
 
   // Reset the form each time the dialog opens; load companies in office mode.
@@ -109,6 +117,7 @@ export function AddEmployeeDialog({
     if (!open) return
     setCreateForm(blankForm(prefill))
     setCreateError("")
+    setClash(null)
     setShowStaffPermissions(false)
     setAddToPayroll(payrollDefaultOn)
     setBoFarmId("")
@@ -127,6 +136,7 @@ export function AddEmployeeDialog({
     e.preventDefault()
     setCreateLoading(true)
     setCreateError("")
+    setClash(null)
     // In Business Office mode the company is chosen in the dialog (no active
     // company); otherwise use the active company's context.
     let farmId: string
@@ -162,7 +172,7 @@ export function AddEmployeeDialog({
       adminPermissions: createForm.isAdmin ? createForm.adminPermissions : undefined,
       featurePermissions: createForm.featurePermissions,
     }
-    const result = await createEmployee(employeeData)
+    const result = await createEmployee(employeeData, generic)
     if (result.success && pageAccess && result.data?.id) {
       // The account exists; now give it exactly the pages ticked in this dialog.
       const pa = await setPageAccess(result.data.id, { farmId, permissionKeys: [...pageDraft], reason: "Set when the employee was added" })
@@ -182,14 +192,16 @@ export function AddEmployeeDialog({
         person: { firstName: createForm.firstName.trim(), lastName: createForm.lastName.trim(), phoneNumber: createForm.phoneNumber.trim(), email: createForm.email.trim() },
       })
     } else {
-      setCreateError(result.message || "Failed to create employee")
+      const taken = generic ? clashOf(result.message) : null
+      if (taken) setClash(taken)
+      else setCreateError(generic ? (result.message || "").replace(/^(Error creating employee: )?(Failed to create employee: )?/, "") || "The employee was not created. Try again." : result.message || "Failed to create employee")
     }
     setCreateLoading(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className={generic ? "w-[96vw] max-h-[92vh] overflow-y-auto rounded-2xl sm:max-w-6xl" : "max-w-lg max-h-[90vh] overflow-y-auto"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><UserCog className="w-5 h-5 text-blue-600" /> Add New Employee</DialogTitle>
           <DialogDescription>
@@ -198,8 +210,10 @@ export function AddEmployeeDialog({
               : "Create a staff member or configure an admin with custom permissions"}
           </DialogDescription>
         </DialogHeader>
-        {createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
+        {createError && !generic && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
         <form onSubmit={handleCreateSubmit} className="space-y-4">
+          <div className={generic ? "grid items-start gap-5 lg:grid-cols-2" : "space-y-4"}>
+          <div className="min-w-0 space-y-4">
           {boMode && (
             <div className="rounded-xl border border-orange-200 overflow-hidden">
               <div className="bg-orange-500 px-4 py-2 text-sm font-semibold text-white">Company</div>
@@ -239,11 +253,18 @@ export function AddEmployeeDialog({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-white">
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-slate-700">Username * <span className="text-xs text-slate-500 font-normal">(letters, digits, underscores)</span></Label>
-                <Input name="userName" value={createForm.userName} onChange={(e) => setCreateForm({...createForm, userName: e.target.value})} required disabled={createLoading} placeholder="james_quayson" pattern="[a-zA-Z0-9_]+" />
+                <Input ref={userNameBox} name="userName" aria-invalid={clash === "userName" || undefined} aria-describedby={clash === "userName" ? "username-taken" : undefined} value={createForm.userName} onChange={(e) => { if (clash === "userName") setClash(null); setCreateForm({...createForm, userName: e.target.value}) }} required disabled={createLoading} placeholder="james_quayson" pattern="[a-zA-Z0-9_]+" />
+                {clash === "userName" && (
+                  <div id="username-taken" role="alert" className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                    <p><b>The username “{createForm.userName}” is already taken.</b> Every username can be used only once in the whole system, also by people of other companies. Choose another one:</p>
+                    <div className="flex flex-wrap gap-2">{otherUserNames(createForm.userName, createForm.firstName, createForm.lastName).map((n) => <button key={n} type="button" className="rounded-full border border-red-300 bg-white px-3 py-1 text-sm font-medium text-slate-900 hover:border-slate-500" onClick={() => { setClash(null); setCreateForm({...createForm, userName: n}) }}>{n}</button>)}</div>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-slate-700">Email *</Label>
-                <Input name="email" type="email" value={createForm.email} onChange={(e) => setCreateForm({...createForm, email: e.target.value})} required disabled={createLoading} placeholder="employee@example.com" />
+                <Input ref={emailBox} name="email" type="email" aria-invalid={clash === "email" || undefined} value={createForm.email} onChange={(e) => { if (clash === "email") setClash(null); setCreateForm({...createForm, email: e.target.value}) }} required disabled={createLoading} placeholder="employee@example.com" />
+                {clash === "email" && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"><b>This email already belongs to another login.</b> Use another email for this employee.</p>}
               </div>
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-slate-700">Password * <span className="text-xs text-slate-500 font-normal">(auto-generated)</span></Label>
@@ -261,6 +282,8 @@ export function AddEmployeeDialog({
               </div>
             </div>
           </div>
+          </div>
+          <div className="min-w-0 space-y-4">
           <div className="rounded-xl border border-slate-200 overflow-hidden">
             <div className="bg-cyan-700 px-4 py-2 text-sm font-semibold text-white">Admin Access</div>
             <div className="p-4 bg-white space-y-4">
@@ -393,7 +416,12 @@ export function AddEmployeeDialog({
               </span>
             </label>
           )}
-          <div className="flex gap-3 justify-end pt-2">
+          </div>
+          </div>
+          <div className={generic ? "sticky -bottom-6 z-10 -mx-6 -mb-6 space-y-3 border-t border-slate-200 bg-white px-6 py-4" : undefined}>
+          {generic && createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
+          {generic && clash && <p className="text-right text-sm text-red-700">Nothing was saved yet. Change the {clash === "email" ? "email" : "username"} and press Create again.</p>}
+          <div className={generic ? "flex justify-end gap-3" : "flex gap-3 justify-end pt-2"}>
             <Button type="button" onClick={() => onOpenChange(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
             <Button type="submit" disabled={createLoading}>
               {createLoading ? (
@@ -402,6 +430,7 @@ export function AddEmployeeDialog({
                 <><UserCog className="w-4 h-4 mr-2" />{createForm.isAdmin ? "Create Admin" : "Create Employee"}</>
               )}
             </Button>
+          </div>
           </div>
         </form>
       </DialogContent>

@@ -29,7 +29,9 @@ const asLine = (r: Row): QuoteLine => ({ kind: r.kind, serviceId: r.serviceId ? 
 
 export function QuoteDialog({ open, onClose, onSaved, lookups, sales, quote, start }: {
   open: boolean; onClose: () => void; onSaved: (id: number) => void; lookups: SoftwareLookups | null; sales: SalesLookups | null; quote?: QuoteDetail | null
-  start?: { leadId?: number; customerId?: number; name: string; productId: number | null } | null
+  start?: { leadId?: number; customerId?: number; name: string; productId: number | null
+    /** Extra work for someone who already is a customer: one "Custom work" line with this name. */
+    extra?: { title: string; notes?: string } } | null
 }) {
   const { toast } = useToast()
   const rights = useSharedRights()
@@ -41,8 +43,8 @@ export function QuoteDialog({ open, onClose, onSaved, lookups, sales, quote, sta
     const s = (x: number | string | null | undefined) => (x == null ? "" : String(x))
     const last = sales?.lastQuote
     setF(quote ? { who: "", productId: s(quote.productId), title: quote.title, taxPercent: quote.taxPercent ? s(quote.taxPercent) : "", validUntil: s(quote.validUntil), notes: s(quote.notes), terms: s(quote.terms) }
-      : { who: "", productId: s(start?.productId), title: start ? `Software for ${start.name}` : "", taxPercent: last?.taxPercent ? s(last.taxPercent) : "", validUntil: addDaysIso(companyToday(), 30), notes: "", terms: s(last?.terms) })
-    setRows(quote ? quote.lines.map((l) => ({ kind: l.kind, serviceId: s(l.serviceId), description: l.description, quantity: s(l.quantity), price: s(l.price), discount: l.discount ? s(l.discount) : "", per: l.per })) : [row("Plan"), row("SetUp")])
+      : { who: "", productId: s(start?.productId), title: start?.extra ? start.extra.title : start ? `Software for ${start.name}` : "", taxPercent: last?.taxPercent ? s(last.taxPercent) : "", validUntil: addDaysIso(companyToday(), 30), notes: start?.extra?.notes ?? "", terms: s(last?.terms) })
+    setRows(quote ? quote.lines.map((l) => ({ kind: l.kind, serviceId: s(l.serviceId), description: l.description, quantity: s(l.quantity), price: s(l.price), discount: l.discount ? s(l.discount) : "", per: l.per })) : start?.extra ? [{ ...row("CustomWork"), description: start.extra.title }] : [row("Plan"), row("SetUp")])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   useKeptForm("quote", open, { f, rows }, (k) => { setF(k.f); setRows(k.rows) })
@@ -73,7 +75,7 @@ export function QuoteDialog({ open, onClose, onSaved, lookups, sales, quote, sta
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-4xl")}>
-        <DialogHeader><FormDialogTitle icon={FileText} color="purple">{quote ? `Change ${quote.number}` : "New quote"}</FormDialogTitle><DialogDescription>{quote || start ? `For ${quote?.for ?? start?.name}. ` : ""}It is a draft until you say that you sent it.</DialogDescription></DialogHeader>
+        <DialogHeader><FormDialogTitle icon={FileText} color="purple">{quote ? `Change ${quote.number}` : start?.extra ? "Quote for extra work" : "New quote"}</FormDialogTitle><DialogDescription>{quote || start ? `For ${quote?.for ?? start?.name}. ` : ""}It is a draft until you say that you sent it.</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             {!quote && !start && <F label="For"><AddSelect add={["customer", "lead"]} ctx={{ productId: f.productId }} asValue={(k, id) => `${k === "lead" ? "lead" : "client"}:${id}`} id="q-who" value={f.who} onChange={(who) => { const l = sales?.leads.find((x) => `lead:${x.leadId}` === who), name = l?.company ?? lookups?.clients.find((c) => `client:${c.customerId}` === who)?.name; setF((o) => ({ ...o, who, productId: l?.productId ? String(l.productId) : o.productId, title: name && (!o.title || o.title.startsWith("Software for ")) ? `Software for ${name}` : o.title })) }}>

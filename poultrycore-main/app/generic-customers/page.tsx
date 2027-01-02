@@ -313,7 +313,7 @@ export default function GenericCustomersPage() {
                   </FormSection>
 
                   {modules.industry === "SaaS" && editingId != null && (
-                    <p className="text-sm text-slate-600">Industry, account manager and how they found you are on the <Link id="to-software" className="text-violet-700 underline" href={`/generic-software/clients/${editingId}?edit=1`}>customer account page</Link>. Save this form first.</p>
+                    <p className="text-sm text-slate-600">Industry, account manager and how they found you are on <Link id="to-software" className="text-violet-700 underline" href={`/generic-software/clients/${editingId}?edit=1`}>their full page</Link>. Save this form first.</p>
                   )}
                   <div className="flex gap-3 justify-end pt-2">
                     <Button type="button" onClick={() => setOpen(false)} className="bg-red-600 hover:bg-red-700 text-white">Cancel</Button>
@@ -368,6 +368,7 @@ export default function GenericCustomersPage() {
                   ]}
                   actions={(c) => (
                     <>
+                      {modules.industry === "SaaS" && <Button size="sm" variant="outline" className="flex-1 h-10" asChild><Link href={`/generic-software/clients/${c.genericCustomerId}`}>Full page</Link></Button>}
                       <Button size="sm" variant="outline" className="flex-1 h-10" onClick={() => openEdit(c)}>
                         <Pencil className="h-4 w-4 mr-1" /> Edit
                       </Button>
@@ -412,7 +413,8 @@ export default function GenericCustomersPage() {
                                   : c.currentBalance > 0 ? <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Owes</Badge>
                                   : <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">OK</Badge>}
                               </TableCell>
-                              <TableCell className="text-right">
+                              <TableCell className="whitespace-nowrap text-right">
+                                {modules.industry === "SaaS" && <Button size="sm" variant="outline" asChild><Link href={`/generic-software/clients/${c.genericCustomerId}`} title="Their software, agreements, quotes and tickets">Full page</Link></Button>}
                                 <Button size="sm" variant="ghost" onClick={() => openEdit(c)} title="Edit"><Pencil className="h-4 w-4" /></Button>
                                 <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(c)} title="Delete"><Trash2 className="h-4 w-4 text-red-500" /></Button>
                               </TableCell>

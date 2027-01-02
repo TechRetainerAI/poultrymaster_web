@@ -43,15 +43,15 @@ describe("reports", () => {
   it("shows an empty period without breaking", () => {
     const empty: Record<string, any> = {
       support: { all: null, byProduct: [], byType: [], byPerson: [], lateTickets: [], reopenedTickets: [] }, customers: { clients: 0, new: 0, left: 0, health: {}, daysNow: null, daysLeft: null, atRisk: [], leavers: [], agreements: [], licences: [] },
-      sales: { all: null, bySource: [], byPerson: [], byProduct: [], reasons: [], open: [], daysToWin: null, quotes: { sent: 0, accepted: 0 } }, onboarding: { live: 0, days: null, onTime: 0, running: 0, byProduct: [], list: [], blocked: [] },
-      development: { done: {}, releases: 0, sprints: [], bugs: [], oldBugs: [], wanted: [] }, time: { all: null, byPerson: [], byClient: [], byProduct: [] }, products: { products: [] }, uptime: { products: [], outages: [] }, hosting: { total: 0, byProduct: [], byClient: [], byService: [] },
+      sales: { all: null, bySource: [], byPerson: [], byProduct: [], reasons: [], open: [], daysToWin: null, quotes: { sent: 0, accepted: 0 } },
+      development: { done: {}, releases: 0, sprints: [], bugs: [], oldBugs: [], wanted: [] }, products: { products: [] }, hosting: { total: 0, byProduct: [], byClient: [], byService: [] },
     }
     for (const r of SOFTWARE_REPORTS) { const v = reportView(r.key, empty[r.key], w); expect(v.facts.length).toBeGreaterThan(0); expect(JSON.stringify(v)).not.toMatch(/undefined|NaN/); expect(reportHtml(r.label, "x", v, "Us", "y")).toContain("Nothing on these days") }
   })
   it("shows hosting cost per product only to who may see it", () => {
     const d = { products: [{ productId: 1, name: "SchoolPro", stage: "Live", clients: 2, opened: 3, openNow: 1, minutes: 90, uptime: 99.5 }] }, h = { total: 50, byProduct: [{ productId: 1, amount: 30 }, { productId: null, amount: 20 }] }
-    expect(reportView("products", d, w).tables[0].rows[0]).toHaveLength(7)
-    const t = reportView("products", d, w, h).tables[0]; expect(cellText(t.rows[0][7])).toBe("GHS 30"); expect(t.note).toContain("GHS 20")
+    expect(reportView("products", d, w).tables[0].rows[0]).toHaveLength(5)
+    const t = reportView("products", d, w, h).tables[0]; expect(cellText(t.rows[0][5])).toBe("GHS 30"); expect(t.note).toContain("GHS 20")
   })
   it("prints names safely", () => {
     const v = reportView("hosting", { total: 5, byProduct: [], byClient: [{ customerId: 3, name: "<b>Hope</b>", amount: 5 }], byService: [] }, w), html = reportHtml("Hosting cost", "1 to 2", v, "A & B", "today")

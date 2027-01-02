@@ -4,7 +4,7 @@
 import type { AgreementDetail, LicenceDetail, OnboardingDetail } from "@/lib/api/generic-software-lifecycle"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 import { esc, kvTable, noteBlock, paperHeader, paperPage, parties } from "./paper"
-import { AGREEMENT_STAGE, agreementTypeName, fillAgreement, LICENCE_STAGE, ONBOARDING_STAGE, TRAINING_MODES } from "./software-lifecycle"
+import { AGREEMENT_STAGE, agreementTypeName, carriesLicence, fillAgreement, LICENCE_STAGE, limitText, ONBOARDING_STAGE, TRAINING_MODES } from "./software-lifecycle"
 import { wordFor } from "./software"
 
 const day = (d?: string | null) => (d ? fmtBusinessDate(d) : "")
@@ -30,8 +30,9 @@ export function goLiveSheetHtml(o: OnboardingDetail, business: string): string {
   return paperPage(`Go-live ${o.number}`, body, { accent: "software", footer: "Keep this copy" })
 }
 
+const keyBox = (key: string) => `<p style="font-family:Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;border:1.5px dashed var(--accent);border-radius:10px;padding:14px">${esc(key)}</p>`
+
 export function licenceCertificateHtml(l: LicenceDetail, business: string): string {
-  const limit = (n: number | null) => (n == null ? "No limit" : String(n))
   const body = `${paperHeader({
     business, tagline: TAGLINE, title: "Licence certificate",
     facts: [["Licence no.", l.number], ["Starts", day(l.startDate)], ["Ends", l.endDate ? day(l.endDate) : "No end date"]],
@@ -39,9 +40,9 @@ export function licenceCertificateHtml(l: LicenceDetail, business: string): stri
   })}
     ${parties([{ label: "Given to", html: `<b>${esc(l.customerName ?? "")}</b>` }, { label: "Product", html: `<b>${esc(l.productName ?? "")}</b>${l.planName ? `<br>${esc(l.planName)}` : ""}` }])}
     <h2>Licence key</h2>
-    <p style="font-family:Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:2px;text-align:center;border:1.5px dashed var(--accent);border-radius:10px;padding:14px">${esc(l.key)}</p>
+    ${keyBox(l.key)}
     <h2>What it allows</h2>
-    ${kvTable([["Users", limit(l.maxUsers)], ["Devices", limit(l.maxDevices)], ["Branches", limit(l.maxBranches)]])}
+    ${kvTable([["Users", limitText(l.maxUsers)], ["Devices", limitText(l.maxDevices)], ["Branches", limitText(l.maxBranches)]])}
     <p style="margin-top:22px">${esc(business)} allows the customer named above to use this software within these limits and dates.</p>
     <div class="sign"><div>For ${esc(business)}</div><div>Date</div></div>`
   return paperPage(`Licence ${l.number}`, body, { accent: "software", footer: "Keep the key private" })
@@ -59,6 +60,10 @@ export function agreementText(a: AgreementDetail, business: string, fmt: (n: num
 
 export function agreementHtml(a: AgreementDetail, business: string, fmt: (n: number) => string): string {
   const signed = !!a.signedOn
+  // One paper for both: what they may use, and their key once it is signed.
+  const licence = !carriesLicence(a) ? "" : `<h2>Licence for ${esc(a.productName ?? "")}</h2>
+    ${kvTable([["Users allowed", limitText(a.maxUsers)], ["Devices allowed", limitText(a.maxDevices)], ["Branches allowed", limitText(a.maxBranches)]])}
+    ${a.licenceKey ? keyBox(a.licenceKey) : signed ? "" : `<p class="muted">The licence key is written here once both sides have signed.</p>`}`
   const body = `${paperHeader({
     business, tagline: TAGLINE, title: agreementTypeName(a.type),
     facts: [["No.", a.number], ["Starts", day(a.startDate)], ["Ends", a.endDate ? day(a.endDate) : "No end date"], ["Signed", day(a.signedOn)]],
@@ -67,6 +72,7 @@ export function agreementHtml(a: AgreementDetail, business: string, fmt: (n: num
     <p class="big">${esc(a.title)}</p>
     ${parties([{ label: "Between", html: `<b>${esc(business)}</b>` }, { label: "And", html: [`<b>${esc(a.party ?? "")}</b>`, esc(a.contactName ?? a.partyContact ?? ""), esc(a.partyPhone ?? ""), esc(a.partyEmail ?? ""), esc(a.partyAddress ?? "")].filter(Boolean).join("<br>") }])}
     <div style="white-space:pre-wrap;margin-top:16px;font-size:13px;line-height:1.6">${esc(agreementText(a, business, fmt)) || "<span class=\"muted\">Nothing written yet.</span>"}</div>
+    ${licence}
     <div class="sign"><div>For ${esc(a.party ?? "the other side")}${signed ? `: <b>${esc(a.signedByThem)}</b>, ${esc(day(a.signedOn))}` : " (name, signature, date)"}</div>
       <div>For ${esc(business)}${signed ? `: <b>${esc(a.signedByUs)}</b>, ${esc(day(a.signedOn))}` : " (name, signature, date)"}</div></div>`
   return paperPage(`Agreement ${a.number}`, body, { accent: "software", footer: agreementTypeName(a.type) })

@@ -5,7 +5,6 @@
 export type JourneyStep = "agree" | "work" | "use"
 interface Records {
   agreements: { agreementId: number; number: string; stage: string }[]
-  onboardings: { onboardingId: number; stage: string }[]
   quotes: { quoteId: number; number: string; stage: string }[]
   leads: { stage: string }[]
   products: { name?: string; status: string; boughtOn?: string | null }[]
@@ -27,10 +26,10 @@ export const isRunningProject = (p: { status: string }) => RUNNING.includes(p.st
 export function customerJourney(r: Records): Journey {
   const signed = r.agreements.find((a) => a.stage === "Signed" || a.stage === "Active"), accepted = r.quotes.find((q) => q.stage === "Accepted")
   const won = r.leads.some((l) => l.stage === "Won"), bought = r.products.find((p) => p.boughtOn && p.status !== "Stopped")
-  const using = r.products.some((p) => p.status === "Active") || r.onboardings.some((o) => o.stage === "Live" || o.stage === "Finished")
-  const boarding = r.onboardings.find((o) => o.stage === "InProgress"), project = r.projects.find(isRunningProject)
+  const using = r.products.some((p) => p.status === "Active")
+  const project = r.projects.find(isRunningProject)
   const agreed = !!signed || !!accepted || won || !!bought
-  const working = !!boarding || !!project
+  const working = !!project
   const next = using ? null : !agreed ? "agree" : !working ? "work" : "use"
   const open = r.agreements.find((a) => a.stage === "Draft" || a.stage === "Sent"), asked = r.quotes.find((q) => q.stage === "Draft" || q.stage === "Sent")
   if (next === "agree") {
@@ -38,7 +37,6 @@ export function customerJourney(r: Records): Journey {
     if (asked) return { agreed, working, using, next, note: `Quote ${asked.number} is ${asked.stage === "Sent" ? "sent, not accepted yet" : "a draft"}.`, link: `/generic-software/quotes/${asked.quoteId}` }
     return { agreed, working, using, next, note: "Nothing is agreed on paper yet.", link: null }
   }
-  if (next === "use") return boarding ? { agreed, working, using, next, note: "The onboarding is running.", link: `/generic-software/onboarding/${boarding.onboardingId}` }
-    : { agreed, working, using, next, note: `You are building ${project!.name}.`, link: `/generic-projects/${project!.projectId}` }
+  if (next === "use") return { agreed, working, using, next, note: `You are building ${project!.name}.`, link: `/generic-projects/${project!.projectId}` }
   return { agreed, working, using, next, note: signed ? `${signed.number} is signed.` : accepted ? `They accepted quote ${accepted.number}.` : bought?.name ? `They bought ${bought.name}.` : won ? "They bought it: the lead was won." : "", link: null }
 }

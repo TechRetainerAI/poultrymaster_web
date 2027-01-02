@@ -91,7 +91,7 @@ export function ReportDefaultPeriodsField({ className, readOnly }: { className?:
             Summary reports (Profit &amp; Loss, cash flow, totals)
           </Label>
           <PeriodPick id="report-default-summary" value={summary} onChange={setSummary}
-            defaultLabel="All Time (default)" disabled={readOnly || !saved} />
+            defaultLabel="Year to Date (default)" disabled={readOnly || !saved} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="report-default-list" className="text-xs font-medium text-slate-600">

@@ -43,10 +43,10 @@ export function SprintPanel({ onChanged, onOpen }: { onChanged: () => void; onOp
   return (
     <div className="space-y-3">
       {rights.addWork && <Button id="new-sprint" className={PRIMARY} onClick={add}><PlusCircle className="h-4 w-4" /> New sprint</Button>}
-      {list.length === 0 && <Card title="No sprints yet"><p className="text-sm text-slate-600">A sprint is one or two weeks of planned work with a goal. Make one, put items in it, then start it.</p></Card>}
+      {list.length === 0 && <Card title="No sprints yet"><p className="text-sm text-slate-600">A sprint is one or two weeks of planned work with a goal. Make one, put tasks in it, then start it.</p></Card>}
       {list.map((s) => (
         <Card key={s.sprintId} title={<span className="flex flex-wrap items-center gap-2">{s.name}<Pill tone={LOOK[s.stage][1]}>{LOOK[s.stage][0]}</Pill></span>} actions={<>
-          <Button size="sm" variant="outline" onClick={() => onOpen(s.sprintId)}>See its items</Button>
+          <Button size="sm" variant="outline" onClick={() => onOpen(s.sprintId)}>See its tasks</Button>
           {rights.editWork && s.stage === "Planned" && <Button size="sm" className={PRIMARY} disabled={busy} onClick={() => run(() => startSprint(s.sprintId), "Sprint started")}><Play className="h-4 w-4" /> Start</Button>}
           {rights.editWork && s.stage === "Running" && <Button size="sm" className={PRIMARY} disabled={busy} onClick={() => { setNext(""); setClosing(s) }}><Square className="h-4 w-4" /> Close</Button>}
           {rights.editWork && s.stage !== "Closed" && <Button size="icon" variant="ghost" aria-label={`Change ${s.name}`} onClick={() => setForm({ id: s.sprintId, name: s.name, goal: s.goal ?? "", startDate: s.startDate.slice(0, 10), endDate: s.endDate.slice(0, 10) })}><Pencil className="h-4 w-4" /></Button>}
@@ -59,7 +59,7 @@ export function SprintPanel({ onChanged, onOpen }: { onChanged: () => void; onOp
               {([["Finished", s.result.finished], [s.result.carriedTo ? `Moved to ${s.result.carriedTo}` : "Not finished, back without a sprint", s.result.carried]] as const).map(([t, l]) => (
                 <div key={t}><p className="text-xs font-medium text-slate-600">{t} ({l.length})</p><ul>{l.map((i) => <li key={i.itemId}><Link className="text-violet-700 hover:underline" href={`/generic-software/board/${i.itemId}`}>{i.number}</Link> {i.title}</li>)}</ul></div>))}
             </div>
-          ) : s.items > 0 ? <div className="max-w-md"><ProgressBar o={{ stepsDone: s.done, stepsTotal: s.items }} /></div> : <p className="text-sm text-slate-500">No items in it yet.</p>}
+          ) : s.items > 0 ? <div className="max-w-md"><ProgressBar o={{ stepsDone: s.done, stepsTotal: s.items }} /></div> : <p className="text-sm text-slate-500">No tasks in it yet.</p>}
         </Card>))}
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
@@ -76,7 +76,7 @@ export function SprintPanel({ onChanged, onOpen }: { onChanged: () => void; onOp
       </Dialog>
       <Dialog open={!!closing} onOpenChange={(o) => !o && setClosing(null)}>
         <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
-          <DialogHeader><FormDialogTitle icon={Square} color="purple">Close {closing?.name}</FormDialogTitle><DialogDescription>{closing ? `${closing.done} of ${closing.items} items are done.` : ""} What is not done can move to another sprint.</DialogDescription></DialogHeader>
+          <DialogHeader><FormDialogTitle icon={Square} color="purple">Close {closing?.name}</FormDialogTitle><DialogDescription>{closing ? `${closing.done} of ${closing.items} tasks are done.` : ""} What is not done can move to another sprint.</DialogDescription></DialogHeader>
           <F label="Move what is not done to"><NativeSelect id="sp-next" value={next} onChange={setNext}><option value="">No sprint</option>{list.filter((s) => s.stage !== "Closed" && s.sprintId !== closing?.sprintId).map((s) => <option key={s.sprintId} value={s.sprintId}>{s.name}</option>)}</NativeSelect></F>
           <FormDialogFooter onCancel={() => setClosing(null)} cancelDisabled={busy}><Button id="sp-close" className={PRIMARY} disabled={busy} onClick={async () => { if (closing && await run(() => closeSprint(closing.sprintId, next ? Number(next) : null), "Sprint closed")) setClosing(null) }}>Close the sprint</Button></FormDialogFooter>
         </DialogContent>

@@ -2,9 +2,8 @@
 // the printed paper are both made from this, so they always say the same.
 
 import { HEALTH, PRODUCT_STAGES, wordFor, type HealthMark } from "./software"
-import { daysLeftText } from "./software-lifecycle"
 import { LEAD_STAGES, LEFT_REASONS, LOST_REASONS } from "./software-sales"
-import { hostingKindName, longText, outageStageOf, SERIOUSNESS, stayText, uptimeText, type OutageStage, type ReportName, type Seriousness } from "./software-running"
+import { hostingKindName, stayText, type ReportName } from "./software-running"
 import { hoursText, ITEM_KINDS, type ItemKind } from "./software-work"
 
 export type Cell = string | number | null | { text: string; href: string }
@@ -38,7 +37,6 @@ function customers(d: Row, w: ReportWords): ReportView {
       { title: "Customers who need attention", head: ["Customer", "Health", "Why", "Account manager"], words: [1, 2, 3], empty: "Everybody is doing well.", rows: d.atRisk.map((c: Row) => [to("clients", c.customerId, c.name), HEALTH[c.health.mark as HealthMark].label, [c.health.byHand && c.health.note, ...(c.health.reasons ?? [])].filter(Boolean).join("; "), c.managerName ?? "Nobody"]) },
       { title: "Customers who left on these days", head: ["Customer", "Left on", "Why", "Stayed", "Now"], words: [1, 2, 3, 4], empty: "Nobody left.", rows: d.leavers.map((l: Row) => [to("clients", l.customerId, l.name), w.day(l.leftOn), wordFor(LEFT_REASONS, l.reason), stayText(l.days), l.outcome === "CameBack" ? "Came back" : l.outcome === "Closed" ? "Closed" : "Left"]) },
       { title: "Agreements ending in the next 90 days", head: ["Agreement", "With", "Ends", "Renews by itself"], words: [1, 2, 3], empty: "None.", rows: d.agreements.map((a: Row) => [to("agreements", a.agreementId, `${a.number} ${a.title}`), a.party, w.day(a.termEnd), a.renews ? "Yes" : "No"]) },
-      { title: "Licences ending in the next 90 days", head: ["Licence", "Customer", "Product", "Ends"], words: [1, 2, 3], empty: "None.", rows: d.licences.map((l: Row) => [to("licences", l.licenceId, l.number), l.customerName, l.productName, `${w.day(l.endDate)}, ${daysLeftText(l.daysLeft)}`]) },
     ],
   }
 }
@@ -55,19 +53,10 @@ function sales(d: Row, w: ReportWords): ReportView {
   }
 }
 
-const onboarding = (d: Row, w: ReportWords): ReportView => ({
-  facts: [["Went live", String(d.live)], ["Days to go live, average", d.days == null ? "Not known" : String(d.days)], ["Live on time", d.live ? `${d.onTime} of ${d.live}` : "None yet"], ["Running now", String(d.running)], ["Blocked now", String(d.blocked.length)]],
-  tables: [
-    { title: "By product", head: ["Product", "Went live", "Days, average"], empty: "Nobody went live on these days.", rows: d.byProduct.map((r: Row) => [r.name, r.live, r.days]) },
-    { title: "Went live on these days", head: ["Onboarding", "Customer", "Product", "Live on", "Days"], words: [1, 2, 3], empty: "Nobody.", rows: d.list.map((o: Row) => [to("onboarding", o.onboardingId, o.number), o.customerName, o.productName, w.day(o.goLiveDate), o.days]) },
-    { title: "Blocked now", head: ["Onboarding", "Customer", "Product", "Waiting for", "Should be live"], words: [1, 2, 3, 4], empty: "Nothing is blocked.", rows: d.blocked.map((o: Row) => [to("onboarding", o.onboardingId, o.number), o.customerName, o.productName, o.blockedReason, w.day(o.targetDate)]) },
-  ],
-})
-
 function development(d: Row, w: ReportWords): ReportView {
   const bugs = ["Critical", "Major", "Minor", "None"].map((s) => d.bugs.find((b: Row) => b.severity === s)).filter(Boolean) as Row[], all = (b: Row) => b.week + b.month + b.quarter + b.older
   return {
-    facts: [...(Object.keys(ITEM_KINDS) as ItemKind[]).map((k): [string, string] => [`${ITEM_KINDS[k].label}: finished`, String(d.done[k] ?? 0)]), ["Versions released", String(d.releases)], ["Open bugs now", String(bugs.reduce((s, b) => s + all(b), 0))]],
+    facts: [...(Object.keys(ITEM_KINDS) as ItemKind[]).map((k): [string, string] => [`${ITEM_KINDS[k].label}: finished`, String(d.done[k] ?? 0)]), ["Open bugs now", String(bugs.reduce((s, b) => s + all(b), 0))]],
     tables: [
       { title: "Sprints", head: ["Sprint", "Days", "Finished", "Not finished", "Done"], words: [1], empty: "No sprint on these days.", rows: d.sprints.map((s: Row) => [`${s.name}${s.stage === "Closed" ? "" : " (running)"}`, `${w.day(s.startDate)} to ${w.day(s.endDate)}`, s.finished, s.unfinished, share(s.finished, s.finished + s.unfinished)]) },
       { title: "Open bugs now, by age", head: ["How bad", "Up to a week", "8 to 30 days", "31 to 90 days", "Older", "All"], empty: "No open bugs.", rows: bugs.map((b) => [b.severity === "None" ? "Not marked" : b.severity, b.week, b.month, b.quarter, b.older, all(b)]) },
@@ -77,31 +66,13 @@ function development(d: Row, w: ReportWords): ReportView {
   }
 }
 
-function time(d: Row): ReportView {
-  const a: Row = d.all ?? { minutes: 0, billable: 0, unbilled: 0 }
-  const by = (title: string, rows: Row[], none: string): ReportTable => ({ title, head: ["", "Hours", "Billable", "Billable share", "Not billed yet"], empty: "No hours on these days.", rows: rows.map((r) => [r.name ?? none, hoursText(r.minutes), hoursText(r.billable), share(r.billable, r.minutes), hoursText(r.unbilled)]) })
-  return { facts: [["Hours", hoursText(a.minutes)], ["Billable", hoursText(a.billable)], ["Billable share", share(a.billable, a.minutes) || "None"], ["Not billed yet", hoursText(a.unbilled)]], tables: [by("By person", d.byPerson, "Nobody"), by("By customer", d.byClient, "Our own work"), by("By product", d.byProduct, "No product named")] }
-}
-
 /** hosting is only there for someone who may see what the company pays. */
 function products(d: Row, w: ReportWords, hosting?: Row | null): ReportView {
   const cost = (id: number | null) => Number(hosting?.byProduct.find((x: Row) => x.productId === id)?.amount ?? 0), list: Row[] = d.products, free = cost(null)
   return {
-    facts: [["Products", String(list.length)], ["Tickets", String(sum(list, "opened"))], ["Hours", hoursText(sum(list, "minutes"))], ...(hosting ? [["Hosting paid", w.money(hosting.total)] as [string, string]] : [])],
-    tables: [{ title: "Each product", note: hosting && free > 0 ? `${w.money(free)} of the hosting cost belongs to no product.` : undefined, head: ["Product", "Stage", "Customers", "Tickets", "Open now", "Hours", "Uptime", ...(hosting ? ["Hosting cost"] : [])], words: [1], empty: "No products yet.",
-      rows: list.map((p) => [to("products", p.productId, p.name), wordFor(PRODUCT_STAGES, p.stage), p.clients, p.opened, p.openNow, hoursText(p.minutes), uptimeText(p.uptime), ...(hosting ? [w.money(cost(p.productId))] : [])]) }],
-  }
-}
-
-function uptime(d: Row, w: ReportWords): ReportView {
-  const months: string[] = d.products[0]?.months.map((m: Row) => m.month) ?? []
-  return {
-    facts: [["Outages", String(d.outages.length)], ["Longest", d.outages.length ? longText(Math.max(...d.outages.map((o: Row) => o.minutes))) : "None"]],
-    tables: [
-      { title: "Uptime", note: "Only the time a product was down counts, not when it was slow or partly down.", head: ["Product", "All these days", "Time down"], empty: "No product is live or in beta.", rows: d.products.map((p: Row) => [to("products", p.productId, p.name), uptimeText(p.percent), p.downMinutes ? longText(p.downMinutes) : "None"]) },
-      ...(months.length > 1 ? d.products.map((p: Row): ReportTable => ({ title: `${p.name}, month by month`, head: ["Month", "Uptime", "Time down", "Outages"], empty: "", rows: p.months.map((m: Row) => [w.month(m.month), uptimeText(m.percent), m.downMinutes ? longText(m.downMinutes) : "None", m.outages]) })) : []),
-      { title: "Outages on these days", head: ["Outage", "What", "How serious", "Started", "How long", "Stage"], words: [1, 2, 3, 4, 5], empty: "No outages.", rows: d.outages.map((o: Row) => [to("outages", o.outageId, o.number), `${o.title}${o.products.length ? ` (${o.products.map((p: Row) => p.name).join(", ")})` : ""}`, SERIOUSNESS[o.seriousness as Seriousness].label, w.day(o.startedAt), longText(o.minutes), outageStageOf(o.stage as OutageStage).label]) },
-    ],
+    facts: [["Products", String(list.length)], ["Tickets", String(sum(list, "opened"))], ...(hosting ? [["Hosting paid", w.money(hosting.total)] as [string, string]] : [])],
+    tables: [{ title: "Each product", note: hosting && free > 0 ? `${w.money(free)} of the hosting cost belongs to no product.` : undefined, head: ["Product", "Stage", "Customers", "Tickets", "Open now", ...(hosting ? ["Hosting cost"] : [])], words: [1], empty: "No products yet.",
+      rows: list.map((p) => [to("products", p.productId, p.name), wordFor(PRODUCT_STAGES, p.stage), p.clients, p.opened, p.openNow, ...(hosting ? [w.money(cost(p.productId))] : [])]) }],
   }
 }
 
@@ -119,11 +90,8 @@ export function reportView(name: ReportName, data: Row, w: ReportWords, hosting?
     case "support": return support(data, w)
     case "customers": return customers(data, w)
     case "sales": return sales(data, w)
-    case "onboarding": return onboarding(data, w)
     case "development": return development(data, w)
-    case "time": return time(data)
     case "products": return products(data, w, hosting)
-    case "uptime": return uptime(data, w)
     case "hosting": return hostingCost(data, w)
   }
 }

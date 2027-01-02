@@ -19,6 +19,8 @@ import { AddSelect } from "@/components/generic/software/quick-add"
 import { useListsChanged } from "@/lib/generic/software-lists"
 import { cn } from "@/lib/utils"
 
+/** Nobody can work: it starts as urgent. */
+const DOWN = "Software is down"
 const num = (v: string) => (v ? Number(v) : null)
 
 export function TicketDialog({ open, onClose, onSaved, lookups, ticket, customerId }: {
@@ -114,7 +116,7 @@ export function TicketDialog({ open, onClose, onSaved, lookups, ticket, customer
           <F label="Details" className="sm:col-span-2" hint="What they did, what they saw, and any error message">
             <Textarea rows={4} value={f.description ?? ""} onChange={(e) => set({ description: e.target.value || null })} />
           </F>
-          <F label="Type"><AddSelect add="ticketType" id="tk-type" value={f.type} onChange={(v) => set({ type: v })}>{typeList.map((t) => <option key={t}>{t}</option>)}</AddSelect></F>
+          <F label="Type"><AddSelect add="ticketType" id="tk-type" value={f.type} onChange={(v) => set(!ticket && v === DOWN && f.priority === "Normal" ? { type: v, priority: "Urgent" } : { type: v })}>{typeList.map((t) => <option key={t}>{t}</option>)}</AddSelect></F>
           <F label="Priority"><NativeSelect id="tk-priority" value={f.priority} onChange={(v) => set({ priority: v as Priority })}>{PRIORITIES.map((p) => <option key={p}>{p}</option>)}</NativeSelect></F>
           <F label="Product">
             <AddSelect add="product" value={String(f.productId ?? "")} onChange={(v) => set({ productId: num(v), moduleId: null, version: client?.products.find((p) => p.productId === num(v))?.version ?? null })}>

@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast"
 import { F, NativeSelect, PRIMARY } from "@/components/generic/software/software-shell"
 import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { getAgreementTemplates, saveAgreement, saveAgreementTemplate, type AgreementDetail, type AgreementTemplate } from "@/lib/api/generic-software-lifecycle"
-import { addDays, addMonths, AGREEMENT_TYPES, agreementTypeName, FILL_WORDS, starterBody } from "@/lib/generic/software-lifecycle"
+import { addDays, addMonths, AGREEMENT_TYPES, agreementTypeName, carriesLicence, FILL_WORDS, starterBody } from "@/lib/generic/software-lifecycle"
 import { companyToday } from "@/lib/regional/business-time"
 import { AddSelect } from "@/components/generic/software/quick-add"
 import { cn } from "@/lib/utils"
@@ -30,11 +30,11 @@ function WordsHelp({ onPick }: { onPick: (w: string) => void }) {
   )
 }
 
-export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreement, customerId }: {
-  open: boolean; onClose: () => void; onSaved: (id: number) => void; lookups: SoftwareLookups | null; staff: boolean; agreement?: AgreementDetail | null; customerId?: number | null
+export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreement, customerId, productId }: {
+  open: boolean; onClose: () => void; onSaved: (id: number) => void; lookups: SoftwareLookups | null; staff: boolean; agreement?: AgreementDetail | null; customerId?: number | null; productId?: number | null
 }) {
   const { toast } = useToast()
-  const blank = { type: staff ? "Staff" : "Service", title: "", who: "", partyName: "", partyContact: "", productId: "", startDate: "", endDate: "", value: "", renews: false, renewMonths: "12", noticeDays: "30", body: "" }
+  const blank = { type: staff ? "Staff" : "Service", title: "", who: "", partyName: "", partyContact: "", productId: "", startDate: "", endDate: "", value: "", renews: false, renewMonths: "12", noticeDays: "30", body: "", maxUsers: "", maxDevices: "", maxBranches: "" }
   const [f, setF] = useState(blank)
   const [templates, setTemplates] = useState<AgreementTemplate[]>([])
   const [templateId, setTemplateId] = useState("")
@@ -47,7 +47,8 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
     setF(agreement ? {
       type: agreement.type, title: agreement.title, who: str(staff ? agreement.staffId : agreement.customerId) || "other", partyName: agreement.partyName ?? "", partyContact: agreement.partyContact ?? "", productId: str(agreement.productId),
       startDate: agreement.startDate.slice(0, 10), endDate: agreement.endDate?.slice(0, 10) ?? "", value: str(agreement.value), renews: agreement.renews, renewMonths: str(agreement.renewMonths) || "12", noticeDays: String(agreement.noticeDays), body: agreement.body ?? "",
-    } : { ...blank, who: str(customerId), title: agreementTypeName(blank.type), startDate: today, endDate: addDays(addMonths(today, 12), -1), body: starterBody(blank.type) })
+      maxUsers: str(agreement.maxUsers), maxDevices: str(agreement.maxDevices), maxBranches: str(agreement.maxBranches),
+    } : { ...blank, who: str(customerId), productId: str(productId), title: agreementTypeName(blank.type), startDate: today, endDate: addDays(addMonths(today, 12), -1), body: starterBody(blank.type) })
     if (!agreement) getAgreementTemplates(staff).then(setTemplates).catch(() => setTemplates([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -60,6 +61,7 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
     setF((x) => ({ ...x, type: t.type, title: t.name, body: t.body, renews: t.renews, renewMonths: t.months ? String(t.months) : x.renewMonths, noticeDays: String(t.noticeDays), endDate: t.months ? addDays(addMonths(x.startDate, t.months), -1) : "" }))
   }
   const pickType = (type: string) => setF((x) => ({ ...x, type, title: x.title === agreementTypeName(x.type) ? agreementTypeName(type) : x.title, body: x.body === starterBody(x.type) ? starterBody(type) : x.body }))
+  const licence = !staff && carriesLicence({ type: f.type, customerId: f.who, productId: f.productId }), num = (x: string) => (x === "" ? null : Number(x))
   const save = async () => {
     setBusy(true)
     try {
@@ -67,6 +69,7 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
       const r = await saveAgreement(staff, agreement?.agreementId ?? null, {
         type: f.type, title: f.title, customerId: !staff && !other ? Number(f.who) : null, staffId: staff && !other ? Number(f.who) : null, partyName: other ? f.partyName : null, partyContact: f.partyContact, productId: f.productId ? Number(f.productId) : null,
         startDate: f.startDate, endDate: f.endDate || null, value: f.value === "" ? null : Number(f.value), renews: f.renews, renewMonths: f.renews ? Number(f.renewMonths) : null, noticeDays: Number(f.noticeDays) || 0, body: f.body,
+        ...(licence ? { maxUsers: num(f.maxUsers), maxDevices: num(f.maxDevices), maxBranches: num(f.maxBranches) } : {}),
       })
       toast({ title: agreement ? "Agreement saved" : "Agreement written" })
       onSaved(r.id)
@@ -93,6 +96,9 @@ export function AgreementDialog({ open, onClose, onSaved, lookups, staff, agreem
           </F>
           {f.who === "other" && <><F label="Their name"><Input id="ag-party" value={f.partyName} onChange={(e) => setF({ ...f, partyName: e.target.value })} /></F><F label="Phone or email"><Input value={f.partyContact} onChange={(e) => setF({ ...f, partyContact: e.target.value })} /></F></>}
           {!staff && <F label="Product"><AddSelect add="product" id="ag-product" value={f.productId} onChange={(productId) => setF({ ...f, productId })}><option value="">None</option>{lookups?.products.map((p) => <option key={p.productId} value={p.productId}>{p.name}</option>)}</AddSelect></F>}
+          {licence && <fieldset className="rounded-md border border-violet-200 bg-violet-50/40 p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium text-violet-900">Their licence</legend>
+            <div className="grid gap-3 sm:grid-cols-3">{([["maxUsers", "Users allowed"], ["maxDevices", "Devices allowed"], ["maxBranches", "Branches allowed"]] as const).map(([k, l]) => <F key={k} label={l}><Input id={`ag-${k}`} className="bg-white" type="number" min="1" step="1" placeholder="No limit" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></F>)}</div>
+            <p className="pt-2 text-xs text-slate-600">The licence key is made when you record that it is signed, and is printed on the agreement.</p></fieldset>}
           <F label="Value" hint="Only written down. It makes no bill."><Input type="number" min="0" step="0.01" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></F>
           <F label="Start"><Input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></F>
           <F label="End" hint="Leave empty for no end"><Input id="ag-end" type="date" min={f.startDate} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></F>

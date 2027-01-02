@@ -8,7 +8,7 @@ import { useAsked } from "@/hooks/use-asked"
 import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Loader2, Mail, Pencil, Phone, Plus, PlusCircle, Presentation, Rocket, Save, Trash2, Trophy, Undo2, XCircle } from "lucide-react"
+import { FileSignature, Loader2, Mail, Pencil, Phone, Plus, PlusCircle, Presentation, Save, Trash2, Trophy, Undo2, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
@@ -23,7 +23,7 @@ import { DemoRows, LeadBadge, NextStep, QuoteRows, useSalesLookups } from "@/com
 import { LeadDialog } from "@/components/generic/software/lead-dialog"
 import { DemoDialog } from "@/components/generic/software/demo-dialog"
 import { QuoteDialog } from "@/components/generic/software/quote-dialog"
-import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
+import { AgreementDialog } from "@/components/generic/software/agreement-dialog"
 import { actOnLead, addLeadNote, deleteLead, getLead, type Demo, type LeadDetail } from "@/lib/api/generic-software-sales"
 import { wordFor } from "@/lib/generic/software"
 import { isOpenLead, LEAD_STAGES, LOST_REASONS, TOUCHES } from "@/lib/generic/software-sales"
@@ -46,11 +46,11 @@ export default function LeadPage() {
   const [removing, setRemoving] = useState(false)
   const [quoting, setQuoting] = useState(false)
   useKeptState("page:quoting", quoting, setQuoting)
-  const [onboard, setOnboard] = useState(false)
-  useKeptState("page:onboard", onboard, setOnboard)
+  const [agreeing, setAgreeing] = useState(false)
+  useKeptState("page:agreeing", agreeing, setAgreeing)
   const [demo, setDemo] = useState<null | { d: Demo | null }>(null)
   useKeptState("page:demo", demo, setDemo)
-  const [win, setWin] = useState<null | { client: string; commission: string; productId: string; price: string }>(null)
+  const [win, setWin] = useState<null | { client: string; productId: string; price: string }>(null)
   const [lose, setLose] = useState<null | { reason: string; note: string }>(null)
   const [note, setNote] = useState({ kind: "Call", body: "", nextStep: "", followUpDate: "" })
   const load = useCallback(() => getLead(id).then((x) => { setL(x); setFailed(""); setNote({ kind: "Call", body: "", nextStep: x.nextStep ?? "", followUpDate: x.followUpDate ?? "" }) }).catch((e) => setFailed(e?.message ?? "Could not load the lead")), [id])
@@ -73,7 +73,7 @@ export default function LeadPage() {
     ["Sales person", l.staffName ?? "Nobody yet"], ["Came from", l.source], ["Brought by", l.resellerName && `${l.resellerName}${l.commissionPercent != null ? `, ${l.commissionPercent}%` : ""}`],
     ["Customer account", l.customerId && <Link key="c" className="text-violet-700 hover:underline" href={`/generic-software/clients/${l.customerId}`}>{l.customerName}</Link>], ["Added", `${fmtBusinessDate(l.createdAt)}${l.createdBy ? ` by ${l.createdBy}` : ""}`],
   ]
-  const startWin = () => setWin({ client: String(l.customerId ?? l.sameName?.customerId ?? ""), commission: l.resellerId ? String(l.suggested.amount) : "", productId: String(l.productId ?? ""), price: String(l.expectedValue ?? lookups?.products.find((p) => p.productId === l.productId)?.price ?? "") })
+  const startWin = () => setWin({ client: String(l.customerId ?? l.sameName?.customerId ?? ""), productId: String(l.productId ?? ""), price: String(l.expectedValue ?? lookups?.products.find((p) => p.productId === l.productId)?.price ?? "") })
 
   return (
     <SoftwareShell title={l.company} subtitle={<span className="flex flex-wrap items-center gap-2 pt-1"><LeadBadge stage={l.stage} /><span>{l.number}</span>{l.closedOn && <span>{fmtBusinessDate(l.closedOn)}</span>}</span>}
@@ -85,9 +85,8 @@ export default function LeadPage() {
       {l.stage === "Lost" && <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>Lost:</b> {wordFor(LOST_REASONS, l.lostReason ?? "")}{l.lostNote ? `. ${l.lostNote}` : ""}</p>}
       {l.stage === "Won" && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <Trophy className="h-5 w-5" /><span className="min-w-[200px] flex-1">Won. {l.customerName} is now a customer{l.productName ? ` and bought ${l.productName}` : ""}.{l.commission ? ` ${l.commission.resellerName} earned ${fmtMoney(l.commission.amount)}.` : ""}</span>
-          {rights.addClients && <Button id="lead-onboard" className={PRIMARY} onClick={() => { reloadLookups(); setOnboard(true) }}><Rocket className="h-4 w-4" /> Start the onboarding</Button>}
-          {l.commission && <Link className="text-violet-700 hover:underline" href="/generic-software/resellers">Commission</Link>}
+          <Trophy className="h-5 w-5" /><span className="min-w-[200px] flex-1">Won. {l.customerName} is now a customer{l.productName ? ` and bought ${l.productName}` : ""}.</span>
+          {rights.addClients && <Button id="lead-agree" className={PRIMARY} onClick={() => { reloadLookups(); setAgreeing(true) }}><FileSignature className="h-4 w-4" /> Make the agreement</Button>}
         </div>)}
       {edit && <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What next">
         {open ? <>
@@ -121,10 +120,10 @@ export default function LeadPage() {
         </div>
       </div>
 
-      <LeadDialog open={editing} onClose={() => setEditing(false)} lead={l} lookups={lookups} sales={sales} onSaved={() => { setEditing(false); load() }} />
+      <LeadDialog open={editing} onClose={() => setEditing(false)} lead={l} lookups={lookups} onSaved={() => { setEditing(false); load() }} />
       <DemoDialog open={!!demo} who={{ leadId: id }} productId={l.productId} demo={demo?.d ?? null} staffId={l.staffId} lookups={lookups} onClose={() => setDemo(null)} onSaved={() => { setDemo(null); load() }} />
       <QuoteDialog open={quoting} onClose={() => setQuoting(false)} lookups={lookups} sales={sales} start={{ leadId: id, name: l.company, productId: l.productId }} onSaved={(q) => { setQuoting(false); router.push(`/generic-software/quotes/${q}`) }} />
-      <OnboardingDialog open={onboard} onClose={() => setOnboard(false)} lookups={lookups} start={{ customerId: l.customerId, productId: l.productId }} onSaved={(o) => { setOnboard(false); router.push(`/generic-software/onboarding/${o}`) }} />
+      <AgreementDialog open={agreeing} onClose={() => setAgreeing(false)} lookups={lookups} staff={false} customerId={l.customerId} productId={l.productId} onSaved={(a) => { setAgreeing(false); router.push(`/generic-software/agreements/${a}`) }} />
       <ConfirmDeleteDialog open={removing} onOpenChange={setRemoving} itemLabel={`${l.number} ${l.company}`} onConfirm={async () => { await deleteLead(id); router.replace("/generic-software/leads") }} />
       <Dialog open={!!win} onOpenChange={(o) => !o && !busy && setWin(null)}>
         <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
@@ -134,10 +133,8 @@ export default function LeadPage() {
             <F label="Price they agreed to pay" hint="You bill it from their customer page"><Input id="win-price" type="number" min="0" step="0.01" value={win.price} onChange={(e) => setWin({ ...win, price: e.target.value })} /></F>
             {!l.customerId && l.sameName && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">You already have a customer called {l.sameName.name}, so that one is chosen.</p>}
             {!l.customerId && <F label="Customer account"><NativeSelect id="win-client" value={win.client} onChange={(client) => setWin({ ...win, client })}><option value="">Make a new customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect></F>}
-            {l.resellerId && <F label={`Commission for ${l.resellerName}`}><Input id="win-commission" type="number" min="0" step="0.01" value={win.commission} onChange={(e) => setWin({ ...win, commission: e.target.value })} /></F>}
-            {l.resellerId && <p className="text-xs text-slate-600">{l.commissionPercent ?? 0}% of {fmtMoney(l.suggested.base)}, {l.suggested.fromQuote ? "the accepted quote before tax" : "the expected value"}. Nothing is paid yet; you pay it from the Resellers page.</p>}
           </div>}
-          <FormDialogFooter onCancel={() => setWin(null)} cancelDisabled={busy}><Button id="win-go" className={PRIMARY} disabled={busy || !win?.productId} onClick={async () => { if (win && await run(() => actOnLead(id, "win", { productId: Number(win.productId), price: win.price === "" ? null : Number(win.price), customerId: win.client ? Number(win.client) : null, commission: win.commission === "" ? null : Number(win.commission) }), "Won")) { setWin(null); reloadLookups() } }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Mark as won</Button></FormDialogFooter>
+          <FormDialogFooter onCancel={() => setWin(null)} cancelDisabled={busy}><Button id="win-go" className={PRIMARY} disabled={busy || !win?.productId} onClick={async () => { if (win && await run(() => actOnLead(id, "win", { productId: Number(win.productId), price: win.price === "" ? null : Number(win.price), customerId: win.client ? Number(win.client) : null, commission: 0 }), "Won")) { setWin(null); reloadLookups() } }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Mark as won</Button></FormDialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={!!lose} onOpenChange={(o) => !o && !busy && setLose(null)}>

@@ -37,6 +37,7 @@ namespace PoultryFarmAPIWeb.Filters
         private readonly bool _enforced;
         private readonly bool _denyUnmapped;
         private readonly bool _enforceWrites;
+        private readonly HashSet<string> _protectedModules;
 
         public IamEnforcementFilter(IIamService iam, IReadOnlyAccessService readOnly, ILogger<IamEnforcementFilter> logger, IConfiguration config)
         {
@@ -55,6 +56,11 @@ namespace PoultryFarmAPIWeb.Filters
             // but not approve" are about, and they map cleanly. Enforced=true
             // covers this too.
             _enforceWrites = config.GetValue("Iam:EnforceWrites", false);
+            // The company boundary, module by module ("generic, water"): see
+            // DenyOutsider. Every module not named here stays exactly as it was.
+            _protectedModules = (config["Iam:ProtectedModules"] ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -69,6 +75,10 @@ namespace PoultryFarmAPIWeb.Filters
             // it is an administrator's explicit instruction, not something to
             // shadow-test. It only ever takes a change away.
             if (!string.IsNullOrWhiteSpace(userId) && await DenyIfReadOnly(context, route, method, userId))
+                return;
+
+            // Protected modules: sign-in and membership, reads included.
+            if (_protectedModules.Count > 0 && await DenyOutsider(context, route, method, userId))
                 return;
 
             // Explicitly annotated endpoints police themselves.
@@ -231,6 +241,71 @@ namespace PoultryFarmAPIWeb.Filters
             { StatusCode = StatusCodes.Status403Forbidden };
             return true;
         }
+
+        /// <summary>
+        /// Iam:ProtectedModules. For a company of a protected module: no sign-in
+        /// is a 401, and a person who is not an active member is a 403, reads
+        /// included. True when it refused. Page permissions are not its business.
+        ///
+        /// A request belongs to a protected module when it uses the module's own
+        /// routes, or names a company of that type on a shared route. EVERY
+        /// company it names is checked (query, route, and the body of a save on
+        /// the module's own routes): checking one and saving to another would be
+        /// a way around it.
+        /// </summary>
+        private async Task<bool> DenyOutsider(AuthorizationFilterContext context, string route, string method, string? userId)
+        {
+            if (IamPermissionMap.IsExempt(route)) return false;
+            if (context.ActionDescriptor.EndpointMetadata.OfType<Microsoft.AspNetCore.Authorization.IAllowAnonymous>().Any()) return false;
+
+            var request = context.HttpContext.Request;
+            var ownRoute = _protectedModules.Contains("generic") && IsGenericRoute(route);
+            var named = request.Query["farmId"].Append(context.RouteData.Values["farmId"]?.ToString()).ToList();
+            if (ownRoute && IsWrite(method)) named.Add(await FarmIdFromBody(request));
+            var farms = named.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!.Trim()).Distinct().ToList();
+
+            if (!ownRoute)
+            {
+                var inScope = new List<string>();
+                foreach (var f in farms)
+                    if (await _iam.GetModuleForFarmAsync(f) is { } module && _protectedModules.Contains(module)) inScope.Add(f);
+                if (inScope.Count == 0) return false;
+                farms = inScope;
+            }
+
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                Report(context, route, method, null, "anonymous request to a protected module", deny: true,
+                    result: new UnauthorizedObjectResult(new { code = "authentication_required", message = "Please sign in." }));
+                return true;
+            }
+
+            // A save that names no company cannot be checked.
+            if (farms.Count == 0 && IsWrite(method))
+            {
+                Report(context, route, method, userId, "a save that names no company", deny: true,
+                    result: Forbidden("The request does not say which company it is for.", null));
+                return true;
+            }
+
+            foreach (var f in farms)
+            {
+                var membership = await _iam.GetMembershipAsync(userId, f);
+                if (membership is "owner" or "active") continue;
+                Report(context, route, method, userId,
+                    membership is null ? $"not a member of company {f}" : $"membership is {membership}", deny: true,
+                    result: Forbidden(membership is null
+                        ? "You do not have access to this company."
+                        : "Your access to this company has been suspended. Please contact your company administrator.", null));
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsGenericRoute(string route) =>
+            route.StartsWith("generic-company/", StringComparison.OrdinalIgnoreCase)
+            || route.Equals("generic-company", StringComparison.OrdinalIgnoreCase)
+            || route.StartsWith("generic/", StringComparison.OrdinalIgnoreCase);
 
         private const int MaxBodyBytesToInspect = 1024 * 1024;
 

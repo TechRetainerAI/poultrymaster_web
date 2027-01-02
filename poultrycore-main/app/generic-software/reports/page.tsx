@@ -87,5 +87,5 @@ function Reports() {
 }
 
 export default function SoftwareReportsPage() {
-  return <SoftwareShell title="Software reports" subtitle="Support, customers, sales, work and costs."><Suspense fallback={<Loading />}><Reports /></Suspense></SoftwareShell>
+  return <SoftwareShell title="Software reports" subtitle="Support, customers, sales, tasks and costs."><Suspense fallback={<Loading />}><Reports /></Suspense></SoftwareShell>
 }

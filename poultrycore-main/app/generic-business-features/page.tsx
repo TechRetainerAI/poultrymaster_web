@@ -40,6 +40,7 @@ import {
   type ModuleKey, type FeatureKey, type RecommendedModules, PROJECTS_OFF_WARNING, PARTNERSHIPS_OFF_WARNING,
 } from "@/lib/generic/recommended-modules"
 import type { BusinessTemplate, IndustryTemplate } from "@/lib/generic/template-labels"
+import { EmployeeManagementCard } from "@/components/generic/work/employee-management-card"
 
 // ---------------------------------------------------------------------------
 // Feature dependency rules
@@ -338,6 +339,8 @@ ${PARTNERSHIPS_OFF_WARNING}`)) return
                     </Button>
                   </CardContent>
                 </Card>
+
+                <EmployeeManagementCard industry={currentTemplate.industry} />
 
                 {/* Feature groups */}
                 {!modules ? (

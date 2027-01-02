@@ -1,6 +1,7 @@
 // Rules and words for the development board, releases, time log and change requests of a
 // SaaS / software company (migration 737). The database checks the same rules again.
 
+import { worksOnTask, type TaskPerson } from "@/lib/generic/tasks"
 import { addDaysIso, dayOfWeekIso } from "@/lib/regional/business-time"
 
 export type ItemKind = "Task" | "Bug" | "Feature" | "Improvement"
@@ -22,7 +23,7 @@ export const ITEM_STAGES: { key: ItemStage; label: string; hint: string; tone: s
   { key: "InProgress", label: "In progress", hint: "Someone is on it",     tone: "bg-violet-100 text-violet-800" },
   { key: "Review",     label: "Review",      hint: "Another person looks", tone: "bg-indigo-100 text-indigo-800" },
   { key: "Testing",    label: "Testing",     hint: "Being tried out",      tone: "bg-amber-100 text-amber-800" },
-  { key: "Done",       label: "Done",        hint: "Ready to release",     tone: "bg-emerald-100 text-emerald-800" },
+  { key: "Done",       label: "Done",        hint: "Finished",             tone: "bg-emerald-100 text-emerald-800" },
 ]
 export const itemStageOf = (s: ItemStage) => ITEM_STAGES.find((x) => x.key === s) ?? ITEM_STAGES[0]
 export const SIZES = [["XS", "Very small"], ["S", "Small"], ["M", "Medium"], ["L", "Large"], ["XL", "Very large"]] as const
@@ -104,11 +105,11 @@ export function draftNotes(items: { kind: ItemKind; title: string }[]) {
 
 export interface BoardFilter { find: string; product: string; person: string; sprint: string; kind: string; label: string }
 export const NO_FILTER: BoardFilter = { find: "", product: "", person: "", sprint: "", kind: "", label: "" }
-interface Filterable { number: string; title: string; kind: ItemKind; productId: number | null; productName: string | null; staffId: number | null; staffName: string | null; sprintId: number | null; labels: string[] }
+interface Filterable { number: string; title: string; kind: ItemKind; productId: number | null; productName: string | null; staffId: number | null; staffName: string | null; people?: TaskPerson[]; sprintId: number | null; labels: string[] }
 /** person / sprint "none" = nobody / no sprint. */
 export function matchesBoard(i: Filterable, f: BoardFilter): boolean {
   const q = f.find.trim().toLowerCase(), one = (v: string, id: number | null) => !v || (v === "none" ? id == null : String(id ?? "") === v)
-  return (!f.product || String(i.productId ?? "") === f.product) && one(f.person, i.staffId) && one(f.sprint, i.sprintId) && (!f.kind || i.kind === f.kind) && (!f.label || i.labels.includes(f.label))
+  return (!f.product || String(i.productId ?? "") === f.product) && (!f.person || (f.person === "none" ? i.staffId == null : worksOnTask(i, Number(f.person)))) && one(f.sprint, i.sprintId) && (!f.kind || i.kind === f.kind) && (!f.label || i.labels.includes(f.label))
     && (!q || [i.number, i.title, i.productName, i.staffName, ...i.labels].some((x) => (x ?? "").toLowerCase().includes(q)))
 }
 const WEIGHT: Record<string, number> = { Urgent: 0, High: 1, Normal: 2, Low: 3 }

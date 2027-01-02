@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   cacheReportDefaults, cachedReportDefaults, companyChosenPeriod, isSummaryReportPath, reportDefaultPeriod, setRenderedPath,
 } from "@/lib/reports/report-period-defaults"
@@ -39,9 +39,32 @@ describe("report default period", () => {
   beforeEach(() => fakeBrowser("/generic-profit-loss", `farm-${Math.random()}`))
   afterEach(() => { delete (globalThis as any).window; delete (globalThis as any).localStorage })
 
-  it("summary reports open on All Time when the company chose nothing", () => {
-    expect(reportDefaultPeriod("last30")).toBe("allTime")
-    expect(defaultReportRange()).toEqual(periodToRange("allTime"))
+  it("summary reports open on Year to Date when the company chose nothing", () => {
+    expect(reportDefaultPeriod("last30")).toBe("ytd")
+    expect(defaultReportRange()).toEqual(periodToRange("ytd"))
+  })
+
+  it("From is 1 January of the current year and moves on by itself; To is today", () => {
+    vi.useFakeTimers()
+    try {
+      const on = (y: number, m: number, d: number) => { vi.setSystemTime(new Date(y, m - 1, d, 12)); return defaultReportRange() }
+      expect(on(2026, 12, 30)).toEqual({ from: "2026-01-01", to: "2026-12-30" })
+      expect(on(2026, 12, 31)).toEqual({ from: "2026-01-01", to: "2026-12-31" })
+      expect(on(2027, 1, 1)).toEqual({ from: "2027-01-01", to: "2027-01-01" })
+      expect(on(2027, 8, 15)).toEqual({ from: "2027-01-01", to: "2027-08-15" })
+      expect(on(2028, 1, 1)).toEqual({ from: "2028-01-01", to: "2028-01-01" })
+    } finally { vi.useRealTimers() }
+  })
+
+  it("every module's Profit & Loss opens on Year to Date", () => {
+    for (const m of ["poultry", "generic", "livestock", "water", "restaurant", "hotel"]) {
+      ;(globalThis as any).window.location.pathname = `/${m}-profit-loss`
+      expect(reportDefaultPeriod("last30")).toBe("ytd")
+    }
+  })
+
+  it("All Time still means everything when it is picked", () => {
+    expect(periodToRange("allTime")!.from).toBe("2000-01-01")
   })
 
   it("list reports keep the page's own default when the company chose nothing", () => {
@@ -81,7 +104,7 @@ describe("a page opened from the menu", () => {
     // Next.js renders the new page before it changes the address bar.
     fakeBrowser("/expenses", `farm-${Math.random()}`)
     setRenderedPath("/poultry-profit-loss")
-    expect(reportDefaultPeriod("last30")).toBe("allTime")
+    expect(reportDefaultPeriod("last30")).toBe("ytd")
   })
   it("keeps a list page on its own default when leaving a summary", () => {
     fakeBrowser("/poultry-profit-loss", `farm-${Math.random()}`)

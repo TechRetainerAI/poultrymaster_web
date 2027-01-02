@@ -5,7 +5,7 @@ import { BILLING_FREQUENCIES, FREQUENCY_LABELS } from "./billing-schedule"
 import { CONTACT_ROLES, PRODUCT_TYPES } from "./software"
 import { HOSTING_KINDS, HOSTING_PER } from "./software-running"
 
-export type AddKind = "customer" | "product" | "module" | "contact" | "staff" | "hosting" | "sprint" | "release" | "reseller" | "plan" | "project" | "account" | "lead" | "item"
+export type AddKind = "customer" | "product" | "module" | "contact" | "staff" | "hosting" | "sprint" | "plan" | "project" | "account" | "lead"
   | "ticketType" | "industry" | "leadSource"
 
 /** What the form around the dropdown already knows. */
@@ -46,10 +46,6 @@ export const QUICK_FORMS: Record<AddKind, QuickForm> = {
     { key: "provider", label: "Provider", placeholder: "e.g. Hetzner" }, { key: "price", label: "Price", type: "money" }, { key: "renewalDate", label: "Next renewal", type: "date" }], complete: (id) => `/generic-software/hosting/${id}?edit=1` },
   sprint: { noun: "sprint", text: "One or two weeks of planned work.", fields: [name("Name", "e.g. Sprint 4"), { key: "startDate", label: "Starts", type: "date", needed: true }, { key: "endDate", label: "Ends", type: "date", needed: true }, { key: "goal", label: "Goal" }],
     complete: () => "/generic-software/board?view=sprints" },
-  release: { noun: "version", text: "A version of the chosen product that you plan to give out.", fields: [{ key: "version", label: "Version", needed: true, placeholder: "e.g. 2.5.0" }, { key: "plannedDate", label: "Planned for", type: "date" }],
-    complete: (id) => `/generic-software/releases/${id}?edit=1` },
-  reseller: { noun: "reseller", text: "Someone who brings you customers.", fields: [name(), { key: "kind", label: "What they do", type: "select", needed: true, options: [["Reseller", "Sells for you"], ["Referrer", "Recommends you"]], start: "Reseller" }, { key: "percent", label: "Usual commission %", type: "number", max: 100 }, { key: "phone", label: "Phone", type: "tel" }],
-    complete: (id) => `/generic-software/resellers?edit=${id}` },
   plan: { noun: "plan", text: "What customers pay, and how often.", fields: [name("Name", "e.g. Standard"), { key: "price", label: "Price", type: "money", needed: true }, { key: "frequency", label: "Paid", type: "select", needed: true, options: BILLING_FREQUENCIES.filter((x) => x !== "OneTime").map((x) => [x, FREQUENCY_LABELS[x]] as const), start: "Monthly" }],
     complete: (id) => `/generic-service-plans?edit=${id}` },
   project: { noun: "project", text: "Work with its own costs and income.", fields: [name("Name", "e.g. School portal for Bright Academy"), { key: "startDate", label: "Starts", type: "date" }, { key: "expectedEndDate", label: "Should end", type: "date" }],
@@ -58,8 +54,6 @@ export const QUICK_FORMS: Record<AddKind, QuickForm> = {
     complete: (id) => `/generic-cash?edit=${id}` },
   lead: { noun: "lead", text: "Someone you offer software you have already built.", fields: [{ key: "productId", label: "Software you are offering", type: "product", needed: true }, name("Company or person"), { key: "contactName", label: "Who you talk to" }, { key: "phone", label: "Phone", type: "tel" }, { key: "email", label: "Email", type: "email" }],
     complete: (id) => `/generic-software/leads/${id}?edit=1` },
-  item: { noun: "board item", text: "A piece of work on the development board.", fields: [name("Title", "e.g. Send fees reminders by SMS"), { key: "kind", label: "Type", type: "select", needed: true, options: [["Task", "Task"], ["Bug", "Bug"], ["Feature", "Feature"]], start: "Task" }],
-    complete: (id) => `/generic-software/board/${id}?edit=1` },
   ticketType: { noun: "type", text: "It is added to the list in the settings.", fields: [{ ...name(), max: 60 }] },
   industry: { noun: "industry", text: "It is added to the list in the settings.", fields: [{ ...name(), max: 60 }] },
   leadSource: { noun: "answer", text: "It is added to the list in the settings.", fields: [{ ...name("How they found you"), max: 60 }] },
@@ -91,15 +85,3 @@ export const productGaps = (p: { description: string | null; currentVersion: str
   gaps([["description", p.description], ["version", p.currentVersion], ["team lead", p.ownerStaffId]])
 export const hostingGaps = (h: { provider: string | null; price: number | null; per: string; renewalDate: string | null; staffId: number | null; endedOn: string | null }) =>
   h.endedOn ? [] : gaps([["provider", h.provider], ["price", h.per === "Usage" ? 0 : h.price], ["next renewal", h.per === "OneTime" || h.per === "Usage" ? "-" : h.renewalDate], ["who looks after it", h.staffId]])
-export const resellerGaps = (r: { phone: string | null; email: string | null; percent: number | null; isActive: boolean }) =>
-  r.isActive ? gaps([["phone or email", r.phone || r.email], ["usual commission", r.percent]]) : []
-
-/** What still stops an outage from being saved, in the order of the form. */
-export function outageProblem(f: { title: string; hostingId: string; productIds: number[]; startDate: string; startTime: string; over: boolean; endDate: string; endTime: string; allClients: boolean; customerIds: number[] }): string | null {
-  if (!f.title.trim()) return "Write what is wrong."
-  if (!f.hostingId && f.productIds.length === 0) return "Choose the server or service, or tick at least one product."
-  if (!f.startDate || !f.startTime) return "Say when it started."
-  if (f.over && (!f.endDate || !f.endTime)) return "Say when it ended."
-  if (!f.allClients && f.customerIds.length === 0) return "Tick at least one customer, or choose “Everybody who uses it”."
-  return null
-}

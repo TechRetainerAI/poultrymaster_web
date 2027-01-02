@@ -65,12 +65,13 @@ export function shareProblem(rows: ShareRow[]): string | null {
 }
 export const sharesOut = (rows: ShareRow[]) => rows.filter((r) => r.who).map((r) => ({ [r.who[0] === "p" ? "productId" : "customerId"]: Number(r.who.slice(1)), percent: Number(r.percent) }))
 
-export type ReportName = "support" | "customers" | "sales" | "onboarding" | "development" | "time" | "products" | "uptime" | "hosting"
-export type ReportRight = "seeClients" | "seeWork" | "seeStaff" | "seeCosts"
+export type ReportName = "support" | "customers" | "sales" | "development" | "products" | "hosting"
+export type ReportRight = "seeClients" | "seeWork" | "seeCosts"
 export const SOFTWARE_REPORTS: { key: ReportName; label: string; hint: string; right: ReportRight }[] = [
-  { key: "support", label: "Support", hint: "Tickets, reply and fix times, late ones, ratings", right: "seeClients" }, { key: "customers", label: "Customers", hint: "Health, who is at risk, who left and what ends soon", right: "seeClients" },
-  { key: "sales", label: "Sales", hint: "Leads won and lost, why, from where and by whom", right: "seeClients" }, { key: "onboarding", label: "Onboarding", hint: "How long until customers go live, and what is blocked", right: "seeClients" },
-  { key: "products", label: "Products", hint: "Customers, tickets, hours and cost of each product", right: "seeClients" }, { key: "uptime", label: "Uptime", hint: "How much of each month every product worked", right: "seeClients" },
-  { key: "development", label: "Development", hint: "Sprints, open bugs and the most wanted features", right: "seeWork" }, { key: "time", label: "Time", hint: "Hours by person, customer and product", right: "seeStaff" },
+  { key: "support", label: "Support", hint: "Tickets, reply and fix times, late ones, ratings", right: "seeClients" },
+  { key: "customers", label: "Customers", hint: "Health, who is at risk, who left and what ends soon", right: "seeClients" },
+  { key: "sales", label: "Sales", hint: "Leads won and lost, why, from where and by whom", right: "seeClients" },
+  { key: "products", label: "Products", hint: "Customers, tickets and cost of each product", right: "seeClients" },
+  { key: "development", label: "Tasks", hint: "Finished work, sprints, open bugs and the most wanted features", right: "seeWork" },
   { key: "hosting", label: "Hosting cost", hint: "What was paid, by product, customer and service", right: "seeCosts" },
 ]

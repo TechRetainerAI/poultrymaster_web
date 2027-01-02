@@ -47,7 +47,6 @@ import { buildCashFlowAnalysis } from "@/lib/cash/cash-flow-analysis"
 import { CashFlowInsightsDialog } from "@/components/cash/cash-flow-insights-dialog"
 import { fmtDateTime, businessSortValue } from "@/lib/utils/company-datetime"
 
-const DEFAULT = defaultReportRange()
 const EMPTY_SUMMARY: CashFlowSummary = {
   moneyIn: 0, moneyOut: 0, netCashFlow: 0, openingCash: 0, closingCash: 0,
   operatingIn: 0, operatingOut: 0, financingIn: 0, financingOut: 0, movementCount: 0,
@@ -62,8 +61,10 @@ export default function RestaurantCashFlowPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
 
-  const [dateFrom, setDateFrom] = useState(DEFAULT.from)
-  const [dateTo, setDateTo] = useState(DEFAULT.to)
+  // Worked out each time the page opens, so the dates follow the day and the year.
+  const [initialRange] = useState(() => defaultReportRange())
+  const [dateFrom, setDateFrom] = useState(initialRange.from)
+  const [dateTo, setDateTo] = useState(initialRange.to)
   const [search, setSearch] = useState("")
   const [flowFilter, setFlowFilter] = useState("ALL")
   const [typeFilter, setTypeFilter] = useState("ALL")

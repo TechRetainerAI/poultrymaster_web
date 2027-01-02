@@ -16,7 +16,6 @@ import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/compon
 import { useToast } from "@/hooks/use-toast"
 import { Card, F, FileThumbs, fmtMoment, Loading, NativeSelect, PictureButton, PRIMARY, PriorityBadge, SoftwareShell, StageBadge, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
 import { AddSelect } from "@/components/generic/software/quick-add"
-import { RunningCard } from "@/components/generic/software/running-bits"
 import { TicketDialog } from "@/components/generic/software/ticket-dialog"
 import { TicketWorkCard } from "@/components/generic/software/ticket-work"
 import {
@@ -230,8 +229,6 @@ export default function TicketPage() {
           )}
 
           <TicketWorkCard t={t} lookups={lookups} onChanged={load} />
-
-          <RunningCard kind="ticket" id={id} />
 
           <Card title="Same problem">
             {t.linked.length === 0 && t.duplicates.length === 0 && <p className="text-sm text-slate-500">No other ticket is linked.</p>}

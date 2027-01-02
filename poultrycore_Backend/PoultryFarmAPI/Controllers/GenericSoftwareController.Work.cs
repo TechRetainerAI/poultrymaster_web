@@ -11,8 +11,8 @@ using PoultryFarmAPIWeb.Filters;
 namespace PoultryFarmAPIWeb.Controllers
 {
     public class GenericSoftwareItemMoveRequest { public string? Stage { get; set; } }
-    public class GenericSoftwareBlockRequest { /// <summary>Empty = take the block off.</summary>
-        public string? Reason { get; set; } }
+    /// <summary>Both empty = take the block off. Tag: Customer, Access, Decision, Colleague, Technical or Other (758).</summary>
+    public class GenericSoftwareBlockRequest { public string? Tag { get; set; } public string? Reason { get; set; } }
     public class GenericSoftwareTickRequest { public int Line { get; set; } public bool Done { get; set; } }
     public class GenericSoftwareVoteRequest { public int? CustomerId { get; set; } public bool On { get; set; } = true; public string? Note { get; set; } }
     public class GenericSoftwareJoinRequest { public int? ItemId { get; set; } public bool Linked { get; set; } = true; }
@@ -23,40 +23,40 @@ namespace PoultryFarmAPIWeb.Controllers
     {
         // ---- Development board --------------------------------------------------------
         [HttpGet("work-lookups")]
-        public Task<ActionResult> WorkLookups(string farmId) => Read(farmId, () => _svc.WorkLookupsAsync(farmId));
+        public Task<ActionResult> WorkLookups(string farmId) => Read(farmId, async () => await _svc.TaskWorkLookupsAsync(farmId, UserId(), await IsAdminAsync()));
 
         [HttpGet("board")]
-        public Task<ActionResult> Items(string farmId, [FromQuery] int days = 30) => Read(farmId, () => _svc.ListItemsAsync(farmId, days));
+        public Task<ActionResult> Items(string farmId, [FromQuery] int days = 30) => Read(farmId, async () => await _svc.TaskListAsync(farmId, UserId(), await IsAdminAsync(), days));
 
         [HttpGet("board/{id:int}")]
-        public Task<ActionResult> Item(string farmId, int id) => Read(farmId, () => _svc.GetItemAsync(farmId, id), "That board item was not found.");
+        public Task<ActionResult> Item(string farmId, int id) => Read(farmId, () => Seen(farmId, id, () => _svc.GetItemAsync(farmId, id)), "That board item was not found.");
 
         [HttpPost("board")]
-        public Task<ActionResult> AddItem(string farmId, [FromBody] JsonElement body) => Id(farmId, () => _svc.SaveItemAsync(farmId, null, body, By()));
+        public Task<ActionResult> AddItem(string farmId, [FromBody] JsonElement body) => Id(farmId, async () => await _svc.SaveTaskAsync(farmId, null, body, By(), UserId(), await IsAdminAsync()));
 
         [HttpPut("board/{id:int}")]
-        public Task<ActionResult> ChangeItem(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.SaveItemAsync(farmId, id, body, By()));
+        public Task<ActionResult> ChangeItem(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => Seen(farmId, id, async () => await _svc.SaveTaskAsync(farmId, id, body, By(), UserId(), await IsAdminAsync())));
 
         [HttpPut("board/{id:int}/stage")]
-        public Task<ActionResult> MoveItem(string farmId, int id, [FromBody] GenericSoftwareItemMoveRequest r) => Do(farmId, () => _svc.MoveItemAsync(farmId, id, r.Stage, By()));
+        public Task<ActionResult> MoveItem(string farmId, int id, [FromBody] GenericSoftwareItemMoveRequest r) => Do(farmId, () => Seen(farmId, id, async () => await _svc.MoveTaskAsync(farmId, id, r.Stage, By(), UserId(), await IsAdminAsync(), own: false)));
 
         [HttpPut("board/{id:int}/block")]
-        public Task<ActionResult> BlockItem(string farmId, int id, [FromBody] GenericSoftwareBlockRequest r) => Do(farmId, () => _svc.BlockItemAsync(farmId, id, r.Reason, By()));
+        public Task<ActionResult> BlockItem(string farmId, int id, [FromBody] GenericSoftwareBlockRequest r) => Do(farmId, () => Seen(farmId, id, () => _svc.BlockTaskAsync(farmId, id, r.Tag, r.Reason, By(), UserId(), own: false)));
 
         [HttpPut("board/{id:int}/tick")]
-        public Task<ActionResult> TickItem(string farmId, int id, [FromBody] GenericSoftwareTickRequest r) => Do(farmId, () => _svc.TickItemAsync(farmId, id, r.Line, r.Done));
+        public Task<ActionResult> TickItem(string farmId, int id, [FromBody] GenericSoftwareTickRequest r) => Do(farmId, () => Seen(farmId, id, () => _svc.TickItemAsync(farmId, id, r.Line, r.Done)));
 
         [HttpPut("board/{id:int}/comments")]
-        public Task<ActionResult> CommentItem(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => _svc.CommentItemAsync(farmId, id, body, By()));
+        public Task<ActionResult> CommentItem(string farmId, int id, [FromBody] JsonElement body) => Id(farmId, () => Seen(farmId, id, () => _svc.CommentItemAsync(farmId, id, body, By())));
 
         [HttpPut("board/{id:int}/links")]
-        public Task<ActionResult> LinkItem(string farmId, int id, [FromBody] GenericSoftwareLinkRequest r) => Do(farmId, () => _svc.LinkItemAsync(farmId, id, r.OtherId, r.Linked));
+        public Task<ActionResult> LinkItem(string farmId, int id, [FromBody] GenericSoftwareLinkRequest r) => Do(farmId, () => Seen(farmId, id, () => _svc.LinkItemAsync(farmId, id, r.OtherId, r.Linked)));
 
         [HttpPut("board/{id:int}/votes")]
-        public Task<ActionResult> VoteItem(string farmId, int id, [FromBody] GenericSoftwareVoteRequest r) => Do(farmId, () => _svc.VoteItemAsync(farmId, id, r.CustomerId, r.On, r.Note, By()));
+        public Task<ActionResult> VoteItem(string farmId, int id, [FromBody] GenericSoftwareVoteRequest r) => Do(farmId, () => Seen(farmId, id, () => _svc.VoteItemAsync(farmId, id, r.CustomerId, r.On, r.Note, By())));
 
         [HttpDelete("board/{id:int}")]
-        public Task<ActionResult> DeleteItem(string farmId, int id) => Do(farmId, () => _svc.DeleteItemAsync(farmId, id));
+        public Task<ActionResult> DeleteItem(string farmId, int id) => Do(farmId, () => Seen(farmId, id, async () => await _svc.DeleteTaskAsync(farmId, id, UserId(), await IsAdminAsync())));
 
         // The support desk's side: the work behind one ticket (Customers permission).
         [HttpGet("tickets/{id:int}/work")]

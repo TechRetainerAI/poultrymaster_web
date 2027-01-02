@@ -3,9 +3,10 @@
  *
  * Two kinds of report:
  *   - SUMMARY: totals, statements and breakdowns (P&L, cash flow, by category /
- *     product / customer / group). They open on ALL TIME unless the company
- *     chooses otherwise: a P&L opening on the last 30 days hides most of the
- *     business from anyone who does not think to change the period.
+ *     product / customer / group). They open on YEAR TO DATE (1 January of the
+ *     current year up to today) unless the company chooses otherwise. The year
+ *     moves on by itself every 1 January. (Until 30 Dec 2026 this was All Time,
+ *     which showed a From date of 01/01/2000.)
  *   - LIST: anything that lists individual entries (every sale, payment, stock
  *     movement, daily closing...). They keep each page's own default (mostly
  *     Last 30 Days) unless the company chooses a list default.
@@ -32,7 +33,7 @@ import type { PeriodKey } from "@/lib/date-ranges"
 export type ReportKind = "summary" | "list"
 
 export interface CompanyReportDefaults {
-  /** Null = All Time. */
+  /** Null = Year to Date. */
   summaryPeriod: PeriodKey | null
   /** Null = each page's own default. */
   listPeriod: PeriodKey | null
@@ -50,8 +51,7 @@ export const REPORT_DEFAULT_PERIODS: PeriodKey[] = [
  *
  * Deliberately NOT here, although they total things up: reports drawn as a
  * month-by-month grid whose own default is a window of months (MRR, hosting
- * cost, subscription revenue, project cash flow, staff cost). All Time would
- * turn them into decades of empty columns.
+ * cost, subscription revenue, project cash flow, staff cost). They keep it.
  */
 export const SUMMARY_REPORT_ROUTES: string[] = [
   // ----- Generic -----
@@ -158,7 +158,7 @@ export function isSummaryReportPath(path: string): boolean {
  * The route being RENDERED, set by ReportRouteTracker. On a menu click the new
  * page renders before the address bar changes, so window.location still names
  * the page being left: a P&L opened from the menu was taken for a list report
- * (Last 30 Days) and became All Time only after a refresh.
+ * (Last 30 Days) and got its summary period only after a refresh.
  */
 let renderedPath: string | null = null
 export function setRenderedPath(path: string | null) {
@@ -221,7 +221,7 @@ export function cachedReportDefaults(farmId: string = activeFarmId()): CompanyRe
  */
 export function reportDefaultPeriod(pageDefault: PeriodKey, kind: ReportKind = currentReportKind()): PeriodKey {
   const d = cachedReportDefaults()
-  return kind === "summary" ? (d.summaryPeriod ?? "allTime") : (d.listPeriod ?? pageDefault)
+  return kind === "summary" ? (d.summaryPeriod ?? "ytd") : (d.listPeriod ?? pageDefault)
 }
 
 /**

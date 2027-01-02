@@ -39,6 +39,12 @@ export const AGREEMENT_TYPES = [
 export const STAFF_AGREEMENT = "Staff or contractor agreement"
 export const agreementTypeName = (t: string) => (t === "Staff" ? STAFF_AGREEMENT : AGREEMENT_TYPES.find(([k]) => k === t)?.[1] ?? t)
 
+/** These carry the licence: how much the customer may use, and a key made when it is signed. The same rule as
+ * fngenericsoftware_carrieslicence (migration 756). */
+export const carriesLicence = (a: { type: string; customerId: number | string | null; productId: number | string | null }) =>
+  (a.type === "Service" || a.type === "OrderForm") && !!Number(a.customerId) && !!Number(a.productId)
+export const limitText = (n: number | null) => (n == null ? "No limit" : String(n))
+
 export const TRAINING_MODES = [["InPerson", "In person"], ["Online", "Online"]] as const
 
 /** 0 to 100. Skipped steps do not count. */

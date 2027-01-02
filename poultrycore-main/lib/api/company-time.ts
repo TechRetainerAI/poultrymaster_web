@@ -166,7 +166,7 @@ export async function setCompanyTimeZone(
 
 // ----- Report default periods (migration 690) -----
 
-/** Null = the built-in default: All Time for summary reports, the page's own for list reports. */
+/** Null = the built-in default: Year to Date for summary reports, the page's own for list reports. */
 export interface CompanyReportDefaultsDto {
   summaryPeriod: string | null
   listPeriod: string | null

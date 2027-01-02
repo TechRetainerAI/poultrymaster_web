@@ -1,6 +1,6 @@
 "use client"
 
-// Pieces shared by the leads, quotes, resellers and win-back pages (migration 738).
+// Pieces shared by the leads, quotes, customer and product pages (migration 738).
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"

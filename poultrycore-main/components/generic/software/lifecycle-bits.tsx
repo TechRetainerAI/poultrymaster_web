@@ -1,8 +1,8 @@
 "use client"
 
-// Pieces shared by the onboarding, licence and agreement pages (migration 736).
+// Pieces shared by the software company pages: questions, history, progress and agreements (migration 736).
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import type { LucideIcon } from "lucide-react"
 import { Loader2 } from "lucide-react"
@@ -12,13 +12,14 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/components/ui/dialog"
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
-import { Card, F, FileThumbs, fmtMoment, PictureButton, Pill, PRIMARY } from "@/components/generic/software/software-shell"
-import type { Agreement, HistoryLine, Licence, Onboarding } from "@/lib/api/generic-software-lifecycle"
-import { AGREEMENT_STAGE, agreementTypeName, BLOCKED_TONE, daysLeftText, LICENCE_STAGE, ONBOARDING_STAGE, progress } from "@/lib/generic/software-lifecycle"
+import { usePastedPictures } from "@/components/generic/work/paste-pictures"
+import { Card, F, FileThumbs, fmtMoment, NativeSelect, PictureButton, Pill, PRIMARY } from "@/components/generic/software/software-shell"
+import type { Agreement, HistoryLine } from "@/lib/api/generic-software-lifecycle"
+import { AGREEMENT_STAGE, agreementTypeName, progress } from "@/lib/generic/software-lifecycle"
 import { fmtBusinessDate } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
-export interface AskField { key: string; label: string; type?: "text" | "long" | "date" | "check" | "files"; value?: string; optional?: boolean; placeholder?: string; max?: string; min?: string }
+export interface AskField { key: string; label: string; type?: "text" | "long" | "date" | "check" | "files" | "select"; /** For select. */ options?: readonly (readonly [string, string])[]; value?: string; optional?: boolean; placeholder?: string; max?: string; min?: string }
 export interface Ask { title: string; text: string; icon: LucideIcon; button: string; danger?: boolean; fields: AskField[]; go: (v: Record<string, any>) => Promise<boolean> }
 
 /** One small dialog for every action that needs a reason, a date or a name. */
@@ -26,6 +27,9 @@ export function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => vo
   const [v, setV] = useState<Record<string, any>>({})
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (ask) setV(Object.fromEntries(ask.fields.map((f) => [f.key, f.type === "check" ? false : f.type === "files" ? [] : f.value ?? ""]))) }, [ask])
+  // A screenshot can be pasted anywhere in a question that takes pictures.
+  const zone = useRef<HTMLDivElement>(null), pictures = ask?.fields.find((f) => f.type === "files")?.key
+  const pasting = usePastedPictures(zone, !!pictures, (p) => setV((o) => ({ ...o, [pictures!]: [...(o[pictures!] ?? []), ...p].slice(0, 10) })), true)
   if (!ask) return null
   const missing = ask.fields.some((f) => !f.optional && f.type !== "check" && f.type !== "files" && !String(v[f.key] ?? "").trim())
   const set = (k: string, x: unknown) => setV((o) => ({ ...o, [k]: x }))
@@ -33,17 +37,17 @@ export function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => vo
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
         <DialogHeader><FormDialogTitle icon={ask.icon} color="purple">{ask.title}</FormDialogTitle><DialogDescription>{ask.text}</DialogDescription></DialogHeader>
-        <div className="space-y-3">
+        <div ref={zone} data-paste={pictures ? "" : undefined} className="space-y-3">
           {ask.fields.map((f) => f.type === "check"
             ? <label key={f.key} className="flex items-center gap-2 text-sm"><Checkbox id={`ask-${f.key}`} checked={!!v[f.key]} onCheckedChange={(x) => set(f.key, !!x)} /> {f.label}</label>
             : f.type === "files"
               ? <div key={f.key} className="space-y-2"><p className="text-xs font-medium text-slate-600">{f.label}</p><FileThumbs files={v[f.key] ?? []} onRemove={(p) => set(f.key, v[f.key].filter((x: string) => x !== p))} /><PictureButton pdf label="Add a picture or PDF" onAdded={(p) => set(f.key, [...(v[f.key] ?? []), ...p])} /></div>
-              : <F key={f.key} label={f.label}>{f.type === "long"
+              : <F key={f.key} label={f.label}>{f.type === "select" ? <NativeSelect id={`ask-${f.key}`} value={v[f.key] ?? ""} onChange={(x) => set(f.key, x)}><option value="">Choose</option>{f.options?.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</NativeSelect> : f.type === "long"
                   ? <Textarea id={`ask-${f.key}`} rows={3} placeholder={f.placeholder} value={v[f.key] ?? ""} onChange={(e) => set(f.key, e.target.value)} />
                   : <Input id={`ask-${f.key}`} type={f.type ?? "text"} max={f.max} min={f.min} placeholder={f.placeholder} value={v[f.key] ?? ""} onChange={(e) => set(f.key, e.target.value)} />}</F>)}
         </div>
         <FormDialogFooter onCancel={onClose} cancelDisabled={busy}>
-          <Button id="ask-go" className={ask.danger ? "bg-rose-600 text-white hover:bg-rose-700" : PRIMARY} disabled={busy || missing}
+          <Button id="ask-go" className={ask.danger ? "bg-rose-600 text-white hover:bg-rose-700" : PRIMARY} disabled={busy || missing || pasting}
             onClick={async () => { setBusy(true); const ok = await ask.go(v); setBusy(false); if (ok) onClose() }}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {ask.button}</Button>
         </FormDialogFooter>
       </DialogContent>
@@ -64,7 +68,7 @@ export function HistoryCard({ lines }: { lines: HistoryLine[] }) {
   )
 }
 
-export function ProgressBar({ o }: { o: Pick<Onboarding, "stepsDone" | "stepsTotal"> }) {
+export function ProgressBar({ o }: { o: { stepsDone: number; stepsTotal: number } }) {
   const p = progress(o)
   return (
     <div className="flex items-center gap-2">
@@ -76,12 +80,6 @@ export function ProgressBar({ o }: { o: Pick<Onboarding, "stepsDone" | "stepsTot
   )
 }
 
-export const OnboardingBadges = ({ o }: { o: Onboarding }) => <>
-  {o.blockedReason && <Pill tone={BLOCKED_TONE}>Blocked</Pill>}
-  {o.late && <Pill tone="bg-amber-100 text-amber-800">Late</Pill>}
-  <Pill tone={ONBOARDING_STAGE[o.stage].tone}>{ONBOARDING_STAGE[o.stage].label}</Pill>
-</>
-export const LicenceBadge = ({ l }: { l: Licence }) => <Pill tone={LICENCE_STAGE[l.stage].tone}>{LICENCE_STAGE[l.stage].label}</Pill>
 export const agreementAlertText = (a: Agreement) =>
   a.alert === "Notice" ? `Give notice by ${fmtBusinessDate(a.noticeDate)} to end it` : a.alert === "Renews" ? `Renews by itself after ${fmtBusinessDate(a.termEnd)}` : a.alert === "Ends" ? `Ends on ${fmtBusinessDate(a.termEnd)}` : null
 export const AgreementBadges = ({ a }: { a: Agreement }) => <>
@@ -99,18 +97,6 @@ function Row({ href, number, main, note, children }: { href: string; number: str
     </Link></li>
   )
 }
-export const OnboardingRows = ({ list, showClient = true }: { list: Onboarding[]; showClient?: boolean }) => (
-  <ul className="divide-y">{list.map((o) => (
-    <Row key={o.onboardingId} href={`/generic-software/onboarding/${o.onboardingId}`} number={o.number} main={showClient ? `${o.customerName}, ${o.productName}` : o.productName}
-      note={o.blockedReason ? `Waiting: ${o.blockedReason}` : [o.stage === "InProgress" ? `Go-live ${fmtBusinessDate(o.targetDate)}` : o.goLiveDate ? `Live since ${fmtBusinessDate(o.goLiveDate)}` : null, o.nextStep && (o.stage === "InProgress" || o.stage === "Live") && `next: ${o.nextStep}`, o.managerName].filter(Boolean).join(", ")}>
-      <span className="w-40"><ProgressBar o={o} /></span><OnboardingBadges o={o} />
-    </Row>))}</ul>
-)
-export const LicenceRows = ({ list, showClient = true }: { list: Licence[]; showClient?: boolean }) => (
-  <ul className="divide-y">{list.map((l) => (
-    <Row key={l.licenceId} href={`/generic-software/licences/${l.licenceId}`} number={l.number} main={showClient ? `${l.customerName}, ${l.productName}` : l.productName}
-      note={[l.planName, l.endDate ? `${fmtBusinessDate(l.endDate)}, ${daysLeftText(l.daysLeft)}` : "No end date", l.maxDevices != null && `${l.devicesInUse} of ${l.maxDevices} devices`].filter(Boolean).join(", ")}><LicenceBadge l={l} /></Row>))}</ul>
-)
 export const AgreementRows = ({ list, showParty = true }: { list: Agreement[]; showParty?: boolean }) => (
   <ul className="divide-y">{list.map((a) => (
     <Row key={a.agreementId} href={agreementHref(a)} number={a.number} main={showParty ? `${a.title}, ${a.party}` : a.title}

@@ -12,20 +12,19 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader } from "@/compon
 import { FORM_DIALOG_CONTENT, FormDialogFooter, FormDialogTitle } from "@/components/ui/form-dialog"
 import { useToast } from "@/hooks/use-toast"
 import { F, NativeSelect, PRIMARY } from "@/components/generic/software/software-shell"
-import type { SoftwareLookups } from "@/lib/api/generic-software"
 import { saveLeaver, type Leaver } from "@/lib/api/generic-software-sales"
 import { LEFT_REASONS } from "@/lib/generic/software-sales"
 import { addMonthsIso, companyToday } from "@/lib/regional/business-time"
 import { cn } from "@/lib/utils"
 
-export function LeaverDialog({ open, onClose, onSaved, leaver, client, lookups }: { open: boolean; onClose: () => void; onSaved: () => void; leaver?: Leaver | null; client?: { customerId: number; name: string }; lookups?: SoftwareLookups | null }) {
+export function LeaverDialog({ open, onClose, onSaved, leaver, client }: { open: boolean; onClose: () => void; onSaved: () => void; leaver?: Leaver | null; client: { customerId: number; name: string } }) {
   const { toast } = useToast()
   const [f, setF] = useState({ customerId: "", leftOn: "", reason: "", note: "", callOn: "", stopProducts: true })
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!open) return
     setF(leaver ? { customerId: String(leaver.customerId), leftOn: leaver.leftOn, reason: leaver.reason, note: leaver.note ?? "", callOn: leaver.callOn ?? "", stopProducts: false }
-      : { customerId: String(client?.customerId ?? ""), leftOn: companyToday(), reason: "", note: "", callOn: addMonthsIso(companyToday(), 3), stopProducts: true })
+      : { customerId: String(client.customerId), leftOn: companyToday(), reason: "", note: "", callOn: addMonthsIso(companyToday(), 3), stopProducts: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
   const save = async () => {
@@ -37,9 +36,8 @@ export function LeaverDialog({ open, onClose, onSaved, leaver, client, lookups }
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className={cn(FORM_DIALOG_CONTENT, "sm:max-w-md")}>
-        <DialogHeader><FormDialogTitle icon={UserMinus} color="purple">{leaver ? leaver.name : client ? `${client.name} left` : "A customer left"}</FormDialogTitle><DialogDescription>Write down why, and when to call them again. Their subscription is ended on the Subscriptions page.</DialogDescription></DialogHeader>
+        <DialogHeader><FormDialogTitle icon={UserMinus} color="purple">{`${client.name} left`}</FormDialogTitle><DialogDescription>Write down why, and when to call them again. Their subscription is ended on the Subscriptions page.</DialogDescription></DialogHeader>
         <div className="space-y-3">
-          {!leaver && !client && <F label="Customer"><NativeSelect id="lv-client" value={f.customerId} onChange={(customerId) => setF({ ...f, customerId })}><option value="">Choose a customer</option>{lookups?.clients.map((c) => <option key={c.customerId} value={c.customerId}>{c.name}</option>)}</NativeSelect></F>}
           <div className="grid grid-cols-2 gap-3">
             <F label="Left on"><Input type="date" max={companyToday()} value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></F>
             <F label="Call again on"><Input id="lv-call" type="date" value={f.callOn} onChange={(e) => setF({ ...f, callOn: e.target.value })} /></F>

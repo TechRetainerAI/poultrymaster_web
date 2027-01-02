@@ -336,7 +336,10 @@ export async function getEmployee(id: string): Promise<ApiResponse<Employee>> {
 // Create new employee (staff member) using backend API
 // This calls the backend API (LoginAPI) endpoint: /api/Admin/employees
 // The backend API handles employee creation with proper FarmId assignment
-export async function createEmployee(employee: CreateEmployeeData): Promise<ApiResponse<Employee>> {
+// quiet (the Generic form): nothing is written to the browser's console, so a name that is taken does not open the red error
+// window of a development server, and the new password is not printed there.
+export async function createEmployee(employee: CreateEmployeeData, quiet = false): Promise<ApiResponse<Employee>> {
+  const console = quiet ? { log() {}, warn() {}, error() {} } : globalThis.console
   try {
     const url = buildAdminApiUrl('/Admin/employees')
     console.log("[Admin API] Creating employee via backend API:", url)

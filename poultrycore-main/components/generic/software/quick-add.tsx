@@ -17,8 +17,8 @@ import { createCashAccount, createStaff } from "@/lib/api/generic"
 import { createServicePlan } from "@/lib/api/generic-subscriptions"
 import { createProject } from "@/lib/api/generic-projects"
 import { addSoftwareOption, getSoftwareLookups, saveClientContact, saveProductPart, saveProductPlan, saveSoftwareClient, saveSoftwareProduct, type SoftwareLookups } from "@/lib/api/generic-software"
-import { connectMe, saveBoardItem, saveRelease, saveSprint } from "@/lib/api/generic-software-work"
-import { saveLead, saveReseller } from "@/lib/api/generic-software-sales"
+import { connectMe, saveSprint } from "@/lib/api/generic-software-work"
+import { saveLead } from "@/lib/api/generic-software-sales"
 import { saveHosting } from "@/lib/api/generic-software-running"
 import { leaveFor } from "@/lib/generic/form-return"
 import { listsChanged } from "@/lib/generic/software-lists"
@@ -31,7 +31,7 @@ type Rights = ReturnType<typeof useSoftwareRights>
 function mayAdd(kind: AddKind, r: Rights | null, c: AddContext): boolean {
   if (!r) return false
   switch (kind) {
-    case "customer": case "lead": case "reseller": case "ticketType": case "industry": case "leadSource": return r.addClients
+    case "customer": case "lead": case "ticketType": case "industry": case "leadSource": return r.addClients
     case "contact": return r.addClients && !!c.customerId
     case "product": return r.addProducts
     case "module": return r.addProducts && !!c.productId
@@ -39,8 +39,7 @@ function mayAdd(kind: AddKind, r: Rights | null, c: AddContext): boolean {
     case "plan": return r.addPlans && (!c.productId || r.editProducts)
     case "staff": return r.addStaff
     case "hosting": return r.spend
-    case "sprint": case "item": case "project": return r.addWork
-    case "release": return r.addWork && !!c.productId
+    case "sprint": case "project": return r.addWork
     case "account": return r.addAccounts
   }
 }
@@ -58,8 +57,6 @@ async function store(kind: AddKind, v: QuickValues, c: AddContext): Promise<stri
     case "staff": return made((await createStaff({ firstName: v.firstName, lastName: v.lastName, phoneNumber: v.phone || null, email: v.email || null, role: "Other", salaryType: "Monthly", basePay: 0, isActive: true }))?.genericStaffId)
     case "hosting": return made((await saveHosting(null, { ...v, price: num(v.price), renewalDate: v.renewalDate || null, productId: product, customerId: null, shares: [] })).id)
     case "sprint": return made((await saveSprint(null, v)).id)
-    case "release": return made((await saveRelease(null, { ...v, productId: product })).id)
-    case "reseller": return made((await saveReseller(null, { ...v, percent: num(v.percent), isActive: true })).id)
     case "plan": {
       const id = made(await createServicePlan({ serviceName: v.name, defaultPrice: Number(v.price), planType: "Recurring", billingFrequency: v.frequency }))
       if (product) await saveProductPlan(product, Number(id), { featureIds: [], moduleIds: [], limits: {}, targets: null })
@@ -68,7 +65,6 @@ async function store(kind: AddKind, v: QuickValues, c: AddContext): Promise<stri
     case "project": return made((await createProject({ name: v.name, kind: "Project", status: "Active", customerId: customer, startDate: v.startDate || null, expectedEndDate: v.expectedEndDate || null })).projectId)
     case "account": return made((await createCashAccount({ accountName: v.name, accountType: v.accountType, openingBalance: Number(v.openingBalance) || 0, allowNegativeBalance: false }))?.genericCashAccountId)
     case "lead": return made((await saveLead(null, { company: v.name, contactName: v.contactName, phone: v.phone, email: v.email, productId: Number(v.productId) })).id)
-    case "item": return made((await saveBoardItem(null, { title: v.name, kind: v.kind, priority: "Normal", productId: product, labels: [], checklist: [], files: [] })).id)
     case "ticketType": case "industry": case "leadSource": {
       const word = v.name.trim().replace(/\s+/g, " ")
       await addSoftwareOption(kind === "ticketType" ? "ticketTypes" : kind === "industry" ? "industries" : "leadSources", word)
@@ -226,7 +222,7 @@ export function IncompleteNote({ gaps, onComplete, children }: { gaps: string[];
   )
 }
 
-/** Hours belong to a person: choose who you are on the Staff page, or put yourself there. */
+/** Which staff member this login is, for "Only mine" and "(me)": choose yourself, or put yourself on the Staff page. */
 export function ConnectMe({ staff, onDone }: { staff: SoftwareLookups["staff"]; onDone?: () => void }) {
   const rights = useSharedRights()
   const { toast } = useToast()
@@ -234,7 +230,7 @@ export function ConnectMe({ staff, onDone }: { staff: SoftwareLookups["staff"]; 
   const [f, setF] = useState({ firstName: "", lastName: "" })
   const [problem, setProblem] = useState("")
   const [busy, setBusy] = useState(false)
-  if (!rights?.editStaff) return <p className="text-sm text-slate-700">Hours belong to a person. Ask whoever looks after the Staff page to connect your login to your name there. Then you can write down your hours here.</p>
+  if (!rights?.editStaff) return <p className="text-sm text-slate-700">Ask whoever looks after the Staff page to connect your login to your name there. Then your own tasks and tickets can be shown apart.</p>
   const isNew = who === "new"
   const go = async () => {
     setBusy(true); setProblem("")
@@ -243,7 +239,7 @@ export function ConnectMe({ staff, onDone }: { staff: SoftwareLookups["staff"]; 
   }
   return (
     <div id="connect-me" className="space-y-3">
-      <p className="text-sm text-slate-700">Hours belong to a person, and your login is not connected to anybody on the Staff page yet. You only do this once.</p>
+      <p className="text-sm text-slate-700">Your login is not connected to anybody on the Staff page yet. Once it is, the Overview can show only your own work. You only do this once.</p>
       <F label="Who are you?"><NativeSelect id="me-who" value={who} onChange={setWho}><option value="">Choose your name</option>{staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}{rights.addStaff && <option value="new">My name is not here, add me</option>}</NativeSelect></F>
       {isNew && <div className="grid grid-cols-2 gap-3"><F label="First name *"><Input id="me-first" value={f.firstName} onChange={(e) => setF({ ...f, firstName: e.target.value })} /></F><F label="Last name *"><Input id="me-last" value={f.lastName} onChange={(e) => setF({ ...f, lastName: e.target.value })} /></F></div>}
       {problem && <p role="alert" className="text-sm text-rose-700">{problem}</p>}

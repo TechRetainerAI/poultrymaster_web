@@ -78,7 +78,6 @@ import { useCashRowProjects } from "@/components/generic/projects/use-cash-row-p
 import { ScopedCashPanel } from "@/components/generic/projects/project-tabs"
 import { ALL_PROJECTS, filterToParam, type ProjectFilterValue } from "@/lib/generic/project-math"
 
-const DEFAULT = defaultReportRange()
 
 const EMPTY_SUMMARY: CashFlowSummary = {
   moneyIn: 0, moneyOut: 0, netCashFlow: 0, openingCash: 0, closingCash: 0,
@@ -100,8 +99,10 @@ export default function GenericCashFlowPage() {
   const activeFarmType = useAuthStore((s) => s.activeFarmType)
   const activeFarmId = useAuthStore((s) => s.activeFarmId)
 
-  const [dateFrom, setDateFrom] = useState(DEFAULT.from)
-  const [dateTo, setDateTo] = useState(DEFAULT.to)
+  // Worked out each time the page opens, so the dates follow the day and the year.
+  const [initialRange] = useState(() => defaultReportRange())
+  const [dateFrom, setDateFrom] = useState(initialRange.from)
+  const [dateTo, setDateTo] = useState(initialRange.to)
   // 484: Project / Contract filter. "All projects" = the company statement exactly as before.
   const [projectFilter, setProjectFilter] = useState<ProjectFilterValue>(ALL_PROJECTS)
   const [search, setSearch] = useState("")

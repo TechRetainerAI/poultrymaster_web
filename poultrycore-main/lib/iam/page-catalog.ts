@@ -404,7 +404,7 @@ const GENERIC: PageDef[] = [
   pg("generic", "deliveries", "Deliveries", "Operations", "Logistics", ["/generic-deliveries", "/generic-driver-report", "/generic-driver-returns", "/generic-vehicle-loadings"], "always", { actions: CRUD, carry: "generic.sales.view" }),
   pg("generic", "customer-orders", "Customer Orders", "Sales", "Sales", ["/generic-customer-orders"], [S, U], { actions: [...CRUD, "approve"], carry: "generic.sales.view", description: "See customer orders (view). Take orders and deposits (create). Change open orders (edit). Cancel orders (delete). Confirm orders, which reserves their stock (approve)." }),
   pg("generic", "drivers", "Drivers & Routes", "Setup", "Delivery", ["/generic-drivers", "/generic-routes"], "always", { actions: CRUD, carry: "generic.sales.view" }),
-  pg("generic", "projects", "Projects & Contracts", "Operations", "Projects", ["/generic-projects", "/generic-projects/compare", "/generic-software/board", "/generic-software/releases", "/generic-software/time"], [F, R], { actions: CRUD }),
+  pg("generic", "projects", "Projects & Contracts", "Operations", "Projects", ["/generic-projects", "/generic-projects/compare", "/generic-software/board"], [F, R], { actions: CRUD }),
   pg("generic", "project-financials", "Project Details & Reporting", "Operations", "Projects", [], [F, R], { actions: ["export"], sensitive: true }),
   pg("generic", "project-allocations", "Link Older Transactions to Projects", "Operations", "Projects", ["/generic-projects/link"], [F], { actions: ["create", "edit"] }),
   // 545+: Partners & Capital. Partner money and ownership are sensitive: only
@@ -657,6 +657,12 @@ export const MEMBER_ROUTES: readonly string[] = [
   // 628: Transaction Impact Explorer. Any member may open it; every record is
   // then gated server-side by its own module permission (and cost/bank/payroll).
   "/transaction-impact",
+  // 757: a person's own work sessions. Every employee has them; the server only ever answers about the login that asks.
+  "/generic-my-day",
+  // 760: a team lead needs no permission of their own here. The server lets in the owner, admins and leads only, and says so to others.
+  "/generic-team-tasks", "/generic-team-reports",
+  // 761: everybody's own tasks; the server leaves out what somebody may not see.
+  "/generic-task-board",
 ]
 
 /** Pages reachable without signing in (auth flow, marketing, public ordering). */

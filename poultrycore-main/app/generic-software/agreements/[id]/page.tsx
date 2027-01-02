@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react"
 import { useKeptState } from "@/lib/generic/form-return"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Ban, CalendarClock, CalendarX, Pencil, Printer, Rocket, Send, Signature, Trash2, Undo2 } from "lucide-react"
+import { Ban, CalendarClock, CalendarX, Pencil, Printer, Send, Signature, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog"
 import { useToast } from "@/hooks/use-toast"
@@ -15,9 +15,8 @@ import { useAuthStore } from "@/lib/store/auth-store"
 import { Card, FileThumbs, Loading, PictureButton, PRIMARY, SoftwareShell, useSoftwareLookups, useSoftwareRights } from "@/components/generic/software/software-shell"
 import { agreementAlertText, AgreementBadges, AskDialog, Failed, HistoryCard, type Ask } from "@/components/generic/software/lifecycle-bits"
 import { AgreementDialog } from "@/components/generic/software/agreement-dialog"
-import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
 import { actOnAgreement, deleteAgreement, getAgreement, type AgreementDetail } from "@/lib/api/generic-software-lifecycle"
-import { addDays, addMonths, agreementTypeName } from "@/lib/generic/software-lifecycle"
+import { addDays, addMonths, agreementTypeName, carriesLicence, limitText } from "@/lib/generic/software-lifecycle"
 import { agreementHtml, agreementText } from "@/lib/generic/software-print"
 import { printHtml } from "@/lib/generic/car-print"
 import { companyToday, fmtBusinessDate } from "@/lib/regional/business-time"
@@ -36,8 +35,6 @@ export default function AgreementPage() {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   useKeptState("page:editing", editing, setEditing)
-  const [starting, setStarting] = useState(false)
-  useKeptState("page:starting", starting, setStarting)
   const [removing, setRemoving] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   useEffect(() => { setStaff(new URLSearchParams(window.location.search).get("side") === "staff") }, [])
@@ -60,7 +57,7 @@ export default function AgreementPage() {
   const text = agreementText(a, business, fmtMoney)
   const unsigned = a.stage === "Draft" || a.stage === "Sent", inForce = a.stage === "Active" || a.stage === "Signed"
   const sign = () => setAsk({
-    title: "It is signed", icon: Signature, button: "Save the signing", text: "The words are kept exactly as they stand now.",
+    title: "It is signed", icon: Signature, button: "Save the signing", text: carriesLicence(a) ? "The words are kept exactly as they stand now, and their licence key is made." : "The words are kept exactly as they stand now.",
     fields: [{ key: "signedByThem", label: `Who signed for ${a.party}`, value: a.contactName ?? "" }, { key: "signedByUs", label: `Who signed for ${business || "you"}` }, { key: "date", label: "Signed on", type: "date", value: today, max: today }, { key: "files", label: "Signed copy", type: "files" }],
     go: (v) => act("sign", { ...v, signedBody: text }, "Agreement signed"),
   })
@@ -70,6 +67,7 @@ export default function AgreementPage() {
     ["Type", agreementTypeName(a.type)], ["Product", a.productName], ["Starts", fmtBusinessDate(a.startDate)], ["Ends", a.termEnd ? fmtBusinessDate(a.termEnd) : "No end date"], ["Renews by itself", a.renews ? `Yes, ${a.renewMonths} months each time` : "No"],
     ["Notice", a.noticeDays > 0 ? `${a.noticeDays} days${a.noticeDate ? `, by ${fmtBusinessDate(a.noticeDate)}` : ""}` : "None"], ["Value", a.value != null ? fmtMoney(a.value) : null], ["Sent", a.sentOn ? fmtBusinessDate(a.sentOn) : null],
     ["Signed", a.signedOn ? fmtBusinessDate(a.signedOn) : "Not yet"], ["Signed by them", a.signedByThem], ["Signed by us", a.signedByUs],
+    ...(carriesLicence(a) ? [["Users allowed", limitText(a.maxUsers)], ["Devices allowed", limitText(a.maxDevices)], ["Branches allowed", limitText(a.maxBranches)]] as [string, string][] : []),
   ]
 
   return (
@@ -80,7 +78,6 @@ export default function AgreementPage() {
         {edit && a.stage === "Draft" && <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Change</Button>}
         {edit && a.stage === "Draft" && <Button id="ag-send" variant="outline" disabled={busy} onClick={() => act("send", {}, "Marked as sent")}><Send className="h-4 w-4" /> Mark as sent</Button>}
         {edit && unsigned && <Button id="ag-sign" className={PRIMARY} onClick={sign}><Signature className="h-4 w-4" /> It is signed</Button>}
-        {inForce && a.customerId && !a.onboardingId && rights.addClients && <Button id="ag-onboard" className={PRIMARY} onClick={() => setStarting(true)}><Rocket className="h-4 w-4" /> Start onboarding</Button>}
       </>}>
       {a.alert && <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><CalendarClock className="h-5 w-5 text-amber-600" /> {agreementAlertText(a)}.</div>}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -88,7 +85,7 @@ export default function AgreementPage() {
         <div className="space-y-4">
           <Card title="Details">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="break-words text-slate-800">{v}</dd></div>)}</dl>
-            {a.onboardingId && <Link className="text-sm text-violet-700 hover:underline" href={`/generic-software/onboarding/${a.onboardingId}`}>See the onboarding</Link>}
+            {a.licenceKey && <div id="ag-key" className="rounded-md border border-dashed border-violet-300 bg-violet-50 px-3 py-2"><p className="text-xs text-slate-600">Licence key</p><p className="select-all break-all font-mono text-sm font-semibold text-slate-900">{a.licenceKey}</p></div>}
             <div className="flex flex-wrap gap-2">
               {edit && a.stage === "Sent" && <Button size="sm" variant="outline" disabled={busy} onClick={() => act("draft", {}, "Back to draft")}><Undo2 className="h-4 w-4" /> Back to draft</Button>}
               {edit && inForce && a.termEnd && <Button id="ag-extend" size="sm" variant="outline" onClick={extend}><CalendarClock className="h-4 w-4" /> Extend</Button>}
@@ -106,7 +103,6 @@ export default function AgreementPage() {
         </div>
       </div>
       <AgreementDialog open={editing} onClose={() => setEditing(false)} lookups={lookups} staff={staff} agreement={a} onSaved={() => { setEditing(false); load() }} />
-      <OnboardingDialog open={starting} onClose={() => setStarting(false)} lookups={lookups} start={{ customerId: a.customerId, productId: a.productId, agreementId: a.agreementId }} onSaved={(x) => { setStarting(false); router.push(`/generic-software/onboarding/${x}`) }} />
       <AskDialog ask={ask} onClose={() => setAsk(null)} />
       <ConfirmDeleteDialog open={removing} onOpenChange={setRemoving} title={`Delete ${a.number}?`} onConfirm={() => deleteAgreement(staff, id)} onSuccess={() => router.push(`/generic-software/agreements${staff ? "?side=staff" : ""}`)} />
     </SoftwareShell>

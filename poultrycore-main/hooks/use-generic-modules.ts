@@ -22,6 +22,9 @@ import {
 } from "@/lib/api/generic-subscriptions"
 import { hasSubscriptions, templateLabels, type TemplateLabels } from "@/lib/generic/template-labels"
 import { getSharingMode, type SharingMode } from "@/lib/api/generic-partners"
+import { getTaskRights } from "@/lib/api/generic-tasks"
+import { getWorkSettings } from "@/lib/api/generic-work"
+import { myDayOn } from "@/lib/generic/work"
 
 interface Cached {
   settings: GenericModuleSettings | null
@@ -32,6 +35,12 @@ interface Cached {
   businessSettings: GenericBusinessSettings | null
   /** 586: Automatic / Formal profit sharing (Partnership & Capital on only). Null while loading or on failure. */
   partnerSharingMode: SharingMode | null
+  /** 757 to 759: Employee Management is on, with sessions, tasks or the daily report. False while loading or on failure. */
+  workOn: boolean
+  /** 758: tasks are on as well. */
+  workTasks: boolean
+  /** 760: this login looks after the tasks of others: the owner, an admin, or the lead of a software. */
+  leadsTeam: boolean
 }
 
 // Module-level, not React state: three components mount at once and must not
@@ -54,22 +63,28 @@ export async function loadGenericModules(farmId: string): Promise<Cached> {
   p = (async () => {
     // Three requests, one round of them, cached per farm -- the sidebar, the
     // top nav, the mobile bar and the dashboard all ask on the same render.
-    const [settings, template, businessSettings] = await Promise.all([
+    const [settings, template, businessSettings, work] = await Promise.all([
       // Asked twice before giving up: without these two the business type's own menu cannot be drawn.
       getModuleSettings().catch(() => getModuleSettings()).catch(() => null),
       getBusinessTemplate().catch(() => getBusinessTemplate()).catch(() => null),
       getBusinessSettings().catch(() => null),
+      getWorkSettings().catch(() => null),
     ])
     // 586: the Profit Allocations menu item exists only under Formal sharing
     const partnerSharingMode = settings?.enablePartnerships
       ? await getSharingMode().then((m) => m.mode).catch(() => null)
       : null
+    const tasksOn = Boolean(work?.isOn && work.tasksOn)
+    const rights = tasksOn ? await getTaskRights().catch(() => null) : null
     const value: Cached = {
       settings,
       industry: template?.genericIndustryTemplate ?? null,
       business: template?.genericBusinessTemplate ?? null,
       businessSettings,
       partnerSharingMode,
+      workOn: myDayOn(work),
+      workTasks: tasksOn,
+      leadsTeam: Boolean(rights && (rights.isAdmin || rights.leadOf.length > 0)),
     }
     if (inflight.get(farmId) === p) inflight.delete(farmId)
     // The requests go to the ACTIVE company. After a switch halfway, this may be another company's
@@ -111,6 +126,11 @@ export interface GenericModulesResult {
   businessSettings: GenericBusinessSettings | null
   /** 586: Automatic / Formal profit sharing; null while loading, on failure or with partnerships off. */
   partnerSharingMode?: SharingMode | null
+  /** 757 to 759: sessions, tasks or the daily report are on, so My day is in the menu. False while loading or on failure. */
+  workOn?: boolean
+  workTasks?: boolean
+  /** 760: Team tasks is in the menu. */
+  leadsTeam?: boolean
   /**
    * Whether to show a dashboard card. TRUE while loading and on failure: these
    * gate cards a company already sees, and a card that flickers out is worse
@@ -142,8 +162,8 @@ export function useGenericModules(): GenericModulesResult {
 
   const [state, setState] = useState<Cached>(() =>
     activeFarmId
-      ? cache.get(activeFarmId) ?? { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null }
-      : { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null },
+      ? cache.get(activeFarmId) ?? { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null, workOn: false, workTasks: false, leadsTeam: false }
+      : { settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null, workOn: false, workTasks: false, leadsTeam: false },
   )
   const [isLoading, setIsLoading] = useState(isGeneric && !cache.get(activeFarmId ?? ""))
   const [refresh, setRefresh] = useState(0)
@@ -157,7 +177,7 @@ export function useGenericModules(): GenericModulesResult {
 
   useEffect(() => {
     if (!isGeneric || !activeFarmId) {
-      setState({ settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null })
+      setState({ settings: null, industry: null, business: null, businessSettings: null, partnerSharingMode: null, workOn: false, workTasks: false, leadsTeam: false })
       setIsLoading(false)
       return
     }
@@ -190,6 +210,9 @@ export function useGenericModules(): GenericModulesResult {
     labels: templateLabels(state.industry),
     businessSettings: state.businessSettings,
     partnerSharingMode: state.partnerSharingMode,
+    workOn: state.workOn,
+    workTasks: state.workTasks,
+    leadsTeam: state.leadsTeam,
     isLoading,
     showNew: (key) => Boolean(state.settings?.[key]),
     showExisting: (key) => {

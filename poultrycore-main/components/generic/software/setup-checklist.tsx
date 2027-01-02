@@ -12,7 +12,8 @@ import { Card } from "@/components/generic/software/software-shell"
 import { usePermissions } from "@/hooks/use-permissions"
 import { getUserContext } from "@/lib/api/config"
 import { getSoftwareLookups, getSoftwareProducts, getSoftwareSettings, getSoftwareTickets } from "@/lib/api/generic-software"
-import { getAgreements, getLicences, getOnboardings } from "@/lib/api/generic-software-lifecycle"
+import { getAgreements } from "@/lib/api/generic-software-lifecycle"
+import { getBoard } from "@/lib/api/generic-software-work"
 import { setupSteps, type SetupStep } from "@/lib/generic/software-setup"
 import { cn } from "@/lib/utils"
 
@@ -26,12 +27,14 @@ export function SetupChecklist() {
 
   const load = useCallback(() => {
     setFailed(false)
-    Promise.all([getSoftwareSettings(), getSoftwareLookups(), getSoftwareProducts(), getAgreements(false), getOnboardings(), getLicences(), getSoftwareTickets(3650)])
-      .then(([settings, lookups, products, agreements, onboardings, licences, tickets]) => setSteps(setupSteps({
+    Promise.all([getSoftwareSettings(), getSoftwareLookups(), getSoftwareProducts(), getAgreements(false), canOpen("/generic-software/board") ? getBoard(3650) : [], getSoftwareTickets(3650)])
+      .then(([settings, lookups, products, agreements, tasks, tickets]) => setSteps(setupSteps({
         settingsSaved: settings.saved, products, staff: lookups.staff.length, clients: lookups.clients.length,
-        agreementStages: agreements.map((a) => a.stage), onboardings: onboardings.length, licences: licences.length, tickets: tickets.length,
+        agreementStages: agreements.map((a) => a.stage), tasks: tasks.length, tickets: tickets.length,
       })))
       .catch(() => setFailed(true))
+    // canOpen is a new function on every draw; the frame only shows this card once the rights are read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { if (!hidden) load() }, [hidden, load])
 

@@ -115,7 +115,7 @@ export function periodToRange(period: PeriodKey, today: Date = defaultToday()): 
  *
  * Migration 690: the COMPANY decides. A summary report (P&L, totals; see
  * lib/reports/report-period-defaults.ts) opens on the company's summary period,
- * All Time unless it chose another. A list report opens on the company's list
+ * Year to Date unless it chose another. A list report opens on the company's list
  * period, or `period` (the page's own default) when it chose none. `kind`
  * defaults to the kind of the page currently open.
  */

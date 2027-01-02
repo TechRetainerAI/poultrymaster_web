@@ -106,7 +106,7 @@ export default function LeadsPage() {
           })}
         </div>
       </>}
-      <LeadDialog open={adding} onClose={() => setAdding(false)} lookups={lookups} sales={sales} onSaved={(id) => { setAdding(false); router.push(`/generic-software/leads/${id}`) }} />
+      <LeadDialog open={adding} onClose={() => setAdding(false)} lookups={lookups} onSaved={(id) => { setAdding(false); router.push(`/generic-software/leads/${id}`) }} />
     </SoftwareShell>
   )
 }

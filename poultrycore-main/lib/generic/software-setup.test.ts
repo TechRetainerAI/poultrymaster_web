@@ -7,7 +7,7 @@ import { buildGenericNavConfig } from "@/lib/nav/generic-nav-config"
 import { SOFTWARE_PAGES } from "@/lib/nav/software-pages"
 import { setupSteps, type SetupFacts } from "./software-setup"
 
-const EMPTY: SetupFacts = { settingsSaved: false, products: [], staff: 0, clients: 0, agreementStages: [], onboardings: 0, licences: 0, tickets: 0 }
+const EMPTY: SetupFacts = { settingsSaved: false, products: [], staff: 0, clients: 0, agreementStages: [], tasks: 0, tickets: 0 }
 const doneKeys = (f: Partial<SetupFacts>) => setupSteps({ ...EMPTY, ...f }).filter((s) => s.done).map((s) => s.key)
 const pageFile = (href: string) => join(process.cwd(), "app", ...href.slice(1).split("/"), "page.tsx")
 
@@ -26,7 +26,7 @@ describe("software company setup steps", () => {
     expect(doneKeys({ settingsSaved: true })).toEqual(["settings"])
     expect(doneKeys({ products: [{ plans: 0 }] })).toEqual(["product"])
     expect(doneKeys({ products: [{ plans: 0 }, { plans: 2 }] })).toEqual(["product", "plan"])
-    expect(doneKeys({ staff: 1, clients: 1, onboardings: 1, licences: 1, tickets: 1 })).toEqual(["team", "client", "onboarding", "licence", "ticket"])
+    expect(doneKeys({ staff: 1, clients: 1, tasks: 1, tickets: 1 })).toEqual(["team", "client", "task", "ticket"])
   })
   it("counts an agreement only once it was signed", () => {
     expect(doneKeys({ agreementStages: ["Draft", "Sent", "Cancelled"] })).toEqual([])
@@ -50,11 +50,11 @@ describe("software company menu", () => {
       "Product Tracker", "Purchases", "Record Purchase", "Loss & Damage",
     ])
   })
-  it("holds all 20 pages once, and each exists", () => {
+  it("holds the 9 everyday pages once, and each exists", () => {
     const hrefs = buildGenericNavConfig(saas("SaaS")).catalog.flatMap((g) => g.items.map((i) => i.href!)).filter((h) => h.startsWith("/generic-software"))
-    expect(hrefs).toHaveLength(20)
+    expect(hrefs).toHaveLength(9)
     expect(hrefs).toEqual(SOFTWARE_PAGES.map((p) => p.href))
-    expect(new Set(hrefs).size).toBe(20)
+    expect(new Set(hrefs).size).toBe(9)
     for (const h of hrefs) expect(existsSync(pageFile(h)), h).toBe(true)
   })
   it("is not shown to another business type", () => {

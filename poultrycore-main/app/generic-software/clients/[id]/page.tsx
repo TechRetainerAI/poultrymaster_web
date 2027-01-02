@@ -29,15 +29,12 @@ import {
   type ClientMoney, type SoftwareClientDetail,
 } from "@/lib/api/generic-software"
 import { customerJourney } from "@/lib/generic/software-journey"
-import { AgreementRows, LicenceRows, OnboardingRows } from "@/components/generic/software/lifecycle-bits"
-import { OnboardingDialog } from "@/components/generic/software/onboarding-dialog"
-import { LicenceDialog } from "@/components/generic/software/licence-dialog"
+import { AgreementRows } from "@/components/generic/software/lifecycle-bits"
 import { AgreementDialog } from "@/components/generic/software/agreement-dialog"
 import { getClientLifecycle, type ClientLifecycle } from "@/lib/api/generic-software-lifecycle"
 import { getClientWork, type ClientWork } from "@/lib/api/generic-software-work"
-import { ChangeRows, ItemRows } from "@/components/generic/software/work-bits"
-import { hoursText } from "@/lib/generic/software-work"
-import { getClientSales, type ClientSales, type Demo } from "@/lib/api/generic-software-sales"
+import { ItemRows } from "@/components/generic/software/work-bits"
+import { getClientSales, saveLeaver, type ClientSales, type Demo } from "@/lib/api/generic-software-sales"
 import { DemoDialog } from "@/components/generic/software/demo-dialog"
 import { DemoRows, LeadRows, QuoteRows, useSalesLookups } from "@/components/generic/software/sales-bits"
 import { QuoteDialog } from "@/components/generic/software/quote-dialog"
@@ -63,13 +60,13 @@ export default function SoftwareClientPage() {
   const [work, setWork] = useState<ClientWork | null>(null)
   const [sold, setSold] = useState<ClientSales | null>(null)
   const { sales } = useSalesLookups()
-  const [quoting, setQuoting] = useState(false)
+  const [quoting, setQuoting] = useState<false | "buy" | "extra">(false)
   useKeptState("page:quoting", quoting, setQuoting)
   const [demo, setDemo] = useState<null | { d: Demo | null }>(null)
   useKeptState("page:demo", demo, setDemo)
   const loadSold = useCallback(() => { getClientSales(id).then(setSold).catch(() => setSold(null)) }, [id])
   const [leaving, setLeaving] = useState(false)
-  const [adding, setAdding] = useState<null | "onboarding" | "licence" | "agreement">(null)
+  const [adding, setAdding] = useState(false)
   useKeptState("page:adding", adding, setAdding)
   const [failed, setFailed] = useState("")
   const [busy, setBusy] = useState(false)
@@ -114,6 +111,10 @@ export default function SoftwareClientPage() {
 
   const edit = rights.editClients
   const freeProducts = (lookups?.products ?? []).filter((p) => !c.products.some((x) => x.productId === p.productId))
+  const editUse = (p: SoftwareClientDetail["products"][number], change: Partial<UseForm> = {}) => setUse({ price: String(p.price ?? ""), boughtOn: p.boughtOn?.slice(0, 10) ?? "", productId: String(p.productId), isNew: false, status: p.status, version: p.version ?? "", appUrl: p.appUrl ?? "", users: p.users == null ? "" : String(p.users), startedOn: p.startedOn?.slice(0, 10) ?? "", notes: p.notes ?? "", ...change })
+  const addUse = () => setUse({ price: "", boughtOn: companyToday(), productId: "", isNew: true, status: "Active", version: "", appUrl: "", users: "", startedOn: companyToday(), notes: "" })
+  /** Bought or built, and now in use: their software is marked as active from today. */
+  const startUse = (p?: SoftwareClientDetail["products"][number]) => (p ? editUse(p, { status: "Active", startedOn: p.startedOn?.slice(0, 10) ?? companyToday(), version: p.version ?? p.currentVersion ?? "" }) : addUse())
   const tickets = c.tickets.filter((t) => allTickets || isOpen(t.stage))
   // Only when the records behind it could be read, so it never says "nothing agreed" for want of a right.
   const journey = life && sold && !sold.left && c.isActive ? customerJourney({ ...life, ...sold, products: c.products, projects: c.projects }) : null
@@ -135,7 +136,7 @@ export default function SoftwareClientPage() {
       </>}>
 
       <IncompleteNote gaps={customerGaps(c)} onComplete={edit && (!c.industry || !c.managerStaffId) ? () => setEditing(true) : undefined}>{!c.phone && !c.email && <Link id="add-phone" className="underline" href={`/generic-customers?edit=${id}`}>Add the phone or email</Link>}</IncompleteNote>
-      {sold?.left && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">They left on {fmtBusinessDate(sold.left.leftOn)}: {wordFor(LEFT_REASONS, sold.left.reason)}.{sold.left.callOn ? ` Call again on ${fmtBusinessDate(sold.left.callOn)}.` : ""} <Link className="text-violet-700 hover:underline" href="/generic-software/win-back">Win-back list</Link></p>}
+      {sold?.left && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">They left on {fmtBusinessDate(sold.left.leftOn)}: {wordFor(LEFT_REASONS, sold.left.reason)}.{sold.left.callOn ? ` Call again on ${fmtBusinessDate(sold.left.callOn)}.` : ""}{edit && <span className="mt-2 flex flex-wrap gap-2"><Button id="left-change" size="sm" variant="outline" onClick={() => setLeaving(true)}>Change</Button><Button id="left-back" size="sm" variant="outline" disabled={busy} onClick={async () => { const l = sold.left!; if (await run(() => saveLeaver(l.leaverId, { ...l, outcome: "CameBack" }), "They are back")) loadSold() }}>They came back</Button></span>}</p>}
 
       {journey?.next && (
         <Card title="Where things stand">
@@ -147,9 +148,9 @@ export default function SoftwareClientPage() {
           </ol>
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
             <span className="min-w-[180px] flex-1">{journey.link ? <Link className="text-violet-700 hover:underline" href={journey.link}>{journey.note}</Link> : journey.note}</span>
-            {journey.next === "agree" && !journey.link && rights.addClients && <Button id="st-agree" size="sm" className={PRIMARY} onClick={() => setAdding("agreement")}><Plus className="h-4 w-4" /> Make the agreement</Button>}
+            {journey.next === "agree" && !journey.link && rights.addClients && <Button id="st-agree" size="sm" className={PRIMARY} onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Make the agreement</Button>}
             {journey.next === "work" && <AddButton add="project" ctx={{ customerId: id }} label="Start building it" onAdded={() => { void load() }} />}
-            {journey.next === "work" && rights.addClients && <Button id="st-onboard" size="sm" variant="outline" onClick={() => setAdding("onboarding")}><Plus className="h-4 w-4" /> It is ready: start the onboarding</Button>}
+            {(journey.next === "work" || journey.next === "use") && edit && <Button id="st-use" size="sm" variant="outline" onClick={() => startUse(c.products.find((p) => p.status === "Trial"))}><Check className="h-4 w-4" /> It is ready: they use it now</Button>}
           </div>
         </Card>
       )}
@@ -192,7 +193,7 @@ export default function SoftwareClientPage() {
           )}
         </Card>
 
-        <Card title="Software they have" actions={edit && freeProducts.length > 0 && <Button id="add-use" size="sm" variant="outline" onClick={() => setUse({ price: "", boughtOn: companyToday(), productId: "", isNew: true, status: "Active", version: "", appUrl: "", users: "", startedOn: companyToday(), notes: "" })}><Plus className="h-4 w-4" /> Add software</Button>}>
+        <Card title="Software they have" actions={edit && freeProducts.length > 0 && <Button id="add-use" size="sm" variant="outline" onClick={addUse}><Plus className="h-4 w-4" /> Add software</Button>}>
           {c.products.length === 0 ? <p className="text-sm text-slate-500">{lookups && lookups.products.length === 0 ? <>Add your <Link className="text-violet-700 underline" href="/generic-software/products">software products</Link> first.</> : "None yet."}</p> : (
             <ul className="divide-y text-sm">
               {c.products.map((p) => (
@@ -206,7 +207,7 @@ export default function SoftwareClientPage() {
                     {p.notes && <div className="text-slate-500">{p.notes}</div>}
                     {safeUrl(p.appUrl) && <a className="inline-flex items-center gap-1 break-all text-violet-700 hover:underline" href={safeUrl(p.appUrl)!} target="_blank" rel="noopener noreferrer">{p.appUrl} <ExternalLink className="h-3.5 w-3.5 shrink-0" /></a>}
                   </div>
-                  {edit && <Button size="icon" variant="ghost" title={`Change ${p.name}`} onClick={() => setUse({ price: String(p.price ?? ""), boughtOn: p.boughtOn?.slice(0, 10) ?? "", productId: String(p.productId), isNew: false, status: p.status, version: p.version ?? "", appUrl: p.appUrl ?? "", users: p.users == null ? "" : String(p.users), startedOn: p.startedOn?.slice(0, 10) ?? "", notes: p.notes ?? "" })}><Pencil className="h-4 w-4" /></Button>}
+                  {edit && <Button size="icon" variant="ghost" title={`Change ${p.name}`} onClick={() => editUse(p)}><Pencil className="h-4 w-4" /></Button>}
                   {rights.deleteClients && <Button size="icon" variant="ghost" title={`Remove ${p.name}`} onClick={() => setRemove({ what: `${p.name} from this customer`, go: () => deleteClientProduct(id, p.productId) })}><Trash2 className="h-4 w-4 text-rose-600" /></Button>}
                 </li>
               ))}
@@ -220,15 +221,9 @@ export default function SoftwareClientPage() {
       </Card>
 
       {life && (
-        <Card title="Agreements, onboarding and licences" actions={rights.addClients && <>
-          <Button id="cl-agreement" size="sm" variant="outline" onClick={() => setAdding("agreement")}><Plus className="h-4 w-4" /> Agreement</Button>
-          <Button id="cl-onboarding" size="sm" variant="outline" onClick={() => setAdding("onboarding")}><Plus className="h-4 w-4" /> Onboarding</Button>
-          <Button id="cl-licence" size="sm" variant="outline" onClick={() => setAdding("licence")}><Plus className="h-4 w-4" /> Licence</Button>
-        </>}>
-          {life.agreements.length + life.onboardings.length + life.licences.length === 0 && <p className="text-sm text-slate-500">Nothing yet.</p>}
+        <Card title="Agreements and licences" actions={rights.addClients && <Button id="cl-agreement" size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> New agreement</Button>}>
+          {life.agreements.length === 0 && <p className="text-sm text-slate-500">Nothing yet.</p>}
           <AgreementRows list={life.agreements} showParty={false} />
-          <OnboardingRows list={life.onboardings} showClient={false} />
-          <LicenceRows list={life.licences} showClient={false} />
         </Card>
       )}
 
@@ -240,20 +235,15 @@ export default function SoftwareClientPage() {
 
       {sold && (
         <Card title="Leads and quotes" actions={<div className="flex flex-wrap gap-2">
-          {rights.addClients && <Button id="client-quote" size="sm" variant="outline" onClick={() => setQuoting(true)}><Plus className="h-4 w-4" /> New quote</Button>}
+          {rights.addClients && <Button id="client-quote" size="sm" variant="outline" onClick={() => setQuoting("buy")}><Plus className="h-4 w-4" /> New quote</Button>}
+          {rights.addClients && c.products.length > 0 && <Button id="client-extra" size="sm" variant="outline" onClick={() => setQuoting("extra")}><Plus className="h-4 w-4" /> Quote extra work</Button>}
           {rights.addClients && !sold.left && <Button id="client-left" size="sm" variant="ghost" onClick={() => setLeaving(true)}>They left</Button>}</div>}>
           <QuoteRows list={sold.quotes} showFor={false} empty="No quotes yet." />
           {sold.leads.length > 0 && <div><p className="text-xs font-medium text-slate-600">Leads</p><LeadRows list={sold.leads} empty="" /></div>}
         </Card>
       )}
 
-      {work && (
-        <Card title="Extra work" actions={<Link className="text-sm text-violet-700 hover:underline" href="/generic-software/changes">All change requests</Link>}>
-          <ChangeRows list={work.changes} showClient={false} empty="No change requests yet." />
-          {work.unbilledMinutes > 0 && <p className="text-sm text-amber-800">{hoursText(work.unbilledMinutes)} of work for them is not charged yet.</p>}
-          {work.asked.length > 0 && <div><p className="text-xs font-medium text-slate-600">Features they asked for</p><ItemRows items={work.asked} link={rights.seeWork} empty="" /></div>}
-        </Card>
-      )}
+      {work && work.asked.length > 0 && <Card title="Features they asked for"><ItemRows items={work.asked} link={rights.seeWork} empty="" /></Card>}
 
       {money && (
         <Card title="Subscription and money" actions={<Link className="text-sm text-violet-700 hover:underline" href="/generic-invoices">All invoices</Link>}>
@@ -295,9 +285,7 @@ export default function SoftwareClientPage() {
       </Card>
 
       <ClientDialog open={editing} onClose={() => setEditing(false)} lookups={lookups} client={c} onSaved={() => { setEditing(false); load() }} />
-      <AgreementDialog open={adding === "agreement"} onClose={() => setAdding(null)} lookups={lookups} staff={false} customerId={id} onSaved={(x) => { setAdding(null); router.push(`/generic-software/agreements/${x}`) }} />
-      <OnboardingDialog open={adding === "onboarding"} onClose={() => setAdding(null)} lookups={lookups} start={{ customerId: id }} onSaved={(x) => { setAdding(null); router.push(`/generic-software/onboarding/${x}`) }} />
-      <LicenceDialog open={adding === "licence"} onClose={() => setAdding(null)} lookups={lookups} start={{ customerId: id }} onSaved={(x) => { setAdding(null); router.push(`/generic-software/licences/${x}`) }} />
+      <AgreementDialog open={adding} onClose={() => setAdding(false)} lookups={lookups} staff={false} customerId={id} productId={c.products.length === 1 ? c.products[0].productId : null} onSaved={(x) => { setAdding(false); router.push(`/generic-software/agreements/${x}`) }} />
       <DemoDialog open={!!demo} who={{ customerId: id }} demo={demo?.d ?? null} staffId={c.managerStaffId ?? null} lookups={lookups} onClose={() => setDemo(null)} onSaved={() => { setDemo(null); loadSold() }} />
       <TicketDialog open={ticket} onClose={() => setTicket(false)} lookups={lookups} customerId={id} onSaved={() => { setTicket(false); load() }} />
       <ConfirmDeleteDialog open={!!remove} onOpenChange={(o) => !o && setRemove(null)} title={`Delete ${remove?.what ?? ""}?`} onConfirm={() => remove?.go()} onSuccess={() => { setRemove(null); load(); reloadLookups() }} />
@@ -371,8 +359,8 @@ export default function SoftwareClientPage() {
           </>}
         </DialogContent>
       </Dialog>
-      <QuoteDialog open={quoting} onClose={() => setQuoting(false)} lookups={lookups} sales={sales} start={{ customerId: id, name: c.name, productId: c.products[0]?.productId ?? null }} onSaved={(q) => { setQuoting(false); router.push(`/generic-software/quotes/${q}`) }} />
-      <LeaverDialog open={leaving} onClose={() => setLeaving(false)} client={{ customerId: id, name: c.name }} onSaved={() => { setLeaving(false); load(); getClientSales(id).then(setSold).catch(() => undefined) }} />
+      <QuoteDialog open={!!quoting} onClose={() => setQuoting(false)} lookups={lookups} sales={sales} start={{ customerId: id, name: c.name, productId: c.products[0]?.productId ?? null, extra: quoting === "extra" ? { title: `Extra work for ${c.name}` } : undefined }} onSaved={(q) => { setQuoting(false); router.push(`/generic-software/quotes/${q}`) }} />
+      <LeaverDialog open={leaving} onClose={() => setLeaving(false)} leaver={sold?.left} client={{ customerId: id, name: c.name }} onSaved={() => { setLeaving(false); load(); getClientSales(id).then(setSold).catch(() => undefined) }} />
     </SoftwareShell>
   )
 }

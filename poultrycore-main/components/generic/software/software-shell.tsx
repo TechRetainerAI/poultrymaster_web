@@ -102,7 +102,7 @@ export function SoftwareShell({ title, subtitle, actions, children, settings }: 
     const row = tabs.current, on = row?.querySelector<HTMLElement>("[aria-current=page]")
     if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2
   }, [pathname, pages.length])
-  const mayOpenSettings = pages.some((p) => p.href === "/generic-software/settings")
+  const mayOpenSettings = canOpen("/generic-software/settings")
 
   return (
     <SharedRights.Provider value={rights}>

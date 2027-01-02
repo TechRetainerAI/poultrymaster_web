@@ -465,6 +465,12 @@ namespace PoultryFarmAPIWeb.Filters
             ["generic-company/sales"] = "generic.sales",
             ["generic-company/staff"] = "generic.staff",
             ["generic-company/staff-attendance"] = "generic.attendance",
+            // Employee Management (757): a person's own sessions need no permission, only membership;
+            // the switch is changed by an admin ([SetupAdminOnly]); everybody's sessions = Attendance.
+            ["generic-company/work/settings"] = "~generic.setup",
+            ["generic-company/work/me"] = MemberResource,
+            ["generic-company/work/team"] = "generic.attendance",
+            ["generic-company/work/team/reports"] = MemberResource,   // 761: the database decides who reads whose report
             ["generic-company/payroll-runs"] = "generic.payroll",
             ["generic-company/service-plans"] = "generic.subscription-plans",
             ["generic-company/subscriptions"] = "generic.subscriptions",
@@ -620,6 +626,8 @@ namespace PoultryFarmAPIWeb.Filters
             // rates and costs Payroll; change requests Customers, their bill and money Sales.
             ["generic-company/software/work-lookups"] = "~generic.projects",
             ["generic-company/software/board"] = "generic.projects",
+            ["generic-company/software/my-tasks"] = MemberResource,   // 758: own tasks only, always about the login that asks
+            ["generic-company/software/team-tasks"] = MemberResource,   // 760, 761: the database decides, from the login, which tasks may be seen and changed
             ["generic-company/software/sprints"] = "generic.projects",
             ["generic-company/software/releases"] = "generic.projects",
             ["generic-company/software/time"] = "generic.projects",

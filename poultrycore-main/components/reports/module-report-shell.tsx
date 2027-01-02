@@ -33,7 +33,7 @@ import { downloadCsv } from "@/lib/utils/download-csv"
 import { ReportEmailButton } from "@/components/reports/report-email-dialog"
 import { printReport } from "@/lib/utils/print-report"
 import type { LucideIcon } from "lucide-react"
-import { defaultReportRange as sharedDefaultReportRange } from "@/lib/date-ranges"
+import { defaultReportRange as sharedDefaultReportRange, periodToRange } from "@/lib/date-ranges"
 
 /**
  * The shell describes what it needs STRUCTURALLY rather than importing a
@@ -131,7 +131,8 @@ const PRESETS: { label: string; compute: () => { from: string; to: string } }[] 
       }
     },
   },
-  // 690: summary reports open on All Time, so there has to be a way back to it.
+  // Summary reports open on Year to date, so there has to be a way back to it.
+  { label: "Year to date", compute: () => periodToRange("ytd")! },
   { label: "All time",   compute: () => ({ from: "2000-01-01", to: iso(new Date()) }) },
 ]
 
@@ -423,7 +424,7 @@ export function ReportShell({
 
 /**
  * Starting range: the company's report default for this page (migration 690;
- * All Time for summary reports), with today as the single date.
+ * Year to Date for summary reports), with today as the single date.
  */
 export function defaultReportRange(): ReportRange {
   const r = sharedDefaultReportRange()

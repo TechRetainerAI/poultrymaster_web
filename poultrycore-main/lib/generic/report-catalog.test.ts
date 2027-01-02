@@ -55,7 +55,7 @@ describe("report catalogue", () => {
       }
     }
     for (const top of readdirSync(app).filter((d) => d.startsWith("generic-"))) walk(join(app, top), `/${top}`)
-    const pages = found.filter((r) => /report/.test(r) && r !== "/generic-reports")
+    const pages = found.filter((r) => /report/.test(r) && r !== "/generic-reports" && r !== "/generic-team-reports" /* Employee Management has its own menu group */)
     const listed = new Set(reportCatalog(L).map((e) => e.href.split("?")[0]))
     expect(pages.filter((p) => !listed.has(p))).toEqual([])
   })

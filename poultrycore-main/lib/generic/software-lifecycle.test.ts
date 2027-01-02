@@ -1,5 +1,6 @@
+import { readdirSync, readFileSync } from "fs"
 import { describe, expect, it } from "vitest"
-import { addDays, addMonths, agreementTypeName, AGREEMENT_TYPES, daysLeftText, FILL_WORDS, fillAgreement, progress, starterBody } from "./software-lifecycle"
+import { addDays, addMonths, agreementTypeName, AGREEMENT_TYPES, carriesLicence, daysLeftText, FILL_WORDS, fillAgreement, progress, starterBody } from "./software-lifecycle"
 import { agreementHtml, agreementText, goLiveSheetHtml, licenceCertificateHtml } from "./software-print"
 import { PAPER_ACCENTS } from "./paper"
 
@@ -44,6 +45,19 @@ describe("software papers", () => {
     expect(html).toContain("renews by itself for 12 months")
     expect(html).not.toContain("{{")
     expect(html).not.toContain("Service <b>")
+  })
+  it("prints the licence on the agreement: what they may use, and the key once signed", () => {
+    const with_ = { ...agreement, productId: 2, maxUsers: 20, maxDevices: null, maxBranches: 1, licenceKey: null }
+    const draft = agreementHtml(with_, "Soft Co", fmt), signed = agreementHtml({ ...with_, signedOn: "2026-12-01", licenceKey: "ABCD-EFGH-JKLM-NPQR" }, "Soft Co", fmt)
+    expect(draft).toContain("Licence for SchoolPro"); expect(draft).toContain("Users allowed"); expect(draft).toContain("No limit"); expect(draft).toContain("once both sides have signed")
+    expect(signed).toContain("ABCD-EFGH-JKLM-NPQR"); expect(signed).not.toContain("once both sides")
+    for (const x of [{ type: "Nda" }, { productId: null }, { customerId: null }]) expect(agreementHtml({ ...with_, ...x }, "Soft Co", fmt)).not.toContain("Users allowed")
+  })
+  it("gives a licence to the same agreements as the database", () => {
+    const dir = `${process.cwd()}/../poultrycore_Backend/PoultryFarmAPI/Migrations/`, sql = readFileSync(dir + readdirSync(dir).find((f) => f.startsWith("756_Winchester"))!, "utf8")
+    const types = [...sql.match(/fngenericsoftware_carrieslicence\(p_type[^$]*\$\$[^(]*\(([^)]*)\)/)![1].matchAll(/'(\w+)'/g)].map((m) => m[1])
+    expect(AGREEMENT_TYPES.map(([k]) => k as string).filter((type) => carriesLicence({ type, customerId: 1, productId: 1 }))).toEqual(types)
+    expect(carriesLicence({ type: "Service", customerId: "other", productId: "3" })).toBe(false)
   })
   it("keeps the words as they were signed", () => {
     expect(agreementText({ ...agreement, signedBody: "Old words", party: "New name" }, "Soft Co", fmt)).toBe("Old words")

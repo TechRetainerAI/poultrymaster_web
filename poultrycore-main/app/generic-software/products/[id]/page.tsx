@@ -11,7 +11,7 @@ import { useListsChanged } from "@/lib/generic/software-lists"
 import { productGaps } from "@/lib/generic/software-quick-add"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Archive, ArchiveRestore, Check, ExternalLink, KanbanSquare, Layers, PlusCircle, Loader2, Package, Pencil, Plus, Save, Trash2, X } from "lucide-react"
+import { Archive, ArchiveRestore, Check, ExternalLink, KanbanSquare, Layers, PlusCircle, Loader2, Pencil, Plus, Save, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -86,7 +86,7 @@ export default function SoftwareProductPage() {
     <SoftwareShell title={p.name}
       subtitle={<span className="flex flex-wrap items-center gap-2 pt-1"><Pill tone="bg-slate-100 text-slate-700">{p.isArchived ? "Archived" : wordFor(PRODUCT_STAGES, p.stage)}</Pill>{wordFor(PRODUCT_TYPES, p.type)}{p.currentVersion && <span>Version {p.currentVersion}</span>}</span>}
       actions={<>
-        {rights.seeWork && <><Button variant="outline" asChild><Link href={`/generic-software/board?product=${p.productId}`}><KanbanSquare className="h-4 w-4" /> Board</Link></Button><Button variant="outline" asChild><Link href={`/generic-software/releases?product=${p.productId}`}><Package className="h-4 w-4" /> Releases</Link></Button></>}
+        {rights.seeWork && <Button variant="outline" asChild><Link href={`/generic-software/board?product=${p.productId}`}><KanbanSquare className="h-4 w-4" /> Tasks</Link></Button>}
         {edit && <Button variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Change</Button>}
         {edit && <Button variant="outline" disabled={busy} onClick={() => run(() => archiveSoftwareProduct(id, !p.isArchived), p.isArchived ? "Back in use" : "Archived")}>{p.isArchived ? <><ArchiveRestore className="h-4 w-4" /> Use again</> : <><Archive className="h-4 w-4" /> Archive</>}</Button>}
         {rights.deleteProducts && <Button variant="outline" className="text-rose-700" onClick={() => setRemoving(true)}><Trash2 className="h-4 w-4" /> Delete</Button>}
@@ -172,7 +172,7 @@ export default function SoftwareProductPage() {
 
       <Card title="Open tickets"><TicketRows tickets={p.tickets} empty="No open ticket about this product." /></Card>
 
-      <LeadDialog open={offering} onClose={() => setOffering(false)} lookups={lookups} sales={sales} productId={id} onSaved={() => { setOffering(false); loadLeads() }} />
+      <LeadDialog open={offering} onClose={() => setOffering(false)} lookups={lookups} productId={id} onSaved={() => { setOffering(false); loadLeads() }} />
       <ProductDialog open={editing} onClose={() => setEditing(false)} lookups={lookups} product={p} onSaved={() => { setEditing(false); load() }} />
       <ConfirmDeleteDialog open={removing} onOpenChange={setRemoving} title={`Delete ${p.name}?`} description="Its modules, features and plan lists go too. A product that customers or tickets use cannot be deleted; archive it instead."
         onConfirm={() => deleteSoftwareProduct(id)} onSuccess={() => router.push("/generic-software/products")} />

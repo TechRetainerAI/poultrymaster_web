@@ -42,6 +42,8 @@ export interface Agreement {
   termEnd: string | null
   value: number | null; renews: boolean; renewMonths: number | null; noticeDays: number; noticeDate: string | null
   stage: AgreementStage; signedOn: string | null; alert: AgreementAlert | null
+  /** The licence (756): how much they may use, null = no limit, and the key made at signing. */
+  maxUsers: number | null; maxDevices: number | null; maxBranches: number | null; licenceKey: string | null
 }
 export interface AgreementDetail extends Agreement {
   body: string | null; signedBody: string | null; sentOn: string | null; signedByThem: string | null; signedByUs: string | null; files: string[]; createdBy: string | null

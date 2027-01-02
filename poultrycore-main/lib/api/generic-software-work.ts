@@ -4,6 +4,8 @@
 import { send } from "./generic-software"
 import type { HistoryLine } from "./generic-software-lifecycle"
 import type { Priority, TicketStage } from "@/lib/generic/software"
+import type { TaskReport } from "@/lib/generic/task-report"
+import type { TaskApproval, TaskOrigin, TaskPerson } from "@/lib/generic/tasks"
 import type { ChangeStage, ItemKind, ItemStage, ReleaseCheck, ReleaseStage, SheetStage } from "@/lib/generic/software-work"
 
 export interface WorkLookups {
@@ -22,6 +24,15 @@ export interface BoardItem {
   priority: Priority; size: string | null; severity: string | null; staffId: number | null; staffName: string | null
   dueDate: string | null; late: boolean; labels: string[]; checksDone: number; checksTotal: number
   decision: "Planned" | "Later" | "No" | null; blockedReason: string | null; doneAt: string | null; votes: number; tickets: number
+  /** 758: started by the person themselves, and what a manager said about it. */
+  origin: TaskOrigin; approval: TaskApproval; sentBackNote: string | null; blockedTag: string | null
+  links: { url: string; by: string | null; at: string }[]; proof: { path: string; by: string | null; at: string }[]
+  /** Where the code of its software is. */
+  codeUrl: string | null
+  /** 760: the last report it was handed in with. */
+  report: TaskReport | null
+  /** 761: who works on it; the first one leads it. */
+  people: TaskPerson[]
 }
 export interface CheckLine { text: string; done: boolean }
 export interface BoardItemDetail extends BoardItem {
@@ -90,7 +101,7 @@ export const getBoard = (days: number) => send<BoardItem[]>("GET", `/board?days=
 export const getBoardItem = (id: number) => send<BoardItemDetail>("GET", `/board/${id}`)
 export const saveBoardItem = (id: number | null, i: object) => save("/board", id, i)
 export const moveBoardItem = (id: number, stage: ItemStage) => send<void>("PUT", `/board/${id}/stage`, { stage })
-export const blockBoardItem = (id: number, reason: string | null) => send<void>("PUT", `/board/${id}/block`, { reason })
+export const blockBoardItem = (id: number, tag: string | null, reason: string | null) => send<void>("PUT", `/board/${id}/block`, { tag, reason })
 export const tickBoardItem = (id: number, line: number, done: boolean) => send<void>("PUT", `/board/${id}/tick`, { line, done })
 export const commentBoardItem = (id: number, c: { body: string; files: string[] }) => send<Id>("PUT", `/board/${id}/comments`, c)
 export const linkBoardItem = (id: number, otherId: number, linked: boolean) => send<void>("PUT", `/board/${id}/links`, { otherId, linked })

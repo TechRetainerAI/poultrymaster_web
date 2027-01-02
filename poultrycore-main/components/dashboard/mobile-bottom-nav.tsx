@@ -418,9 +418,12 @@ export function MobileBottomNav() {
             { href: "/generic-customers", label: genericModules.labels.customerPlural, icon: Users },
             { href: "/generic-suppliers", label: "Suppliers", icon: Truck },
           ] as NavItem[] },
+          // 757, 760: Employee Management, the same rows as in the sidebar. Gone while it is off.
+          ...(genericModules.workOn ? fromMegaMenu(buildGenericNavConfig(genericModules, permissions).people.filter((g) => g.key === "people-management"))
+            .map((g) => ({ title: "Employee Management", items: g.items })) : []),
           { title: "People", items: [
             { href: "/generic-staff",      label: "Staff",      icon: Users2 },
-            { href: "/generic-attendance", label: "Attendance", icon: Activity },
+            ...(genericModules.workOn ? [] : [{ href: "/generic-attendance", label: "Attendance", icon: Activity }]),
           ] as NavItem[] },
           { title: "Reports", items: [
             { href: "/generic-reports", label: "Reports", icon: BarChart3 },

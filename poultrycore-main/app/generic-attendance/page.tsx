@@ -23,6 +23,8 @@ import {
 import { ListFilters, filterByDateAndSearch } from "@/components/ui/list-filters"
 
 import { companyToday } from "@/lib/regional/business-time"
+import { WorkTabs } from "@/components/generic/work/work-tabs"
+import { TeamSessions } from "@/components/generic/work/team-sessions"
 const STATUSES: GenericAttendanceStatus[] = ["Present", "Absent", "Late", "HalfDay", "OffDay"]
 
 // The company's day (its time zone), not the browser's.
@@ -136,12 +138,15 @@ export default function GenericAttendancePage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <DashboardHeader />
         <main className="flex-1 overflow-auto p-4 md:p-6">
+          <div className="mb-4"><WorkTabs /></div>
           <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
             <div>
-              <button onClick={() => router.back()} className="rounded-full p-1 hover:bg-slate-200 transition" title="Go back"><ArrowLeft className="w-5 h-5 text-slate-600" /></button>
-              <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
-                <CalendarDays className="h-6 w-6 text-emerald-600" /> Attendance
-              </h1>
+              <div className="flex items-center gap-2">
+                <button onClick={() => router.back()} className="rounded-full p-1 hover:bg-slate-200 transition" title="Go back"><ArrowLeft className="w-5 h-5 text-slate-600" /></button>
+                <h1 className="text-2xl font-semibold text-slate-900 flex items-center gap-2">
+                  <CalendarDays className="h-6 w-6 text-emerald-600" /> Attendance
+                </h1>
+              </div>
               <p className="text-sm text-slate-500">
                 Present {summary.Present} · Late {summary.Late} · Half {summary.HalfDay} · Absent {summary.Absent} · Off {summary.OffDay} · Not recorded {summary.NotRecorded}
               </p>
@@ -155,6 +160,8 @@ export default function GenericAttendancePage() {
               <Button variant="outline" onClick={() => setDate(todayIso())}>Today</Button>
             </div>
           </div>
+
+          <TeamSessions day={date} />
 
           {loading ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>

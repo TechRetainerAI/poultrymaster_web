@@ -18,9 +18,9 @@ import {
   Smartphone, Wrench, Shield, ArrowLeftRight, UserPlus, ArrowDownCircle, ArrowUpCircle, FileSignature,
   BookOpen, Cake, Scissors, Sparkles, Hammer, Apple, CarFront, Ruler, WashingMachine, Laptop,
   Clock, CalendarCheck, Armchair, Palette, HardHat, Sprout, FileSearch, Droplets, Milestone,
-  KanbanSquare, ClipboardPlus, Calculator,
+  KanbanSquare, ClipboardPlus, Calculator, Sun,
   ScanSearch,
-  Layers, Gauge, Ship,
+  Layers, Gauge, Ship, ListTodo,
 } from "lucide-react"
 import type { MegaMenuGroup, MegaMenuItem, NavItem as RailItem } from "./nav-model"
 import { SOFTWARE_PAGES } from "./software-pages"
@@ -581,14 +581,33 @@ function buildGenericNavConfigUnfiltered(modules: GenericModulesResult, permissi
   // ---- People / Staff ----
   // Only show when staff payments are explicitly enabled in module settings.
   // A solo yam seller can turn this off in Settings to hide the section.
-  const hasStaff = Boolean(modules.settings?.enableStaffPayments) || isSchool
+  // Employee Management (757) brings the section too. Everything of it is in one group of its own (760), and only while
+  // it is on: My day, the team's tasks, the board, the reports, attendance and its settings.
+  const hasStaff = Boolean(modules.settings?.enableStaffPayments) || isSchool || Boolean(modules.workOn)
+  // canSee only knows the money pages; this asks the page's own permission.
+  const mayOpen = (href: string) => !permissions || permissions.canOpen(href)
+  const management: MegaMenuGroup[] = modules.workOn ? [{
+    key: "people-management",
+    label: "Employee Management",
+    items: gated([
+      item("/generic-my-day", "My day", Sun),
+      ...(modules.leadsTeam ? [item("/generic-team-tasks", "Team tasks", ListTodo)] : []),
+      // 761: everybody's, with only their own tasks for an employee.
+      ...(modules.workTasks ? [item("/generic-task-board", "Task board", KanbanSquare)] : []),
+      // Without tasks only the owner and admins read other people's reports.
+      item("/generic-team-reports", modules.leadsTeam || (!modules.workTasks && isAdmin) ? "Team reports" : "Reports", ClipboardCheck),
+      item("/generic-attendance", "Attendance", Activity),
+      ...(!permissions || isAdmin ? [item("/generic-business-features#employee-management", "Work settings", Settings)] : []),
+    ]),
+  }] : []
   const people: MegaMenuGroup[] = hasStaff ? [
+    ...management,
     {
       key: "people-team",
       label: isSchool ? "Staff" : "Team",
       items: gated([
         item("/generic-staff",      "Staff",  Users2),
-        item("/generic-attendance", "Attendance", Activity),
+        ...(modules.workOn ? [] : [item("/generic-attendance", "Attendance", Activity)]),
       ]),
     },
     // Payroll and Employee Loans & Advances moved to Expenses (as on Poultry,
