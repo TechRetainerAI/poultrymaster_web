@@ -49,6 +49,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FormSection, FormField } from "@/components/ui/form-section"
 import { HandCoins, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { usePayDateConfirm } from "@/components/payments/pay-date-confirm"
 import { entryTimestamp } from "@/lib/utils/date-key"
 
 const PAYMENT_METHODS = ["Cash", "BankTransfer", "MoMo", "Cheque", "Card", "Other"]
@@ -124,6 +125,7 @@ export function LoanRepaymentDialog({
   loans,
   entityLabel = "business",
   loansHref,
+  confirmOtherDates = false,
   onSubmit,
   onDone,
 }: {
@@ -139,6 +141,8 @@ export function LoanRepaymentDialog({
   entityLabel?: string
   /** Where to send someone who has no repayable loan yet. */
   loansHref?: string
+  /** Ask before saving a repayment dated any day but today (poultry). */
+  confirmOtherDates?: boolean
   onSubmit: (input: LoanRepaymentSubmit) => Promise<unknown>
   onDone?: () => void
 }) {
@@ -146,6 +150,7 @@ export function LoanRepaymentDialog({
   const [loanId, setLoanId] = useState("")
   const [pay, setPay] = useState(blankPay())
   const [saving, setSaving] = useState(false)
+  const [confirmPayDate, payDateCard] = usePayDateConfirm()
 
   const activeAccounts = useMemo(() => accounts.filter((a) => a.isActive), [accounts])
 
@@ -205,6 +210,7 @@ export function LoanRepaymentDialog({
     if (principal > selected.outstandingPrincipal) {
       toast({ title: "Principal is more than is owed", variant: "destructive" }); return
     }
+    if (confirmOtherDates && !(await confirmPayDate(pay.paymentDate))) return
     setSaving(true)
     try {
       await onSubmit({
@@ -416,6 +422,7 @@ export function LoanRepaymentDialog({
                     : <><HandCoins className="w-4 h-4 mr-2" />Record {fmtMoney(payTotal)}</>}
           </Button>
         </div>
+        {payDateCard}
       </DialogContent>
     </Dialog>
   )

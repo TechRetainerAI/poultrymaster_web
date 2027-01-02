@@ -4,7 +4,7 @@
 // split by these percentages (user-defined attribution); pay of people with no
 // assignment stays unallocated at farm level. Payroll itself never changes.
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Loader2, Plus, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -23,6 +23,7 @@ export function StaffPanel({ batches, canEdit, today }: { batches: AdvancedCosti
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState({ staffId: "", batchId: "", flockId: "", pct: "", from: "", to: "" })
   const [saving, setSaving] = useState(false)
+  const busy = useRef(false)
   const [ending, setEnding] = useState<{ id: number; date: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -34,21 +35,29 @@ export function StaffPanel({ batches, canEdit, today }: { batches: AdvancedCosti
 
   async function add() {
     if (!form.staffId || !form.batchId || !form.pct) { toast({ title: "Choose the person, the batch and the share", variant: "destructive" }); return }
+    if (busy.current) return
+    busy.current = true
     setSaving(true)
     const r = await assignStaff({
       staffId: Number(form.staffId), batchId: Number(form.batchId), flockId: form.flockId ? Number(form.flockId) : null,
       pct: Number(form.pct), effectiveFrom: form.from || today, effectiveTo: form.to || null,
     })
     setSaving(false)
+    busy.current = false
     if (!r.success) { toast({ title: "Not saved", description: r.message, variant: "destructive" }); return }
     setForm({ ...form, batchId: "", flockId: "", pct: "", to: "" })
     void load()
   }
 
   async function end() {
-    if (!ending) return
+    if (!ending || busy.current) return
+    busy.current = true
     const r = await endStaffAssignment(ending.id, ending.date)
+    busy.current = false
     if (!r.success) { toast({ title: "Not ended", description: r.message, variant: "destructive" }); return }
+    toast({ title: "Assignment ended", description: ending.date >= today
+      ? `The last day is ${ending.date}. It still counts in "Assigned today" until that day is over.`
+      : `The last day was ${ending.date}.` })
     setEnding(null)
     void load()
   }
@@ -107,15 +116,16 @@ export function StaffPanel({ batches, canEdit, today }: { batches: AdvancedCosti
                           {current(s).map((a) => (
                             <li key={a.assignmentId} className="flex flex-wrap items-center gap-2 text-xs">
                               <span className="font-medium">{a.pct}%</span> {a.batchCode}{a.flockName ? ` · ${a.flockName}` : ""}
-                              <span className="text-slate-500">from {a.effectiveFrom.slice(0, 10)}{a.effectiveTo ? ` to ${a.effectiveTo.slice(0, 10)}` : ""}</span>
+                              <span className="text-slate-500">from {a.effectiveFrom.slice(0, 10)}{a.effectiveTo ? ` to ${a.effectiveTo.slice(0, 10)}${a.effectiveTo.slice(0, 10) === today ? " (last day today)" : ""}` : ""}</span>
                               {canEdit && (ending?.id === a.assignmentId ? (
-                                <span className="flex items-center gap-1">
+                                <span className="flex flex-wrap items-center gap-1">
+                                  <span className="text-slate-600">Last day</span>
                                   <Input type="date" className="h-7 w-36 text-xs" value={ending.date} onChange={(e) => setEnding({ id: a.assignmentId, date: e.target.value })} />
-                                  <Button size="sm" className="h-7 text-xs" onClick={() => void end()}>End</Button>
+                                  <Button size="sm" className="h-7 text-xs" onClick={() => void end()}>{a.effectiveTo ? "Save" : "End assignment"}</Button>
                                   <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEnding(null)}>Cancel</Button>
                                 </span>
                               ) : (
-                                <button type="button" className="text-sky-700 underline" onClick={() => setEnding({ id: a.assignmentId, date: today })}>end</button>
+                                <button type="button" className="text-sky-700 underline" onClick={() => setEnding({ id: a.assignmentId, date: a.effectiveTo?.slice(0, 10) ?? today })}>{a.effectiveTo ? "change last day" : "end"}</button>
                               ))}
                             </li>
                           ))}

@@ -31,6 +31,7 @@ import { usePagination } from "@/hooks/use-pagination"
 import { SortableHeader, type SortDirection, toggleSort, sortData } from "@/components/ui/sortable-header"
 import { fmtDateTime } from "@/lib/utils/company-datetime"
 import { usePermissions } from "@/hooks/use-permissions"
+import { useCanStartSale } from "@/hooks/use-can-start-sale"
 import { ProjectFilter } from "@/components/generic/projects/project-filter"
 import { useProjectLabels } from "@/hooks/use-project-labels"
 import { ProjectCell, ProjectHead, ProjectLabels, PROJECT_COLUMN_TITLE } from "@/components/generic/projects/project-column"
@@ -86,6 +87,7 @@ function GenericSalesPageInner() {
   const { toast } = useToast()
   const permissions = usePermissions()
   const canCreate = permissions.can("generic.sales.create" as any)
+  const canStartSale = useCanStartSale()
   const canReverse = permissions.can("generic.sales.reverse" as any)
   const canExport = permissions.can("generic.sales.export" as any)
   const [rows, setRows] = useState<GenericSale[]>([])
@@ -178,9 +180,9 @@ function GenericSalesPageInner() {
               </h1>
               <p className="text-sm text-slate-500">{rows.length} {status === "All" ? "" : status.toLowerCase()} sale(s)</p>
             </div>
-            <Button asChild className="w-full sm:w-auto h-11 sm:h-10">
+            {canStartSale && <Button asChild className="w-full sm:w-auto h-11 sm:h-10">
               <Link href="/generic-sales/new"><Plus className="h-4 w-4 mr-1" />New sale</Link>
-            </Button>
+            </Button>}
           </div>
 
           {/* Accounts receivable summary */}
@@ -209,7 +211,7 @@ function GenericSalesPageInner() {
           {loading ? (
             <div className="flex items-center gap-2 text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading...</div>
           ) : rows.length === 0 ? (
-            <Card><CardContent className="py-8 text-center text-slate-500">No sales yet. <Link href="/generic-sales/new" className="text-emerald-700 underline">Record your first one â†’</Link></CardContent></Card>
+            <Card><CardContent className="py-8 text-center text-slate-500">No sales yet. {canStartSale && <Link href="/generic-sales/new" className="text-emerald-700 underline">Record your first one â†’</Link>}</CardContent></Card>
           ) : (
             <>
             <ListFilters
